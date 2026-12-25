@@ -1,0 +1,128 @@
+// Hearing, sight, moans and the shaking of buildings. Mixed into Horde.
+import { NOISE, effectiveRadius } from '../../shared/noise.js';
+import { ZS, ZT, HALF } from '../../shared/constants.js';
+import { CH, CHN } from './spatial.js';
+
+const CALM = 0, TURN = 1, SEEK = 2, SEARCH = 3, TICK = 0.05, SOUND = 340;
+const OWN = { glass: 1, door_bash: 1, moan: 1, scream: 1, body_fall: 1 };
+
+export const senses = {
+  /** A sound happened. Radii come from shared/noise.js; opts: { kind, node, srcActor } */
+  noise(x, y, z, radius, opts = {}) {
+    if (!(radius > 0)) return;
+    if (OWN[opts.kind] && opts.srcActor == null) for (const e of this.echo) if (e.k === opts.kind && this.now - e.t < 0.6 && Math.abs(e.x - x) < 2 && Math.abs(e.z - z) < 2) return;
+    this._emit(x, y, z, radius, opts.node ?? this.world.nodeAt(x, z, y), opts.kind || '', Math.min(1, 0.3 + radius / 120), false, -1, 0, opts.srcActor ?? -1);
+  },
+  /** sound made by zombie i: it passes on what i is after, weaker at every hop, so chains need density to survive */
+  _relay(i, radius, kind) {
+    const e = this.echo[this.echoI = (this.echoI + 1) % this.echo.length]; e.x = this.x[i]; e.z = this.z[i]; e.k = kind; e.t = this.now;
+    let s = -1; if (this._slotOk(i)) s = this.slot[i];
+    this._emit(this.x[i], this.y[i], this.z[i], radius, this.node[i], kind, this.heat[i], true, s, s >= 0 ? this.slots[s].gen : 0, -1);
+  },
+  _emit(x, y, z, r, node, kind, heat, relay, slot, gen, src) {
+    const W = this.world, bs = W.bOf[node], fs = this.nav.floor(node), S = this.sp, r2 = r * r; let q = -1;
+    const a0 = Math.max(0, Math.floor((x - r + HALF) / CH)), a1 = Math.min(CHN - 1, Math.floor((x + r + HALF) / CH)), b0 = Math.max(0, Math.floor((z - r + HALF) / CH)), b1 = Math.min(CHN - 1, Math.floor((z + r + HALF) / CH));
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) for (let i = S.cHead[b * CHN + a]; i >= 0; i = S.cNext[i]) {
+      const dx = this.x[i] - x, dz = this.z[i] - z, dy = this.y[i] - y, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r2) continue;
+      if (relay && this.heat[i] >= heat) continue; // already at least as excited
+      const n = this.node[i], er = effectiveRadius(r, bs, fs, W.bOf[n], this.nav.floor(n)), d = Math.sqrt(d2); if (d >= er) continue;
+      if (q < 0) { q = this.noiseI = (this.noiseI + 1) % this.noises.length; const o = this.noises[q]; o.x = x; o.y = y; o.z = z; o.node = node; o.r = r; o.heat = heat; o.relay = relay; o.slot = slot; o.gen = gen; o.kind = kind; o.src = src; }
+      const c = 1 - d / er;
+      if (this.pendN[i] >= 0) { if (this.noises[this.pendN[i]].heat * (0.3 + this.pendC[i]) < heat * (0.3 + c)) { this.pendN[i] = q; this.pendC[i] = c; } continue; }
+      this.pendN[i] = q; this.pendC[i] = c;
+      const at = (this.ringPos + Math.min(this.ringHead.length - 1, 1 + ((d / SOUND / TICK) | 0))) % this.ringHead.length;
+      this.pendNext[i] = this.ringHead[at]; this.ringHead[at] = i;
+    }
+  },
+  _hearDue() {
+    this.ringPos = (this.ringPos + 1) % this.ringHead.length; let i = this.ringHead[this.ringPos]; this.ringHead[this.ringPos] = -1;
+    while (i >= 0) { const nx = this.pendNext[i], q = this.pendN[i]; this.pendN[i] = -1; if (this.state[i] !== ZS.DEAD) this._heard(i, this.noises[q], this.pendC[i]); i = nx; }
+  },
+  _heard(i, o, c) {
+    const calm = this.mode[i] === CALM, h = o.relay ? o.heat * (0.68 + 0.17 * c) : o.heat * (0.35 + 0.65 * c);
+    const face = Math.atan2(o.x - this.x[i], o.z - this.z[i]);
+    if (calm) {
+      if (h < 0.08 || this.rng.next() > 0.25 + 1.3 * c) { if (this.ph[i] === 0 && c > 0.05) this.yaw[i] = face; return; } // a head turns, nothing more
+    } else {
+      const r = this.target[i] >= 0 ? this.actors.get(this.target[i]) : null; if (r && this.now - r.seenT < 6) return;
+      if (h < this.heat[i] * 0.7) return;
+    }
+    const s = this._noiseSlot(o); if (!s) return;
+    this.target[i] = -1; this._join(i, s); this.spread[i] = (1 - c) * Math.min(20, o.r * 0.14) * this.rng.next();
+    this.heat[i] = h; const d = Math.hypot(o.x - this.x[i], o.z - this.z[i]); this.until[i] = this.now + 26 + 34 * h + d / 1.4;
+    if (calm) this._rouse(i, (0.25 + 1.6 * (1 - c)) * this.rng.range(0.6, 1.4), face); else { this.mode[i] = SEEK; this.hasGoal[i] = 0; }
+  },
+  /** Slow migration towards a long-lasting noise: idle outdoor wanderers within maxDist start walking there, nearest first.
+   *  Returns how many set out. Nobody is created. */
+  lure(x, z, { maxDist = 300, max = 30 } = {}) {
+    const c = []; for (let k = 0; k < this.actN; k++) { const i = this.act[k]; if (this.mode[i] !== CALM || this.ph[i] !== 0 || this.world.bOf[this.node[i]] >= 0) continue; const d = Math.hypot(this.x[i] - x, this.z[i] - z); if (d < maxDist && d > 12) c.push([d * (0.7 + 0.6 * this.rng.next()), i, d]); }
+    if (!c.length) return 0; c.sort((a, b) => a[0] - b[0]); const n = this.world.nodeAt(x, z), s = this._noiseSlot({ x, y: this.nav.groundY(n, x, z), z, node: n, relay: false, slot: -1, gen: 0, src: -1 }); let k = 0;
+    for (const [, i, d] of c) { if (k >= max) break; k++; this.target[i] = -1; this.heat[i] = 0.2; this._join(i, s); this.spread[i] = this.rng.next() * 18; this.until[i] = this.now + 60 + d / 0.5; this._rouse(i, this.rng.range(0.5, 12), Math.atan2(x - this.x[i], z - this.z[i])); }
+    return k;
+  },
+  /** calm -> aroused: the only transition that moans, which is what makes excitement percolate */
+  _rouse(i, delay, face) {
+    this._activate(i); this.mode[i] = TURN; this.state[i] = ZS.ALERT; this.wakeT[i] = this.now + delay; this.gx[i] = face; this.hasGoal[i] = 0; this.stuckT[i] = this.now + 1;
+    if (this.heat[i] > 0.24 && this.now > this.moanCd[i]) this.moanT[i] = this.now + this.rng.range(0.6, 4);
+    const b = this.world.bOf[this.node[i]];
+    if (b >= 0) { if (this.now - this.bLastAwake[b] > 15) this.bRelease[b] = this.now + (this.bPresent[b] > 25 ? this.rng.range(2.4, 3.8) : 0.6); this.bLastAwake[b] = this.now; }
+  },
+  _noiseSlot(o) {
+    if (o.relay && o.slot >= 0) { const s = this.slots[o.slot]; if (s.used && s.gen === o.gen) return s; }
+    const f = this.nav.floor(o.node), b = this.world.bOf[o.node];
+    for (const s of this.slots) if (s.used && !s.actor) {
+      const d = Math.hypot(s.x - o.x, s.z - o.z), same = s.b === b && this.nav.floor(s.node) === f;
+      if ((same && d < 10) || (o.src >= 0 && s.src === o.src && d < 40)) { if (d > 2 || !same) this._place(s, o.x, o.y, o.z, o.node); s.lastUse = this.now; return s; }
+    }
+    const s = this._newSlot(false, o.x, o.y, o.z, o.node); s.src = o.src; return s;
+  },
+  _moan(i) {
+    if (this.moanTokens < 1) { this.moanT[i] = this.now + this.rng.range(0.2, 0.9); return; }
+    this.moanTokens--; this.moanT[i] = 0; this.moanCd[i] = this.now + this.rng.range(9, 20);
+    const run = this.type[i] === ZT.RUNNER; this._relay(i, run ? NOISE.scream : NOISE.moan, run ? 'scream' : 'moan');
+    this.on('moan', { x: this.x[i], y: this.y[i], z: this.z[i], n: 1, scream: run });
+  },
+
+  // --- sight, driven from the actors so sleeping zombies cost nothing
+  _look() {
+    for (const r of this.actorList) {
+      if (this.now < r.lookT) continue; r.lookT = this.now + 0.25; if (!r.visible) continue;
+      const lit = r.light > 0 && this.night > 0.2; let range = 34 * (r.crouch ? 0.5 : 1) * (r.speed > 4 ? 1.3 : r.speed < 0.3 ? 0.75 : 1) * (1 - 0.6 * this.night); if (lit) range = Math.max(range, 34 + 26 * this.night);
+      const R = range * 1.25, S = this.sp, bA = this.world.bOf[r.node], fA = this.nav.floor(r.node); let quota = 26, fresh = false;
+      const a0 = Math.max(0, Math.floor((r.x - R + HALF) / CH)), a1 = Math.min(CHN - 1, Math.floor((r.x + R + HALF) / CH)), b0 = Math.max(0, Math.floor((r.z - R + HALF) / CH)), b1 = Math.min(CHN - 1, Math.floor((r.z + R + HALF) / CH));
+      for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) for (let i = S.cHead[b * CHN + a]; i >= 0 && quota > 0 && this.rays > 0; i = S.cNext[i]) {
+        const on = this.mode[i] >= SEEK && this.target[i] === r.id; if (on && fresh) continue;
+        const dx = r.x - this.x[i], dz = r.z - this.z[i], d = Math.sqrt(dx * dx + dz * dz), eff = range * (this.state[i] === ZS.DORMANT ? 0.4 : this.mode[i] === CALM ? 0.8 : 1.25); if (d > eff) continue;
+        const n = this.node[i]; if (bA >= 0 && this.world.bOf[n] === bA && this.nav.floor(n) !== fA) continue;
+        const dot = (Math.sin(this.yaw[i]) * dx + Math.cos(this.yaw[i]) * dz) / (d || 1), close = d < (r.crouch ? 1.2 : 2.6);
+        if (!close && dot < (this.mode[i] === CALM ? 0.1 : -0.35)) continue;
+        if (this.mode[i] === CALM && this.rng.next() > 0.12 + 1.2 * (1 - d / eff)) continue;
+        // someone already busy with a nearer, freshly seen actor keeps to it
+        if (this.target[i] >= 0 && !on) { const o = this.actors.get(this.target[i]); if (o && this.now - o.seenT < 1.5 && Math.hypot(o.x - this.x[i], o.z - this.z[i]) < d * 1.3) continue; }
+        quota--; this.rays--; const ey = this.y[i] + (this.type[i] === ZT.CRAWLER ? 0.45 : 1.55), ty = r.y + (r.crouch ? 0.8 : 1.45);
+        if (this.world.raycast(this.x[i], ey, this.z[i], r.x, ty, r.z) < 0.999) continue;
+        fresh = true; r.lx = r.x; r.ly = r.y; r.lz = r.z; r.ln = r.node; r.seenT = this.now; this._spot(i, r, dx, dz);
+      }
+    }
+  },
+  _spot(i, r, dx, dz) {
+    const calm = this.mode[i] === CALM; if (this.target[i] !== r.id) { this.target[i] = r.id; this.hasGoal[i] = 0; }
+    this.heat[i] = 1; this.until[i] = this.now + 30; this._join(i, this._actorSlot(r));
+    if (calm) this._rouse(i, this.rng.range(0.15, 0.7), Math.atan2(dx, dz)); else if (this.mode[i] !== TURN) this.mode[i] = SEEK;
+    if (!calm && this.moanT[i] === 0 && this.now > this.moanCd[i]) this.moanT[i] = this.now + this.rng.range(0.5, 5); // it can see you: it calls the others
+  },
+
+  // --- a building's share of aroused residents. Runs 4x a second
+  _agitate() {
+    const A = this.bAwake, P = this.bPresent; A.fill(0);
+    for (let k = 0; k < this.actN; k++) { const i = this.act[k]; if (this.mode[i] === CALM) continue; const b = this.world.bOf[this.node[i]]; if (b >= 0) A[b]++; }
+    if (this.tickN % 20 === 0) { P.fill(0); for (let i = 0; i < this.count; i++) if (this.state[i] !== ZS.DEAD) { const b = this.world.bOf[this.node[i]]; if (b >= 0) P[b]++; } }
+    for (let b = 0; b < A.length; b++) {
+      if (A[b]) this.bLastAwake[b] = this.now; else if (this.bSent[b] === 0) continue;
+      let v = A[b] >= 3 ? Math.min(1, A[b] / Math.max(12, P[b] * 0.8)) : 0; v = Math.round(v * 20) / 20;
+      if (Math.abs(v - this.bSent[b]) < 0.1 && !(v === 0 && this.bSent[b] > 0)) continue; if (this.now - this.bSentT[b] < 0.5) continue;
+      this.bSent[b] = v; this.bSentT[b] = this.now; this.on('agitation', { b, level: v, count: A[b] });
+    }
+  },
+};
+export { SEARCH };
