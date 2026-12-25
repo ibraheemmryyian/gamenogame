@@ -1,0 +1,7 @@
+node_modules/
+dist/
+assets-src/
+client/public/assets/
+save/
+.remember/
+*.log

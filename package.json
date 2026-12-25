@@ -1,0 +1,25 @@
+{
+  "name": "hush",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Open-world multiplayer zombie survival where noise is the enemy",
+  "scripts": {
+    "assets": "node tools/fetch-assets.mjs && node tools/build-humans.mjs && node tools/build-props.mjs",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "dev": "node server/index.js --dev",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.6"
+  }
+}
