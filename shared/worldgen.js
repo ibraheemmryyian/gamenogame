@@ -97,7 +97,7 @@ export function generateWorld(seed) {
   { const s = S('lumber'); add('barn', s.x - 20, s.z - 20, 20, 13, 1, 2, 'lumber'); add('cabin', s.x + 10, s.z + 8, 9, 7, 1, 3, 'lumber'); }
   { const s = S('farm'); add('house', s.x - 30, s.z - 30, 16, 11, 2, 2, 'farm'); add('barn', s.x + 6, s.z - 28, 22, 14, 1, 2, 'farm'); add('barn', s.x + 10, s.z + 12, 18, 12, 1, 3, 'farm'); }
   { const s = S('camp'); add('cabin', s.x - 18, s.z - 14, 8, 7, 1, 2, 'camp'); add('cabin', s.x + 2, s.z - 16, 8, 7, 1, 2, 'camp'); add('cabin', s.x + 6, s.z + 8, 9, 7, 1, 0, 'camp'); }
-  for (const id of ['gas1', 'gas2']) { const s = S(id); add('gas', s.x - 8, id === 'gas1' ? s.z - 20 : s.z - 6, 14, 9, 1, 2, id); }
+  for (const id of ['gas1', 'gas2']) { const s = S(id); add('gas', s.x - 8, id === 'gas1' ? s.z + 4 : s.z - 6, 14, 9, 1, id === 'gas1' ? 0 : 2, id); }
   // lone cabins in the woods
   for (const [x, z] of [[160, 560], [520, 160], [1120, 180], [1360, 720], [1080, 1010], [640, 1130], [1060, 1380], [180, 1180], [1390, 1330]]) {
     const y = Math.max(4, natural(x, z)); flat(x - 9, z - 9, x + 9, z + 9, 16, y); add('cabin', x - 4, z - 4, 8, 7, 1, rng.int(0, 3), 'cabin');
@@ -117,8 +117,8 @@ export function generateWorld(seed) {
   roads.push({ kind: 'highway', half: 5, pts: [[804, cs], [804, 1220], [780, 1380], [790, 1536]] });
   roads.push({ kind: 'dirt', half: 2.5, pts: [[330, 770], [340, 880], [310, 958], [294, 960]] });
   roads.push({ kind: 'dirt', half: 2.5, pts: [[200, 760], [170, 600], [230, 420], [300, 330]] });
-  roads.push({ kind: 'dirt', half: 2.5, pts: [[804, 1235], [840, 1270], [870, 1300]] });
-  roads.push({ kind: 'dirt', half: 2.5, pts: [[780, 1380], [640, 1440], [450, 1410], [330, 1340]] });
+  roads.push({ kind: 'dirt', half: 2.5, pts: [[804, 1235], [824, 1294], [866, 1300]] });
+  roads.push({ kind: 'dirt', half: 2.5, pts: [[780, 1380], [640, 1440], [450, 1410], [354, 1352]] });
   roads.push({ kind: 'dirt', half: 3, pts: [[1130, 670], [1150, 500], [1180, 340], [1234, 330]] });
   roads.push({ kind: 'dirt', half: 3.5, pts: [[1130, 670], [1140, 900], [1150, 1090], [1194, 1130]] });
 
