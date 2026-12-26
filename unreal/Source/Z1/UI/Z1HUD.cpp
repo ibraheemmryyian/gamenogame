@@ -1,0 +1,522 @@
+#include "UI/Z1HUD.h"
+#include "UI/Z1Menus.h"
+#include "UI/Z1SettingsSubsystem.h"
+#include "Core/Z1Coords.h"
+#include "Core/Z1GameSubsystem.h"
+#include "Core/Z1ModuleActor.h"
+#include "Core/Z1PlayerPawnBase.h"
+
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "CanvasItem.h"
+#include "Components/InputComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Rendering/SlateRenderer.h"
+#include "Styling/CoreStyle.h"
+
+namespace Z1HudStyle
+{
+	static FLinearColor Srgb(uint8 R, uint8 G, uint8 B, float A = 1.f) { FLinearColor C = FLinearColor::FromSRGBColor(FColor(R, G, B)); C.A = A; return C; }
+	static FLinearColor Chalk(float A = 1.f) { return Srgb(0xe4, 0xe4, 0xd6, A); }
+	static FLinearColor Dim(float A = 1.f) { return Srgb(0xb3, 0xb5, 0xa4, A); }
+	static FLinearColor Tape(float A = 1.f) { return Srgb(0xc0, 0xaa, 0x70, A); }
+	static FLinearColor Red(float A = 1.f) { return Srgb(0xef, 0x7a, 0x63, A); }
+	static FLinearColor Warn(float A = 1.f) { return Srgb(0xf0, 0x8a, 0x76, A); }
+	static FLinearColor Amber(float A = 1.f) { return Srgb(0xe8, 0xc1, 0x8a, A); }
+	static FLinearColor Shade(float A = 0.6f) { return Srgb(12, 14, 10, A); }
+	static FString Str(const std::string& S) { return UTF8_TO_TCHAR(S.c_str()); }
+}
+
+void AZ1HUD::BeginPlay()
+{
+	Super::BeginPlay();
+	APlayerController* PC = GetOwningPlayerController();
+	UZ1SettingsSubsystem* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UZ1SettingsSubsystem>() : nullptr;
+	if (Settings) Settings->Apply();
+
+	if (GEngine && GEngine->GameViewport)
+	{
+		SAssignNew(Menus, SZ1Menus, Settings);
+		TWeakObjectPtr<AZ1HUD> Self(this);
+		Menus->OnScreen = [Self](EZ1Screen Screen)
+		{
+			APlayerController* Player = Self.IsValid() ? Self->GetOwningPlayerController() : nullptr;
+			if (!Player) return;
+			if (Screen == EZ1Screen::None)
+			{
+				Player->SetShowMouseCursor(false);
+				Player->SetInputMode(FInputModeGameOnly());
+			}
+			else
+			{
+				Player->SetShowMouseCursor(Screen != EZ1Screen::Chat);
+				FInputModeUIOnly Mode;
+				Mode.SetWidgetToFocus(Self->Menus);
+				Player->SetInputMode(Mode);
+			}
+		};
+		Menus->OnQuit = [Self]()
+		{
+			if (Self.IsValid()) UKismetSystemLibrary::QuitGame(Self.Get(), Self->GetOwningPlayerController(), EQuitPreference::Quit, false);
+		};
+		Menus->OnChat = [Self](const FString& Line)
+		{
+			UZ1GameSubsystem* Game = Self.IsValid() ? Self->Session() : nullptr;
+			if (!Game) return;
+			const TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+			Body->SetStringField(TEXT("text"), Line);
+			if (!Game->Send(TEXT("chat"), Body)) Self->Toast(TEXT("Not connected"), TEXT("bad"));
+		};
+		Menus->OnRespawn = [Self](const FString& Where)
+		{
+			UZ1GameSubsystem* Game = Self.IsValid() ? Self->Session() : nullptr;
+			if (!Game) return;
+			const TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+			Body->SetStringField(TEXT("at"), Where);
+			Game->Send(TEXT("respawn"), Body);
+		};
+		GEngine->GameViewport->AddViewportWidgetContent(Menus.ToSharedRef(), 20);
+	}
+
+	if (PC)
+	{
+		EnableInput(PC);
+		if (InputComponent)
+		{
+			InputComponent->BindAction(TEXT("Pause"), IE_Pressed, this, &AZ1HUD::TogglePause);
+			InputComponent->BindAction(TEXT("Chat"), IE_Pressed, this, &AZ1HUD::OpenChat);
+		}
+	}
+
+	if (UZ1GameSubsystem* Game = Session())
+	{
+		Game->OnMessage.AddUObject(this, &AZ1HUD::HandleMessage);
+		Game->OnToast.AddUObject(this, &AZ1HUD::HandleToast);
+		Game->Net()->OnStatus.AddUObject(this, &AZ1HUD::HandleStatus);
+		Game->Net()->OnZombies.AddUObject(this, &AZ1HUD::HandleZombies);
+		Game->Net()->OnSwarm.AddUObject(this, &AZ1HUD::HandleSwarm);
+	}
+}
+
+UZ1GameSubsystem* AZ1HUD::Session() const { return UZ1GameSubsystem::Get(this); }
+
+// state the server and the player own, read once a frame
+void AZ1HUD::Pull()
+{
+	UZ1GameSubsystem* Game = Session();
+	if (!Game) return;
+	const FJsonObject& Server = *Game->You;
+	auto Read = [&Server](const TCHAR* Key, double& Out) { double V = 0; if (Server.TryGetNumberField(Key, V)) Out = V; };
+	Read(TEXT("hp"), You.Hp);
+	Read(TEXT("food"), You.Food);
+	Read(TEXT("water"), You.Water);
+	Read(TEXT("infection"), You.Infection);
+	Read(TEXT("bleed"), You.Bleed);
+	Read(TEXT("weight"), You.Weight);
+	Read(TEXT("stamina"), You.Stamina);
+	Read(TEXT("loudness"), You.Loudness);
+	double Number = -1;
+	Read(TEXT("slot"), Number);
+	Slot = static_cast<int32>(Number);
+	Number = 0;
+	Read(TEXT("reserve"), Number);
+	Reserve = static_cast<int32>(Number);
+	Number = 0;
+	Read(TEXT("ammo"), Number);
+	Ammo = static_cast<int32>(Number);
+
+	// inv = [[id, n, meta] or null, ...]
+	Inventory.clear();
+	bSuppressed = false;
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (Server.TryGetArrayField(TEXT("inv"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *List)
+		{
+			z1::hud::Slot Cell;
+			if (Value.IsValid() && Value->Type == EJson::Array)
+			{
+				const TArray<TSharedPtr<FJsonValue>>& Parts = Value->AsArray();
+				if (Parts.Num() >= 2)
+				{
+					Cell.Id = TCHAR_TO_UTF8(*Parts[0]->AsString());
+					Cell.Count = static_cast<int>(Parts[1]->AsNumber());
+				}
+				if (Parts.Num() >= 3 && static_cast<int32>(Inventory.size()) == Slot && Parts[2].IsValid() && Parts[2]->Type == EJson::Object)
+				{
+					Parts[2]->AsObject()->TryGetBoolField(TEXT("sup"), bSuppressed);
+					double Sup = 0;
+					if (Parts[2]->AsObject()->TryGetNumberField(TEXT("sup"), Sup)) bSuppressed = Sup != 0;
+				}
+			}
+			Inventory.push_back(Cell);
+		}
+	}
+
+	// the player folder knows what is actually in your hands; without it, the belt slot says
+	Item.clear();
+	bAim = false;
+	if (Game->LocalPlayer.IsValid())
+	{
+		Item = TCHAR_TO_UTF8(*Game->LocalPlayer->GetHeldItem());
+		bAim = Game->LocalPlayer->IsAiming();
+		Ammo = Game->LocalPlayer->GetAmmo();
+	}
+	else if (Slot >= 0 && Slot < static_cast<int32>(Inventory.size())) Item = Inventory[Slot].Id;
+
+	FZ1Prompt Offer;
+	const bool bOffer = Game->Prompt(Offer);
+	PromptText = bOffer ? Offer.Text : FString();
+	PromptHold = bOffer ? Offer.Progress : -1.f;
+
+	AwakeNear = NearAwake;
+	AwakeFar = FarAwake + SwarmAwake;
+}
+
+void AZ1HUD::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message)
+{
+	UZ1GameSubsystem* Game = Session();
+	if (!Game) return;
+	auto Number = [&Message](const TCHAR* Key, double Fallback) { double V = Fallback; Message->TryGetNumberField(Key, V); return V; };
+	auto String = [&Message](const TCHAR* Key) { FString V; Message->TryGetStringField(Key, V); return V; };
+	if (Type == TEXT("sound"))
+	{
+		const FVector Me = Game->ViewerGamePos();
+		Heard(String(TEXT("k")), Number(TEXT("r"), 0), Number(TEXT("x"), 0), Number(TEXT("z"), 0), Me.X, Me.Z, static_cast<int32>(Number(TEXT("by"), -2)) == Game->MyId);
+	}
+	else if (Type == TEXT("chat")) Say(String(TEXT("from")), String(TEXT("text")));
+	else if (Type == TEXT("hurt")) Hurt(Number(TEXT("dx"), 0), Number(TEXT("dz"), 0), Number(TEXT("dmg"), 0));
+	else if (Type == TEXT("dead") && Menus.IsValid())
+	{
+		Menus->ShowDeath(Number(TEXT("days"), 0), String(TEXT("by")), static_cast<int32>(Number(TEXT("kills"), 0)));
+	}
+	else if (Type == TEXT("spawned") && Menus.IsValid() && Menus->Current() == EZ1Screen::Death) Menus->Show(EZ1Screen::None);
+}
+
+void AZ1HUD::HandleToast(const FString& Value, const FString& Tone) { Toast(Value, Tone == TEXT("warn") ? FString(TEXT("bad")) : Tone); }
+
+void AZ1HUD::HandleStatus(const FString& State, const FString& Detail)
+{
+	if (State == TEXT("joined")) { NetText.Reset(); Toast(TEXT("Connected")); }
+	else if (State == TEXT("lost")) { NetText = TEXT("Offline"); Toast(TEXT("Connection lost, trying again"), TEXT("bad")); }
+	else if (State == TEXT("refused"))
+	{
+		NetText = TEXT("Offline");
+		if (Menus.IsValid()) Menus->ShowNotice(TEXT("The server said no"), Detail);
+	}
+	else NetText = TEXT("Connecting");
+}
+
+// how many are awake out there: what the threat word is made of
+void AZ1HUD::HandleZombies(const z1::ZombieSnapshot& Snapshot)
+{
+	if (!Snapshot.Full) return;
+	const UZ1GameSubsystem* Game = Session();
+	if (!Game) return;
+	const FVector Me = Game->ViewerGamePos();
+	NearAwake = FarAwake = 0;
+	for (const z1::ZombieRec& R : Snapshot.List)
+	{
+		if (R.State < 2 || R.State == 9) continue;
+		if (FMath::Square(R.X - Me.X) + FMath::Square(R.Z - Me.Z) < 60.0 * 60.0) ++NearAwake;
+		else ++FarAwake;
+	}
+}
+
+void AZ1HUD::HandleSwarm(const z1::SwarmFrame& Frame)
+{
+	SwarmAwake = 0;
+	for (const z1::SwarmCell& Cell : Frame.Cells) SwarmAwake += Cell.Awake;
+}
+
+void AZ1HUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Menus.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Menus.ToSharedRef());
+	Menus.Reset();
+	Super::EndPlay(Reason);
+}
+
+void AZ1HUD::TogglePause()
+{
+	if (Menus.IsValid()) Menus->Show(Menus->Current() == EZ1Screen::None ? EZ1Screen::Pause : EZ1Screen::None);
+}
+
+void AZ1HUD::OpenChat()
+{
+	if (Menus.IsValid() && Menus->Current() == EZ1Screen::None) Menus->Show(EZ1Screen::Chat);
+}
+
+float AZ1HUD::ServerYaw() const
+{
+	const APlayerController* PC = GetOwningPlayerController();
+	const UZ1GameSubsystem* Game = Session();
+	if (Game && Game->LocalPlayer.IsValid()) return static_cast<float>(Game->LocalPlayer->GetGameYaw());
+	return PC ? static_cast<float>(Z1Coords::YawToGame(PC->GetControlRotation().Yaw)) : 0.f;
+}
+
+void AZ1HUD::Heard(const FString& Kind, float Radius, float X, float Z, float MeX, float MeZ, bool bMine)
+{
+	z1::hud::HeardSound M;
+	M.Kind = TCHAR_TO_UTF8(*Kind);
+	M.Radius = Radius; M.X = X; M.Z = Z;
+	Model.Heard(M, MeX, MeZ, bMine);
+}
+
+void AZ1HUD::Toast(const FString& Value, const FString& Tone) { Model.Toast(TCHAR_TO_UTF8(*Value), TCHAR_TO_UTF8(*Tone)); }
+void AZ1HUD::Say(const FString& From, const FString& Value) { Model.Say(TCHAR_TO_UTF8(*From), TCHAR_TO_UTF8(*Value)); }
+void AZ1HUD::Hurt(float Dx, float Dz, float Damage) { Model.Hurt(ServerYaw(), Dx, Dz, Damage); }
+
+FSlateFontInfo AZ1HUD::Font(float Pixels, bool bStencil) const
+{
+	return FCoreStyle::GetDefaultFontStyle(bStencil ? "Bold" : "Regular", FMath::RoundToInt(Pixels * 0.75f));
+}
+
+FVector2D AZ1HUD::Measure(const FString& Value, const FSlateFontInfo& Info) const
+{
+	if (!FSlateApplication::IsInitialized()) return FVector2D::ZeroVector;
+	return FVector2D(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Value, Info));
+}
+
+// Align: 0 = X is the left edge, 0.5 = centre, 1 = right edge
+void AZ1HUD::Text(const FString& Value, float X, float Y, float Pixels, const FLinearColor& Color, float Align, bool bStencil)
+{
+	if (Value.IsEmpty() || !Canvas) return;
+	const FSlateFontInfo Info = Font(Pixels, bStencil);
+	const float Left = Align > 0 ? X - Measure(Value, Info).X * Align : X;
+	FCanvasTextItem Glyphs(FVector2D(Left, Y), FText::FromString(Value), Info, Color);
+	Glyphs.EnableShadow(Z1HudStyle::Shade(0.9f * Color.A));
+	Canvas->DrawItem(Glyphs);
+}
+
+void AZ1HUD::DrawHUD()
+{
+	Super::DrawHUD();
+	if (!Canvas) return;
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float U = FMath::Clamp(W * 0.005f + H * 0.0078f, 13.f, 27.f);
+	Pull();
+	Model.Step(GetWorld()->GetDeltaSeconds(), ServerYaw(), static_cast<float>(You.Loudness));
+
+	// low health closes in from the edges; being hit flashes
+	const float Blood = FMath::Max(0.f, 1.f - static_cast<float>(You.Hp) / 62.f) * 0.5f + Model.Flash * 0.4f;
+	if (Blood > 0.01f)
+	{
+		for (int32 I = 0; I < 4; ++I)
+		{
+			const float D = U * 2.f * (I + 1);
+			const FLinearColor C = Z1HudStyle::Srgb(110, 12, 8, Blood * (0.45f - I * 0.09f));
+			Rect(0, D - U * 2, W, U * 2, C); Rect(0, H - D, W, U * 2, C);
+			Rect(D - U * 2, D, U * 2, H - 2 * D, C); Rect(W - D, D, U * 2, H - 2 * D, C);
+		}
+	}
+	DrawCompass(W, U);
+	DrawNoise(W, H, U);
+	DrawLeft(H, U);
+	DrawBelt(W, H, U);
+	DrawCentre(W, H, U);
+
+	float Y = U * 1.7f;
+	for (const z1::hud::Line& T : Model.Toasts)
+	{
+		const float Alpha = FMath::Clamp(static_cast<float>(6.0 - (Model.Time - T.Born)), 0.f, 1.f);
+		Rect(U * 1.7f, Y, 3, U * 1.2f, T.Bad ? Z1HudStyle::Red(Alpha) : (T.Good ? Z1HudStyle::Tape(Alpha) : Z1HudStyle::Dim(Alpha)));
+		Text(Z1HudStyle::Str(T.Text), U * 2.4f, Y, U, Z1HudStyle::Chalk(Alpha));
+		Y += U * 1.7f;
+	}
+	Text(NetText, W - U * 1.7f, U * 1.7f, U * 0.9f, Z1HudStyle::Dim(), 1.f);
+}
+
+void AZ1HUD::DrawCompass(float W, float U)
+{
+	using namespace Z1HudStyle;
+	const float Width = FMath::Min(W * 0.44f, U * 36), Left = (W - Width) / 2, Y = U * 3.4f, Span = 150;
+	auto At = [&](double Degrees) { return Left + Width / 2 + static_cast<float>(z1::hud::Turn(Model.Compass.Heading, Degrees)) / Span * Width; };
+	auto Edge = [&](float X) { return FMath::Clamp(FMath::Min(X - Left, Left + Width - X) / (Width * 0.16f), 0.f, 1.f); };
+	for (int32 D = 0; D < 360; D += 15)
+	{
+		if (D % 90 == 0) continue;
+		const float X = At(D);
+		if (X < Left || X > Left + Width) continue;
+		const float Tick = (D % 45 == 0 ? 0.5f : 0.3f) * U;
+		Rect(X, Y - Tick, 1.5f, Tick, Chalk(Edge(X) * 0.85f));
+	}
+	const TCHAR* const Points[] = {TEXT("N"), TEXT("E"), TEXT("S"), TEXT("W")};
+	for (int32 I = 0; I < 4; ++I)
+	{
+		const float X = At(I * 90);
+		if (X >= Left && X <= Left + Width) Text(Points[I], X, Y - U * 1.2f, U * 1.25f, Chalk(Edge(X)), 0.5f, true);
+	}
+	const float Mid = Left + Width / 2, Top = U * 1.5f;
+	DrawLine(Mid - U * 0.3f, Top, Mid, Top + U * 0.45f, Chalk(), 2);
+	DrawLine(Mid, Top + U * 0.45f, Mid + U * 0.3f, Top, Chalk(), 2);
+
+	TArray<FVector2D> Used;   // label centre and width, so names don't pile up
+	for (auto It = Model.Compass.Marks.rbegin(); It != Model.Compass.Marks.rend(); ++It)
+	{
+		const z1::hud::CompassMark& M = *It;
+		const float Age = static_cast<float>(Model.Compass.Time - M.Born);
+		const float Alpha = FMath::Min(1.f, (static_cast<float>(z1::hud::CompassModel::Life(M)) - Age) / 2.f);
+		const float X = FMath::Clamp(At(M.Degrees), Left + Width * 0.06f, Left + Width * 0.94f);
+		const float S = (0.25f + 0.45f * FMath::Exp(-Age * 5)) * U;
+		const FLinearColor Color = M.Strong ? Red(Alpha) : Chalk(Alpha);
+		DrawLine(X - S, Y + U * 0.3f, X, Y + U * 0.3f + S, Color, 2.4f);
+		DrawLine(X, Y + U * 0.3f + S, X + S, Y + U * 0.3f, Color, 2.4f);
+		const FString Name = Str(M.Label + ", " + z1::hud::Roughly(M.Distance));
+		const float Size = static_cast<float>(Measure(Name, Font(U * 0.8f)).X);
+		bool bClash = false;
+		for (const FVector2D& E : Used) if (FMath::Abs(E.X - X) < (E.Y + Size) / 2 + 8) { bClash = true; break; }
+		if (bClash) continue;
+		Used.Emplace(X, Size);
+		Text(Name, X, Y + U * 1.2f, U * 0.8f, Color, 0.5f);
+	}
+}
+
+void AZ1HUD::DrawNoise(float W, float H, float U)
+{
+	using namespace Z1HudStyle;
+	const float Width = FMath::Min(W * 0.44f, U * 40), Mid = W / 2, Half = Width / 2 - 4;
+	const float Base = H - U * 5.f, Height = U * 2.6f;
+	const double Phase = Model.Strip.Time;
+	const FLinearColor LineColor = Model.Loud >= 100 ? Red() : Chalk();
+	// metre marks
+	for (const int32 M : {10, 50, 150, 400})
+	{
+		for (const float Side : {-1.f, 1.f})
+		{
+			const float X = Mid + Side * static_cast<float>(z1::hud::StripPos(M)) * Half;
+			Rect(X, Base - 4, 1, 8, Chalk(0.55f));
+			Text(FString::FromInt(M), X, Base + U * 1.3f, U * 0.75f, Chalk(0.55f), 0.5f);
+		}
+	}
+	FVector2D Last(Mid - Half, Base);
+	for (float X = -Half; X <= Half; X += 3.f)
+	{
+		const float Uu = FMath::Abs(X) / Half, A = Model.Strip.Amplitude(Uu), K = Uu * 145;
+		const float Wobble = FMath::Sin(K + 1.7f * FMath::Sin(K * 0.37f)) * 0.62f + FMath::Sin(K * 2.31f + 4) * 0.38f;
+		const FVector2D Point(Mid + X, Base + Wobble * FMath::Sin(static_cast<float>(Phase * 26) - Uu * 60) * A * Height + FMath::Sin(X * 0.021f + 3) * 0.7f);
+		if (X > -Half) DrawLine(Last.X, Last.Y, Point.X, Point.Y, LineColor, 1.7f);
+		Last = Point;
+	}
+	const int32 Shown = Model.Loud < 1 ? 0 : FMath::RoundToInt(Model.Loud);
+	Text(FString::Printf(TEXT("%d m"), Shown), Mid, Base - Height - U * 2.4f, U * 2.3f, Shown >= 100 ? Warn() : Chalk(Shown < 3 ? 0.55f : 1.f), 0.5f, true);
+
+	const z1::hud::Threat T = z1::hud::ThreatLevel(AwakeNear, AwakeFar, 0.0);
+	const FLinearColor ThreatColor = T.Index == 2 ? Warn() : (T.Index == 1 ? Amber() : Chalk());
+	Text(FString::Printf(TEXT("%s out there"), UTF8_TO_TCHAR(T.Word)), Mid, Base + U * 2.6f, U, ThreatColor, 0.5f);
+	if (You.Stamina < 99) Rect(Mid - Width * 0.23f, Base - Height - U * 2.8f, Width * 0.46f * static_cast<float>(You.Stamina / 100.0), 3, You.Stamina < 20 ? Red() : Chalk());
+}
+
+void AZ1HUD::DrawLeft(float H, float U)
+{
+	using namespace Z1HudStyle;
+	const std::vector<z1::hud::Vital> Vitals = z1::hud::Vitals(You);
+	float Y = H - U * 1.7f - Vitals.size() * U * 1.7f;
+	float ChatY = Y - U * 1.6f;
+	for (const z1::hud::Vital& V : Vitals)
+	{
+		const FLinearColor Color = V.Severity == 3 ? Warn() : (V.Severity == 2 ? Amber() : Chalk());
+		Text(Str(V.Text), U * 1.7f, Y, U * 1.25f, Color);
+		if (V.Value >= 0)
+		{
+			Rect(U * 8.6f, Y + U * 0.6f, U * 7, 4, Chalk(0.22f));
+			Rect(U * 8.6f, Y + U * 0.6f, U * 7 * static_cast<float>(FMath::Clamp(V.Value, 0.0, 1.0)), 4, Color);
+		}
+		Text(Str(V.Help), U * 16.4f, Y + U * 0.2f, U * 0.85f, Dim());
+		Y += U * 1.7f;
+	}
+	const bool bTyping = Menus.IsValid() && Menus->Current() == EZ1Screen::Chat;
+	for (auto It = Model.Chat.rbegin(); It != Model.Chat.rend(); ++It)
+	{
+		if (!bTyping && Model.Time - It->Born > 14) continue;
+		const FString Line = It->From.empty() ? Str(It->Text) : FString::Printf(TEXT("%s  %s"), *Str(It->From), *Str(It->Text));
+		Text(Line, U * 1.7f, ChatY, U * 0.9f, It->From.empty() ? Dim() : Chalk());
+		ChatY -= U * 1.2f;
+	}
+}
+
+void AZ1HUD::DrawBelt(float W, float H, float U)
+{
+	using namespace Z1HudStyle;
+	const float Cell = U * 3.5f, Right = W - U * 1.7f, Top = H - U * 1.7f - Cell;
+	for (int32 I = 0; I < 6; ++I)
+	{
+		const float X = Right - (6 - I) * (Cell + 4) + 4;
+		Rect(X, Top, Cell, Cell, I == Slot ? Srgb(70, 80, 64, 0.88f) : Srgb(24, 27, 21, 0.6f));
+		Rect(X, Top + Cell - 3, Cell, 3, I == Slot ? Tape() : Chalk(0.2f));
+		Text(FString::FromInt(I + 1), X + U * 0.3f, Top + U * 0.1f, U * 0.72f, Dim());
+		if (I >= static_cast<int32>(Inventory.size()) || Inventory[I].Empty()) continue;
+		const z1::data::ItemRow* Row = z1::hud::FindItem(Inventory[I].Id);
+		TArray<FString> Words;
+		FString(UTF8_TO_TCHAR(Row ? Row->Name : Inventory[I].Id.c_str())).ParseIntoArray(Words, TEXT(" "));
+		for (int32 L = 0; L < Words.Num() && L < 2; ++L) Text(Words[L], X + Cell / 2, Top + U * (1.0f + L * 0.9f), U * 0.7f, Chalk(), 0.5f);
+		if (Inventory[I].Count > 1) Text(FString::FromInt(Inventory[I].Count), X + Cell - U * 0.3f, Top + Cell - U * 1.1f, U * 0.8f, Chalk(), 1.f);
+	}
+	const z1::data::ItemRow* Held = Item.empty() ? nullptr : z1::hud::FindItem(Item);
+	FString Name = Held ? FString(UTF8_TO_TCHAR(Held->Name)) : FString(TEXT("Bare hands"));
+	if (Held && bSuppressed) Name += TEXT(", suppressed");
+	float Y = Top - U * 1.4f;
+	if (Held && std::string(Held->Kind) == "weapon")
+	{
+		Y -= U * 2.6f;
+		{
+			Text(FString::FromInt(Reserve), Right, Y + U * 2.f, U * 1.28f, Dim(), 1.f);
+			Text(FString::FromInt(Ammo), Right - U * 3.f, Y + U * 0.9f, U * 2.5f, Ammo == 0 ? Warn() : Chalk(), 1.f, true);
+		}
+	}
+	Text(Name, Right, Y - U * 0.2f, U, Chalk(), 1.f);
+}
+
+void AZ1HUD::DrawCentre(float W, float H, float U)
+{
+	using namespace Z1HudStyle;
+	const float Cx = W / 2, Cy = H / 2;
+	const bool bGun = !Item.empty() && z1::hud::FindItem(Item) && std::string(z1::hud::FindItem(Item)->Kind) == "weapon";
+	if (bDrawCrosshair)
+	{
+		const APlayerController* PC = GetOwningPlayerController();
+		const float Fov = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 90.f;
+		const float PxPerRad = Cx / FMath::Tan(FMath::DegreesToRadians(Fov / 2));
+		const float Gap = bGun ? 3.f + 0.01f * PxPerRad : 6.f;
+		if (bGun && !bAim)
+		{
+			Rect(Cx - Gap - 7, Cy - 1, 7, 2, Chalk(0.85f)); Rect(Cx + Gap, Cy - 1, 7, 2, Chalk(0.85f));
+			Rect(Cx - 1, Cy - Gap - 7, 2, 7, Chalk(0.85f)); Rect(Cx - 1, Cy + Gap, 2, 7, Chalk(0.85f));
+		}
+		Rect(Cx - 1, Cy - 1, 2, 2, Chalk(0.9f));
+	}
+	if (Model.HitTime >= 0)
+	{
+		const float Alpha = 1.f - Model.HitTime / 0.35f, In = 6, Out = Model.HitKill ? 18.f : 13.f;
+		const FLinearColor C = Model.HitKill || Model.HitHead ? Red(Alpha) : Chalk(Alpha);
+		for (const float Sx : {-1.f, 1.f}) for (const float Sy : {-1.f, 1.f}) DrawLine(Cx + Sx * In, Cy + Sy * In, Cx + Sx * Out, Cy + Sy * Out, C, 2.5f);
+	}
+	for (const auto& Arc : Model.Arcs)
+	{
+		const float Mid = FMath::DegreesToRadians(static_cast<float>(Arc.first)), Radius = U * 5;
+		const FLinearColor C = Red(FMath::Min(1.f, static_cast<float>(Arc.second)));
+		for (int32 I = -4; I < 4; ++I)
+		{
+			const float A = Mid + I * 0.09f, B = Mid + (I + 1) * 0.09f;
+			DrawLine(Cx + FMath::Sin(A) * Radius, Cy - FMath::Cos(A) * Radius, Cx + FMath::Sin(B) * Radius, Cy - FMath::Cos(B) * Radius, C, 5);
+		}
+	}
+	if (!PromptText.IsEmpty())
+	{
+		const float Y = H * 0.58f;
+		const float Size = static_cast<float>(Measure(PromptText, Font(U * 1.28f)).X);
+		const float CapWidth = U * 1.6f;
+		Rect(Cx - Size / 2 - CapWidth - 8, Y, CapWidth, U * 1.5f, Chalk());
+		Text(TEXT("E"), Cx - Size / 2 - CapWidth / 2 - 8, Y + U * 0.15f, U, Shade(1.f), 0.5f);
+		Text(PromptText, Cx, Y, U * 1.28f, Chalk(), 0.5f);
+		if (PromptHold > 0) Rect(Cx - U * 5.5f, Y + U * 1.9f, U * 11 * FMath::Min(1.f, PromptHold), 4, Tape());
+	}
+}

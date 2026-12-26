@@ -1,0 +1,315 @@
+// The plain C++ of the zombies, UI and audio folders: the horde's playback and clip choice, the HUD's
+// logic against client/src/ui/logic.js, settings, and the sound mixer. Run by unreal/Tests/run.sh.
+#include "Z1Horde.h"
+#include "Z1HudLogic.h"
+#include "Z1HudModel.h"
+#include "Z1Prefs.h"
+#include "Z1Mixer.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+static int Passed = 0, Failed = 0;
+#define OK(Cond) do { if (Cond) ++Passed; else { ++Failed; std::printf("FAIL line %d: %s\n", __LINE__, #Cond); } } while (0)
+static bool Near(double A, double B, double Eps = 1e-6) { return std::fabs(A - B) <= Eps; }
+
+static z1::ZombieRec Rec(int32_t Id, float X, float Z, uint8_t State = z1::Zs::WANDER,
+	float Speed = 0.7f, uint8_t Type = z1::Zt::WALKER, uint8_t Flags = 0)
+{
+	z1::ZombieRec R{};
+	R.Id = Id; R.X = X; R.Z = Z; R.State = State; R.Speed = Speed; R.Type = Type; R.Flags = Flags;
+	return R;
+}
+
+static void Horde()
+{
+	using namespace z1;
+	HordeSim Sim;
+	std::vector<HordeInstance> Out;
+	// a walker moving +x at 0.7 m/s, snapshots every 0.1 s
+	double Now = 10.0;
+	auto Feed = [&](int I)
+	{
+		ZombieSnapshot S;
+		S.Time = 500.0 + I * 0.1; S.Full = true;
+		S.List = {Rec(7, I * 0.07f, 5)};
+		Sim.Apply(S, Now);
+	};
+	for (int I = 0; I < 30; ++I)
+	{
+		Feed(I);
+		for (int F = 0; F < 6; ++F) { Sim.Step(1.f / 60, Now, 0, 1.6f, 0, Out); Now += 1.0 / 60; }
+	}
+	OK(Out.size() == 1 && Out[0].Id == 7);
+	OK(Out[0].X > 1.7f && Out[0].X < 2.03f);    // played 0.12 s behind the newest position
+	OK(Out[0].Clip == EZClip::Walk1 || Out[0].Clip == EZClip::Walk2 || Out[0].Clip == EZClip::Limp);
+	OK(Out[0].Lod == 0 && Out[0].CastShadow);
+
+	// running, attacking, crawling, lunging
+	auto Settle = [&](ZombieRec R, HordeSim& H, std::vector<HordeInstance>& O)
+	{
+		double T = 0;
+		for (int I = 0; I < 20; ++I)
+		{
+			ZombieSnapshot S; S.Time = I * 0.1; S.Full = true;
+			ZombieRec Moved = R; Moved.X += R.Speed * static_cast<float>(I) * 0.1f;
+			S.List = {Moved};
+			H.Apply(S, T);
+			for (int F = 0; F < 6; ++F) { H.Step(1.f / 60, T, 0, 1.6f, 0, O); T += 1.0 / 60; }
+		}
+	};
+	{ HordeSim H; std::vector<HordeInstance> O; Settle(Rec(1, 0, 3, Zs::CHASE, 5.f, Zt::RUNNER), H, O); OK(O.size() == 1 && O[0].Clip == EZClip::Run); }
+	{ HordeSim H; std::vector<HordeInstance> O; Settle(Rec(2, 0, 3, Zs::ATTACK, 0.f), H, O); OK(O[0].Clip == EZClip::Attack1 || O[0].Clip == EZClip::Attack2); }
+	{ HordeSim H; std::vector<HordeInstance> O; Settle(Rec(3, 0, 3, Zs::CHASE, 0.5f, Zt::CRAWLER), H, O); OK(O[0].Clip == EZClip::Crawl); }
+	{ HordeSim H; std::vector<HordeInstance> O; Settle(Rec(4, 0, 3, Zs::CHASE, 0.3f, Zt::WALKER, ZombieFlagLunge), H, O);
+	  const auto L = H.TakeLunges(); OK(L.size() == 1 && L[0].Id == 4); OK(H.TakeLunges().empty()); }
+
+	// death: the body falls once and stays, and a full snapshot without it doesn't remove it
+	Sim.Kill(7, 2.2f, 0, 5, 0);
+	Sim.Kill(7, 9, 9, 9, 0);
+	OK(Sim.LiveCount() == 0 && Sim.CorpseCount() == 1);
+	for (int F = 0; F < 180; ++F) { Sim.Step(1.f / 60, Now, 0, 1.6f, 0, Out); Now += 1.0 / 60; }
+	OK(Out.size() == 1 && (Out[0].Clip == EZClip::Die1 || Out[0].Clip == EZClip::Die2));
+	OK(Near(Out[0].ClipFraction, 1.0, 1e-3) && Near(Out[0].X, 2.2, 0.05) && Near(Out[0].PrevWeight, 0));
+	{
+		ZombieSnapshot S; S.Time = 600; S.Full = true; S.List = {Rec(7, 1, 1, Zs::DEAD, 0)};
+		Sim.Apply(S, Now);
+		OK(Sim.LiveCount() == 0 && Sim.CorpseCount() == 1);
+	}
+	// corpses are capped, but never removed while close
+	HordeSim Many;
+	Many.Settings().MaxCorpses = 3;
+	for (int I = 0; I < 10; ++I) Many.Kill(I, I < 5 ? 100.f + I : 2.f + I, 0, 0, 0);
+	Many.Step(0.016f, 0, 0, 1.6f, 0, Out);
+	OK(Many.CorpseCount() == 5);
+
+	// levels of detail by distance, nothing past the far limit
+	HordeSim Far;
+	ZombieSnapshot S; S.Time = 1; S.Full = true;
+	S.List = {Rec(1, 5, 0), Rec(2, 20, 0), Rec(3, 60, 0), Rec(4, 200, 0), Rec(5, 500, 0)};
+	Far.Apply(S, 1);
+	Far.Step(0.016f, 1.2, 0, 1, 0, Out);
+	OK(Out.size() == 4);
+	std::sort(Out.begin(), Out.end(), [](const HordeInstance& A, const HordeInstance& B) { return A.Id < B.Id; });
+	OK(Out[0].Lod == 0 && Out[1].Lod == 1 && Out[2].Lod == 2 && Out[3].Lod == 3 && !Out[2].CastShadow);
+	// a partial snapshot keeps the others, a full one drops them
+	ZombieSnapshot P; P.Time = 1.1; P.List = {Rec(1, 5, 0)};
+	Far.Apply(P, 1.1); OK(Far.LiveCount() == 5);
+	P.Full = true; Far.Apply(P, 1.2); OK(Far.LiveCount() == 1);
+
+	// the far crowd: budgeted, only past the radius where bodies arrive one by one
+	SwarmFrame W;
+	for (int I = 0; I < 200; ++I) W.Cells.push_back({300.f + (I % 20) * 8.f, (I / 20) * 8.f, 100, 50, 0.f, -1.f});
+	W.Cells.push_back({100, 0, 100, 0, 0, 0});
+	Far.ApplySwarm(W, 5);
+	Far.BuildCrowd(5.5, 0, 0, [](float, float) { return 2.5f; }, Out);
+	OK(Out.size() > 5000 && Out.size() <= 6200);
+	OK(std::all_of(Out.begin(), Out.end(), [](const HordeInstance& I) { return I.X > 250 && Near(I.Y, 2.5) && I.PrevRow < 0 && I.Lod == 3; }));
+}
+
+static void Timing()
+{
+	using namespace z1;
+	HordeSim Sim;
+	std::vector<HordeInstance> Out;
+	ZombieSnapshot S; S.Full = true;
+	for (int I = 0; I < 4000; ++I) S.List.push_back(Rec(I, static_cast<float>(I % 80), static_cast<float>(I / 80)));
+	double Now = 0;
+	for (int I = 0; I < 5; ++I) { S.Time = I * 0.1; Sim.Apply(S, Now); Now += 0.1; }
+	const auto Start = std::chrono::steady_clock::now();
+	for (int F = 0; F < 120; ++F) Sim.Step(1.f / 60, Now, 0, 1.6f, 0, Out);
+	const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count() / 120;
+	std::printf("horde step, 4000 live bodies: %.3f ms a frame on this cloud CPU (logic only, no drawing)\n", Ms);
+	OK(Out.size() == 4000);
+}
+
+static std::vector<std::string> Split(const std::string& S, char By)
+{
+	std::vector<std::string> Out;
+	std::stringstream In(S);
+	for (std::string Part; std::getline(In, Part, By);) Out.push_back(Part);
+	if (!S.empty() && S.back() == By) Out.emplace_back();
+	return Out;
+}
+static z1::hud::Inventory ToInv(const std::string& S)
+{
+	z1::hud::Inventory Out;
+	for (const std::string& Cell : Split(S, ','))
+	{
+		const size_t X = Cell.rfind('x');
+		if (Cell == "-") Out.push_back({});
+		else Out.push_back({Cell.substr(0, X), std::atoi(Cell.c_str() + X + 1), ""});
+	}
+	return Out;
+}
+static std::string InvText(const z1::hud::Inventory& Inv)
+{
+	std::string T;
+	for (const auto& S : Inv) T += (T.empty() ? "" : ",") + (S.Empty() ? std::string("-") : S.Id + "x" + std::to_string(S.Count));
+	return T;
+}
+
+// every row is an answer the browser build's own code gave
+static void AgainstWeb(const std::string& File)
+{
+	using namespace z1::hud;
+	std::ifstream In(File);
+	int Rows = 0;
+	for (std::string Line; std::getline(In, Line);)
+	{
+		const std::vector<std::string> C = Split(Line, '\t');
+		if (C.empty()) continue;
+		++Rows;
+		const std::string& K = C[0];
+		auto N = [&C](size_t I) { return std::atof(C[I].c_str()); };
+		if (K == "bearing") OK(Near(Bearing(N(1)), N(2), 1e-9));
+		else if (K == "turn") OK(Near(Turn(N(1), N(2)), N(3), 1e-9));
+		else if (K == "bearingTo") OK(Near(BearingTo(N(1), N(2), N(3), N(4)), N(5), 1e-9));
+		else if (K == "stripPos") OK(Near(StripPos(N(1)), N(2), 1e-12));
+		else if (K == "roughly") OK(Roughly(N(1)) == C[2]);
+		else if (K == "clock") OK(Clock(N(1)) == C[2]);
+		else if (K == "compassName") OK(CompassName(N(1)) == C[2]);
+		else if (K == "threat")
+		{
+			const Threat T = ThreatLevel(N(1), N(2), N(3));
+			OK(Near(T.Level, N(4), 1e-9) && T.Index == static_cast<int>(N(5)) && std::string(T.Word) == C[6]);
+		}
+		else if (K == "vitals")
+		{
+			You Y; Y.Hp = N(1); Y.Food = N(2); Y.Water = N(3); Y.Infection = N(4); Y.Bleed = N(5); Y.Weight = N(6);
+			std::string Ids;
+			for (const auto& V : Vitals(Y)) Ids += (Ids.empty() ? "" : ",") + V.Id;
+			OK(Ids == (C.size() > 7 ? C[7] : ""));
+		}
+		else if (K == "move")
+		{
+			const auto Got = MoveItem(ToInv(C[4]), static_cast<int>(N(1)), static_cast<int>(N(2)), static_cast<int>(N(3)));
+			OK((Got ? InvText(*Got) : std::string("illegal")) == C[5]);
+		}
+		else if (K == "weight") OK(Near(WeightOf(ToInv(C[1])), N(2), 1e-5));
+		else OK(false);
+	}
+	OK(Rows > 50);
+}
+
+static void Hud()
+{
+	using namespace z1::hud;
+	OK(PromptText("Take", "Body of a walker") == "Take the body of a walker");
+	OK(PromptText("Open", "Door") == "Open the door");
+	OK(PromptText("Search", "Abandoned car") == "Search the abandoned car");
+	OK(PromptText("", "Locked") == "Locked");
+	OK(PromptText("Climb through", "Broken window") == "Climb through the broken window");
+	OK(PromptText("Talk to", "Marta") == "Talk to Marta");
+	OK(KeyLabel("KeyW") == "W" && KeyLabel("ShiftLeft") == "Shift" && KeyLabel("Digit3") == "3");
+	OK(std::string(FindItem("rifle")->Name) == "Bolt Rifle 7.62" && !FindItem("nothing"));
+	OK(DeathHeadline(2.25) == "You lasted 2 days and 6 hours");
+	OK(DeathLine("the dead", 14) == "Killed by the dead. You put down 14 of them first.");
+
+	HudModel M;
+	M.Heard({"rifle", 260, 0, 100}, 0, 0, false);
+	OK(M.Compass.Marks.size() == 1 && M.Compass.Marks[0].Strong && Near(M.Compass.Marks[0].Degrees, 180));
+	M.Heard({"rifle", 260, 1, 101}, 0, 0, false);
+	OK(M.Compass.Marks.size() == 1);
+	M.Heard({"run", 16, 0, 0}, 0, 0, true);
+	M.Step(0.016, 0, 0);
+	OK(Near(M.Loud, 16, 0.01) && M.Strip.PulseCount() == 1);
+	for (int I = 0; I < 40; ++I) M.Step(0.1, 0, 0);
+	OK(M.Loud == 0 && M.Strip.PulseCount() == 0);
+	M.Hurt(0, 1, 0, 30);
+	OK(M.Flash > 0.5f && M.Arcs.size() == 1);
+	for (int I = 0; I < 8; ++I) M.Toast("hello");
+	OK(M.Toasts.size() == 5);
+}
+
+static void Settings()
+{
+	using namespace z1::settings;
+	Store S;
+	OK(S.Number("fov") == 70 && S.Text("view") == "third" && S.Text("quality") == "high");
+	S.Set("quality", "low");
+	OK(S.Text("shadows") == "low" && !S.Flag("ssao") && S.Number("render_scale") == 0.75);
+	OK(S.Set("fov", "wide").empty() && S.Set("nonsense", 1.0).empty());
+	OK(S.KeyFor("forward") == "KeyW" && S.KeyFor("pack") == "Tab");
+	const std::string Lost = S.Rebind("forward", "KeyE");
+	OK(Lost == "interact" && S.KeyFor("forward") == "KeyE" && S.KeyFor("interact").empty());
+	S.ResetKeys();
+	OK(S.KeyFor("forward") == "KeyW" && S.KeyFor("interact") == "KeyE");
+}
+
+static void Audio()
+{
+	using namespace z1::audio;
+	Mixer M;
+	M.Listener({0, 1.6f, 0}, "");
+	const Path A = M.PathTo({0, 1.6f, 10}, 30), B = M.PathTo({0, 1.6f, 30}, 30), C = M.PathTo({0, 1.6f, 200}, 30);
+	OK(A.Gain > B.Gain && B.Gain > C.Gain && C.Gain == 0);
+	OK(M.PathTo({0, 1.6f, 100}, 150).Tier == ETier::Far && M.PathTo({0, 1.6f, 200}, 300).Tier == ETier::Distant);
+	M.Raycast = [](const Vec3&, const Vec3&) { return 0.5f; };
+	const Path Wall = M.PathTo({0, 1.6f, 10}, 30);
+	OK(Wall.Blocked && Wall.Tier == ETier::Muffled && Wall.Gain < A.Gain);
+	M.Raycast = nullptr;
+
+	M.Play("pistol", {0, 1.6f, 900}, 30, 1);
+	OK(M.TakeCues().empty());
+	M.Sound({"car_alarm", {20, 0, 0}, 230, false});
+	M.Sound({"car_alarm", {20.2f, 0, 0.1f}, 230, false});
+	OK(M.Loops().size() == 1);
+	M.Sound({"pistol", {1, 0, 1}, 150, true});
+	M.Sound({"run", {1, 0, 1}, 16, false});
+	OK(M.TakeCues().empty());
+
+	Environment E;
+	E.Zombies = {{1, 5, 0, 0, 3, 0}, {2, 40, 0, 0, 1, 0}};
+	const HordeSummary H = SummarizeHorde(E.Zombies, {0, 0, 0});
+	OK(H.Awake == 1 && H.AwakeNear == 1 && H.Near > 0.7f);
+	E.Rain = 0.5f; E.Stamina = 10; E.Hp = 20; E.Tension = 0.5f; E.Agitation = 0.3f;
+	for (int I = 0; I < 40; ++I) M.Update(0.05, E);
+	OK(M.Beds().count("loop:horde_near") && M.Beds().count("loop:wind") && M.Beds().count("loop:rain") && M.Beds().count("loop:dread0"));
+	OK(M.Beds().at("loop:horde_near").Level > 0.05f);
+	const auto Cues = M.TakeCues();
+	auto Has = [&](const char* N) { return std::any_of(Cues.begin(), Cues.end(), [&](const Cue& Q) { return Q.Name == N; }); };
+	OK(Has("breath_in") && Has("heart"));
+
+	M.Shot("rifle");
+	OK(M.TakeCues().size() == 2 && M.DuckGain() < 0.3f);
+	M.Sound({"explosion", {3, 0, 0}, 420, false});
+	OK(M.WorldLowPassHz() < 10000 && M.RingGain() > 0);
+	for (int I = 0; I < 200; ++I) M.Update(0.05, Environment());
+	OK(M.WorldLowPassHz() > 15000 && M.DuckGain() > 0.99f);
+	M.Update(2.0, Environment());
+	OK(M.Loops().empty());
+
+	OK(VoiceToSteal({1, 0.2f, 3}, 0.5f) == 1 && VoiceToSteal({1, 2}, 0.5f) == -1);
+	// at most three zombie voices a pass, and they snarl when they first notice you
+	Mixer V;
+	Environment Calm;
+	for (uint16_t I = 0; I < 20; ++I) Calm.Zombies.push_back({I, 5.f + I, 0, 0, 1, 0});
+	V.Update(0.2, Calm); V.TakeCues();
+	for (auto& Z : Calm.Zombies) Z.State = 2;
+	V.Update(0.2, Calm);
+	int Snarls = 0;
+	for (const Cue& Q : V.TakeCues()) if (Q.Name == "z_alert") ++Snarls;
+	OK(Snarls == 3);
+}
+
+int main()
+{
+	// the cases are written fresh from the JavaScript each run; __FILE__ is absolute when run.sh builds this
+	const std::string Here = __FILE__;
+	const std::string Root = Here.substr(0, Here.rfind("/unreal/Tests/"));
+	const std::string Out = Root + "/unreal/Intermediate/z1-test";
+	const std::string Make = "mkdir -p \"" + Out + "\" && node \"" + Root + "/tools/unreal-fixtures-zombies.mjs\" \"" + Out + "\"";
+	OK(std::system(Make.c_str()) == 0);
+
+	Horde(); Timing(); AgainstWeb(Out + "/ui_cases.tsv"); Hud(); Settings(); Audio();
+	std::printf("zombies/ui/audio: %d passed, %d failed\n", Passed, Failed);
+	return Failed ? 1 : 0;
+}
