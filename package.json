@@ -12,7 +12,8 @@
     "host": "node tools/host/host.mjs",
     "registry": "node server/registry.js",
     "dev": "node server/index.js --dev",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\"",
+    "timber-spec": "node tools/timber-spec.mjs"
   },
   "engines": {
     "node": ">=22"

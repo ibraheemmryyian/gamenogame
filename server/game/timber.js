@@ -4,7 +4,7 @@ import { N, HALF, SPEED, ZS } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
 import { BUILDABLES } from '../../shared/buildables.js';
 import { ANIM } from '../../shared/protocol.js';
-import { Timber, view, viewLoose, mass, segSeg, looseEnds, cutPiece, cutOut, openingAt, R, PT, QL, HP, BLOWS, CARRY, REACH } from '../../shared/timber.js';
+import { Timber, view, viewLoose, mass, load, segSeg, looseEnds, cutPiece, cutOut, openingAt, R, PT, QL, HP, BLOWS, CARRY, REACH } from '../../shared/timber.js';
 import * as Inv from './inv.js';
 import { held, eyeY } from './combat.js';
 import { hyp } from './util.js';
@@ -40,9 +40,9 @@ export class TimberYard {
   place(p, m) {
     const c = this.carry(p), now = this.sim.clock(); if (now < (p.nextLay || 0)) return null; if (!m || typeof m !== 'object') return 'Unknown piece'; const door = m.k === 'door', P = { k: m.k, q: door ? 4 : m.q, a: m.a, b: m.b }; if (m.k === 'plank') P.u = m.u; if (door) { P.h = m.h; P.open = false; }
     const want = door ? 4 : 1, idx = []; for (let i = c.length - 1; i >= 0 && idx.length < want; i--) if (c[i].k === (door ? 'plank' : P.k) && c[i].q === P.q) idx.push(i); if (idx.length < want) return door ? 'A door takes four full planks' : 'You are not holding that'; if (this.T.pieces.size >= MAX_PIECES) return 'There is no more room for timber in this valley';
-    const why = this.T.check(P); if (why) return why; if (!this.reach(p, P.a, door ? add(P.b, [0, 1, 0], 1) : P.b, REACH)) return 'Too far away'; if (c[idx[0]].sp) P.sp = 1;
+    if (c[idx[0]].sp) P.sp = 1; const why = this.T.check(P); if (why) return why; if (!this.reach(p, P.a, door ? add(P.b, [0, 1, 0], 1) : P.b, REACH)) return 'Too far away';
     for (const a of this.sim.actors.values()) if (a.alive && !a.perch && Math.abs(a.x - P.a[0]) < 5 && Math.abs(a.z - P.a[2]) < 5 && this.T.blocksBody(P, a)) return a === p ? 'You are standing there' : 'Someone is standing there'; const h = this.sim.horde, mid = [(P.a[0] + P.b[0]) / 2, 0, (P.a[2] + P.b[2]) / 2]; let dead = false; h?.queryRadius(mid[0], mid[2], 2.4, i => { if (h.state[i] !== ZS.DEAD && this.T.blocksBody(P, { x: h.x[i], y: h.y[i], z: h.z[i] }, .2)) dead = true; }); if (dead) return 'The dead are in the way';
-    for (const i of idx) c.splice(i, 1); p.nextLay = now + .3; const q = this._add({ ...P, own: p.id }); if (!p.record.built.includes('wall')) this.sim.players.note(p, r => r.built.push('wall')); /* a wall of real logs counts on the road */ this.sim.combat.anim(p, ANIM.WORK, .5); const loud = P.k !== 'log' || (!q.up && !q.flat); this.sim.noise(mid[0], (P.a[1] + P.b[1]) / 2, mid[2], loud ? 'hammer' : 'place', { by: p.id, node: this.sim.world.groundCell(mid[0], mid[2]) }); this._steady(); this.say({ pieces: [view(q)], carry: { [p.id]: c }, why: 'place', by: p.id }); return null;
+    for (const i of idx) c.splice(i, 1); p.nextLay = now + .3; const q = this._add({ ...P, own: p.id, ...(p.crew ? { cr: p.crew } : {}) }); /* a crew member builds for the crew */ if (!p.record.built.includes('wall')) this.sim.players.note(p, r => r.built.push('wall')); /* a wall of real logs counts on the road */ this.sim.combat.anim(p, ANIM.WORK, .5); const loud = P.k !== 'log' || (!q.up && !q.flat) || q.peg; /* spiked or nailed to a house is hammered in */ this.sim.noise(mid[0], (P.a[1] + P.b[1]) / 2, mid[2], loud ? 'hammer' : 'place', { by: p.id, node: this.sim.world.groundCell(mid[0], mid[2]) }); this._steady(); this.say({ pieces: [view(q)], carry: { [p.id]: c }, why: 'place', by: p.id }); return null;
   }
   drop(p, m = {}) {
     const c = this.carry(p); if (!c.length) return 'Your hands are empty'; const n = Math.min(c.length, m.n === undefined ? (c[0].k === 'plank' ? 4 : 1) : m.n); if (!(n >= 1)) return 'Bad amount'; const fw = [Math.sin(p.yaw), 0, Math.cos(p.yaw)], out = [], fly = {};
@@ -59,7 +59,7 @@ export class TimberYard {
     const parts = q.k === 'door' ? Array.from({ length: 4 }, () => ({ k: 'plank', q: 4 })) : [item(q)], room = this.room(p, parts[0].k), keep = parts.splice(0, Math.max(0, room)), under = this._take(q), m = [(q.a[0] + q.b[0]) / 2, Math.max(q.a[1], q.b[1]), (q.a[2] + q.b[2]) / 2]; p.carry.push(...keep);
     const left = parts.map((c, i) => this._lay(c, p.x + Math.sin(p.yaw) * (.8 + i * .2), p.y + .6, p.z + Math.cos(p.yaw) * (.8 + i * .2), p.yaw + 1.57)); this.sim.combat.anim(p, ANIM.USE, .5); this.sim.noise(m[0], m[1], m[2], q.k === 'log' ? 'place' : 'hammer', { by: p.id }); this.say({ gone: [id], loose: left.map(viewLoose), carry: { [p.id]: p.carry }, why: 'take', by: p.id }); this._shake(under, 'take'); return null;
   }
-  friendly(p, q) { return !q.own || q.own === p.id || this.sim.players.allied(p.id, q.own); }
+  friendly(p, q) { const P = this.sim.players; if (q.cr && P.crews.has(q.cr)) return P.inCrew(p, q.cr); return !q.own || q.own === p.id || P.allied(p.id, q.own); } // crew wood is the crew's: not a member's who left, and never a stranger's
   door(p, id) {
     const q = this.T.pieces.get(id); if (!q || q.k !== 'door') return 'Nothing there'; if (!this.reach(p, q.a, add(q.b, [0, 1, 0], 1), 3.2)) return 'Too far away'; if (!this.friendly(p, q)) return 'It is barred from the inside';
     if (q.open) { q.open = false; const h = this.sim.horde; let who = null; for (const a of this.sim.actors.values()) if (a.alive && this.T.blocksBody(q, a)) who = 'Someone is in the doorway'; h.queryRadius((q.a[0] + q.b[0]) / 2, (q.a[2] + q.b[2]) / 2, 1.6, i => { if (h.state[i] !== ZS.DEAD && this.T.blocksBody(q, { x: h.x[i], y: h.y[i], z: h.z[i] }, .22)) who = 'The dead are in the doorway'; }); if (who) { q.open = true; return who; } } else q.open = true;
@@ -78,12 +78,13 @@ export class TimberYard {
     const at = m.at | 0; let job = null, need, spot;
     if (m.m === 'door' || m.m === 'window') { job = q && openingAt(this.T, q, q.len / 2, m.m); if (!job) return 'That wall cannot be opened there'; need = BLOWS.open; const c = job.list[0]; spot = add(c.p.a, c.p.dir, (c.from + c.to) / 2 * QL); }
     else if (m.m === 'cross') { if (at < 1 || at >= t.q) return 'Bad cut'; need = BLOWS.cross; spot = add(a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]], at / t.q); }
-    else if (m.m === 'split') { if (t.k !== 'log' || q?.up) return 'That does not split'; need = BLOWS.split; const near = hyp(a[0], a[2], p.x, p.z) < hyp(b[0], b[2], p.x, p.z) ? a : b; spot = near; } else if (m.m === 'spike') { if (!q?.up || q.k !== 'log' || q.sp) return 'That is sharp already'; need = BLOWS.spike; spot = q.b; } else return 'Bad cut';
+    else if (m.m === 'split') { if (t.k !== 'log' || q?.up) return 'That does not split'; need = BLOWS.split; const near = hyp(a[0], a[2], p.x, p.z) < hyp(b[0], b[2], p.x, p.z) ? a : b; spot = near; } else if (m.m === 'spike') { if (t.k !== 'log' || t.sp || (q && !q.up)) return 'That is sharp already'; need = BLOWS.spike; spot = q ? q.b : hyp(a[0], a[2], p.x, p.z) < hyp(b[0], b[2], p.x, p.z) ? a : b; } else return 'Bad cut';
     p.nextSwing = now + W.rate; p.stamina = Math.max(0, p.stamina - W.stamina * .7); this.sim.combat.anim(p, ANIM.MELEE, .7); this.sim.out.near(p.x, p.z, 90, { t: 'swing', id: p.id }); this.sim.noise(spot[0], spot[1], spot[2], 'chop', { by: p.id });
     const id = job ? job.list[0].p.id : t.id, key = `${m.m}:${at}`; let c = this.cuts.get(id); if (!c || c.key !== key) this.cuts.set(id, c = { key, n: 0 }); c.n++; this.sim.out.near(spot[0], spot[2], 90, { t: 'tcutfx', id, m: m.m, at, x: +spot[0].toFixed(2), y: +spot[1].toFixed(2), z: +spot[2].toFixed(2), n: c.n, of: need, by: p.id }); if (c.n < need) return null; this.cuts.delete(id);
+    if (l && m.m === 'spike') { l.sp = 1; this.say({ loose: [viewLoose(l)], why: 'spike', by: p.id }); return null; } // a stake to drive in
     if (l) { this.loose.delete(l.id); const out = cutPiece({ ...l, a, b }, m.m, at).map((o, i) => this._layEnds(o, m.m === 'split' ? (i - 1.5) * .06 : 0)); this.say({ lgone: [l.id], loose: out.map(viewLoose), why: m.m, by: p.id }); return null; }
     if (m.m === 'spike') { q.sp = 1; q.b[1] = +q.b[1].toFixed(3); this.say({ pieces: [view(q)], why: 'spike', by: p.id }); this._shake([...q.under], 'cut'); return null; }
-    const src = job ? job.list[0].p : q, own = src.own, f = src.hp / HP.log, under = this._take(src), pieces = [], loose = []; if (job) { const o = cutOut(src, job.list[0].from, job.list[0].to); for (const k of o.keep) pieces.push(this._add({ ...k, own, hp: HP.log * f })); loose.push(this._layEnds(o.out, 0, .55, p)); } else for (const o of cutPiece(src, m.m, at)) if (m.m === 'split') loose.push(this._layEnds(o)); else pieces.push(this._add({ ...o, own, hp: src.hp }));
+    const src = job ? job.list[0].p : q, own = src.own, cr = src.cr ? { cr: src.cr } : {}, f = src.hp / HP.log, under = this._take(src), pieces = [], loose = []; if (job) { const o = cutOut(src, job.list[0].from, job.list[0].to); for (const k of o.keep) pieces.push(this._add({ ...k, own, ...cr, hp: HP.log * f })); loose.push(this._layEnds(o.out, 0, .55, p)); } else for (const o of cutPiece(src, m.m, at)) if (m.m === 'split') loose.push(this._layEnds(o)); else pieces.push(this._add({ ...o, own, ...cr, hp: src.hp }));
     this.say({ gone: [src.id], pieces: pieces.map(view), loose: loose.map(viewLoose), why: job ? 'open' : m.m, by: p.id }); this._shake([...under, ...pieces.map(o => o.id)], 'cut'); return null;
   }
 
@@ -100,7 +101,7 @@ export class TimberYard {
   /** lay loose wood down on whatever is below x,y,z */
   _lay(c, x, y, z, yaw) { const l = { ...item(c), id: this.sim.id(), x, y, z, yaw, pit: 0 }; this._rest(l, x, y, z); this.loose.set(l.id, l); return l; }
   _rest(l, x, y, z) {
-    const w = this.sim.world, r = l.k === 'log' ? R : PT / 2, lim = HALF - 4, h = l.q * QL / 2; x = Math.max(-lim, Math.min(lim, x)); z = Math.max(-lim, Math.min(lim, z)); let c = w.groundCell(x, z); if (w.bOf[c] >= 0 || (w.flags[c] & 1 && !w.treeAt.has(c))) { c = this.sim.nav.free(c); if (w.bOf[c] < 0) { x = w.worldX(c); z = w.worldZ(c); } } const g = w.nodeY(c, x, z), s = this.T.surface(x, z, y + .15); l.x = x; l.z = z; if (s > g + .3 || w.bOf[c] >= 0) { l.y = Math.max(s, g) + r; l.pit = 0; return l; }
+    const w = this.sim.world, r = l.k === 'log' ? R : PT / 2, lim = HALF - 4, h = l.q * QL / 2; x = Math.max(-lim, Math.min(lim, x)); z = Math.max(-lim, Math.min(lim, z)); let c = w.groundCell(x, z); if (w.bOf[c] >= 0) c = w.nodeAt(x, z, y); else if (w.flags[c] & 1 && !w.treeAt.has(c)) { c = this.sim.nav.free(c); if (w.bOf[c] < 0) { x = w.worldX(c); z = w.worldZ(c); } } const g = w.nodeY(c, x, z), s = this.T.surface(x, z, y + .15); l.x = x; l.z = z; if (s > g + .3 || w.bOf[c] >= 0) { l.y = Math.max(s, g) + r; l.pit = 0; return l; } // indoors it lies on the floor of the storey it was dropped in
     const a = w.heightAt(x - Math.sin(l.yaw) * h, z - Math.cos(l.yaw) * h), b = w.heightAt(x + Math.sin(l.yaw) * h, z + Math.cos(l.yaw) * h); l.pit = Math.atan2(b - a, h * 2); l.y = Math.max(g, (a + b) / 2) + r - .02; return l;
   }
   _layEnds(o, side = 0, out = 0, p = null) { const dx = o.b[0] - o.a[0], dz = o.b[2] - o.a[2], flat = Math.hypot(dx, dz) > .3, yaw = flat ? Math.atan2(dx, dz) : this.sim.rng.range(0, 6.28); let x = (o.a[0] + o.b[0]) / 2, z = (o.a[2] + o.b[2]) / 2; const y = Math.max(o.a[1], o.b[1]); if (out && p) { const nx = Math.cos(yaw), nz = -Math.sin(yaw), g = (p.x - x) * nx + (p.z - z) * nz > 0 ? 1 : -1; x += nx * out * g; z += nz * out * g; } return this._lay(o, x + Math.cos(yaw) * side, y, z - Math.sin(yaw) * side, yaw); }
@@ -130,7 +131,7 @@ export class TimberYard {
   provider(base) {
     const T = this.T; return { ...base,
       edgeHp: (n, d) => T.owns(n, d) ? T.edgeHp(n, d) : base.edgeHp(n, d), edgeH: (n, d) => { const e = T.owned.get(n * 4 + d); return e ? e.h : base.edgeH(n, d); },
-      hitEdge: (n, d, dmg, id) => { if (!T.owns(n, d)) return base.hitEdge(n, d, dmg, id); const q = T.target(n, d); if (!q) return 0; if (q.sp && q.up) this.sim.horde.damage(id, 4, {}); return this.damage(q, dmg); } };
+      hitEdge: (n, d, dmg, id) => { if (!T.owns(n, d)) return base.hitEdge(n, d, dmg, id); const q = T.target(n, d); if (!q) return 0; if (q.sp) this.sim.horde.damage(id, 4, {}); return this.damage(q, dmg); } };
   }
   /** somebody on raised timber stands, for the dead, at the foot of what carries them; somebody beside a slanting wall stands on their own side of it */
   actorView(a) {
@@ -163,7 +164,7 @@ export class TimberYard {
     if (this.moved) { this.moved = false; for (const p of sim.players.all.values()) if (p.alive && !p.perch && !p.fall) { const g = sim.world.groundAt(p.node, p.x, p.z, p.y); if (p.gy - g > 1.3 && (p.connected || p.lingerUntil)) p.fall = { top: p.y, v: 0 }; else if (g < p.gy) p.gy = p.y = g; } }
     if ((this.tHp -= dt) <= 0) { this.tHp = .3; if (this.hurtHp.size) { this.say({ hp: [...this.hurtHp].map(q => [q.id, Math.round(q.hp)]) }); this.hurtHp.clear(); } }
   }
-  maxSpeed() { return SPEED.walk * 1.15; } // nobody runs with a log on the shoulder
+  maxSpeed(p) { return load(p?.carry).max; } // nobody runs with a log on the shoulder, and two are slower than one
   serialize() { return { pieces: [...this.T.pieces.values()].map(q => ({ ...view(q), hp: q.hp })), loose: [...this.loose.values()] }; }
   restore(d) {
     for (const v of d.pieces) { if (!HP[v.k] || !(mass(v) > 0)) throw new Error(`bad timber ${JSON.stringify(v).slice(0, 120)} in save`); this.T.add({ ...v }); } for (const l of d.loose) { if (!(mass(l) > 0) || !Number.isFinite(l.x + l.y + l.z)) throw new Error(`bad loose timber ${JSON.stringify(l).slice(0, 120)} in save`); this.loose.set(l.id, l); }

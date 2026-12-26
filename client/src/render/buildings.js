@@ -2,6 +2,7 @@
 // (glass, shards, doors as instances) and interiors built storey by storey near the camera.
 import * as THREE from 'three';
 import { N, HALF, FLOOR_H, WALL_T, DOOR_H, SILL_H, WIN_TOP, EDGE, NF, DX, DZ, STAIR_LEN } from '../../../shared/constants.js';
+import { baseKind } from '../../../shared/timber-world.js';
 import { RNG, hash32 } from '../../../shared/rng.js';
 import { Geo } from './geo.js';
 import { L } from './materials.js';
@@ -61,7 +62,7 @@ export class Buildings {
     const X0 = b.x - HALF, Z0 = b.z - HALF, y = b.baseY; const len = q & 1 ? b.d : b.w;
     const m = q === 2 ? [1, 0, 0, 0, 1, 0, 0, 0, 1, X0, y, Z0 + b.d] : q === 0 ? [-1, 0, 0, 0, 1, 0, 0, 0, -1, X0 + b.w, y, Z0] : q === 1 ? [0, 0, -1, 0, 1, 0, 1, 0, 0, X0 + b.w, y, Z0 + b.d] : [0, 0, 1, 0, 1, 0, -1, 0, 0, X0, y, Z0];
     const cell = s => q === 2 ? [s, b.d - 1] : q === 0 ? [b.w - 1 - s, 0] : q === 1 ? [b.w - 1, b.d - 1 - s] : [0, s];
-    return { m, len, cell, q, node: (f, s) => { const [x, z] = cell(s); return this.w.bnode(b, f, x, z); }, kind: (f, s) => { const [x, z] = cell(s); return this.w.edge(this.w.bnode(b, f, x, z), q); } };
+    return { m, len, cell, q, node: (f, s) => { const [x, z] = cell(s); return this.w.bnode(b, f, x, z); }, kind: (f, s) => { const [x, z] = cell(s); return baseKind(this.w, this.w.bnode(b, f, x, z), q); } }; // logs barring a door leave the door drawn behind them
   }
   _shell(o, lo) {
     const { b, st } = o, g = new Geo(lo ? 4096 : 32768), rng = new RNG(b.seed ^ 0x51ab), pick = st.walls[hash32(b.seed, 3) % st.walls.length];

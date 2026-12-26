@@ -15,7 +15,7 @@ export class Hud {
     const cv = () => h('canvas', { 'aria-hidden': 'true' });
     this.compassCv = cv(); this.waveCv = cv(); this.strip = new Strip(this.waveCv); this.compass = new Compass(this.compassCv);
     this.notes = h('div.notes', { role: 'status', 'aria-live': 'polite' }); this.net = h('div.netmark');
-    this.lines = h('div.chatlines'); this.chatIn = h('input', { type: 'text', maxlength: '200', placeholder: 'Say something to everyone, Enter to send', 'aria-label': 'Chat message' }); this.chat = h('div.chat', {}, this.lines, this.chatIn);
+    this.lines = h('div.chatlines'); this.chatIn = h('input', { type: 'text', maxlength: '200', placeholder: 'Say something to everyone, Enter to send. /crew to build together', 'aria-label': 'Chat message' }); this.chat = h('div.chat', {}, this.lines, this.chatIn);
     this.chatIn.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { const t = this.chatIn.value.trim(); this.chatIn.value = ''; this.openChat(false); this.onChat(t); } else if (e.key === 'Escape') { this.openChat(false); this.onChat(''); } });
     this.vitals = h('div.vitals'); this.stam = h('div.stam', { 'aria-hidden': 'true' }); this.metres = h('span.num'); this.read = h('div.read', {}, this.metres, h('small', {}, 'm')); this.out = h('div.out');
     this.loudEl = h('div.loud', { 'aria-label': 'Loudness' }, this.stam, this.read, h('div.wave', {}, this.waveCv), this.out);
