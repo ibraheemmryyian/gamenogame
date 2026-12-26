@@ -37,6 +37,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool HandleInteract(bool bPressed) override;
 	virtual bool GetPrompt(FZ1Prompt& Out) const override;
+	/** what is going on, for the map (times are world seconds) */
+	const z1::events::Store& GetStore() const { return Store; }
 
 private:
 	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);

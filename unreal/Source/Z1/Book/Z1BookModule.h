@@ -1,0 +1,131 @@
+// The field book (pack and crafting or a storage box, journal, map, road), talking and trading, and E on doors
+// and people. Rules/Z1Book.h has the rules; the server decides what actually happens.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Core/Z1ModuleActor.h"
+#include "Net/Z1NetSubsystem.h"
+#include "Rules/Z1Book.h"
+#include "Styling/SlateBrush.h"
+#include "Book/Z1Map.h"
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+#include "Z1BookModule.generated.h"
+
+class FJsonObject;
+class SBox;
+class SWidget;
+class SZ1Panel;
+class UTexture2D;
+
+UCLASS()
+class AZ1BookModule : public AZ1ModuleActor
+{
+	GENERATED_BODY()
+public:
+	// after loot: something lying on the floor is picked up before the door behind it opens
+	virtual int32 GetModuleOrder() const override { return 45; }
+	virtual void InitModule(UZ1GameSubsystem& Game) override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual bool HandleInteract(bool bPressed) override;
+	virtual bool GetPrompt(FZ1Prompt& Out) const override;
+
+private:
+	enum class EView : uint8 { None, Pack, Journal, Map, Road, Talk, Trade };
+	struct FEntry { FString Kind, Text, Note; int32 Day = 1; double Hour = 0; };
+	struct FStorage { int32 Id = 0; FString Name; bool bCorpse = false; z1::book::Inventory Store; };
+	struct FChoice { FString Id, Text, Locked; bool bLocked = false; };
+	struct FFaction { FString Name, Standing; double Rep = 0; };
+	struct FBench { double X = 0, Z = 0; };
+
+	void LoadCatalog(UZ1GameSubsystem& Game);
+	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
+	void HandleStatus(const FString& State, const FString& Detail);
+	void HandleActors(const z1::ActorSnapshot& Snapshot);
+	void HandleStruct(const FJsonObject& Struct);
+	void ReadProg(const FJsonObject& Prog);
+	void Log(const FString& Kind, const FString& Text, const FString& Note = FString());
+
+	void PressPack();
+	void PressJournal();
+	void PressMap();
+	void NoteInteract();
+	void Open(EView Next);
+	void Close(bool bSayBye = true);
+	bool HandleKey(const FKey& Key);
+	static bool IsBound(const FName Action, const FKey& Key);
+	void Send(const TCHAR* Type, const TSharedRef<FJsonObject>& Body) const;
+	void Sound(const TCHAR* Name) const;
+	z1::book::Inventory Inventory() const;
+	int32 HeldSlot() const;
+	bool NearBench() const;
+	z1::book::Reach Looking() const;
+
+	TSharedRef<SWidget> BuildBook();
+	TSharedRef<SWidget> BuildPack();
+	TSharedRef<SWidget> BuildSlots(const z1::book::Inventory& Inv, int32 From, int32 To, bool bBox);
+	TSharedRef<SWidget> BuildAbout();
+	TSharedRef<SWidget> BuildStorage();
+	TSharedRef<SWidget> BuildCraft();
+	TSharedRef<SWidget> BuildJournal();
+	TSharedRef<SWidget> BuildRoad();
+	TSharedRef<SWidget> BuildMap();
+	TSharedRef<SWidget> BuildTalk();
+	TSharedRef<SWidget> BuildTrade();
+	void Act(const std::string& Action);
+	void ClickSlot(bool bBox, int32 Index);
+	void MoveStack(int32 From, int32 To, int32 N);
+	void Transfer(bool bFromBox, int32 Index, int32 N);
+	void Pick(int32 Choice);
+	void LoadNotes();
+	void SaveNotes() const;
+	void MakeSheet();
+
+	z1::book::Catalog Catalog;
+	TArray<TPair<FString, double>> Noises;           // "What carries"
+	std::vector<std::string> Known;                  // recipes learned
+	z1::book::Record Record;
+	std::map<std::string, double> Skills;
+	TArray<FEntry> Journal;
+	TMap<int32, FString> EventTexts;
+	TMap<FString, FFaction> Factions;
+	TMap<int32, FBench> Benches;
+	TMap<int32, double> Agitation;                   // building -> level
+	std::vector<z1::book::Note> Notes;
+	uint32 NoteSeed = 0;
+	std::vector<z1::book::Person> People;
+
+	// the screen that is up
+	TSharedPtr<SZ1Panel> Panel;
+	TSharedPtr<SBox> Body;
+	EView View = EView::None;
+	bool bDirty = false, bWired = false;
+	double LastInteract = -100;
+
+	// pack
+	bool bHasBox = false;
+	FStorage Box;
+	bool bSelBox = false;
+	int32 Sel = -1, MoveFrom = -1;
+
+	// talk and trade
+	int32 Npc = 0;
+	FString NpcName, NpcText, NpcRole;
+	TArray<FChoice> Choices;
+	z1::book::Inventory Stock;
+	std::vector<double> Prices;
+	std::map<std::string, double> Buy;
+	double Credit = 0;
+	z1::book::Pile Give, Take;
+
+	// map
+	UPROPERTY() TObjectPtr<UTexture2D> Sheet;
+	FSlateBrush SheetBrush;
+	FZ1MapView MapView;
+	FString NoteDraft;
+	bool bPinned = false;
+	double PinX = 0, PinZ = 0;
+};
