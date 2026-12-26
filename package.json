@@ -9,6 +9,8 @@
     "assets:check": "node tools/check-assets.mjs",
     "build": "vite build",
     "start": "node server/index.js",
+    "host": "node tools/host/host.mjs",
+    "registry": "node server/registry.js",
     "dev": "node server/index.js --dev",
     "test": "node --test \"test/*.test.js\""
   },

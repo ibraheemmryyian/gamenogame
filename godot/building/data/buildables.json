@@ -388,7 +388,12 @@
   "tin_alarm": 60,
   "scream": 45,
   "moan": 17,
-  "body_fall": 14
+  "body_fall": 14,
+  "helicopter": 170,
+  "flare": 130,
+  "crate_pry": 26,
+  "herd": 60,
+  "siren": 200
  },
  "items": {
   "pistol": {

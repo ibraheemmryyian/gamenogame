@@ -11,3 +11,4 @@ tools/_*
 # Godot Windows build output (tools/godot/build-windows.sh)
 build/
 godot/platform/build.json
+hush.config.json

@@ -7,7 +7,7 @@ signal status(state: String, info: Dictionary)   # connecting | joined | lost | 
 signal message(type: String, msg: Dictionary)
 signal zombies(snap: Dictionary)
 signal actors(snap: Dictionary)
-signal swarm(frame: PackedByteArray)               # far-horde cells (kind 3), raw; the server doesn't send these yet
+signal swarm(frame: PackedByteArray)               # far-horde cells (SWARM, kind 3), raw: shared/protocol.js encodeSwarm
 
 const DEFAULT_URL := "ws://localhost:3000/ws"
 var url := ""
