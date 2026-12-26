@@ -13,7 +13,7 @@ The cars are stand-in shapes. Real models come with the art milestone; their siz
 
 ## Data
 
-`data/cars.json` is written by `node tools/godot/export-cars.mjs` from `shared/worldgen.js`: id (the index the server uses), model, position, heading, paint and alarm. **Run it again after any worldgen change**, in particular once PR #3 is merged: PR #3 slides nine cars off steep banks, and the Godot cars must stand where the server thinks they are. `npm test` checks that the file is up to date.
+`data/cars.json` is written by `node tools/godot/export-cars.mjs` from `shared/worldgen.js`: id (the index the server uses), model, position, heading, paint and alarm. It includes PR #3's move of nine cars off steep banks. **Run it again after any worldgen change**, so the Godot cars stand where the server thinks they are. `npm test` checks that the file is up to date.
 
 ## Driving
 

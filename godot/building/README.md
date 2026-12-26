@@ -17,7 +17,7 @@ Everything players build, ported from the web client so the Godot client plays t
 | loot in `client/src/player.js` findTarget | `loot_view.gd` |
 | the timber and building parts of `client/src/main.js` | `building.gd`, the module root |
 
-The PvP fixes of PR #1 live on the server: a blueprint can't claim an edge a log wall holds, and a stranger's axe only wears timber down. The client agrees: log walls close the map's cell edges as in the web client, so a blueprint over one says "A wall is there already", and an axe aimed at someone else's piece says "Hack at it" instead of offering to cut it into wood. Those server rules only apply once PR #1 is merged.
+The PvP fixes of PR #1 (now on main) live on the server: a blueprint can't claim an edge a log wall holds, and a stranger's axe only wears timber down. The client agrees: log walls close the map's cell edges as in the web client, so a blueprint over one says "A wall is there already", and an axe aimed at someone else's piece says "Hack at it" instead of offering to cut it into wood.
 
 ## Try it without the server
 
@@ -43,9 +43,18 @@ In the full client, `offline` on the command line makes the same yard answer.
 ## Not done yet
 
 - Blueprints on upper storeys (boards over an upstairs window) aren't offered by the client; the server would still accept them.
-- Door and window visuals when edges change: the doors are drawn by the world module, so this needs a hook from it.
+- Door and window visuals when edges change: the world module now draws the buildings' doors and windows, so it is the natural owner; if the lead wants it here, it needs a hook from the world module.
 - Proper art for logs, planks and blueprints (bark, grain, nails), dust and chip effects are simple.
 - Working out where a carried log would go takes about 15 to 20 ms in GDScript in the cloud test machine (with many logs nearby), so the ghost is updated every 60 ms instead of the web client's 45 ms. On a gaming PC it should be several times faster; if it still causes a hitch next to a large build, it can move to a worker thread.
+
+## When the server's building rules change
+
+Another task is reworking log building on the server and web client. The Godot side is built to follow it:
+
+- The rules are one file, `timber_rules.gd`, ported function by function from `shared/timber.js`. Port the changed functions, then `node tools/godot/timber-fixtures.mjs` re-records the answers from the new JS and the tests show every place the port still differs.
+- Blueprint data (`data/buildables.json`) is exported from `shared/buildables.js`; `npm test` fails until it is re-exported.
+- Messages are only sent and read in `timber_play.gd` (timber) and `building.gd` (blueprints, loot), and the stand-in yard mirrors them in `offline_yard.gd`; new or renamed messages change there.
+- Drawing (`timber_view.gd`, `structs_view.gd`) only reads pieces and structures, so new piece kinds need a shape there and nothing else.
 
 ## Tests
 

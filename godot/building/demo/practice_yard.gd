@@ -30,7 +30,9 @@ var _demo := false
 
 func _ready() -> void:
 	add_to_group("practice_yard")
-	if ResourceLoader.exists("res://world/world.tscn"): add_child(load("res://world/world.tscn").instantiate())
+	for m in ["res://graphics/graphics.tscn", "res://world/world.tscn"]:
+		if ResourceLoader.exists(m): add_child(load(m).instantiate())
+	_daylight.call_deferred()
 	building = load("res://building/building.tscn").instantiate()
 	building.player_source = _player; building.always_playing = true
 	add_child(building)
@@ -44,6 +46,16 @@ func _ready() -> void:
 		if a.begins_with("shot="): _shot = a.substr(5)
 		if a == "demo": _demo = true
 	if _shot != "": _demo = true
+
+
+## the graphics module brings the sky and sun; until it does, a plain one so the yard isn't dark
+func _daylight() -> void:
+	if not find_children("*", "DirectionalLight3D", true, false).is_empty(): return
+	var sky_mat := ProceduralSkyMaterial.new(); var sky := Sky.new(); sky.sky_material = sky_mat
+	var env := Environment.new(); env.background_mode = Environment.BG_SKY; env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
+	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-40, -35, 0); sun.light_energy = 1.2; sun.shadow_enabled = true; sun.directional_shadow_max_distance = 200.0; add_child(sun)
 
 
 ## a flat open patch beside a road with parked cars
