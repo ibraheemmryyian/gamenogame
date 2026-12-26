@@ -36,6 +36,8 @@ var mount: Node3D
 var _item: Node3D
 var _item_id := "~"
 var _shadow_only := false
+## the skinned body (characters/human_body.gd) when the people library exists; the capsules stay hidden then
+var skinned: HumanBody
 
 var _pitch_w := 0.0
 var _look := 0.88
@@ -95,6 +97,13 @@ func _init(seed := 0) -> void:
 		_box(ha, Vector3(0.07, 0.09, 0.05), Vector3(0, -0.03, 0), skin)
 		arms[side] = {"upper": up, "fore": fo, "hand": ha}
 	mount = _node(chest, "ItemMount")
+	var lib := Humans.shared()
+	if lib:
+		var pool := lib.of_kind("survivor")
+		skinned = HumanBody.new(lib, pool[absi(hash(seed)) % pool.size()], seed)
+		skinned.rotation.y = PI # the skeleton faces +z, this rig faces -z
+		add_child(skinned)
+		body.visible = false
 
 
 func _node(parent: Node3D, n: String, at := Vector3.ZERO) -> Node3D:
@@ -126,6 +135,7 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, c: Color) -> MeshInstance3
 func set_shadow_only(on: bool) -> void:
 	if on == _shadow_only: return
 	_shadow_only = on
+	if skinned: skinned.set_shadow_only(on)
 	for mi in find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
@@ -144,16 +154,19 @@ func muzzle_world() -> Vector3:
 ## a shot: the gun and the shoulders jump
 func kick() -> void:
 	_kick = 1.0
+	if skinned: skinned.kick()
 
 
 ## another blow while still in the melee state: start the swing again
 func swing_again(dur := 0.6) -> void:
 	_swing_t = 0.0; _swing_dur = clampf(dur, 0.35, 0.8)
+	if skinned: skinned.swing_again()
 
 
 ## blood on this person: they recoil from the blow (dir = the way it travelled, in world x, z)
 func flinch(dir: Vector2, head_hit := false) -> void:
 	_hit_k = minf(1.0, _hit_k * 0.5 + (1.0 if head_hit else 0.8)); _hit_dir = dir
+	if skinned: skinned.flinch(dir, head_hit)
 
 
 ## st: {speed, yaw, move_yaw?, pitch, anim, held (item id), crouch, aim}
@@ -241,6 +254,8 @@ func update_pose(dt: float, st: Dictionary) -> void:
 	var ready := 0.0 if aiming else 1.0
 	_ready = lerpf(_ready, ready, minf(1.0, dt * 9.0))
 	_arms_pose(d, gun, aiming, anim, crouch)
+	if skinned:
+		skinned.update(dt, st, twist, back)
 
 
 ## where the hands go, in chest space; arms reach them with a two-bone solve
@@ -352,7 +367,10 @@ func _set_item(id: String) -> void:
 		_item.queue_free(); _item = null
 	_item_id = id
 	_item = HeldItems.make(id)
-	if _item:
+	if _item and skinned:
+		var k := HeldItems.pose_kind(PlayerData.item(id))
+		skinned.hold(_item, k == "melee" or k == "stab")
+	elif _item:
 		mount.add_child(_item)
 		if _shadow_only:
 			for mi in _item.find_children("*", "MeshInstance3D", true, false):

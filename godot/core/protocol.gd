@@ -5,6 +5,7 @@ extends RefCounted
 
 const BIN_ZOMBIES := 1
 const BIN_ACTORS := 2
+const BIN_SWARM := 3   # reserved for far-horde cells; not in shared/protocol.js yet
 const Q := 16.0
 const ZREC := 12
 const AREC := 20

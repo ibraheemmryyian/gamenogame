@@ -7,6 +7,7 @@ signal status(state: String, info: Dictionary)   # connecting | joined | lost
 signal message(type: String, msg: Dictionary)
 signal zombies(snap: Dictionary)
 signal actors(snap: Dictionary)
+signal swarm(frame: PackedByteArray)               # far-horde cells (kind 3), raw; the server doesn't send these yet
 
 const DEFAULT_URL := "ws://localhost:3000/ws"
 var url := ""
@@ -79,6 +80,7 @@ func _process(_dt: float) -> void:
 				var kind := pkt[0]
 				if kind == Protocol.BIN_ZOMBIES: zombies.emit(Protocol.decode_zombies(pkt))
 				elif kind == Protocol.BIN_ACTORS: actors.emit(Protocol.decode_actors(pkt))
+				elif kind == Protocol.BIN_SWARM: swarm.emit(pkt)
 				else: push_warning("[net] unknown binary kind %d" % kind)
 	elif st == WebSocketPeer.STATE_CLOSED:
 		var code := _ws.get_close_code(); var why := _ws.get_close_reason(); _ws = null
