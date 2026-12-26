@@ -177,6 +177,10 @@ void Mixer::Sound(const ServerSound& M)
 	if (K == "sawmill") { StartLoop(Spot, "loop:sawmill", M.At, R, 4.6f, 0.5f); return; }
 	if (K == "radio") { StartLoop(Spot, "loop:radio", M.At, R, 9.0f, 0.35f); return; }
 	if (K == "noisemaker") { StartLoop(Spot, "loop:noisemaker", M.At, R, 2.6f, 0.5f); return; }
+	if (K == "flare") { StartLoop(Spot, "loop:flare", M.At, R, 4.8f, 0.5f); return; }
+	if (K == "siren") { StartLoop(Spot, "loop:car_alarm", M.At, R, 2.6f, 0.6f); return; }
+	// one helicopter, one loop, wherever it has got to (only the client says this one; see Z1AudioModule)
+	if (K == "helicopter") { StartLoop("heli", "loop:heli", M.At, R, 0.95f, 0.5f); return; }
 	const float D = detail::Flat(M.At, Ears);
 	if (detail::IsGun(K))
 	{
