@@ -74,7 +74,7 @@ h1, h2, h3 { font-weight: 700; line-height: 1.05; font-family: var(--stencil); }
 .hold { width: calc(var(--u) * 11); height: 4px; background: rgba(20,23,17,.7); opacity: 0; } .hold.on { opacity: 1; } .hold::after { content: ''; display: block; height: 100%; width: calc(var(--v) * 100%); background: var(--tape); }
 .hits { position: absolute; left: 50%; top: 50%; } .hits i { position: absolute; width: 34vh; height: 34vh; left: -17vh; top: -17vh; border-radius: 50%; transform: rotate(var(--a)); background: conic-gradient(from -24deg, transparent, rgba(190,44,30,.95) 24deg, transparent 48deg); -webkit-mask: radial-gradient(closest-side, transparent 90%, #000 91%); mask: radial-gradient(closest-side, transparent 90%, #000 91%); animation: hit 1.5s forwards; } @keyframes hit { to { opacity: 0; } }
 .hud > .blood { position: absolute; inset: 0; background-size: 100% 100%; opacity: var(--v, 0); }
-.flash { position: absolute; inset: 0; background: rgba(120,14,8,.4); opacity: var(--v, 0); }
+.flash { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(110,12,8,.75) 115%); opacity: calc(var(--v, 0) * .8); }
 .tags { position: absolute; inset: 0; overflow: hidden; } .tags span { position: absolute; left: 0; top: 0; font-size: var(--t-s); font-weight: 600; white-space: nowrap; }
 .planbar { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: none; gap: 1.4em; align-items: center; background: rgba(27,30,24,.86); padding: .65em 1em; } .planbar.on { display: flex; } .planbar b { font: 700 var(--t-l)/1 var(--stencil); white-space: nowrap; } .planbar .why { color: #f08a76; } .planbar span { white-space: nowrap; }
 
