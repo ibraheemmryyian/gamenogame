@@ -249,13 +249,45 @@ export async function buildLite(B, shared, spec, clips) {
   return { id, sex: spec.sex, kind: spec.kind, tags: spec.tags || [], height: spec.height || (spec.sex === 'f' ? 1.66 : 1.78), bin: file('.bin'), lods, map: file('_map.webp'), normal: file('_nrm.webp'), arm: file('_arm.webp'), tris: lods.map(l => l.ni / 3), texPerM: 0 };
 }
 
+// ---------------------------------------------------------------- clips the web build doesn't have yet
+// z_lunge: the server's lunge (flag 8, a half-second throw at a player within about 2.6 m): load back, throw the chest and
+// both arms forward with the jaw wide open, catch the step, settle. Authored on the zombie idle's standing pose.
+async function godotClips(B, J) {
+  const A = await import('./lib/anim.mjs'), { ground } = await import('./lib/clips.mjs'), { samplePts } = await import('./lib/clipset.mjs');
+  const rig = A.makeRig(J), pts = samplePts(B, J), v = (x, y, z) => new Vector3(x, y, z), take = A.take(rig, SRC, '77_02'), base = A.clone(take[Math.min(take.length - 1, 108)]); base.p.x = base.p.z = 0;
+  base.q[0] = A.turn([base], -A.yawOf(base))[0].q[0];
+  const slouch = (p, k) => { A.rot(rig, p, 'spine1', .2 * k); A.rot(rig, p, 'chest', .16 * k); A.rot(rig, p, 'neck', .1 * k); A.rot(rig, p, 'head', -.22 * k); return p; };
+  const F = A.fk(rig, base), keys = [
+    { t: 0, lean: .2, hz: 0, hy: 0, head: 0, jaw: .15, handL: [.24, -.42, .16], handR: [-.24, -.42, .16], footL: [0, 0, 0], footR: [0, 0, 0] },
+    { t: .14, lean: -.05, hz: -.08, hy: -.1, head: -.35, jaw: .45, handL: [.34, -.02, .1], handR: [-.34, .0, .08], footL: [0, 0, 0], footR: [0, 0, -.05] },
+    { t: .3, lean: .75, hz: .42, hy: -.12, head: -.6, jaw: .75, handL: [.16, .02, .66], handR: [-.16, .05, .68], footL: [0, .1, .5], footR: [0, 0, 0] },
+    { t: .42, lean: .7, hz: .5, hy: -.16, head: -.45, jaw: .55, handL: [.14, -.14, .58], handR: [-.14, -.12, .6], footL: [0, 0, .55], footR: [0, 0, 0] },
+    { t: .55, lean: .35, hz: .5, hy: -.06, head: -.15, jaw: .25, handL: [.24, -.36, .3], handR: [-.24, -.36, .3], footL: [0, 0, .55], footR: [0, 0, .15] }];
+  const K = A.keyed(keys), n = Math.round(.55 * 30), poses = [];
+  for (let i = 0; i < n; i++) {
+    const k = K(i / (n - 1) * .55), p = A.clone(base); p.p.add(v(0, k.hy || 0, k.hz || 0)); slouch(p, .9);
+    A.rot(rig, p, 'spine', k.lean * .4); A.rot(rig, p, 'spine1', k.lean * .35); A.rot(rig, p, 'chest', k.lean * .25); A.rot(rig, p, 'neck', k.head * .4); A.rot(rig, p, 'head', k.head * .6); A.rot(rig, p, 'jaw', k.jaw);
+    for (const S of 'LR') A.legIK(rig, p, S, F.P[IDX['foot' + S]].clone().add(v(...k['foot' + S])));
+    const G = A.fk(rig, p), mid = G.P[IDX.armL].clone().add(G.P[IDX.armR]).multiplyScalar(.5);
+    for (const S of 'LR') { const sx = S === 'L' ? 1 : -1; A.armIK(rig, p, S, mid.clone().add(v(...k['hand' + S])), v(sx * .6, -.8, -.2), A.handRot(rig, S, v(-sx * .1, .25, 1).normalize(), v(-sx * .7, .7, 0).normalize()), 1); A.curl(rig, p, S, .6, .55); }
+    poses.push(p);
+  }
+  const clips = { z_lunge: ground(rig, { poses, loop: false, speed: 0, meta: { snarl: .12, reach: 2.6 } }, pts, { pct: .5 }) };
+  return { clips, rows: Object.values(clips).flatMap(c => c.poses), bake: (q, out, o) => A.bake(rig, q, out, o) };
+}
+
 // ---------------------------------------------------------------- main
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const t0 = Date.now(), only = process.argv.slice(2), man = path.join(OUT, '..', 'humans.json');
   fs.mkdirSync(OUT, { recursive: true });
   const B = loadBase(SRC), Jsh = sharedSkeleton(B), old = fs.existsSync(man) ? JSON.parse(fs.readFileSync(man, 'utf8')) : { variants: [] };
   const { buildClipset, grips } = await import('./lib/clipset.mjs');
-  let anim = null; if (!only.length || only.includes('anim')) anim = await buildClipset(B, Jsh, SRC, b => { fs.writeFileSync(path.join(OUT, 'anim.bin'), b); return 'humans/anim.bin'; });
+  let anim = null; if (!only.length || only.includes('anim')) {
+    let bytes = null; anim = await buildClipset(B, Jsh, SRC, b => { bytes = b; return 'humans/anim.bin'; });
+    const extra = await godotClips(B, Jsh), w = anim.w * 4, add = new Float32Array((anim.h + extra.rows.length) * w); add.set(new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4));
+    let row = anim.h; for (const [name, c] of Object.entries(extra.clips)) { anim.table[name] = { row, frames: c.poses.length, fps: 30, speed: 0, loop: false, ...(c.meta || {}) }; for (const q of c.poses) extra.bake(q, add, w * row++); }
+    anim.h = row; fs.writeFileSync(path.join(OUT, 'anim.bin'), Buffer.from(add.buffer));
+  }
   const done = new Map(old.variants.map(v => [v.id, v]));
   for (const spec of LITE) { if (only.length && !only.includes(spec.id)) continue; const v = await buildLite(B, Jsh, spec); done.set(v.id, v); console.log(`  ${v.id}: tris ${v.tris.join('/')}`); }
   const h = v => v.toArray().map(x => +x.toFixed(5));

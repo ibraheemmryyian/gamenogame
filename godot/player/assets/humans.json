@@ -679,12 +679,21 @@
    "speed": 0,
    "loop": false,
    "hit": 0.42
+  },
+  "z_lunge": {
+   "row": 1593,
+   "frames": 17,
+   "fps": 30,
+   "speed": 0,
+   "loop": false,
+   "snarl": 0.12,
+   "reach": 2.6
   }
  },
  "boneTex": {
   "file": "humans/anim.bin",
   "w": 99,
-  "h": 1593
+  "h": 1610
  },
  "hand": {
   "bone": 21,

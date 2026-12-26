@@ -22,7 +22,7 @@ func _ready() -> void:
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC; e.fog_enabled = true; e.fog_density = 0.004; e.fog_light_color = Color(0.66, 0.68, 0.7)
 	env.environment = e; add_child(env)
 	var sun := DirectionalLight3D.new(); sun.rotation = Vector3(-0.75, -0.6, 0); sun.light_energy = 1.15; sun.shadow_enabled = true; sun.directional_shadow_max_distance = 60.0; add_child(sun)
-	var ground := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(400, 400); var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.2, 0.21, 0.18); gm.roughness = 1.0; pm.material = gm; ground.mesh = pm; add_child(ground)
+	var ground := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(3000, 3000); var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.2, 0.21, 0.18); gm.roughness = 1.0; pm.material = gm; ground.mesh = pm; add_child(ground)
 	var road := MeshInstance3D.new(); var rm := PlaneMesh.new(); rm.size = Vector2(8, 400); var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color(0.09, 0.09, 0.09); rmat.roughness = 0.9; rm.material = rmat; road.mesh = rm; road.position = Vector3(0, 0.005, 0); add_child(road)
 	var poses := [
 		{"anim": PlayerMath.ANIM.IDLE, "held": "", "speed": 0.0},
@@ -41,7 +41,7 @@ func _ready() -> void:
 		r.position = Vector3(-6.75 + i * 1.5, 0, 0)
 		rigs.append(r); states.append(poses[i])
 	horde = ZombieHorde.new(); add_child(horde)
-	horde.demo(int(args.get("horde", "120")), Vector3(0, 0, 14))
+	horde.demo(int(args.get("horde", "120")), Vector3(0, 0, 14), args.get("view", "") == "far")
 	cam = Camera3D.new(); cam.fov = 55; add_child(cam); cam.current = true
 	match args.get("view", "survivors"):
 		"horde": cam.position = Vector3(5, 2.2, 3); cam.look_at(Vector3(0, 1.0, 13))
@@ -49,6 +49,7 @@ func _ready() -> void:
 		"side": cam.position = Vector3(float(args.get("cx", "-1.5")) + 2.6, 1.4, -1.2); cam.look_at(Vector3(float(args.get("cx", "-1.5")), 1.1, 0))
 		"feet": cam.position = Vector3(float(args.get("cx", "-1.5")) + 0.9, 0.5, -0.9); cam.look_at(Vector3(float(args.get("cx", "-1.5")), 0.15, 0))
 		"zclose": cam.position = Vector3(1.5, 1.6, 6.5); cam.look_at(Vector3(0, 1.2, 11.5))
+		"far": cam.position = Vector3(20, 9, 215); cam.look_at(Vector3(40, 0, 330)); cam.far = 1500.0; e.fog_density = 0.0015
 		"player": cam.position = Vector3(-6.0, 2.2, -3.2); cam.look_at(Vector3(-6.75, 1.3, 0))
 		_: cam.position = Vector3(0, 1.9, -7.5); cam.look_at(Vector3(0, 1.0, 0))
 

@@ -3,7 +3,7 @@
 extends RefCounted
 
 const NEED := ["s_idle", "s_walk", "s_run", "s_sneak", "s_crouch_idle", "s_aim_idle", "s_aim_pistol", "s_reload", "s_melee", "s_use", "s_die",
-	"z_idle", "z_walk1", "z_walk2", "z_limp", "z_jog", "z_run", "z_crawl", "z_attack1", "z_attack2", "z_stagger", "z_die1", "z_die2", "z_fall", "z_getup"]
+	"z_idle", "z_walk1", "z_walk2", "z_limp", "z_jog", "z_run", "z_crawl", "z_attack1", "z_attack2", "z_stagger", "z_die1", "z_die2", "z_fall", "z_getup", "z_lunge"]
 
 
 static func run(t) -> void:
@@ -44,4 +44,14 @@ static func run(t) -> void:
 	t.check(hz.corpses.has(2) and not hz.live.has(2) and hz.corpses[2].cn.begins_with("z_die"), "a killed zombie falls and stays")
 	var buf := ZombieHorde._put(PackedFloat32Array(), 0, Vector3(1, 2, 3), 0.0, 1.0, {"bl": 0.0, "seed": 0.5, "r0": 7.0, "r1": 8.0, "rt": 0.25, "rp": 7.0})
 	t.check(buf.size() >= 20 and buf[3] == 1.0 and buf[7] == 2.0 and buf[11] == 3.0 and buf[16] == 7.0 and buf[18] == 0.25, "instance data: transform, then colour, then the clip rows")
+	# a lunge flag starts the lunge once and tells audio
+	var heard := [0]
+	hz.lunged.connect(func(_id, _at): heard[0] += 1)
+	hz.live[1].fl = ZombieHorde.LUNGE; hz._choose(hz.live[1]); hz._choose(hz.live[1])
+	t.check(hz.live[1].cn == "z_lunge" and heard[0] == 1, "a lunge plays z_lunge and snarls once (%s, %d)" % [hz.live[1].cn, heard[0]])
+	# SWARM frames decode to cell centres and flows
+	var sw := PackedByteArray(); sw.resize(12 + 6)
+	sw[0] = 3; sw[1] = 8; sw.encode_u16(2, 1); sw.encode_double(4, 5.0); sw[12] = 100; sw[13] = 120; sw[14] = 40; sw[15] = 10; sw.encode_s8(16, 16); sw.encode_s8(17, -8)
+	var f := ZombieHorde.decode_swarm(sw)
+	t.check(f.cells.size() == 1 and is_equal_approx(f.cells[0][0], 100.5 * 8.0 - 768.0) and f.cells[0][2] == 40 and is_equal_approx(f.cells[0][4], 1.0) and is_equal_approx(f.cells[0][5], -0.5), "a SWARM cell decodes to its centre, bodies and flow")
 	hz.free()

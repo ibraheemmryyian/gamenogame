@@ -1,7 +1,8 @@
 // People skinned on the GPU from a bone-matrix texture, the same scheme as the web client (client/src/render/skin.js).
 // Each texture row is one pose: three texels per bone hold its 3x4 skinning matrix. A vertex blends up to three rows:
 // two neighbouring frames of the current clip (r0, r1, t) and the pose it is fading out of (rp, weight bl).
-//   crowd = true  (a MultiMesh of zombies): INSTANCE_CUSTOM = (r0, r1, t, rp), instance COLOR = (bl, unused, seed, 1)
+//   crowd = true  (a MultiMesh of zombies): INSTANCE_CUSTOM = (r0, r1, t, rp), instance COLOR = (bl, unused, seed, 1);
+//                 rp < 0 marks a far-crowd body whose clip loops in the shader: (first row, frames, phase, -fps)
 //   crowd = false (one person):             instance uniforms pose = (r0, r1, t, rp), extra = (bl, unused, seed, 0)
 // Mesh: CUSTOM0 = four bone indices (bytes), CUSTOM1 = their weights (bytes summing to 255).
 shader_type spatial;
@@ -41,6 +42,12 @@ void add_row(inout vec4 a, inout vec4 b, inout vec4 c, float row, float w, ivec4
 void vertex() {
 	vec4 p = crowd ? INSTANCE_CUSTOM : pose;
 	vec4 e = crowd ? COLOR : extra;
+	if (p.w < 0.0) {
+		// a far crowd body: the clip loops here from TIME. p = (first row, frames, phase, -frames per second)
+		float f = mod(TIME * -p.w + p.z, p.y);
+		float a0 = floor(f);
+		p = vec4(p.x + a0, p.x + mod(a0 + 1.0, p.y), f - a0, p.x + a0);
+	}
 	ivec4 si = ivec4(CUSTOM0 * 255.0 + 0.5);
 	vec4 sw = CUSTOM1;
 	sw /= max(0.001, sw.x + sw.y + sw.z + sw.w);
