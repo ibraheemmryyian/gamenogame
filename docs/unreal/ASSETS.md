@@ -70,16 +70,23 @@ One shared skeleton means one set of animations drives every character. Prefer p
 
 ## Budget
 
+Size is not a tight limit (the owner said the game may be well over 8 GB), so favour quality: full-resolution source
+meshes and textures wherever they show.
+
 | What | Target | Limit |
 |---|---|---|
-| Packaged game, zipped download | 8 GB (first test 4 GB) | 12 GB |
-| `Content/` on the build PC | 25 GB | 40 GB |
-| Textures | 2048 px | 4096 px only for hands and held weapons |
-| Near zombie or survivor | 30k triangles | 50k |
-| Held weapon | 20k triangles | 40k |
+| Packaged game, zipped download | 20 GB (first test: whatever it takes to look right) | 30 GB |
+| `Content/` on the build PC | 60 GB | 100 GB |
+| Textures: characters, zombies, hands, weapons, buildings, ground, tree bark and leaves | 4096 px | 8192 px only where a 4096 px one visibly blurs up close |
+| Textures: small props and clutter | 2048 px | 4096 px |
+| Near zombie or survivor | 50k triangles | 80k |
+| Held weapon | 40k triangles | 80k |
 
-These are proposals to measure against, not measurements. In the editor, right-click a folder then **Size Map** shows
-what it costs. After packaging, check that unused pack files didn't ship.
+These are proposals to measure against, not measurements. What limits quality in play is video memory and frame rate,
+not download size: check both on the PC, and if either suffers, lower texture sizes by texture group in the editor (the
+source files stay as they are). Zombie triangles matter most, because many are on screen at once.
+In the editor, right-click a folder then **Size Map** shows what it costs. After packaging, check that unused pack files
+didn't ship. Check free disk space before downloading large packs.
 
 Nanite suits rocks, buildings and props. Epic's page for Nanite Foliage (read for 5.9) calls it experimental, so measure
 forest frame rate before relying on it.
