@@ -13,6 +13,8 @@ Keys="*res://core/keys.gd"
 World="*res://core/world.gd"
 Net="*res://core/net.gd"
 Game="*res://core/game.gd"
+GameSettings="*res://ui/game_settings.gd"
+GameAudio="*res://audio/game_audio.gd"
 
 [display]
 
