@@ -295,6 +295,15 @@ void StructLayer::UnderEdge(int node, int dir, int kind)
 	if (o != Over_.end() && kind != Edge::STRUCT) o->second.base = kind;
 }
 
+void StructLayer::Recover(int node, int dir)
+{
+	const auto o = Over_.find(Key(node, dir));
+	if (o == Over_.end()) return;
+	const Struct* s = Find(o->second.id);
+	const Buildable* d = s ? build::Find(s->def) : nullptr;
+	World_.SetEdge(node, dir, d && d->gate && s->open ? Edge::DOOR_OPEN : Edge::STRUCT);
+}
+
 void StructLayer::Set(const Struct& s)
 {
 	Undo(s.id);
