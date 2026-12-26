@@ -1,5 +1,5 @@
 // Shooting, stabbing, throwing, bleeding and dying. Players and NPCs go through exactly the same code.
-import { HALF, EDGE, DX, DZ, NF, ZS, PLAYER_R } from '../../shared/constants.js';
+import { HALF, EDGE, DX, DZ, NF, ZS, ZT, PLAYER_R } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
 import { RNG, hash32 } from '../../shared/rng.js';
 import { ANIM } from '../../shared/protocol.js';
@@ -53,7 +53,7 @@ export class Combat {
 
   /** Fire a weapon from a point along a unit vector. spread in radians. */
   shoot(a, id, sup, o, d, { spread, seed = 0, back = 0, scale = 1 } = {}) {
-    const W = ITEMS[id], sim = this.sim, rng = new RNG(hash32(seed | 0, a.id, 77)), hits = []; this.stats.shots++; let first = null; const sp = spread ?? W.spread;
+    const W = ITEMS[id], sim = this.sim, rng = new RNG(hash32(seed | 0, a.id, 77)), hits = []; this.stats.shots++; let first = null, mark = null; const sp = spread ?? W.spread;
     for (let k = 0; k < (W.pellets || 1); k++) {
       const yaw = Math.atan2(d[0], d[2]) + (rng.next() + rng.next() - 1) * sp, pit = Math.asin(clamp(d[1], -1, 1)) + (rng.next() + rng.next() - 1) * sp, c = Math.cos(pit), dx = Math.sin(yaw) * c, dy = Math.sin(pit), dz = Math.cos(yaw) * c;
       let dist = W.range * sim.world.raycast(o[0], o[1], o[2], o[0] + dx * W.range, o[1] + dy * W.range, o[2] + dz * W.range), what = dist < W.range * .999 ? 'wall' : 'none';
@@ -62,15 +62,17 @@ export class Combat {
       const end = ac ? ac.dist : z ? z.dist : dist; if (ac) what = 'actor'; else if (z) what = 'zombie';
       const hx = o[0] + dx * end, hy = o[1] + dy * end, hz = o[2] + dz * end, dmg = W.dmg * scale * (1 - 0.5 * clamp((end / W.range - 0.5) * 2, 0, 1));
       for (const [t, n, q] of ob.glass) if (t <= end) sim.loot.breakGlass(n, q, a.id);
-      if (ac) { this.hurt(ac.a, dmg * (ac.head ? 2.2 : 1), { by: a.id, kind: 'bullet', dx, dz, head: ac.head }); this._blood(hx, hy, hz, dx, dz, ac.head); }
-      else if (z) { const r = sim.horde.damage(z.id, z.head ? dmg * 4 : dmg, { from: a.id, head: !!z.head, knock: W.pellets ? 0.4 : 0, dirX: dx, dirZ: dz }); this._blood(hx, hy, hz, dx, dz, z.head); if (r && r.killed) this.killedZombie(a, hx, hz); }
+      if (ac) { this.hurt(ac.a, dmg * (ac.head ? 2.2 : 1), { by: a.id, kind: 'bullet', dx, dz, head: ac.head }); this._blood(hx, hy, hz, dx, dz, ac.head); mark = { head: !!(mark?.head || ac.head), kill: !!(mark?.kill || !ac.a.alive) }; }
+      else if (z) { const r = sim.horde.damage(z.id, z.head ? dmg * 4 : dmg, { from: a.id, head: !!z.head, knock: W.pellets ? 0.4 : 0, dirX: dx, dirZ: dz }); this._blood(hx, hy, hz, dx, dz, z.head); if (r && r.killed) this.killedZombie(a, hx, hz); mark = { head: !!(mark?.head || z.head), kill: !!(mark?.kill || r?.killed) }; }
       else if (ob.car !== undefined) sim.loot.alarm(ob.car, a.id); else if (what === 'wall') { const s = ob.struct || this._structAt(hx, hy, hz, dx, dz); if (s) sim.structs.damage(s, dmg * 0.18, a.id); }
       if (id === 'bow' && what !== 'none' && rng.chance(.6)) sim.loot.drop('arrow', 1, null, hx - dx * .4, hy, hz - dz * .4);
       hits.push(v3(hx, hy, hz)); if (!first || what === 'actor' || what === 'zombie') first = { hit: v3(hx, hy, hz), what };
     }
-    this.anim(a, ANIM.FIRE, 0.15); const m = { t: 'shot', id: a.id, o: v3(...o), d: d.map(q => +q.toFixed(4)), hit: first.hit, what: first.what, item: id, sup: !!sup }; if (hits.length > 1) m.hits = hits;
+    if (mark) this._mark(a, mark); this.anim(a, ANIM.FIRE, 0.15); const m = { t: 'shot', id: a.id, o: v3(...o), d: d.map(q => +q.toFixed(4)), hit: first.hit, what: first.what, item: id, sup: !!sup }; if (hits.length > 1) m.hits = hits;
     sim.out.near(o[0], o[2], 450, m); sim.noise(o[0], o[1], o[2], sup && W.suppressible ? W.noise + '_suppressed' : W.noise, { by: a.id, node: a.node }); a.lastShot = sim.time; return first;
   }
+  /** tell a player their shot or blow landed: the client draws a hit marker */
+  _mark(a, m) { if (a.kind === 'player') this.sim.out.to(a.id, { t: 'hitmark', head: !!m.head, kill: !!m.kill, melee: !!m.melee }); }
   _blood(x, y, z, dx, dz, head) { this.sim.out.near(x, z, 90, { t: 'blood', x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), dx: +dx.toFixed(2), dz: +dz.toFixed(2), head: !!head }); }
   killedZombie(a, x, z) { a.kills = (a.kills || 0) + 1; this.sim.society.zombieKilled(a, x, z); }
 
@@ -94,15 +96,17 @@ export class Combat {
   melee(a, yaw, pitch = 0, bonus = 1) {
     const it = held(a), W = it && ITEMS[it[0]].kind === 'melee' ? ITEMS[it[0]] : FISTS, now = this.sim.clock(), sim = this.sim; if (now < (a.nextSwing || 0) - 0.03 || a.busy) return null; if (a.kind === 'player' && a.stamina < W.stamina * .5) return 'Too tired';
     a.nextSwing = now + W.rate; if (a.kind === 'player') a.stamina = Math.max(0, a.stamina - W.stamina); a.yaw = yaw; this.anim(a, ANIM.MELEE, Math.min(.7, W.rate)); sim.out.near(a.x, a.z, 90, { t: 'swing', id: a.id });
-    const h = sim.horde, ey = eyeY(a) - .2, list = [], reach = W.reach + .35, cone = W.arc / 2 + .15;
-    h.queryRadius(a.x, a.z, reach, i => { if (h.state[i] === ZS.DEAD || Math.abs(h.y[i] - a.y) > 1.6) return; const d = hyp(h.x[i], h.z[i], a.x, a.z), dir = Math.atan2(h.x[i] - a.x, h.z[i] - a.z); if (d > .5 && Math.abs(angDiff(dir, yaw)) > cone) return; if (sim.sees(a.x, ey, a.z, h.x[i], h.y[i] + 1.1, h.z[i])) list.push({ d, i, dir }); });
-    for (const b of sim.actors.values()) { if (b === a || !b.alive || Math.abs(b.y - a.y) > 1.6 || (a.kind === 'npc' && !sim.people.hostile(a, b))) continue; const d = hyp(b.x, b.z, a.x, a.z), dir = Math.atan2(b.x - a.x, b.z - a.z); if (d < reach && Math.abs(angDiff(dir, yaw)) < cone && sim.sees(a.x, ey, a.z, b.x, b.y + 1.1, b.z)) list.push({ d, b, dir }); }
+    const h = sim.horde, ey = eyeY(a) - .2, list = [], reach = W.reach + .35, cone = W.arc / 2 + .15, back = a.kind === 'player' ? REWIND : 0; // a player swung at what their screen showed, a moment ago
+    h.queryRadius(a.x, a.z, reach + (back ? .8 : 0), i => { if (h.state[i] === ZS.DEAD || Math.abs(h.y[i] - a.y) > 1.6) return; const X = h.x[i] - (h.mx?.[i] || 0) * back, Z = h.z[i] - (h.mz?.[i] || 0) * back, d = hyp(X, Z, a.x, a.z), dir = Math.atan2(X - a.x, Z - a.z); if (d > reach || (d > .5 && Math.abs(angDiff(dir, yaw)) > cone)) return; if (sim.sees(a.x, ey, a.z, h.x[i], h.y[i] + 1.1, h.z[i])) list.push({ d, i, dir }); });
+    for (const b of sim.actors.values()) { if (b === a || !b.alive || Math.abs(b.y - a.y) > 1.6 || (a.kind === 'npc' && !sim.people.hostile(a, b))) continue; const q = this._actorAt(b, back), d = hyp(q.x, q.z, a.x, a.z), dir = Math.atan2(q.x - a.x, q.z - a.z); if (d < reach && Math.abs(angDiff(dir, yaw)) < cone && sim.sees(a.x, ey, a.z, b.x, b.y + 1.1, b.z)) list.push({ d, b, dir }); }
     list.sort((p, q) => p.d - q.d); const max = W.arc >= 1 ? 3 : 1; let loud = 'melee';
     list.slice(0, max).forEach((e, k) => {
       const dx = Math.sin(e.dir), dz = Math.cos(e.dir), dmg = W.dmg * bonus * (k ? .6 : 1);
-      if (e.b) { this.hurt(e.b, dmg * .8, { by: a.id, kind: 'melee', dx, dz }); return this._blood(e.b.x, e.b.y + 1.2, e.b.z, dx, dz, false); }
+      if (e.b) { this.hurt(e.b, dmg * .8, { by: a.id, kind: 'melee', dx, dz }); if (k === 0) this._mark(a, { kill: !e.b.alive, melee: true }); return this._blood(e.b.x, e.b.y + 1.2, e.b.z, dx, dz, false); }
       const i = e.i, st = h.state[i], back = Math.abs(angDiff(h.yaw[i], e.dir)) < 1.2, stealth = W.stealthKill && k === 0 && (st === ZS.DORMANT || (st === ZS.WANDER && back)); if (stealth) { loud = 'sneak'; this.stats.stealth++; }
-      const head = pitch > -.25 && k === 0 && sim.rng.chance(.3), r = h.damage(i, stealth ? 1e4 : head ? dmg * 1.8 : dmg, { from: a.id, head: stealth || head, knock: W.knock ? 1 : 0, dirX: dx, dirZ: dz }); this._blood(h.x[i], h.y[i] + 1.3, h.z[i], dx, dz, stealth); if (r && r.killed) this.killedZombie(a, h.x[i], h.z[i]);
+      // a player's blow finds the head when they aim at it; NPCs keep their luck
+      const aimed = a.kind === 'player' ? Math.abs(pitch - Math.atan2(h.y[i] + (h.type[i] === ZT.CRAWLER ? .35 : 1.55) - eyeY(a), Math.max(.35, e.d))) < .24 : pitch > -.25 && sim.rng.chance(.3);
+      const head = k === 0 && aimed, r = h.damage(i, stealth ? 1e4 : head ? dmg * 1.8 : dmg, { from: a.id, head: stealth || head, knock: W.knock ? 1 : 0, dirX: dx, dirZ: dz }); this._blood(h.x[i], h.y[i] + 1.3, h.z[i], dx, dz, stealth || head); if (r && r.killed) this.killedZombie(a, h.x[i], h.z[i]); if (k === 0) this._mark(a, { head: stealth || head, kill: !!r?.killed, melee: true });
     });
     if (!list.length && this._hitWorld(a, W, yaw)) return null; sim.noise(a.x, a.y + 1, a.z, loud, { by: a.id, node: a.node, quiet: loud === 'sneak' }); return null;
   }

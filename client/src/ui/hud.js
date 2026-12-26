@@ -20,11 +20,11 @@ export class Hud {
     this.vitals = h('div.vitals'); this.stam = h('div.stam', { 'aria-hidden': 'true' }); this.metres = h('span.num'); this.read = h('div.read', {}, this.metres, h('small', {}, 'm')); this.out = h('div.out');
     this.loudEl = h('div.loud', { 'aria-label': 'Loudness' }, this.stam, this.read, h('div.wave', {}, this.waveCv), this.out);
     this.ammo = h('div.ammo.num'); this.heldName = h('div.name'); this.mode = h('div.mode'); this.held = h('div.held', {}, this.mode, this.heldName, this.ammo); this.belt = h('div.belt');
-    this.cross = h('div.cross', {}, h('i'), h('i'), h('i'), h('i'), h('i')); this.pCap = h('span.cap'); this.pWhat = h('span.what'); this.pDetail = h('div.detail'); this.hold = h('div.hold'); this.prompt = h('div.prompt', {}, h('div.line', {}, this.pCap, this.pWhat), this.hold, this.pDetail);
+    this.cross = h('div.cross', {}, h('i'), h('i'), h('i'), h('i'), h('i')); this.mark = h('div.hitmark', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')); this.pCap = h('span.cap'); this.pWhat = h('span.what'); this.pDetail = h('div.detail'); this.hold = h('div.hold'); this.prompt = h('div.prompt', {}, h('div.line', {}, this.pCap, this.pWhat), this.hold, this.pDetail);
     this.blood = h('div.blood', { style: { 'background-image': `url(${bloodTexture()})` } }); this.flash = h('div.flash'); this.hits = h('div.hits'); this.tags = h('div.tags'); this.busy = h('div.hold');
     this.planName = h('b'); this.planWhy = h('span'); this.planbar = h('div.planbar', {}, this.planName, h('span', {}, cap('Left mouse'), ' Place'), h('span', {}, cap('reload'), ' Turn'), h('span', {}, cap('Right mouse'), ' Put away'), this.planWhy);
     this.el = h('div.hud', {}, this.blood, h('div.shade'), h('div.compass', {}, this.compassCv), this.notes, this.net, h('div.left', {}, this.chat, this.vitals), this.loudEl, h('div.right', {}, this.held, this.belt),
-      h('div.centre', {}, this.flash, this.tags, this.cross, this.hits, this.prompt, this.planbar));
+      h('div.centre', {}, this.flash, this.tags, this.cross, this.mark, this.hits, this.prompt, this.planbar));
     this.flashV = 0;
   }
   toast(text, tone = '') { const n = h('div.note', { class: tone }, text); this.notes.append(n); while (this.notes.children.length > 5) this.notes.firstChild.remove(); setTimeout(() => n.remove(), 6000); }
@@ -36,6 +36,8 @@ export class Hud {
     if (!SOUND_LABEL[m.k] || m.k === 'moan') return; const d = Math.hypot(m.x - me.x, m.z - me.z); if (d < 2) return; const strong = m.r >= 100 || m.k === 'scream' || m.k === 'door_bash';
     this.compass.heard(`${SOUND_LABEL[m.k]}:${Math.round(m.x / 14)}:${Math.round(m.z / 14)}`, m.k, bearingTo(me.x, me.z, m.x, m.z), d, strong);
   }
+  /** our blow or bullet landed */
+  hitmark(head, kill) { const m = this.mark; m.className = 'hitmark'; void m.offsetWidth; m.className = `hitmark on${head ? ' head' : ''}${kill ? ' kill' : ''}`; }
   hurt(yaw, dx, dz, dmg) { this.flashV = Math.min(1, this.flashV + .25 + dmg / 45); if (dx || dz) { const deg = bearing(Math.atan2(-dx, -dz)) - bearing(yaw), i = h('i', { style: { '--a': `${deg}deg` } }); this.hits.append(i); setTimeout(() => i.remove(), 1500); } }
   setBelt(inv, slot) {
     const key = JSON.stringify([inv.slice(0, 6), slot]); if (key === this.beltKey) return; this.beltKey = key;

@@ -136,11 +136,33 @@ const toll = (r, k) => finish(env(modal(5, [[[65.4, 61.7, 73.4][k % 3], 1.6, 1],
 // impulse responses, already decorrelated left/right
 export function impulse(r, s, bright, early) { return [0, 1].map(() => { const o = buf(s), l = new Biquad('lp', bright); for (let i = 0; i < o.length; i++) { const t = i / SR; if (i % 64 === 0) l.set(300 + bright * Math.exp(-t * 3 / s)); o[i] = l.run(r() * 2 - 1) * Math.exp(-t * 6.2 / s) * (t < .004 ? 0 : 1); } for (let k = 0; k < early; k++) { const i = (.005 + r() * .06 * (s > 1 ? 4 : 1)) * SR | 0; o[i] += (r() < .5 ? -1 : 1) * (2.2 - i / SR * 8); } let e = 0; for (const v of o) e += v * v; const g = 1 / Math.sqrt(e); for (let i = 0; i < o.length; i++) o[i] *= g; return o; }); }
 
+// ---- combat detail: where bullets land, blows of different weights, the click of a hit that counted
+/** a swing through the air; f = centre of the whoosh, s = length. Heavy tools are low and long, knives short and high */
+const whoosh = (r, s, f0, f1, q = 1.4) => { const n = noise(s, r), f = new Biquad('bp', f0, q), o = buf(s); for (let i = 0; i < o.length; i++) { const t = i / o.length, h = Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 1.4; if (i % 16 === 0) f.set(f0 + (f1 - f0) * h, q); o[i] = f.run(n[i]) * h ** 1.6; } mix(o, filt(cloth(r, s * .8, 1800), 'lp', 2600), 0, .25); return finish(o, .62); };
+/** a bullet into something hard: crack, chips, dust */
+const impactHard = r => { const o = buf(.45); mix(o, env(filt(noise(.03, r), 'hp', 2200), .0002, .004), 0, 1.3); mix(o, env(filt(noise(.12, r), 'bp', 900 + r() * 500, 1), .0006, .02), 0, .8); mix(o, grains(.4, r, 14, () => [.01 + r() ** 1.5 * .3, env(filt(noise(.015, r), 'bp', 2400 + r() * 3000, 2), .0003, .003), .25 + r() * .3]), 0, 1); return finish(o, .85); };
+const impactWood = r => { const o = buf(.4); mix(o, env(filt(noise(.03, r), 'bp', 1600, .8), .0003, .006), 0, 1); mix(o, modal(.3, [[230 + r() * 60, .05, 1], [410 + r() * 80, .03, .55], [760, .018, .3]], r, .1), 0, .9); mix(o, grains(.3, r, 8, () => [.01 + r() * .12, env(filt(noise(.02, r), 'bp', 1800 + r() * 1800, 2), .0004, .004), .25]), 0, 1); return finish(o, .85); };
+const impactMetal = r => { const o = buf(.9); mix(o, env(filt(noise(.02, r), 'hp', 2600), .0002, .003), 0, 1); mix(o, modal(.85, [[1180 + r() * 900, .16, .8], [2950 + r() * 900, .09, .5], [4700 + r() * 600, .05, .3], [640 + r() * 200, .2, .4]], r, .03), 0, .9); return finish(o, .8); };
+const impactDirt = r => { const o = buf(.35); mix(o, env(filt(noise(.2, r), 'lp', 900, .8), .0008, .025), 0, 1.1); mix(o, env(sweep(.15, 130, 60, .02), .001, .03), 0, .7); mix(o, grains(.3, r, 10, () => [.01 + r() * .18, env(filt(noise(.015, r), 'bp', 1200 + r() * 1600, 1.8), .0004, .004), .18]), 0, 1); return finish(o, .75); };
+const ricochet = r => { const s = .7, o = buf(s); let p = 0; const f0 = 3800 + r() * 1800, f1 = 900 + r() * 600; for (let i = 0; i < o.length; i++) { const t = i / SR; p += TAU * (f1 + (f0 - f1) * Math.exp(-t / .16)) / SR; o[i] = Math.sin(p) * Math.exp(-t / .22) * Math.min(1, t * 400) * (.7 + .3 * Math.sin(t * 90)); } mix(o, env(filt(noise(.3, r), 'bp', 2600, 3), .002, .08), 0, .4); return finish(o, .6); };
+/** a round passing your head: a crack, then the air tearing past */
+const whizz = r => { const s = .32, o = buf(s); mix(o, env(filt(noise(.02, r), 'hp', 3000), .0002, .0025), 0, 1); const n = noise(s, r), f = new Biquad('bp', 3000, 2.5); for (let i = 0; i < o.length; i++) { const t = i / o.length; if (i % 16 === 0) f.set(3400 - 2300 * t, 2.5); o[i] += f.run(n[i]) * Math.sin(Math.PI * Math.min(1, t * 3)) * (1 - t) ** 1.5 * 1.2; } return finish(o, .7); };
+/** the hit-confirm click, close and dry */
+const tick = (r, hi) => { const o = buf(.12); mix(o, modal(.09, [[hi, .012, 1], [hi * 1.51, .008, .5], [hi * .5, .02, .35]], r, .01), 0, 1); mix(o, env(filt(noise(.01, r), 'hp', 3000), .0001, .0015), 0, .4); return finish(o, .6); };
+const killTick = r => { const o = buf(.35); mix(o, tick(r, 1900), 0, .9); mix(o, tick(r, 1250), .06, .8); mix(o, env(sweep(.2, 120, 55, .02), .002, .04), .05, .5); return finish(o, .65); };
+/** what your own hands feel when a blow lands: flesh, a thump, sometimes bone */
+const smack = r => { const o = buf(.45); mix(o, flesh(r), 0, .9); mix(o, env(sweep(.25, 170, 50, .025), .001, .06), 0, 1.1); if (r() < .6) mix(o, env(filt(noise(.03, r), 'bp', 2100, 1.5), .0003, .006), .004, .7); return finish(drive(norm(o, 1.2), 1.3), .8); };
+/** spent brass on the ground */
+const brass = r => { const o = buf(.8); for (let k = 0; k < 3; k++) mix(o, modal(.25, [[3900 + r() * 1400, .05, .7], [6100 + r() * 1500, .03, .4], [2400 + r() * 500, .06, .3]], r, .02), k ? .09 + k * .07 + r() * .08 : 0, k ? .45 / k : 1); return finish(o, .5); };
+const shellCase = r => { const o = buf(.6); mix(o, modal(.3, [[720 + r() * 200, .05, .9], [1650 + r() * 300, .03, .4]], r, .05), 0, 1); mix(o, modal(.3, [[760 + r() * 200, .04, .6]], r, .05), .14 + r() * .08, .5); return finish(o, .5); }; // plastic hull, duller
+/** webbing, straps and a canteen shifting when you run */
+const gear = r => { const o = cloth(r, .28, 2100, .7); mix(o, modal(.12, [[2600 + r() * 900, .02, .4], [4100, .012, .2]], r), .05 + r() * .1, .25); return finish(o, .45); };
+
 const many = (n, f) => Array.from({ length: n }, (_, k) => r => f(r, k));
 /** name -> list of variants (functions of a random source) */
 export const RECIPES = {
   ...Object.fromEntries(Object.keys(SURF).map(k => [`step_${k}`, many(5, r => step(r, k))])),
-  pistol: many(2, r => gun(r, { body: 120, thump: .8, blast: .045, dur: .4, bright: 6200 })), rifle: many(2, r => gun(r, { crack: 1.5, body: 82, thump: 1.25, blast: .085, dur: .7, bright: 5200, action: .1 })), shotgun: many(2, r => gun(r, { crack: .8, body: 64, thump: 1.7, blast: .11, dur: .8, bright: 3600, action: .1 })),
+  pistol: many(4, r => gun(r, { body: 120, thump: .8, blast: .045, dur: .4, bright: 6200 })), rifle: many(4, r => gun(r, { crack: 1.5, body: 82, thump: 1.25, blast: .085, dur: .7, bright: 5200, action: .1 })), shotgun: many(3, r => gun(r, { crack: .8, body: 64, thump: 1.7, blast: .11, dur: .8, bright: 3600, action: .1 })),
   tail_small: many(1, r => tail(r, { s: 2.2, bright: 1700, body: 90 })), tail_big: many(2, r => tail(r, { s: 3.4, bright: 1300, body: 62 })),
   pistol_suppressed: many(2, r => suppressed(r, false)), rifle_suppressed: many(2, r => suppressed(r, true)), bow: many(2, bow), explosion: many(1, boom),
   glass: many(3, r => glass(r)), door: [r => creak(r, true), r => creak(r, false)], door_bash: many(4, r => thud(r, .9)), chop: many(4, chop), tree_fall: many(1, treefall), hammer: many(4, hammer), metal: many(3, r => metal(r, 380 + r() * 300)), tin_alarm: many(2, tins), splinter: many(2, r => glass(r, 0) && finish(mix(thud(r, 1), grains(.5, r, 26, () => [r() * .3, env(filt(noise(.02, r), 'bp', 800 + r() * 2200, 1.6), .0004, .005), .6]), 0, 1))),
@@ -148,6 +170,9 @@ export const RECIPES = {
   reload: many(2, reload), bolt: many(2, bolt), dry: many(2, r => click(r, [[0, 1900, 1]])), pin: many(1, r => click(r, [[0, 3100, 1], [.05, 2200, .7]])), eat: many(2, crunch), drink: many(2, gulp), bandage: many(1, r => cloth(r, 1.1, 3000, 2)), light: many(1, r => click(r, [[0, 2600, 1], [.02, 1700, .5]])),
   z_idle: many(8, groan), z_alert: many(5, snarl), z_scream: many(5, scream), z_attack: many(5, bite), z_die: many(4, gurgle),
   breath_in: many(2, r => breath(r, true)), breath_out: many(2, r => breath(r, false)), heart: many(1, beat), hurt: many(3, r => finish(voice(r, { s: .38, f0: t => 165 * (1.2 - .5 * t), from: 'a', to: 'o', breath: .7, fry: .1, rough: .12, grit: 2, amp: t => Math.min(1, t * 20) * (1 - t) ** 1.3 }), .7)),
+  swing_light: many(4, r => whoosh(r, .17, 700, 2600, 1.6)), swing_heavy: many(4, r => whoosh(r, .42, 260, 1100, 1.2)), swing_mid: many(4, r => whoosh(r, .28, 420, 1700, 1.4)),
+  impact_hard: many(5, impactHard), impact_wood: many(4, impactWood), impact_metal: many(4, impactMetal), impact_dirt: many(4, impactDirt), ricochet: many(3, ricochet), whizz: many(4, whizz),
+  hit_tick: many(2, r => tick(r, 2300 + r() * 200)), hit_kill: many(1, killTick), smack: many(4, smack), brass: many(4, brass), shell_case: many(2, shellCase), gear: many(4, gear),
   pencil: many(3, pencil), page: many(3, page), chirp: many(8, chirp), crow: many(2, crow), toll: many(3, toll),
   'loop:generator': many(1, engine), 'loop:sawmill': many(1, saw), 'loop:car_alarm': many(1, alarm), 'loop:noisemaker': many(1, ring), 'loop:radio': many(1, radio), 'loop:fire': many(1, fireL),
   'loop:wind': many(1, windL), 'loop:rain': many(1, rainL), 'loop:city': many(1, cityL), 'loop:forest': many(1, forestL), 'loop:rumble': many(1, rumbleL), 'loop:trample': many(1, trampleL),
