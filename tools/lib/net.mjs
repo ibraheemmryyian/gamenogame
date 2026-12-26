@@ -1,17 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { UA } from '../sources.mjs';
+import { safeFetch } from './safe.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function fetchBuf(url, { tries = 5, headers = {} } = {}) {
   let last;
   for (let t = 0; t < tries; t++) {
     try {
-      const r = await fetch(url, { headers: { 'User-Agent': UA, ...headers }, signal: AbortSignal.timeout(180000) });
+      const r = await safeFetch(url, { headers: { 'User-Agent': UA, ...headers }, signal: AbortSignal.timeout(180000) });
       if (r.status === 404) { const e = new Error('404 ' + url); e.fatal = true; throw e; }
       if (!r.ok) throw new Error(r.status + ' ' + url);
       return Buffer.from(await r.arrayBuffer());
-    } catch (e) { last = e; if (e.fatal) throw e; await sleep(800 * (t + 1)); }
+    } catch (e) { last = e; if (e.fatal || /^refused/.test(e.message)) throw e; await sleep(800 * (t + 1)); }
   }
   throw last;
 }
@@ -33,7 +34,7 @@ export async function downloadBig(urls, file, log) {
     const url = urls[t % urls.length], have = fs.existsSync(part) ? fs.statSync(part).size : 0;
     try {
       const ctl = new AbortController(); let idle = setTimeout(() => ctl.abort(), 60000);
-      const r = await fetch(url, { headers: { 'User-Agent': UA, ...(have ? { Range: `bytes=${have}-` } : {}) }, signal: ctl.signal });
+      const r = await safeFetch(url, { headers: { 'User-Agent': UA, ...(have ? { Range: `bytes=${have}-` } : {}) }, signal: ctl.signal });
       if (r.status === 416) { fs.renameSync(part, file); return true; }
       if (!r.ok) throw new Error(r.status + ' ' + url);
       const resumed = r.status === 206, total = Number(r.headers.get('content-length') || 0) + (resumed ? have : 0);

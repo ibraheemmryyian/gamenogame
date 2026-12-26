@@ -1,6 +1,6 @@
 // Downloads every source asset into assets-src/. Resumable: existing files are skipped.
 // usage: node tools/fetch-assets.mjs [ph|mh|cmu|packs|pack=<name> ...]
-import { inside, polyUrl } from './lib/safe.mjs';
+import { inside, polyUrl, selfCheck } from './lib/safe.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import * as S from './sources.mjs';
 import { download, downloadBig, fetchBuf, pool } from './lib/net.mjs';
 import { extractZip } from './lib/zip.mjs';
 
+selfCheck(); // the guards on file names and addresses work, or nothing is fetched
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets-src');
 const args = process.argv.slice(2), only = args.filter(a => a.startsWith('pack=')).map(a => a.slice(5));
 const want = new Set(args.map(a => a.split('=')[0].replace(/^pack$/, 'packs'))), on = k => !want.size || want.has(k);

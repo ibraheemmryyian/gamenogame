@@ -76,7 +76,9 @@ export class Bin {
   constructor() { this.parts = []; this.len = 0; }
   add(typed) { const pad = (4 - this.len % 4) % 4; if (pad) { this.parts.push(Buffer.alloc(pad)); this.len += pad; } const off = this.len, b = Buffer.from(typed.buffer, typed.byteOffset, typed.byteLength); this.parts.push(b); this.len += b.length; return off; }
   geo(g) {
-    const nv = g.pos.length / 3, n16 = new Int16Array(nv * 3); for (let i = 0; i < n16.length; i++) n16[i] = Math.round(Math.max(-1, Math.min(1, g.nrm[i])) * 32767);
+    const nv = g.pos.length / 3; for (const [k, n] of [['pos', 3], ['nrm', 3], ['uv', 2], ['si', 4], ['sw', 4], ['col', 3]]) if (g[k]) { if (g[k].length !== nv * n) throw new Error(`geometry: ${k} has ${g[k].length} values for ${nv} vertices`); const i = g[k].findIndex(x => !Number.isFinite(x)); if (i >= 0) throw new Error(`geometry: ${k} of vertex ${(i / n) | 0} is not a number`); }
+    if (!nv || !g.index.length || g.index.length % 3) throw new Error('geometry: no triangles'); for (const i of g.index) if (!(i < nv)) throw new Error(`geometry: index ${i} of ${nv} vertices`);
+    const n16 = new Int16Array(nv * 3); for (let i = 0; i < n16.length; i++) n16[i] = Math.round(Math.max(-1, Math.min(1, g.nrm[i])) * 32767);
     const r = { nv, ni: g.index.length, pos: this.add(Float32Array.from(g.pos)), nrm: this.add(n16), uv: this.add(Float32Array.from(g.uv)) };
     if (g.si) { r.si = this.add(Uint8Array.from(g.si)); r.sw = this.add(Uint8Array.from(g.sw)); }
     if (g.col) r.col = this.add(Uint8Array.from(g.col, v => Math.round(v * 255)));

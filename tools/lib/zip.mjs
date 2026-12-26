@@ -1,7 +1,8 @@
-// Minimal zip reader (stored + deflate). Archives are data: names are sanitised, nothing is executed.
+// Minimal zip reader (stored + deflate). Archives are data: nothing is executed, and an entry that would land outside the folder rejects the archive.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { inside, relative } from './safe.mjs';
 export function openZip(file) {
   const fd = fs.openSync(file, 'r'), size = fs.fstatSync(fd).size;
   const read = (off, len) => { const b = Buffer.alloc(len); fs.readSync(fd, b, 0, len, off); return b; };
@@ -21,11 +22,10 @@ export function openZip(file) {
   };
 }
 export function extractZip(file, dir) {
-  const z = openZip(file), root = path.resolve(dir); let n = 0;
-  for (const e of z.entries) {
-    if (e.name.endsWith('/')) continue;
-    const out = path.resolve(root, e.name.replace(/\\/g, '/').split('/').map(s => s.replace(/[<>:"|?*]/g, '_')).join('/'));
-    if (!out.startsWith(root + path.sep)) { console.log('  skipped unsafe zip entry'); continue; }
+  const z = openZip(file); let n = 0;
+  // all names are checked before the first file is written
+  const plan = z.entries.filter(e => !/[\\/]$/.test(e.name)).map(e => [e, inside(dir, relative(e.name).replace(/[<>:"|?*]/g, '_'))]);
+  for (const [e, out] of plan) {
     fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, z.data(e)); n++;
   }
   z.close(); return n;
