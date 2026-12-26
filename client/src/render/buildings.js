@@ -5,12 +5,13 @@ import { N, HALF, FLOOR_H, WALL_T, DOOR_H, SILL_H, WIN_TOP, EDGE, NF, DX, DZ, ST
 import { RNG, hash32 } from '../../../shared/rng.js';
 import { Geo } from './geo.js';
 import { L } from './materials.js';
-import { patch, U } from './core.js';
+import { patch, U, SUN_ONLY, DETAIL } from './core.js';
 import { decorate, STYLES, signTexture } from './facade.js';
+import { instancedDepth } from './props.js';
 
 const T2 = WALL_T / 2, isWin = k => k === EDGE.WINDOW || k === EDGE.WINDOW_BROKEN, isDoor = k => k === EDGE.DOOR || k === EDGE.DOOR_OPEN;
 const solidish = k => k !== EDGE.OPEN && k !== EDGE.RAIL;
-const CEIL = FLOOR_H - .25;
+const CEIL = FLOOR_H - .25, GONE = new THREE.Matrix4().makeScale(0, 0, 0), ROT = new THREE.Matrix4(), FLIP = new THREE.Vector3(-1, 1, 1);
 const INT_MAX = 46, DET_MAX = 135;
 
 const ROOM = { // wall [layer,tint], dado tint, floor [layer,tint], grime
@@ -28,14 +29,14 @@ export class Buildings {
     this.signMat = patch(new THREE.MeshStandardMaterial({ map: this.signTex, roughness: .55, metalness: .1 }), { key: 'sign', wet: true });
     this._parts();
     this.b = world.buildings.map(b => {
-      const o = { b, x: b.x + b.w / 2 - HALF, z: b.z + b.d / 2 - HALF, r: Math.hypot(b.w, b.d) / 2, g: new THREE.Group(), far: null, det: null, dark: null, signs: null, floors: new Array(b.floors).fill(null), open: false, agit: 0, agitT: 0, st: STYLES[b.type] || STYLES.office, rooms: null, shake: [0, 0, 0] };
+      const o = { b, x: b.x + b.w / 2 - HALF, z: b.z + b.d / 2 - HALF, r: Math.hypot(b.w, b.d) / 2, g: Object.assign(new THREE.Group(), { matrixAutoUpdate: false }), far: null, det: null, dark: null, signs: null, floors: new Array(b.floors).fill(null), open: false, agit: 0, agitT: 0, st: STYLES[b.type] || STYLES.office, rooms: null, shake: [0, 0, 0] };
       o.box = new THREE.Box3(new THREE.Vector3(b.x - HALF, b.baseY - 1, b.z - HALF), new THREE.Vector3(b.x + b.w - HALF, b.topY + 6, b.z + b.d - HALF)); this.group.add(o.g);
-      o.far = new THREE.Mesh(this._shell(o, true).build(), surfMat); o.far.castShadow = o.far.receiveShadow = true; o.g.add(o.far); o.sh = new THREE.Mesh(o.far.geometry, surfMat); o.sh.castShadow = true; o.sh.layers.set(1); o.sh.visible = false; o.g.add(o.sh); return o;
+      o.far = new THREE.Mesh(this._shell(o, true).build(), surfMat); o.far.receiveShadow = true; o.g.add(o.far); o.sh = new THREE.Mesh(o.far.geometry, surfMat); o.sh.castShadow = true; o.sh.layers.set(SUN_ONLY); o.g.add(o.sh); return o;
     });
   }
   // ---- shared opening parts
   _parts() {
-    const glass = this.glassMat = new THREE.MeshStandardMaterial({ color: 0x0e1413, roughness: .07, metalness: 0, transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.35 });
+    const glass = this.glassMat = new THREE.MeshStandardMaterial({ color: 0x0e1413, roughness: .07, metalness: 0, transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.35, forceSinglePass: true }); // two passes would also rebuild the material twice per draw
     patch(glass, { sky: 'none', key: 'glass', vertexPars: 'varying vec2 vG; varying float vGs; attribute float aRat; uniform float uRat;', vertexSetup: 'vG = uv; vGs = instanceMatrix[3].x*3.1 + instanceMatrix[3].z*1.7 + instanceMatrix[3].y;', uniforms: { uRat: this.uRat = { value: 0 } },
       vertexPos: 'transformed.z += aRat * sin(uTime*(61.0 + 17.0*fract(vGs)) + vGs) * 0.035 * (1.0 - pow(abs(uv.x*2.0-1.0),3.0));',
       fragPars: 'varying vec2 vG; varying float vGs;', fragColor: `vec3 gn = texture2D(uNoise, vG*vec2(0.31,0.42) + fract(vGs*0.371)).rgb; float dirt = smoothstep(0.35, 0.95, gn.g*0.6 + gn.r*0.4) * 0.5 + 0.45*smoothstep(0.25, 0.0, vG.y) * gn.r; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16,0.155,0.135), dirt); float gdirt = dirt;`,
@@ -122,20 +123,24 @@ export class Buildings {
       if (isWin(k) && r.chance(.3)) { const c = r.pick([0x8d877a, 0x7b7466, 0x99958a, 0x5f5a52]), d = r.range(.25, 1.35); g.mat(L.fabric, c, 60); g.quad(s, y0 + WIN_TOP - d, -.16, s + 1, y0 + WIN_TOP - d, -.16, s + 1, y0 + WIN_TOP, -.14, s, y0 + WIN_TOP, -.14); } } }
     if (!g.n) return; o.dark = new THREE.Mesh(g.build(), this.mat); o.g.add(o.dark);
   }
+  /** every window owns a pane and a set of shards, every door leaf an instance; a change only edits those */
   openings(o) {
-    const { b, st } = o; for (const m of o.inst || []) { o.g.remove(m); m.dispose(); if (m.userData.own) m.geometry.dispose(); } o.inst = [];
-    const panes = [], sh = [[], [], []], doors = [], M = new THREE.Matrix4(), R = new THREE.Matrix4();
+    const { b, st } = o; for (const m of o.inst || []) { o.g.remove(m); m.dispose(); if (m.userData.own) m.geometry.dispose(); } o.inst = []; o.slots = new Map(); o.glass = null;
+    const panes = [], sh = [[], [], []], doors = [[], []];
     for (let q = 0; q < 4; q++) { const S = this.side(b, q), F = new THREE.Matrix4().set(S.m[0], S.m[3], S.m[6], S.m[9], S.m[1], S.m[4], S.m[7], S.m[10], S.m[2], S.m[5], S.m[8], S.m[11], 0, 0, 0, 1);
-      for (let f = 0; f < b.floors; f++) for (let s = 0; s < S.len; s++) { const k = S.kind(f, s), y0 = f * FLOOR_H;
-        if (isWin(k)) { M.makeScale(.94, WIN_TOP - SILL_H - .05, 1).setPosition(s + .5, y0 + (WIN_TOP + SILL_H) / 2, 0); M.premultiply(F); (k === EDGE.WINDOW ? panes : sh[hash32(b.seed, f * 64 + s, q) % 3]).push(M.clone()); }
-        else if (isDoor(k)) { const left = s > 0 && isDoor(S.kind(f, s - 1)); // second leaf hinges on the other jamb
-          const open = k === EDGE.DOOR_OPEN ? 1.65 + (hash32(b.seed, s, q) % 40) / 100 : 0; M.makeTranslation(left ? s + .93 : s + .07, y0 + .01, .0); R.makeRotationY(left ? open : open); if (left) { M.scale(new THREE.Vector3(-1, 1, 1)); } M.multiply(R); M.premultiply(F); doors.push([M.clone(), left]); } } }
-    const mk = (geo, mat, list, shadow, own) => { if (!list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere(); im.castShadow = shadow; im.receiveShadow = true; im.userData.own = own; o.g.add(im); o.inst.push(im); return im; };
-    const rat = (g, n) => { const c = new THREE.BufferGeometry(); for (const k in g.attributes) c.setAttribute(k, g.attributes[k]); c.setIndex(g.index); c.setAttribute('aRat', new THREE.InstancedBufferAttribute(new Float32Array(n), 1)); return c; };
-    if (panes.length) { o.glass = mk(rat(this.paneGeo, panes.length), this.glassMat, panes, false, true); o.glass.renderOrder = 3; } else o.glass = null;
-    sh.forEach((l, i) => { if (l.length) { const m = mk(rat(this.shardGeos[i], l.length), this.glassMat, l, false, true); m.renderOrder = 3; } });
-    const dg = this.doorGeos[st.door]; for (const fl of [false, true]) { const l = doors.filter(d => d[1] === fl).map(d => d[0]); if (l.length) mk(dg, fl ? this._mirrorMat() : this._doorMat(), l, true, false); }
-    o.shown = null;
+      for (let f = 0; f < b.floors; f++) for (let s = 0; s < S.len; s++) { const k = S.kind(f, s), y0 = f * FLOOR_H; if (!isWin(k) && !isDoor(k)) continue; const slot = { k: -1, q, f, s, F, y0, win: isWin(k) }; o.slots.set((f * 512 + s) * 4 + q, slot);
+        if (slot.win) { slot.M = new THREE.Matrix4().makeScale(.94, WIN_TOP - SILL_H - .05, 1).setPosition(s + .5, y0 + (WIN_TOP + SILL_H) / 2, 0).premultiply(F); slot.v = hash32(b.seed, f * 64 + s, q) % 3; slot.i = panes.push(slot) - 1; slot.j = sh[slot.v].push(slot) - 1; }
+        else { slot.left = s > 0 && isDoor(S.kind(f, s - 1)); slot.M = new THREE.Matrix4(); slot.i = doors[+slot.left].push(slot) - 1; } } } // second leaf hinges on the other jamb
+    const mk = (geo, mat, list, shadow, own) => { const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((q, i) => im.setMatrixAt(i, q.win ? q.M : this._leaf(o, q, EDGE.DOOR))); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.computeBoundingSphere(); im.castShadow = shadow; im.receiveShadow = true; im.customDepthMaterial = instancedDepth; im.matrixAutoUpdate = false; im.userData.own = own; o.g.add(im); o.inst.push(im); return im; };
+    const rat = (g, n) => { const c = new THREE.BufferGeometry(); for (const k in g.attributes) c.setAttribute(k, g.attributes[k]); c.setIndex(g.index); c.setAttribute('aRat', new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage)); return c; };
+    if (panes.length) { o.glass = mk(rat(this.paneGeo, panes.length), this.glassMat, panes, false, true); o.glass.renderOrder = 3; } o.shards = sh.map((l, i) => { if (!l.length) return null; const m = mk(rat(this.shardGeos[i], l.length), this.glassMat, l, false, true); m.renderOrder = 3; return m; });
+    o.leaves = doors.map(l => l.length ? mk(this.doorGeos[st.door], this._doorMat(), l, true, false) : null); for (const q of o.slots.values()) this._open(o, q);
+  }
+  _leaf(o, q, k) { const open = k === EDGE.DOOR_OPEN ? 1.65 + (hash32(o.b.seed, q.s, q.q) % 40) / 100 : 0; q.M.makeTranslation(q.left ? q.s + .93 : q.s + .07, q.y0 + .01, 0); if (q.left) q.M.scale(FLIP); return q.M.multiply(ROT.makeRotationY(open)).premultiply(q.F); }
+  /** bring one opening in line with the world */
+  _open(o, q) {
+    const k = this.side(o.b, q.q).kind(q.f, q.s); if (k === q.k) return; q.k = k; const put = (m, i, M) => { m.setMatrixAt(i, M); m.instanceMatrix.addUpdateRange(i * 16, 16); m.instanceMatrix.needsUpdate = true; };
+    if (q.win) { put(o.glass, q.i, k === EDGE.WINDOW ? q.M : GONE); const sh = o.shards[q.v]; put(sh, q.j, k === EDGE.WINDOW_BROKEN ? q.M : GONE); sh.userData.n = (sh.userData.n || 0) + (k === EDGE.WINDOW_BROKEN ? 1 : 0); sh.userData.any = sh.userData.n > 0; } else put(o.leaves[+q.left], q.i, isDoor(k) ? this._leaf(o, q, k) : GONE);
   }
   _doorMat() { return this._dm ||= (() => { const m = this.mat.clone(); m.onBeforeCompile = this.mat.onBeforeCompile; m.customProgramCacheKey = this.mat.customProgramCacheKey; m.side = THREE.DoubleSide; return m; })(); }
   _mirrorMat() { return this._doorMat(); }
@@ -242,11 +247,11 @@ export class Buildings {
     for (const o of this.b) {
       const d = Math.max(0, o.box.distanceToPoint(cam)); o.d = d;
       if (!o.det && d < DET_MAX && (budget > 0 || d < 25)) { this._detail(o); budget--; }
-      const det = !!o.det && d < DET_MAX + 15; o.far.visible = !det; for (const c of o.g.children) if (c !== o.far && c !== o.sh) c.visible = det; if (o.det) { const fine = d < 48; o.det.castShadow = fine; o.sh.visible = det && !fine; }
+      const det = !!o.det && d < DET_MAX + 15; o.far.visible = !det; for (const c of o.g.children) { c.matrixAutoUpdate = false; if (c !== o.far && c !== o.sh) c.layers.set(DETAIL); if (c !== o.far && c !== o.sh) c.visible = det && c.userData.any !== false; } if (o.det) o.det.castShadow = d < 48;
       if (d < INT_MAX) this.near.push(o); else if (o.open && d > INT_MAX + 12) { o.floors.forEach((_, f) => this._unload(o, f)); o.open = false; }
       if (o.dark) o.dark.visible = det && !o.open;
       // agitation: the whole facade trembles, panes rattle on their own
-      if (o.agitT > time) { const k = o.agit * Math.min(1, (o.agitT - time) * 2), a = k * k * .02; o.g.position.set(Math.sin(time * 73) * a + Math.sin(time * 41) * a * .6, Math.sin(time * 97) * a * .35, Math.sin(time * 67 + 1) * a + Math.sin(time * 37) * a * .6); if (o.glass) this._rattle(o, k); } else if (o.agit) { o.agit = 0; o.g.position.set(0, 0, 0); if (o.glass) this._rattle(o, 0); }
+      if (o.agitT > time) { const k = o.agit * Math.min(1, (o.agitT - time) * 2), a = k * k * .02; o.g.position.set(Math.sin(time * 73) * a + Math.sin(time * 41) * a * .6, Math.sin(time * 97) * a * .35, Math.sin(time * 67 + 1) * a + Math.sin(time * 37) * a * .6); o.g.updateMatrix(); if (o.glass) this._rattle(o, k); } else if (o.agit) { o.agit = 0; o.g.position.set(0, 0, 0); o.g.updateMatrix(); if (o.glass) this._rattle(o, 0); }
     }
     this.near.sort((a, b) => a.d - b.d);
     for (const o of this.near) { if (!o.det) continue; const cf = Math.floor((cam.y - o.b.baseY) / FLOOR_H); let all = true;
@@ -256,5 +261,9 @@ export class Buildings {
   }
   _rattle(o, k) { const a = o.glass.geometry.attributes.aRat; for (let i = 0; i < a.count; i++) a.array[i] = k * ((i * 7919 % 13) / 13 * .8 + .4); a.needsUpdate = true; }
   agitate(bi, level, until) { const o = this.b[bi]; if (o) { o.agit = level; o.agitT = until; } }
-  edgeChanged(n) { const w = this.w; let bi = w.bOf[n]; const tryB = i => { if (i >= 0 && this.b[i].det) this.openings(this.b[i]); if (i >= 0) { const o = this.b[i]; if (o.dark) { /* fake rooms stay valid */ } } }; if (bi >= 0) return tryB(bi); for (let q = 0; q < 4; q++) { const m = w.neighbor(n, q); if (m >= 0 && w.bOf[m] >= 0) tryB(w.bOf[m]); } }
+  edgeChanged(n, d) {
+    const w = this.w; if (w.bOf[n] < 0) { n = w.neighbor(n, d); d = (d + 2) % 4; if (n < 0 || w.bOf[n] < 0) return; } const o = this.b[w.bOf[n]], b = o.b; if (!o.det) return; // built from the world when it comes near
+    const x = w.cellX(n) - b.x, z = w.cellZ(n) - b.z; if (!(d === 0 ? z === 0 : d === 1 ? x === b.w - 1 : d === 2 ? z === b.d - 1 : x === 0)) return; // inner walls carry no leaves or panes
+    const s = d === 0 ? b.w - 1 - x : d === 1 ? b.d - 1 - z : d === 2 ? x : z, q = o.slots.get((w.floorOf(n) * 512 + s) * 4 + d), k = w.edge(n, d); if (q && (q.win ? !isDoor(k) : !isWin(k))) this._open(o, q); else if (isWin(k) || isDoor(k)) this.openings(o);
+  }
 }

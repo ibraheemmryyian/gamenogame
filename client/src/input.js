@@ -5,6 +5,7 @@ export const KEYS = {
   interact: ['KeyE', 'Use, open, pick up, build (hold)'], reload: ['KeyR', 'Reload, or rotate a blueprint'], light: ['KeyF', 'Flashlight'],
   mode: ['KeyV', 'Fire mode'], hands: ['KeyX', 'Empty hands'], shoulder: ['KeyQ', 'Swap shoulder'],
   pack: ['Tab', 'Pack and crafting'], build: ['KeyB', 'Building plans'], map: ['KeyM', 'Map'], journal: ['KeyJ', 'Journal'],
+  drop: ['KeyG', 'Put down what is on your shoulder, hold to throw it'],
   chat: ['Enter', 'Talk to other players'], demolish: ['Delete', 'Tear down what you are looking at'],
 };
 export const MOUSE_HELP = [['Left mouse', 'Fire, strike, eat, throw, hammer, place'], ['Right mouse', 'Aim over the shoulder, or cancel a blueprint'], ['Mouse wheel, 1 to 6', 'Choose from your belt'], ['Escape', 'Pause']];

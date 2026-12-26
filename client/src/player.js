@@ -22,7 +22,7 @@ export function cameraRay(w, node, x0, y0, z0, x1, y1, z1) {
   for (let g = 0; g < 12; g++) {
     const tx = dx > 0 ? (cx + 1 - X) / dx : dx < 0 ? (cx - X) / dx : Infinity, tz = dz > 0 ? (cz + 1 - Z) / dz : dz < 0 ? (cz - Z) / dz : Infinity; t = Math.min(tx, tz); if (t >= 1) { t = 1; break; }
     const d = tx < tz ? (dx > 0 ? 1 : 3) : dz > 0 ? 2 : 0, k = w.edge(n, d), h = y0 + dy * t - w.nodeY(n, w.worldX(n), w.worldZ(n));
-    if (k === EDGE.WALL || k === EDGE.WINDOW || k === EDGE.WINDOW_BROKEN || k === EDGE.DOOR || ((k === EDGE.STRUCT || k === EDGE.FENCE) && h < 3.1)) break;
+    if (w.timber !== null && w.timber.owns(n, d)) { /* freeform timber is tested by its real shape in raycast */ } else if (k === EDGE.WALL || k === EDGE.WINDOW || k === EDGE.WINDOW_BROKEN || k === EDGE.DOOR || ((k === EDGE.STRUCT || k === EDGE.FENCE) && h < 3.1)) break;
     n = w.neighbor(n, d); if (n < 0) break; cx += DX[d]; cz += DZ[d];
     if (w.cellX(n) !== cx || w.cellZ(n) !== cz) { t = 1; break; }
   }
@@ -45,7 +45,7 @@ export class Player {
     this.deck = this._deckAt(x, y, z);
     const d = Math.hypot(rx - x, rz - z, ry - y); // small corrections glide, big ones cut
     if (!hard && d < 4) this.off = { x: rx - x, y: ry - y, z: rz - z }; else { this.off = { x: 0, y: 0, z: 0 }; this.vx = this.vz = 0; }
-    if (!this.deck) { const g = this.world.nodeY(this.node, x, z); if (y < g || y - g < 0.35) { this.y = g; this.grounded = true; } else this.grounded = false; } else this.grounded = true;
+    if (!this.deck) { const g = this.world.groundAt(this.node, x, z, y); if (y < g || y - g < 0.35) { this.y = g; this.grounded = true; } else this.grounded = false; } else this.grounded = true;
   }
   _deckAt(x, y, z) {
     const S = this.sync.structAtCell(Math.floor(x + HALF), Math.floor(z + HALF), (s, d) => d.deckY && isBuilt(s));
@@ -114,7 +114,7 @@ export class Player {
     this.vy = Math.max(-45, this.vy - GRAVITY * dt); this.y += this.vy * dt;
     if (this.y <= g) { const v = -this.vy; this.y = g; this.vy = 0; this.grounded = true; this.dip = clamp(v * .035, 0, .45); if (v > 2.5) this.events.push({ k: 'land', v }); }
   }
-  groundY() { return this.deck ? this.deck.y + BUILDABLES[this.deck.def].deckY : this.world.nodeY(this.node, this.x, this.z); }
+  groundY() { return this.deck ? this.deck.y + BUILDABLES[this.deck.def].deckY : this.world.groundAt(this.node, this.x, this.z, this.grounded ? this.y : this.y - .3); }
   /** Space: climb through a broken window you face, otherwise jump */
   jump() {
     if (!this.grounded || this.vault) return null;
@@ -163,7 +163,7 @@ export class Player {
     const leg = (ax, ay, az, dx, dy, dz, len, pad) => { const L = len + pad, f = cameraRay(w, w.nodeAt(ax, az, ay - 1), ax, ay, az, ax + dx * L, ay + dy * L, az + dz * L); return Math.max(0, f * L - pad); };
     const side = this.sh * (.48 - .06 * t), sl = leg(px, eyeY, pz, rx * Math.sign(side || 1), 0, rz * Math.sign(side || 1), Math.abs(side), .16) * Math.sign(side || 1);
     const ax = px + rx * sl, az = pz + rz * sl, ay = eyeY + .12;
-    const want = 2.7 - 1.45 * t, free = leg(ax, ay, az, -dir[0], -dir[1], -dir[2], want, .22);
+    const want = 2.7 - 1.45 * t + (this.load || 0), free = leg(ax, ay, az, -dir[0], -dir[1], -dir[2], want, .22);
     this.camDist = free < this.camDist ? free : this.camDist + (free - this.camDist) * ease(5);
     const c = this.camDist;
     return { x: ax - dir[0] * c, y: ay - dir[1] * c, z: az - dir[2] * c, yaw, pitch, dir, fov: fov - zoom * t, firstPerson: c < .65, eye: [px, eyeY, pz], body: { x: px, y: py, z: pz } };

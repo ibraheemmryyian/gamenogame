@@ -6,7 +6,7 @@ import { L, ARRAY_GLSL, arrayUniforms } from './materials.js';
 import { Geo } from './geo.js';
 
 export const KERB = 0.12; // pavement rises this much over the street; equals building floors above ground
-const CH = 64, NC = N / CH;
+const CH = 64, NC = N / CH, BL = 4;
 
 export class Ground {
   constructor(world, arr, surfMat) {
@@ -23,6 +23,7 @@ export class Ground {
       const c = { i, j, cx: (i + .5) * CH - HALF, cz: (j + .5) * CH - HALF, lod: -1, meshes: [] };
       const q = this.world.heightAt(c.cx, c.cz); c.y = q; this.chunks.push(c);
     }
+    this.blocks = []; for (let j = 0; j < NC; j += BL) for (let i = 0; i < NC; i += BL) this.blocks.push({ list: this.chunks.filter(c => c.i >= i && c.i < i + BL && c.j >= j && c.j < j + BL), mesh: null });
     this._slabs(surfMat); this._water();
   }
   /** rendered ground minus simulated ground at world x,z (outside buildings) */
@@ -154,8 +155,13 @@ diffuseColor.rgb = col * (1.0 - 0.25 * uWet) * (1.0 - 0.45 * hPud);`,
       const d = Math.hypot(Math.max(0, Math.abs(cam.x - c.cx) - CH / 2), Math.max(0, Math.abs(cam.z - c.cz) - CH / 2));
       const want = d < 70 ? 0 : d < 260 ? 1 : 2;
       if (c.lod === want) continue; if (c.lod >= 0 && (want < c.lod ? false : d < [70, 260][c.lod] + 16)) continue;
-      if (!c.meshes[want]) { if (budget <= 0 && c.lod >= 0) continue; budget--; const m = c.meshes[want] = new THREE.Mesh(this._chunkGeo(c, [1, 4, 16][want]), this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; this.group.add(m); }
+      if (!c.meshes[want]) { if (budget <= 0 && c.lod >= 0) continue; budget--; const m = c.meshes[want] = new THREE.Mesh(this._chunkGeo(c, [1, 4, 16][want]), this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); }
       c.meshes.forEach((m, k) => { if (m) m.visible = k === want; }); c.lod = want;
+    }
+    for (const b of this.blocks) {
+      const far = b.list.every(c => c.lod === 2); if (far && !b.mesh) { let nv = 0, ni = 0; for (const c of b.list) { nv += c.meshes[2].geometry.attributes.position.count; ni += c.meshes[2].geometry.index.count; } const P = new Float32Array(nv * 3), Q = new Int8Array(nv * 4), I = new Uint32Array(ni); let v = 0, k = 0; for (const c of b.list) { const g = c.meshes[2].geometry; P.set(g.attributes.position.array, v * 3); Q.set(g.attributes.normal.array, v * 4); for (const q of g.index.array) I[k++] = q + v; v += g.attributes.position.count; }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Q, 4, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); b.mesh = new THREE.Mesh(g, this.mat); b.mesh.receiveShadow = true; b.mesh.renderOrder = 2; b.mesh.matrixAutoUpdate = false; this.group.add(b.mesh); }
+      if (b.mesh && b.mesh.visible !== far) b.mesh.visible = far; for (const c of b.list) if (c.lod === 2) c.meshes[2].visible = !far;
     }
   }
   _slabs(surfMat) {

@@ -35,7 +35,7 @@ export class Env {
       fragmentShader: `varying vec3 vD; ${mixG} ${FOG_GLSL}
         void main(){ vec3 d = normalize(vD); vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y,-1.0,1.0)) * 0.31830989 + 0.5);
         vec3 c = skyAt(vec2(uv.x, max(uv.y, 0.503))); float f = exp(-max(d.y, 0.0) * 5.5) * 0.995; gl_FragColor = vec4(mix(c, hushFogColor(d), clamp(f, 0.0, 1.0)), 1.0); }` }));
-    sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
+    sky.frustumCulled = false; sky.renderOrder = 3; scene.add(sky);
     const sun = this.sun = new SunLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.camera.near = 1; sun.shadow.camera.far = q.shadowFar; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = 2.2; scene.add(sun);
     this.exposure = 1; this.apply(true);
   }
@@ -62,5 +62,6 @@ export class Env {
     this.sun.position.copy(U.uSunDir.value); this.sun.color.setRGB(...sun); this.sun.intensity = si * sstep(0, .06, Math.min(p, 1 - p)) * 1.6;
     const key = [w.map(v => v.toFixed(2)), amb.toFixed(2), r.toFixed(1)].join(); if (force || key !== this.key) { this.key = key; this._bake(); }
   }
+  dispose() { this.eqRT.dispose(); this.pm?.dispose(); this.pmrem.dispose(); this.eqMat.dispose(); }
   _bake() { fsPass(this.r, this.eqMat, this.eqRT); const n = this.pmrem.fromEquirectangular(this.eqRT.texture, this.pm || undefined); this.pm = n; this.scene.environment = n.texture; }
 }

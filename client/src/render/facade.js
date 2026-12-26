@@ -12,7 +12,7 @@ export const STYLES = {
   apartment: { walls: [W('brick', 0xd6cbc2, 100), W('brick_old', 0xd8cdbf, 100), W('brick_painted', 0xc9c1b1, 130)], base: W('concrete_dirty', 0xb3afa5, 140), frame: W('plain', 0x8f8d84), sill: W('concrete', 0xb5b2a8), sillOut: .08, lintel: W('concrete', 0xb1ada3), transom: .5, door: 'paint', parapet: .8, band: W('concrete', 0xb0ada3, 130), cornice: 1, escape: 1, ac: 1 },
   store: { walls: [W('brick_painted', 0xc4bdae, 110), W('brick', 0xcabfb5, 100), W('plaster_old', 0xc8bda5, 120)], frame: W('plain', 0x454a4c), sill: W('concrete', 0xaaa79e), sillOut: .05, transom: .8, door: 'glass', parapet: .9, sign: 1, awning: 1, cornice: 1 },
   hardware: { walls: [W('brick_old', 0xcfc4b7, 110), W('concrete_dirty', 0xbab5a8, 120)], frame: W('plain', 0x4b4f50), sill: W('concrete', 0xaaa79e), sillOut: .05, transom: .8, door: 'glass', parapet: 1, sign: 1 },
-  gas: { walls: [W('plaster', 0xcac6b9, 140)], base: W('tiles', 0x9fa7a2, 130), frame: W('plain', 0x55595a), sill: W('concrete', 0xb0aea6), sillOut: .04, door: 'glass', parapet: .7, sign: 1, pumps: 1 },
+  gas: { walls: [W('plaster', 0xcac6b9, 140)], base: W('brick_painted', 0xc3bfb2, 130), frame: W('plain', 0x55595a), sill: W('concrete', 0xb0aea6), sillOut: .04, door: 'glass', parapet: .7, sign: 1, pumps: 1 },
   police: { walls: [W('brick_old', 0xc3bcb2, 100)], base: W('concrete', 0xa7a59d, 130), frame: W('plain', 0x3c4245), sill: W('concrete', 0xb4b2aa), sillOut: .07, lintel: W('concrete', 0xb1afa6), grid: 1, door: 'glass', parapet: .9, band: W('concrete', 0xb3b1a8, 130), sign: 1 },
   barracks: { walls: [W('corrugated', 0x8c9484, 90)], frame: W('plain', 0x494e47), sill: W('plain_metal', 0x6c7068), sillOut: .04, door: 'paint', pitch: .22, roof: W('corrugated', 0x8c928b, 140), over: .3 },
   warehouse: { walls: [W('corrugated', 0xb7b9b4, 110), W('corrugated', 0xa3adb0, 120)], frame: W('plain', 0x4b4f50), sill: W('plain_metal', 0x6c7070), sillOut: .04, grid: 1, door: 'paint', pitch: .2, roof: W('corrugated', 0xaaa9a4, 160), over: .25, pipes: 1 },
@@ -70,7 +70,7 @@ export function decorate(g, o, B, { lo, rng, H, T2 }) {
     if (st.cornice && !(st.sign && b.floors === 1 && front)) { M(st.band || [L.concrete, 0xb0ada3, 130]); bx(-T2 - .1, H - .32, T2 - .05, n + T2 + .1, H - .16, T2 + .1, .02); bx(-T2 - .24, H - .16, T2 - .05, n + T2 + .24, H + .04, T2 + .24, .03); if (!lo) for (let s = .1; s < n; s += .5) g.box(s, H - .28, T2 + .08, s + .2, H - .15, T2 + .2, 16 | 8); }
     if (st.corner && !lo) { M(st.corner); g.bbox(-T2 - .03, 0, T2 - .1, .1, H, T2 + .03, .01); g.bbox(n - .1, 0, T2 - .1, n + T2 + .03, H, T2 + .03, .01); }
     if (st.logs) logs(g, S, n, H, T2, lo);
-    if (lo) continue;
+    if (lo) { if (front) farFront(g, o, S, n, H, T2, M); continue; }
     // rain pipes, vents, conduit, AC boxes
     if (!st.logs && b.type !== 'barn') { for (const s of [n > 6 ? .35 : -9, n > 16 ? n - .35 : -9]) { if (s < 0 || isOpen(S.kind(0, Math.floor(s))) ) continue; M([L.plain_metal, 0x6a6a64, 150]); g.tube(s, .15, T2 + .1, s, H - .1, T2 + .1, .045, .045, 8, false); for (let yy = 1; yy < H; yy += 2.4) g.box(s - .07, yy, T2, s + .07, yy + .05, T2 + .15); g.tube(s, .15, T2 + .1, s, .04, T2 + .28, .045, .045, 8); } }
     if (st.ac) for (let f = 0; f < b.floors; f++) for (let s = 0; s < n; s++) if (S.kind(f, s) === EDGE.WINDOW && hash32(b.seed, f * 77 + s, S.q) % 9 === 0) { const yy = f * FLOOR_H + SILL_H; M([L.plain_metal, 0x8d8d86, 170]); g.bbox(s + .2, yy + .03, T2 - .05, s + .82, yy + .43, T2 + .4, .02); M([L.plain, 0x1f2122, 60]); for (let k = 0; k < 7; k++) g.box(s + .25, yy + .08 + k * .045, T2 + .4, s + .77, yy + .1 + k * .045, T2 + .412, 16); M([L.rust, 0xb0a090, 100]); g.tube(s + .25, yy - .3, T2, s + .25, yy + .02, T2 + .33, .012, .012, 5); g.tube(s + .77, yy - .3, T2, s + .77, yy + .02, T2 + .33, .012, .012, 5); }
@@ -83,6 +83,14 @@ export function decorate(g, o, B, { lo, rng, H, T2 }) {
 }
 const isOpen = k => k >= EDGE.DOORWAY && k <= EDGE.WINDOW_BROKEN, isD = k => k === EDGE.DOOR || k === EDGE.DOOR_OPEN;
 
+function farFront(g, o, S, n, H, T2, M) {
+  const { b, st } = o; let d0 = -1, d1 = -1; for (let s = 0; s < n; s++) if (isD(S.kind(0, s))) { if (d0 < 0) d0 = s; d1 = s + 1; } const dc = d0 < 0 ? n / 2 : (d0 + d1) / 2;
+  if (b.type === 'hospital') { M([L.concrete, 0xb7b5ac, 150]); g.box(dc - 5.2, 2.75, T2, dc + 5.2, 3.2, T2 + 5.4); for (const s of [-4.7, 4.7]) g.box(dc + s - .2, -.12, T2 + 4.6, dc + s + .2, 2.75, T2 + 5); M([L.plain, 0x8f1d1b, 60]); g.box(dc - 3.52, 2.78, T2 + 5.4, dc + 3.52, 3.18, T2 + 5.42); }
+  if (b.type === 'police') { M([L.concrete, 0xb0aea5, 140]); g.box(dc - 2, 2.35, T2, dc + 2, 2.55, T2 + 1.5); }
+  if (st.porch) { M(st.roof); g.box(dc - 2, 2.5, T2, dc + 2, 2.8, T2 + 1.75); M(st.casing); for (const s of [-1.78, 1.78]) g.box(dc + s - .06, 0, T2 + 1.5, dc + s + .06, 2.5, T2 + 1.62); }
+  if (st.pumps) { M([L.plain, 0xc0bdb2, 170]); g.box(n / 2 - 5.5, 4.3, 4, n / 2 + 5.5, 4.85, 12); for (const s of [-3, 3]) { M([L.plain, 0x8c8e8a, 150]); g.box(n / 2 + s - .15, -.8, 7.85, n / 2 + s + .15, 4.3, 8.15); for (const z of [6.5, 9.5]) g.box(n / 2 + s - .32, .05, z - .42, n / 2 + s + .32, 1.8, z + .42); } }
+  if (st.awning) { M([L.fabric, [0x4f5a50, 0x6b3a32, 0x55585c][b.seed % 3], 170]); let s = 0; while (s < n) { if (!isOpen(S.kind(0, s))) { s++; continue; } let e = s; while (e < n && isOpen(S.kind(0, e))) e++; if (e - s >= 2) g.box(s, 2.1, T2, e, 2.3, T2 + 1); s = e; } }
+}
 function front_(g, o, S, n, H, T2, rng, M, F) {
   const { b, st } = o; let d0 = -1, d1 = -1; for (let s = 0; s < n; s++) if (isD(S.kind(0, s))) { if (d0 < 0) d0 = s; d1 = s + 1; } const dc = d0 < 0 ? n / 2 : (d0 + d1) / 2;
   const put = (type, s0, y0, s1, y1, z, k = 0) => { const u = signUV(type)(k); o.signList.push([F, s0, y0, s1, y1, z, u.u0, u.v0, u.u1, u.v1]); };

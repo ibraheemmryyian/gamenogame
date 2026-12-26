@@ -51,6 +51,7 @@ export class Post {
       else { vec3 bl = 0.25*(texture2D(t,vUv+vec2(0,px.y)).rgb+texture2D(t,vUv-vec2(0,px.y)).rgb+texture2D(t,vUv+vec2(px.x,0)).rgb+texture2D(t,vUv-vec2(px.x,0)).rgb); c += (c-bl)*0.22; }
       gl_FragColor = vec4(c, 1.0); }`, this.uS);
   }
+  dispose() { for (const t of [this.scene, this.ao, this.aoB, this.aoC, this.ldr, ...this.mips, ...this.ups]) t?.dispose(); this.scene.depthTexture.dispose(); for (const m of [this.mAO, this.mBl, this.mDn, this.mUp, this.mF, this.mS]) m.dispose(); }
   resize(w, h) {
     this.w = w; this.h = h; this.scene.setSize(w, h); this.ldr.setSize(w, h); const a = this.q.aoScale; this.ao.setSize(Math.ceil(w * a), Math.ceil(h * a)); this.aoB.setSize(Math.ceil(w * a), Math.ceil(h * a));
     let x = w, y = h; this.mips.forEach((m, i) => { x = Math.max(2, x >> 1); y = Math.max(2, y >> 1); m.setSize(x, y); if (this.ups[i]) this.ups[i].setSize(x, y); }); this.uF.px.value.set(1 / w, 1 / h); this.uS.px.value.set(1 / w, 1 / h);

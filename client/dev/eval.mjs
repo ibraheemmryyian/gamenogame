@@ -1,5 +1,5 @@
 // node client/dev/eval.mjs "<js using hush>" [out.jpg] : one-off probes against the harness
 import { chromium } from 'playwright-core'; import fs from 'node:fs';
 const br = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu'] });
-try { const pg = await br.newPage({ viewport: { width: 1600, height: 900 } }); pg.on('pageerror', e => console.log('PAGEERROR ' + e.stack)); pg.on('console', m => { if (m.type() === 'error') console.log(m.text().replace(/[^\x20-\x7e\n]/g, '?').slice(0, 1500)); });
+try { const pg = await br.newPage({ viewport: { width: 1600, height: 900 } }); pg.on('pageerror', e => console.log('PAGEERROR ' + e.stack)); pg.on('console', m => { if (m.type() === 'error' || (m.type() === 'warning' && !/X3595/.test(m.text()))) console.log(m.text().replace(/[^\x20-\x7e\n]/g, '?').slice(0, 1500)); });
   await pg.goto('http://127.0.0.1:3210/dev/index.html?q=high'); await pg.waitForFunction('window.ready', null, { timeout: 120000 }); const r = await pg.evaluate(`(async()=>{${process.argv[2]}})()`); if (process.argv[3]) fs.writeFileSync(process.argv[3], Buffer.from((await pg.evaluate(() => hush.grab())).split(',')[1], 'base64')); console.log(typeof r === 'string' ? r : JSON.stringify(r)); } finally { await br.close(); }

@@ -8,10 +8,10 @@ export const LAYERS = [
   ['forest', ['forest', 'forest_floor'], 3, 0x4a3b28, .95], ['forest_floor', ['forest_floor', 'forest'], 3.4, 0x3d3423, .95], ['grass', ['grass'], 2.6, 0x515a34, .95], ['grass_dry', ['grass_dry', 'grass'], 3.2, 0x766c4a, .95],
   ['mud', ['mud'], 3, 0x4b3f33, .75], ['gravel', ['gravel'], 3, 0x66605a, .9], ['rock', ['rock'], 5, 0x5c5b58, .85],
   ['brick', ['brick'], 2, 0x96604f, .88], ['brick_old', ['brick_old', 'brick'], 2.4, 0x8a6756, .9], ['brick_painted', ['brick_painted', 'brick'], 2.2, 0xb5afa3, .8],
-  ['concrete', ['concrete', 'concrete_dirty'], 3, 0xb3b1aa, .85], ['concrete_dirty', ['concrete_dirty', 'concrete'], 3.2, 0x9d9a92, .9], ['plaster', ['plaster', 'plaster_grey'], 3, 0xc6c2b7, .85],
-  ['plaster_old', ['plaster_old', 'plaster'], 3, 0xb9b0a0, .9], ['plaster_grey', ['plaster_grey', 'plaster'], 2.6, 0xb0afaa, .88], ['siding', ['siding', 'planks'], 2.2, 0xbdb9ae, .8],
+  ['concrete', ['concrete', 'concrete_dirty'], 3, 0xb3b1aa, .85], ['concrete_dirty', ['concrete_dirty', 'concrete'], 3.2, 0x9d9a92, .9], ['plaster', ['plaster_old', 'plaster_grey', 'plaster'], 3, 0xc6c2b7, .85],
+  ['plaster_old', ['plaster_grey', 'plaster_old', 'plaster'], 2.8, 0xb9b0a0, .9], ['plaster_grey', ['plaster_grey', 'plaster'], 2.6, 0xb0afaa, .88], ['siding', ['siding', 'planks'], 2.2, 0xbdb9ae, .8],
   ['wood_floor', ['wood_floor', 'planks'], 2.4, 0x6a4c32, .65], ['tiles', ['tiles'], 2, 0xb4b6b0, .45], ['concrete_floor', ['concrete_floor', 'concrete'], 3, 0x92908a, .8],
-  ['roof_tiles', ['roof_tiles'], 2.2, 0x5d5e60, .85], ['corrugated', ['corrugated'], 2.4, 0x969490, .55, .6], ['rust', ['rust'], 1.8, 0x6b4028, .8, .4], ['metal', ['metal'], 1.6, 0x77797b, .5, .8],
+  ['roof_tiles', ['roof_tiles'], 2.2, 0x5d5e60, .85], ['corrugated', ['corrugated'], 2.4, 0x969490, .55, .6], ['rust', ['rust'], 1.8, 0x6b4028, .8, .4], ['metal', [], 1.6, 0x8b8d8e, .52, .55],
   ['bark', ['bark'], 1.4, 0x6b5a49, .95], ['bark_pine', ['bark_pine', 'bark'], 1.4, 0x7a6a59, .95], ['planks', ['planks'], 2, 0x978b7a, .85], ['carpet', ['carpet'], 2, 0x55504a, .98], ['fabric', ['fabric'], .8, 0x6c675e, .95],
   ['plain', [], 1, 0xb8b8b8, .6], ['plain_metal', [], 1, 0x9a9a9a, .42, .85],
 ];
@@ -41,7 +41,7 @@ export function buildArrays(renderer, assets, size) {
   });
   if (missing.length) console.warn('[render] textures missing, using flat fallback: ' + missing.join(', '));
   ma.dispose(); mn.dispose();
-  return { alb: alb.texture, nrm: nrm.texture };
+  return { alb: alb.texture, nrm: nrm.texture, dispose() { alb.dispose(); nrm.dispose(); } };
 }
 
 export const ARRAY_GLSL = /* glsl */`
@@ -57,7 +57,8 @@ uniform mediump sampler2DArray uSkyGrid;
 float hushSkyAt(vec3 p, float fl){ return texture(uSkyGrid, vec3((p.xz + 768.0) / 1536.0, fl)).r; }
 `;
 
-export function arrayUniforms(arr) { return { uAlb: { value: arr.alb }, uNrm: { value: arr.nrm }, uScale: { value: LAYERS.map(l => 1 / l[2]) } }; }
+/** one shared set of uniform objects per array pair, so swapping the textures reaches every material */
+export function arrayUniforms(arr) { return arr.un ||= { uAlb: { value: arr.alb }, uNrm: { value: arr.nrm }, uScale: { value: LAYERS.map(l => 1 / l[2]) } }; }
 
 /** Vertex layout (see geo.js): position, normal, uv (metres), color (tint.rgb, ao), aL (layer, storey|255, grime, -) */
 export function surfaceMaterial(arr, { instanced = false, side = THREE.FrontSide, key = '', sky = 'grid' } = {}) {
@@ -75,8 +76,10 @@ vec4 hA = texture(uAlb, vec3(suv, ly)); hN = texture(uNrm, vec3(suv, ly));
 vec3 mac = texture2D(uNoise, vA * 0.037).rgb; float grime = vL.z / 255.0 * (vL.y > 200.0 ? 0.75 : 0.4);
 diffuseColor.rgb *= hA.rgb * vC.rgb;
 diffuseColor.rgb *= mix(1.0, 0.72 + 0.5 * mac.g, 0.7);
-{ // streaks running down walls, dirt pooling where the vertex ao is low
-  float st = texture2D(uNoise, vec2(vA.x * 0.9, vA.y * 0.035)).r, d = clamp(grime * (0.35 + 1.1 * smoothstep(0.35, 0.8, st * 0.6 + mac.r * 0.5)) + (1.0 - vC.a) * 0.55, 0.0, 1.0);
+{ // run-off marks on outside walls only, wandering and broken up so they never read as stretched texels; blotches elsewhere; dirt pools where the vertex ao is low
+  float up = abs(dot(normalize(vNormal), (viewMatrix * vec4(0.0,1.0,0.0,0.0)).xyz)), wallK = vL.y > 200.0 ? smoothstep(0.5, 0.2, up) : 0.0; vec3 blo = texture2D(uNoise, vA * vec2(0.19, 0.17) + mac.b).rgb;
+  float wx = vA.x + (blo.g - 0.5) * 0.7, sa = texture2D(uNoise, vec2(wx * 0.137, vA.y * 0.031 + 0.4)).g, sb = texture2D(uNoise, vec2(wx * 0.41 + 0.3, vA.y * 0.083)).r, st = mix(blo.r * 0.6 + blo.g * 0.4, (sa * 0.6 + sb * 0.4) * (0.55 + 0.9 * blo.b), wallK * 0.6);
+  float d = clamp(grime * (0.35 + 1.1 * smoothstep(0.35, 0.8, st * 0.6 + mac.r * 0.5)) + (1.0 - vC.a) * 0.55, 0.0, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.33, 0.29), d * 0.85);
 }
 ${instanced ? 'diffuseColor.rgb *= vTint.rgb;' : ''}`,

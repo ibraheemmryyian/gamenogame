@@ -1,6 +1,6 @@
 // GPU skinning from a bone-matrix texture, shared by horde and actors.
 import * as THREE from 'three';
-import { patch } from './core.js';
+import { patch, CASTER } from './core.js';
 
 const ATTR = ['iA', 'iB', 'iC'];
 const glsl = q => /* glsl */`
@@ -40,11 +40,11 @@ export function skinDepth(boneU) {
   const d = new THREE.MeshDepthMaterial(); d.onBeforeCompile = s => { s.uniforms.uBones = boneU; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + glsl(0)).replace('#include <begin_vertex>', 'hSkin(); vec3 transformed = hPos(position);'); }; d.customProgramCacheKey = () => 'skdepth'; return d;
 }
 export class SkinBatch { // one geometry x material drawn n times
-  constructor(geo, mat, parent, { cap = 32, shadowOnly = false, depth = null } = {}) { this.src = geo; this.mat = mat; this.parent = parent; this.cap = 0; this.n = 0; this.shadowOnly = shadowOnly; this.depth = depth; this._alloc(cap); }
+  constructor(geo, mat, parent, { cap = 32, shadowOnly = false, depth = null, order = -6 } = {}) { this.order = order; this.src = geo; this.mat = mat; this.parent = parent; this.cap = 0; this.n = 0; this.shadowOnly = shadowOnly; this.depth = depth; this._alloc(cap); }
   _alloc(cap) {
     const old = this.mesh, g = new THREE.InstancedBufferGeometry(); for (const k in this.src.attributes) g.setAttribute(k, this.src.attributes[k]); g.setIndex(this.src.index);
     const prev = this.a; this.a = ATTR.map((k, i) => { const arr = new Float32Array(cap * 4); if (prev) arr.set(prev[i]); const at = new THREE.InstancedBufferAttribute(arr, 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, at); return arr; }); this.at = ATTR.map(k => g.attributes[k]); this.cap = cap;
-    const m = this.mesh = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = !this.shadowOnly; m.castShadow = this.shadowOnly; if (this.depth) m.customDepthMaterial = this.depth; if (this.shadowOnly) m.layers.set(1); if (old) { this.parent.remove(old); old.geometry.dispose(); } this.parent.add(m);
+    const m = this.mesh = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = this.order; m.receiveShadow = !this.shadowOnly; m.castShadow = this.shadowOnly; if (this.depth) m.customDepthMaterial = this.depth; if (this.shadowOnly) m.layers.set(CASTER); if (old) { this.parent.remove(old); old.geometry.dispose(); } this.parent.add(m);
   }
   push(x, y, z, yaw, r0, r1, t, rp, bl, sky, seed, sc) { if (this.n >= this.cap) this._alloc(this.cap * 2); const i = this.n++ * 4, [A, B, C] = this.a; A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = yaw; B[i] = r0; B[i + 1] = r1; B[i + 2] = t; B[i + 3] = rp; C[i] = bl; C[i + 1] = sky; C[i + 2] = seed; C[i + 3] = sc; }
   flush() { const n = this.n; this.mesh.visible = n > 0; this.mesh.geometry.instanceCount = n; if (n) for (const a of this.at) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.n = 0; return n; }

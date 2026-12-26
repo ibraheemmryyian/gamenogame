@@ -1,19 +1,26 @@
 // Static outdoor things: cars, street furniture, rocks, perimeter fences.
+import * as THREE from 'three';
 import { HALF, N, EDGE } from '../../../shared/constants.js';
 import { RNG, hash32 } from '../../../shared/rng.js';
 import { Geo } from './geo.js';
 import { L } from './materials.js';
+import { patch } from './core.js';
 
 const PAINT = [[.62, .63, .64], [.10, .11, .12], [.30, .06, .05], [.10, .15, .24], [.42, .41, .37], [.16, .20, .16], [.55, .52, .44], [.24, .25, .26]];
 export class Scenery {
   constructor(R) {
     const w = R.world, O = R.outdoor, off = (x, z) => R.ground.offset(x, z); this.R = R;
-    for (const c of w.cars) O.add(c.model, c.x, c.y + off(c.x, c.z), c.z, c.rot, 1, 1, PAINT[c.tint % 8].map(v => .35 + v));
+    // under a car almost no sky is visible, which neither the sun shadow nor screen space occlusion can show on an overcast day
+    const quad = new THREE.PlaneGeometry(1, 1); quad.rotateX(-Math.PI / 2); O.define('car_shade', [{ geometry: quad, dist: 0, material: patch(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { key: 'shade', vertexPars: 'varying vec2 vQ;', vertexSetup: 'vQ = uv;', fragPars: 'varying vec2 vQ;', fragColor: 'vec2 e = smoothstep(vec2(0.0), vec2(0.34, 0.2), min(vQ, 1.0 - vQ)); diffuseColor = vec4(vec3(0.012), 0.86 * e.x * e.y);' }) }]);
+    for (const c of w.cars) {
+      const y = c.y + off(c.x, c.z), it = O.add(c.model, c.x, y, c.z, c.rot, 1, 1, PAINT[c.tint % 8].map(v => .1 + v * 1.25)); if (!it) continue;
+      const [sx, , sz] = it.m.size, X = sx * 1.22, Z = sz * 1.08, k = Math.cos(c.rot), s = Math.sin(c.rot), H = (u, v) => { const x = c.x + k * u + s * v, z = c.z - s * u + k * v; return w.heightAt(x, z) + off(x, z); }, gx = (H(1, 0) - H(-1, 0)) / 2, gz = (H(0, 2) - H(0, -2)) / 4; O.add('car_shade', 0, 0, 0, 0, 1, 1, null, [k * X, gx * X, -s * X, 0, 0, 1, 0, 0, s * Z, gz * Z, k * Z, 0, c.x, H(0, 0) + .012, c.z, 1]);
+    }
     for (const p of w.props) O.add(p.model, p.x, p.y + off(p.x, p.z), p.z, p.rot, p.s, 1);
     this._fences(R);
   }
   _fences(R) {
-    const w = R.world, O = R.outdoor, H = (x, z) => w.heightAt(x, z), def = (n, f, f2) => { const g = new Geo(2048); f(g); const lods = [{ geometry: g.build(), material: R.surf, dist: 0 }]; if (f2) { const q = new Geo(512); f2(q); lods.push({ geometry: q.build(), material: R.surf, dist: 45 }); } O.define(n, lods); };
+    const w = R.world, O = R.outdoor, H = (x, z) => w.heightAt(x, z), def = (n, f, f2) => { const g = new Geo(2048); f(g); const lods = [{ geometry: g.build(), material: R.surfI, dist: 0 }]; if (f2) { const q = new Geo(512); f2(q); lods.push({ geometry: q.build(), material: R.surfI, dist: 45 }); } O.define(n, lods); };
     for (let v = 0; v < 4; v++) { const r = new RNG(v * 71 + 3), lean = r.range(-.03, .03), log = seg => g => { g.mat(L.bark_pine, [0xe0d2c0, 0xc9bba8, 0xe8dccb, 0xb9ac9b][v], 110); g.tube(0, -.7, 0, lean, 2.35, 0, .155, .14, seg, false, .05); g.mat(L.planks, 0xe0c8a4, 60); g.tube(lean, 2.35, 0, lean * 1.1, 2.85, 0, .14, .015, seg, false); }; def('fence_log' + v, log(10), log(5)); }
     def('fence_rail', g => { g.mat(L.bark_pine, 0xc4b6a4, 110); g.tube(-1.02, .7, 0, 1.02, .72, 0, .07, .065, 7); g.tube(-1.02, 1.85, 0, 1.02, 1.83, 0, .07, .065, 7); });
     for (let v = 0; v < 4; v++) def('fence_scrap' + v, g => { const r = new RNG(v * 911 + 7); g.mat(L.rust, 0x9a8c82, 120); for (const x of [-.95, .95]) g.bbox(x - .05, -.7, -.06, x + .05, 2.5 + r.range(0, .3), .04, .01); for (const y of [.5, 1.9]) g.bbox(-1, y, -.09, 1, y + .07, -.03, .008); let x = -1; while (x < .95) { const ww = r.range(.45, .95), e = Math.min(1.03, x + ww), h = r.range(2.2, 2.85), z = r.range(.04, .075); g.mat(r.pick([L.corrugated, L.corrugated, L.rust, L.planks, L.metal]), r.pick([0xb0aaa2, 0x8f9a94, 0xa5836c, 0x9aa0a4, 0x7f8a78]), 190); const t = r.range(-.03, .03); g.frame([1, t, 0, -t, 1, 0, 0, 0, 1, 0, 0, 0]); g.bbox(x, -.3 + r.range(0, .15), z, e, h, z + .02, .004); g.frame(null); x = e - r.range(.02, .1); } g.mat(L.rust, 0x8f827a, 60); for (let i = 0; i < 9; i++) { const a = -1 + i * .25; g.tube(a, 2.75 + Math.sin(i * 2.3) * .07, .02, a + .25, 2.75 + Math.sin((i + 1) * 2.3) * .07, .05, .009, .009, 5, false); } });

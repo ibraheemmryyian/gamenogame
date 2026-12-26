@@ -2,6 +2,9 @@
 // height fog with sun in-scatter, interior sky visibility, wetness.
 import * as THREE from 'three';
 
+/** Layers. 0 is ordinary: drawn, and casts for sun and flashlight. CASTER is never drawn, only casts. SUN_ONLY are simple
+ *  building shells for the sun (solid windows, no interiors). DETAIL is drawn and casts for the flashlight but not the sun. */
+export const CASTER = 1, SUN_ONLY = 2, DETAIL = 3;
 export const U = {
   uTime: { value: 0 },
   uFog: { value: new THREE.Vector4(0.0024, 0.045, 0, 0.0011) }, // density at base, falloff, base height, uniform haze
