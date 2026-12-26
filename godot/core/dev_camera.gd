@@ -6,6 +6,7 @@ var yaw := 0.0
 var pitch := 0.0
 var _shot := ""
 var _frames := 0
+var _shot_after := 90
 
 
 func _ready() -> void:
@@ -16,6 +17,7 @@ func _ready() -> void:
 		if a.begins_with("shot="): _shot = a.substr(5)
 		elif a.begins_with("pos="): var p := a.substr(4).split_floats(","); position = Vector3(p[0], p[1], p[2])
 		elif a.begins_with("look="): var l := a.substr(5).split_floats(","); look(Vector3(l[0], l[1], l[2]))
+		elif a.begins_with("frames="): _shot_after = int(a.substr(7))
 
 
 func look(p: Vector3) -> void:
@@ -42,7 +44,7 @@ func _process(dt: float) -> void:
 	position.y = maxf(position.y, World.height_at(position.x, position.z) + 1.0)
 	if _shot != "":
 		_frames += 1
-		if _frames == 90:
+		if _frames == _shot_after:
 			get_viewport().get_texture().get_image().save_png(_shot)
 			print("shot saved: %s  %.1f ms/frame  %d draw calls  %.2fM triangles" % [_shot, 1000.0 / maxf(1.0, Engine.get_frames_per_second()),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6])
