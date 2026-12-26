@@ -50,7 +50,7 @@ Client -> server
 - `state {x,y,z,yaw,pitch,mv:0 idle|1 sneak|2 walk|3 run, crouch, aim, light, seq}` 20 Hz. Server validates speed and walls; answers `pos` when it disagrees.
 - `fire {o:[x,y,z], d:[x,y,z], seed}` | `melee {yaw,pitch}` | `reload` | `equip {slot}` (hotbar index, -1 = hands) | `throw {d:[x,y,z]}`
 - `use {i}` inventory index (also reads a schematic, or spends a repair kit on the held weapon) | `move {from,to,n}` | `drop {i,n}` | `craft {id}` (a `learn` recipe needs its schematic read first) | `attach {i}` (suppressor or extended magazine onto the held gun; `i:-1` takes the suppressor off, `i:-2` the magazine)
-- `interact {kind:'loot'|'door'|'npc'|'struct'|'car'|'corpse'|'tree', id}`; `door` id = [node,dir]; `struct` = install next material / open store / toggle by context
+- `interact {kind:'loot'|'door'|'npc'|'struct'|'car'|'corpse'|'tree'|'event', id}`; `event` pries the crate or lockbox of a world event; `door` id = [node,dir]; `struct` = install next material / open store / toggle by context
 - `store {id, dir:'in'|'out', i, n}`
 - `build {id, x, z, node, rot}` place blueprint (cell coords) | `hammer {id}` install one unit or repair | `demolish {id}`
 - `dialog {npc, choice}` | `trade {npc, give:[[i,n]], take:[[i,n]]}` | `order {npc, job}` for recruits | `respawn {at:'coast'|structId}` | `chat {text}`
@@ -70,6 +70,7 @@ Server -> client
 - `sound {k, x, y, z, r, by}` k = key of NOISE; for playback and the noise ring UI. by = actor id or 0
 - `shot {id, o, d, hit:[x,y,z], what:'zombie'|'wall'|'actor'|'none', item, sup}` | `swing {id}` | `blood {x,y,z,dx,dz,head}` | `boom {x,y,z,r}` | `fire {x,y,z,r,s}` | `throw {id,item,o,v,fuse}`
 - `agit {b, level, count}` building shaking | `pour {b,x,y,z}` zombie leaving a window | `zdead {id,x,y,z,yaw}`
+- `event {E}` / `eventGone {id}` world events, and `events:[E]` in welcome; `pry {id, s}` you started prying for s seconds. E and its fields: docs/plans/2026-12-26-world-events.md
 - `dialog {npc, name, text, choices:[{id,text,locked?}], trade?:{stock, rep}}` | `rep {faction, value, why}` | `crime {text, witnesses}` | `toast {text, tone}` | `chat {from,text}` | `time {hour, day}`
 
 ## Client composition (client/src/main.js owned by UI)
