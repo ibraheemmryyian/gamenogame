@@ -24,6 +24,9 @@ Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `c
 | `Source/Z1/Core`, `Net`, `World`, `Config/`, `Z1.Build.cs`, `Z1.uproject`, `tools/unreal-export.mjs`, `tools/export-world.mjs`, `Content/Data/` (top level and `world/`) | lead | session state, server link, map rules, terrain, trees, buildings, sky |
 | `Source/Z1/Player` | player task | the local pawn (movement and prediction, cameras, first person), combat and weapons, **other players and NPCs** (`Net.OnActors`) |
 | `Source/Z1/Building`, `Vehicles`, `Loot` | building task | blueprints and structures, timber (`z1::TimberHook`), cars, loot on the ground, corpses |
+| `Source/Z1/Graphics` (new), and the sky, sun, fog and foliage now in `World/Z1WorldActor.cpp` | graphics task | lighting, sky, weather, foliage. Tell the lead before changing other parts of `World` |
+| `Source/Z1/Events` (new) | the "everything left" task | world events, server joining, gaps nobody else has |
+| `docs/unreal/ASSETS.md`, `unreal/Content/Z1/`, `CREDITS-assets.md` | assets task | art. The repository is public: only CC0 or our own files may be committed |
 | `Source/Z1/Zombies`, `UI`, `Audio` | zombies task | the horde (`Net.OnZombies`, `OnSwarm`), HUD, menus, map, chat, all sound |
 
 ## How the folders meet
