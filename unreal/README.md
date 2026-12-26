@@ -35,7 +35,7 @@ Folders do not include each other. Each has one (or more) `AZ1ModuleActor` subcl
 - `UZ1NetSubsystem` (`Net/Z1NetSubsystem.h`): binary snapshots (`OnZombies`, `OnActors`, `OnSwarm`) and `OnStatus`.
 - `AZ1PlayerPawnBase` (`Core/Z1PlayerPawnBase.h`): the player folder derives its pawn from it. Others read `Game.LocalPlayer` (position, yaw, view ray, held item). With none, you fly a free camera.
 - `Core/Z1Art.h`: placeholder shapes and flat colours. `Core/Z1Coords.h`: **use it for every conversion** between game space (metres, +y up) and Unreal (cm, +z up).
-- Keys are plain action mappings in `Config/DefaultInput.ini` (`Interact`, `Fire`, `Slot1`...; axes `MoveForward`, `MoveRight`, `Turn`, `LookUp`). Bind them in `SetupPlayerInputComponent` or on the player controller's `InputComponent`. Ask the lead for new ones.
+- Keys are plain action mappings in `Config/DefaultInput.ini` (`Interact`, `Fire`, `Slot1`...; axes `MoveForward`, `MoveRight`, `Turn`, `LookUp`). Bind them in `SetupPlayerInputComponent` or on the player controller's `InputComponent`. Pass `Turn` and `LookUp` straight to `AddControllerYawInput` and `AddControllerPitchInput` (the mapping already has the engine template's signs); the gamepad's right stick is handled for you. Ask the lead for new keys.
 
 ## Code rules
 
