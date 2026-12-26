@@ -1,12 +1,13 @@
 // Things lying about: building loot, dropped items, corpses, cars, doors and trees.
 import { HALF, EDGE, TICK_HZ } from '../../shared/constants.js';
-import { ITEMS, LOOT } from '../../shared/items.js';
+import { ITEMS } from '../../shared/items.js';
+import { zoneOf, zoneAt, fillOf, roll, tierOf } from '../../shared/loot.js';
 import { RNG, hash32 } from '../../shared/rng.js';
 import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
 import { hyp, d2 } from './util.js';
 
-const CELL = 32, SHOW = 66, HIDE = 84, DROP0 = 10000, RESTOCK = 3600, FILL = 0.62, REACH = 2.7, ALARM_S = 25, VIEW_TICKS = TICK_HZ / 2;
+const CELL = 32, SHOW = 66, HIDE = 84, DROP0 = 10000, RESTOCK = 3600, REACH = 2.7, ALARM_S = 25, VIEW_TICKS = TICK_HZ / 2;
 const key = (x, z) => Math.floor((x + HALF) / CELL) * 64 + Math.floor((z + HALF) / CELL);
 
 export class Loot {
@@ -15,7 +16,7 @@ export class Loot {
     this.corpses = new Map(); this.cars = new Map(); this.alarms = new Map(); this.hits = new Map(); this.doorHp = new Map(); this.known = new Map(); this.rolls = new Map(); this.stale = false; this.viewN = 0; this.tRestock = 60;
     for (const b of w.buildings) for (const s of b.layout.loot) {
       const n = w.bnode(b, s.f, s.x, s.z), i = this.spots.length, h = hash32(sim.seed, i, 5), x = w.worldX(n) + ((h & 255) / 255 - .5) * .5, z = w.worldZ(n) + ((h >>> 8 & 255) / 255 - .5) * .5;
-      this.spots.push({ n, x, z, y: w.nodeY(n, x, z), table: s.table, b: b.id, own: b.site === 'haven' ? 'haven' : null }); this._grid(x, z, i);
+      this.spots.push({ n, x, z, y: w.nodeY(n, x, z), table: s.table, b: b.id, own: b.site === 'haven' ? 'haven' : null, zone: zoneOf(b), f: s.f }); this._grid(x, z, i);
     }
     this.carAt = new Map(); // same footprint loop as World, so a bullet or a shoulder finds the car it hit
     for (const c of w.cars) for (let u = -1.6; u <= 1.6; u += 0.8) for (const v of [-0.5, 0.5]) { const n = w.groundCell(c.x + Math.sin(c.rot) * u + Math.cos(c.rot) * v, c.z + Math.cos(c.rot) * u - Math.sin(c.rot) * v); if (w.bOf[n] < 0) this.carAt.set(n, c.id); }
@@ -26,10 +27,8 @@ export class Loot {
   /** what a spot holds in an epoch never changes, and views ask for it over and over */
   _roll(i, epoch) { const c = this.rolls.get(i); if (c && c.epoch === epoch) return c.r; const r = this._rollNew(i, epoch); this.rolls.set(i, { epoch, r }); return r; }
   _rollNew(i, epoch) {
-    const rng = new RNG(hash32(this.sim.seed, i + 7919, epoch)); if (!rng.chance(FILL)) return null;
-    const table = LOOT[this.spots[i].table]; if (!table) throw new Error(`no loot table ${this.spots[i].table}`);
-    const [item, , a, b] = rng.weighted(table.map(e => [e, e[1]])), def = ITEMS[item];
-    return { item, n: Math.min(def.stack, rng.int(a, b)), meta: def.kind === 'weapon' ? { mag: rng.int(0, def.mag) } : undefined };
+    const s = this.spots[i], rng = new RNG(hash32(this.sim.seed, i + 7919, epoch)); if (!rng.chance(fillOf(s.zone, s.f))) return null;
+    return roll(rng, s.table, s.zone, s.f); // shared/loot.js: the building says what, the zone and the storey say how good
   }
   /** current item for a loot id, or null */
   get(id) {
@@ -59,6 +58,7 @@ export class Loot {
     if (!this.sim.sees(p.x, p.y + 1.4, p.z, L.x, L.y + 0.35, L.z)) return 'You cannot reach that';
     const got = this.takeInto(id, p.inv); if (!got) return 'You cannot carry more';
     p.invDirty = true; this.sim.combat.anim(p, ANIM.USE, 0.5); this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node });
+    if (id < DROP0) { this.sim.players.searched(p, this.spots[id].zone, 2); if (tierOf(L.item) >= 2) this.sim.players.note(p, r => r.rare++); } // only finds in the world teach scavenging, never a dropped stack picked up again
     if (L.own) this.sim.society.crime('theft', p, { faction: L.own, x: L.x, y: L.y, z: L.z, item: L.item, n: got }); return null;
   }
   nearest(x, z, r, test = () => true) {
@@ -89,8 +89,8 @@ export class Loot {
     const c = this.sim.world.cars[id]; if (!c) return 'No such car'; if (hyp(c.x, c.z, p.x, p.z) > 3.6 || Math.abs(c.y - p.y) > 2.5) return 'Too far away';
     const st = this.cars.get(id); if (st && this.sim.time - st < RESTOCK * 2) { return 'Already searched'; }
     if (c.alarm && !this.alarmDead(id)) this.alarm(id, p.id); const e = st === undefined ? 0 : Math.floor(st); this.cars.set(id, this.sim.time); this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); this.sim.combat.anim(p, ANIM.USE, 1);
-    const rng = new RNG(hash32(this.sim.seed, id + 31337, e)), k = rng.weighted([[0, 3], [1, 5], [2, 2]]); if (!k) return 'Nothing useful';
-    for (let i = 0; i < k; i++) { const [item, , a, b] = rng.weighted(LOOT[rng.pick(['home', 'tools', 'fuel', 'food'])].map(q => [q, q[1]])), n = Math.min(ITEMS[item].stack, rng.int(a, b)), left = Inv.add(p.inv, item, n); if (left) this.drop(item, left, null, p.x, p.y, p.z, p.node); this.sim.out.to(p.id, { t: 'toast', text: `Found ${n} ${ITEMS[item].name}`, tone: 'good' }); }
+    const rng = new RNG(hash32(this.sim.seed, id + 31337, e)), zone = zoneAt(c.x + HALF, c.z + HALF), k = rng.weighted([[0, 3], [1, 5], [2, 2]]); this.sim.players.searched(p, zone, 3, true); if (!k) return 'Nothing useful';
+    for (let i = 0; i < k; i++) { const { item, n, meta } = roll(rng, rng.pick(['home', 'tools', 'fuel', 'food']), zone), left = Inv.add(p.inv, item, n, meta); if (left) this.drop(item, left, meta, p.x, p.y, p.z, p.node); this.sim.out.to(p.id, { t: 'toast', text: `Found ${n} ${ITEMS[item].name}`, tone: 'good' }); }
     p.invDirty = true; return null;
   }
   alarmDead(id) { const a = this.alarms.get(id); return !!a && this.sim.time < a.until + 600; }

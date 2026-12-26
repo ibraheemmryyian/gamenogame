@@ -1,0 +1,10 @@
+{
+  "_help": "Server settings. Copy this file to hush.config.json and change what you like. docs/hosting.md explains each one.",
+  "name": "My HUSH server",
+  "motd": "Stay quiet out there.",
+  "port": 3000,
+  "maxPlayers": 16,
+  "password": "",
+  "public": false,
+  "registry": ""
+}

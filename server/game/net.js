@@ -6,20 +6,21 @@
 //   full = 0  only the near ones (NEAR_R). An id that is absent has simply not been updated; keep it.
 // A zombie that dies is announced by `zdead` and is in no later frame. ACTORS frames are always complete and leave out the receiver.
 import { WebSocketServer } from 'ws';
-import { INTEREST_R, MAX_SNAP_ZOMBIES, TICK_HZ, SNAP_HZ, ZS } from '../../shared/constants.js';
+import { samePassword, Lockout } from '../hosting/info.js';
+import { INTEREST_R, MAX_SNAP_ZOMBIES, TICK_HZ, SNAP_HZ, ZS, HALF } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
-import { encodeZombies, encodeActors, ANIM, AF } from '../../shared/protocol.js';
+import { encodeZombies, encodeActors, encodeSwarm, SWARM_CELL, ANIM, AF } from '../../shared/protocol.js';
 import { parse, Limiter } from './validate.js';
-import { held } from './combat.js';
+import { held, bladeScale } from './combat.js';
 import { log, warn, errText, hyp } from './util.js';
 
-const NEAR_R = 75, FULL_EVERY = 5, SNAP_TICKS = Math.round(TICK_HZ / SNAP_HZ), SOFT = 256 * 1024, HARD = 8 * 1024 * 1024, KICK_AFTER = 400;
+const NEAR_R = 75, SWARM_MAX = 1500, FULL_EVERY = 5, SNAP_TICKS = Math.round(TICK_HZ / SNAP_HZ), SOFT = 256 * 1024, HARD = 8 * 1024 * 1024, KICK_AFTER = 400;
 const HELD = Object.fromEntries(Object.keys(ITEMS).map((k, i) => [k, i + 1]));
 
 export class Net {
   constructor() {
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false }); this.conns = new Map(); this.all = new Set(); this.sim = null; this.stats = { bad: 0, limited: 0, errors: 0, skipped: 0, joined: 0 };
-    this.ids = []; this.dist = []; this.ticks = 0; this.accA = 0; this.held = []; this.flush = () => { for (const s of this.held) s.uncork(); this.held.length = 0; }; this.accY = 0; this.accT = 0; this.wss.on('connection', (ws, req) => this._open(ws, req));
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false }); this.conns = new Map(); this.all = new Set(); this.sim = null; this.stats = { bad: 0, limited: 0, errors: 0, skipped: 0, joined: 0, refused: 0 }; this.gate = null; this.lockout = new Lockout();
+    this.ids = []; this.dist = []; this.ticks = 0; this.accA = 0; this.held = []; this.flush = () => { for (const s of this.held) s.uncork(); this.held.length = 0; }; this.accY = 0; this.accT = 0; this.accS = 0; this.wss.on('connection', (ws, req) => this._open(ws, req));
     this.out = {
       to: (id, m) => { const c = this.conns.get(id); if (c) this._send(c, JSON.stringify(m)); },
       near: (x, z, r, m, except) => { let s = null; for (const c of this.conns.values()) { const p = c.p; if (p.id === except || hyp(p.x, p.z, x, z) > r) continue; this._send(c, s || (s = JSON.stringify(m))); } },
@@ -31,7 +32,7 @@ export class Net {
   /** Everything said to one client within a tick (or while handling one message) leaves in a single socket write: a swarm makes hundreds of small frames. */
   _write(c, data) { const s = c.ws._socket; if (s && !this.held.includes(s)) { if (!this.held.length) process.nextTick(this.flush); s.cork(); this.held.push(s); } c.ws.send(data); }
   _open(ws, req) {
-    const c = { ws, p: null, n: ++this.stats.joined, bad: 0, lim: new Limiter(() => performance.now() / 1000), snaps: this.stats.joined % FULL_EVERY, last: '' }; this.all.add(c); log('net', `client ${c.n} connected from ${req.socket.remoteAddress}`);
+    const c = { ws, ip: String(req.socket.remoteAddress || ''), p: null, n: ++this.stats.joined, bad: 0, lim: new Limiter(() => performance.now() / 1000), snaps: this.stats.joined % FULL_EVERY, last: '' }; this.all.add(c); log('net', `client ${c.n} connected from ${req.socket.remoteAddress}`);
     ws.on('message', (raw, bin) => { try { this._message(c, raw, bin); } catch (e) { this.stats.errors++; warn('net', `error handling message from client ${c.n}: ${errText(e)}`); } });
     ws.on('error', e => warn('net', `client ${c.n}: ${e.message}`)); ws.on('close', () => { this.all.delete(c); if (c.p && this.conns.get(c.p.id) === c) { this.conns.delete(c.p.id); this.sim.players.leave(c.p); this.out.all({ t: 'chat', from: '', text: `${c.p.name} left` }); } log('net', `client ${c.n} disconnected`); });
   }
@@ -53,21 +54,30 @@ export class Net {
       case 'store': return S.loot.store(p, m); case 'build': return S.structs.place(p, m); case 'hammer': return S.structs.hammer(p, m.id); case 'demolish': return S.structs.demolish(p, m.id);
       case 'dialog': return S.people.talk(p, m.npc, m.choice); case 'trade': return S.people.trade(p, m.npc, m.give, m.take); case 'order': return S.people.order(p, m.npc, m.job); case 'respawn': return S.players.respawn(p, m.at); case 'chat': return S.players.chat(p, m.text);
       case 'interact': if (Array.isArray(m.id) !== (m.kind === 'door')) return 'Unknown interaction'; switch (m.kind) {
-        case 'loot': return S.loot.pickup(p, m.id); case 'door': return S.loot.door(p, m.id); case 'npc': return S.people.talk(p, m.id); case 'struct': return S.structs.interact(p, m.id); case 'car': return S.loot.car(p, m.id); case 'corpse': return S.loot.openCorpse(p, m.id);
-        case 'tree': { const h = held(p); if (!h || !ITEMS[h[0]].chop) return 'You need an axe in your hands'; const t = S.world.trees[m.id]; if (!t) return 'Nothing to chop'; const now = S.clock(); if (now < (p.nextSwing || 0)) return null; if (p.stamina < ITEMS[h[0]].stamina / 2) return 'Too tired'; p.nextSwing = now + ITEMS[h[0]].rate; p.stamina -= ITEMS[h[0]].stamina; p.stamina = Math.max(0, p.stamina); S.combat.anim(p, ANIM.MELEE, .7); this.out.near(p.x, p.z, 90, { t: 'swing', id: p.id }); return S.loot.chop(p, m.id, ITEMS[h[0]].dmg); }
+        case 'loot': return S.loot.pickup(p, m.id); case 'door': return S.loot.door(p, m.id); case 'npc': return S.people.talk(p, m.id); case 'struct': return S.structs.interact(p, m.id); case 'car': return S.loot.car(p, m.id); case 'corpse': return S.loot.openCorpse(p, m.id); case 'event': return S.events.interact(p, m.id);
+        case 'tree': { const h = held(p); if (!h || !ITEMS[h[0]].chop) return 'You need an axe in your hands'; const t = S.world.trees[m.id]; if (!t) return 'Nothing to chop'; const now = S.clock(); if (now < (p.nextSwing || 0)) return null; if (p.stamina < ITEMS[h[0]].stamina / 2) return 'Too tired'; p.nextSwing = now + ITEMS[h[0]].rate; p.stamina -= ITEMS[h[0]].stamina; p.stamina = Math.max(0, p.stamina); S.combat.anim(p, ANIM.MELEE, .7); this.out.near(p.x, p.z, 90, { t: 'swing', id: p.id }); const e = S.loot.chop(p, m.id, ITEMS[h[0]].dmg * bladeScale(h)); if (!e) S.combat.wear(p, h); return e; }
         default: return 'Unknown interaction'; }
     } return 'Unknown request';
   }
+  /** hosting rules from hush.config.json: a password and a player cap. Closes the socket with a reason the client shows. */
+  _admit(c, m) {
+    const g = this.gate; if (!g) return true; const refuse = (code, why) => { this.stats.refused++; log('net', `client ${c.n} refused: ${why}`); c.ws.close(code, why); return false; };
+    if (g.password) { if (this.lockout.locked(c.ip)) return refuse(4005, 'too many wrong passwords, wait a minute'); if (!samePassword(m.password, g.password)) { this.lockout.fail(c.ip); return refuse(4003, m.password ? 'wrong password' : 'this server needs a password'); } }
+    const known = m.token ? this.sim.players.byToken.get(m.token) : null; // someone already playing who reconnects keeps their place
+    if (g.maxPlayers && !known?.connected && this.conns.size >= g.maxPlayers) return refuse(4004, `server full (${g.maxPlayers} players)`);
+    return true;
+  }
   _join(c, m) {
-    if (c.p) return this._reject(c, 'joined twice'); const S = this.sim, { p, fresh } = S.players.join(m.name, m.token), old = this.conns.get(p.id); if (old) { this.conns.delete(p.id); old.p = null; old.ws.close(4001, 'signed in elsewhere'); } c.p = p; const w = S.world;
+    if (c.p) return this._reject(c, 'joined twice'); if (!this._admit(c, m)) return; const S = this.sim, { p, fresh } = S.players.join(m.name, m.token), old = this.conns.get(p.id); if (old) { this.conns.delete(p.id); old.p = null; old.ws.close(4001, 'signed in elsewhere'); } c.p = p; const w = S.world;
     const doors = [...S.edgeDelta.values()].filter(([n, d]) => !S.structs.complete(S.structs.edgeOf.get(S.ekey(n, d)) || { done: 0, need: 1 })).map(([n, d, k]) => [n, d, k]); for (const s of S.structs.all.values()) if (S.structs.complete(s)) for (const [n, d] of s.edges) doors.push([n, d, w.edge(n, d)]);
-    const h = S.horde; this._write(c, JSON.stringify({ t: 'welcome', id: p.id, token: p.token, seed: S.seed, time: S.time, hour: +S.hour.toFixed(3), day: S.day, you: S.players.you(p, true), doors, felled: w.trees.filter(t => t.felled).map(t => t.id), structs: [...S.structs.all.values()].map(s => S.structs.view(s)), loot: S.loot.updateView(p, true), corpses: [...S.loot.corpses.values()].map(q => S.loot.corpseView(q)), actors: [...S.actors.values()].map(a => S.people.card(a)), factions: S.society.view(p.id), horde: { alive: h.alive, count: h.count } }));
+    const h = S.horde; this._write(c, JSON.stringify({ t: 'welcome', id: p.id, token: p.token, seed: S.seed, time: S.time, hour: +S.hour.toFixed(3), day: S.day, you: S.players.you(p, true), doors, felled: w.trees.filter(t => t.felled).map(t => t.id), structs: [...S.structs.all.values()].map(s => S.structs.view(s)), loot: S.loot.updateView(p, true), corpses: [...S.loot.corpses.values()].map(q => S.loot.corpseView(q)), actors: [...S.actors.values()].map(a => S.people.card(a)), factions: S.society.view(p.id), events: S.events.views(), horde: { alive: h.alive, count: h.count } }));
     this._send(c, JSON.stringify(S.timber.snapshot())); this.conns.set(p.id, c); S.timber.showCarry(p); if (!p.alive) this.out.to(p.id, { t: 'dead', by: 'the world', days: 0, kills: p.kills }); else for (const o of this.conns.values()) if (o !== c) this._send(o, JSON.stringify({ t: 'actor', ...S.people.card(p) })); this.out.all({ t: 'chat', from: '', text: `${p.name} ${fresh ? 'arrived' : 'is back'}` }); log('net', `client ${c.n} is player ${p.id} ${p.name}${fresh ? ' (new)' : ''}`);
   }
 
   // --- snapshots
   tick(dt) {
     if ((this.accA += dt * 15) >= 1) { this.accA -= 1; this._actors(); } this.ticks++; for (const c of this.conns.values()) if ((this.ticks + c.n) % SNAP_TICKS === 0) this._zombies(c); // half the clients each tick
+    if ((this.accS += dt) >= 1 && this.conns.size && this.sim.horde.swarmCells) { this.accS = 0; this._swarm(); }
     if ((this.accY += dt * 5) >= 1) { this.accY -= 1; for (const c of this.conns.values()) { if (!c.p.alive) continue; const s = JSON.stringify({ t: 'you', ...this.sim.players.you(c.p) }); if (s !== c.last) { c.last = s; this._send(c, s); } } }
     if ((this.accT += dt) >= 10) { // keep last: the flush below belongs inside the timed tick
       this.accT = 0; this.out.all({ t: 'time', hour: +this.sim.hour.toFixed(3), day: this.sim.day, time: this.sim.time }); }
@@ -81,6 +91,16 @@ export class Net {
       const D = this.dist, B = 256, cnt = new Uint32Array(B + 1); D.length = ids.length; for (let k = 0; k < ids.length; k++) { const i = ids[k], b = Math.min(B - 1, Math.floor(hyp(h.x[i], h.z[i], p.x, p.z) / R * B)); D[k] = b; cnt[b]++; } let sum = 0, cut = 0; while (cut < B && sum + cnt[cut] <= MAX_SNAP_ZOMBIES) sum += cnt[cut++]; let spare = MAX_SNAP_ZOMBIES - sum, w = 0; for (let k = 0; k < D.length; k++) if (D[k] < cut || (D[k] === cut && spare-- > 0)) ids[w++] = ids[k]; ids.length = w;
     }
     const rec = this.rec || (this.rec = {}); this._write(c, encodeZombies(this.sim.time, ids.length, full, k => { const i = ids[k]; rec.id = i; rec.x = h.x[i]; rec.y = h.y[i]; rec.z = h.z[i]; rec.yaw = h.yaw[i]; rec.state = h.state[i]; rec.type = h.type[i]; rec.speed = h.speed[i]; rec.flags = h.flags[i] & 255; return rec; }));
+  }
+  /** the far horde, once a second: cells of the outdoor crowd beyond everyone's own zombie radius (shared/protocol.js SWARM) */
+  _swarm() {
+    const cells = this.sim.horde.swarmCells(SWARM_CELL), t = this.sim.time, R2 = INTEREST_R * INTEREST_R, pick = [];
+    for (const c of this.conns.values()) {
+      if (c.ws.readyState !== 1 || this._busy(c)) continue; const p = c.p; pick.length = 0;
+      for (let k = 0; k < cells.length; k += 5) { const g = cells[k], x = ((g & 255) + 0.5) * SWARM_CELL - HALF, z = ((g >> 8) + 0.5) * SWARM_CELL - HALF, dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > R2) pick.push(g, cells[k + 1], cells[k + 2], cells[k + 3], cells[k + 4]); }
+      if (pick.length > SWARM_MAX * 5) { const ord = Array.from({ length: pick.length / 5 }, (_, k) => k).sort((a, b) => (pick[b * 5 + 2] * 4 + pick[b * 5 + 1]) - (pick[a * 5 + 2] * 4 + pick[a * 5 + 1])).slice(0, SWARM_MAX), keep = []; for (const k of ord) keep.push(pick[k * 5], pick[k * 5 + 1], pick[k * 5 + 2], pick[k * 5 + 3], pick[k * 5 + 4]); pick.length = 0; pick.push(...keep); } // the awake masses first
+      this._write(c, encodeSwarm(t, pick));
+    }
   }
   _anim(a) { const t = this.sim.time; if (a.animUntil > t) return a.anim; if (a.missing && !a.escort) return ANIM.SIT; if (a.speed > .25) return a.crouch ? ANIM.SNEAK : ANIM.MOVE; if (a.kind === 'player' && a.aim) return ANIM.AIM; return ANIM.IDLE; }
   _actors() {

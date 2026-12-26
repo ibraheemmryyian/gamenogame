@@ -2,7 +2,7 @@
 import { h, fill, setText, setVar, show, bloodTexture } from './dom.js';
 import { Strip, Compass } from './strip.js';
 import { icon } from './icons.js';
-import { vitals, bearing, bearingTo, threatLevel, SOUND_LABEL } from './logic.js';
+import { vitals, bearing, bearingTo, threatLevel, SOUND_LABEL, heldLabel } from './logic.js';
 import { ITEMS } from '../../../shared/items.js';
 import { KEYS } from '../input.js';
 
@@ -51,7 +51,7 @@ export class Hud {
     const th = threatLevel(v.threat); if (th.i !== this.thI) { this.thI = th.i; this.out.className = `out t${th.i}`; const near = v.shaking; fill(this.out, h('b', {}, th.word), ' out there'); }
     setVar(this.stam, '--v', (y.stamina / 100).toFixed(2)); show(this.stam, y.stamina < 99); if (this.low !== y.stamina < 20) { this.low = y.stamina < 20; this.stam.classList.toggle('low', this.low); }
     const list = vitals(y), seen = new Set(); list.forEach(q => { seen.add(q.id); let r = this.vit.get(q.id); if (!r) { r = h('div.vital', {}, h('span'), h('i'), h('em')); this.vit.set(q.id, r); this.vitals.append(r); } const cls = `vital s${q.sev}`; if (r.className !== cls) r.className = cls; setText(r.children[0], q.text); r.children[1].style.visibility = q.v === undefined ? 'hidden' : ''; if (q.v !== undefined) setVar(r.children[1], '--v', q.v.toFixed(2)); setText(r.children[2], q.help || ''); }); for (const [id, r] of this.vit) if (!seen.has(id)) { r.remove(); this.vit.delete(id); }
-    const d = v.item ? ITEMS[v.item] : null; setText(this.heldName, d ? d.name + (v.meta?.sup ? ', suppressed' : '') : 'Bare hands'); const gun = d?.kind === 'weapon'; if (gun) { const k = `${v.ammo}/${y.reserve}/${v.reloading}`; if (this.ammoKey !== k) { this.ammoKey = k; fill(this.ammo, v.reloading ? h('small', {}, 'Reloading') : [String(v.ammo), h('small', {}, String(y.reserve ?? 0))]); this.ammo.classList.toggle('empty', v.ammo === 0 && !v.reloading); } } this.ammo.style.display = gun ? '' : 'none'; setText(this.mode, v.mode || '');
+    const d = v.item ? ITEMS[v.item] : null; setText(this.heldName, d ? heldLabel(v.item, v.meta) : 'Bare hands'); const gun = d?.kind === 'weapon'; if (gun) { const k = `${v.ammo}/${y.reserve}/${v.reloading}`; if (this.ammoKey !== k) { this.ammoKey = k; fill(this.ammo, v.reloading ? h('small', {}, 'Reloading') : [String(v.ammo), h('small', {}, String(y.reserve ?? 0))]); this.ammo.classList.toggle('empty', v.ammo === 0 && !v.reloading); } } this.ammo.style.display = gun ? '' : 'none'; setText(this.mode, v.mode || '');
     this.setBelt(y.inv, y.slot);
     setVar(this.cross, '--g', `${(gun ? 3 + v.spread * v.pxPerRad : 6).toFixed(1)}px`); const cls = `cross${gun ? '' : ' dot'}${v.aim ? ' aim' : ''}`; if (this.cross.className !== cls) this.cross.className = cls; this.cross.style.visibility = v.plan ? 'hidden' : '';
     const t = v.target; show(this.prompt, !!t && !v.plan || !!v.busy); if (v.busy) { this.pCap.style.display = 'none'; setText(this.pWhat, v.busy.label); setText(this.pDetail, v.busy.hint || ''); show(this.hold, true); setVar(this.hold, '--v', v.busy.v.toFixed(3)); this.pWhat.classList.remove('steal'); }
