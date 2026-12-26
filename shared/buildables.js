@@ -7,6 +7,7 @@ export const BUILDABLES = Object.fromEntries([
   B('wall_log', 'Log Wall', 'edge', { log: 3 }, 900, { len: 2, h: 2.8, tier: 1 }),
   B('wall_plank', 'Plank Wall', 'edge', { plank: 6, nails: 12 }, 450, { len: 2, h: 2.5, tier: 1 }),
   B('wall_scrap', 'Reinforced Wall', 'edge', { log: 2, scrap: 8, nails: 16 }, 1900, { len: 2, h: 3, tier: 2 }),
+  B('wall_metal', 'Sheet Metal Wall', 'edge', { sheet_metal: 3, log: 1, nails: 10 }, 2600, { len: 2, h: 3, tier: 2 }), // crafted plates: the strongest wall, and the fewest hammer blows to put up
   B('gate', 'Log Gate', 'edge', { log: 4, scrap: 2, nails: 10 }, 800, { len: 2, h: 2.8, gate: 1, tier: 1 }),
   B('barricade', 'Board Up', 'open', { plank: 3, nails: 8 }, 380, { len: 1, tier: 1 }),
   B('spikes', 'Stake Line', 'cell', { log: 2 }, 260, { w: 2, d: 1, blocks: 0, hazard: 18, tier: 1 }),
