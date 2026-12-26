@@ -6,6 +6,7 @@
 
 #include "CoreMinimal.h"
 #include "Core/Z1ModuleActor.h"
+#include "Core/Rules/Z1Protocol.h"
 #include "Rules/Z1Mixer.h"
 #include <string>
 #include <vector>
@@ -22,7 +23,7 @@ struct FZ1Sample
 	int32 Rate = 32000;
 	float Seconds() const { return Pcm.Num() / (2.f * Rate); }
 };
-struct FZ1Variants
+struct FZ1SampleSet
 {
 	TArray<TSharedPtr<const FZ1Sample, ESPMode::ThreadSafe>> Samples;
 	int32 Last = -1;
@@ -56,7 +57,7 @@ public:
 
 private:
 	TSharedPtr<const FZ1Sample, ESPMode::ThreadSafe> Pick(const std::string& Name);
-	FZ1Variants* Load(const std::string& Name);
+	FZ1SampleSet* Load(const std::string& Name);
 	UAudioComponent* Make(const TSharedPtr<const FZ1Sample, ESPMode::ThreadSafe>& Sample, bool bLoop);
 	void Place(UAudioComponent* Component, const FVector& At);
 	void ReadVolumes();
@@ -67,7 +68,7 @@ private:
 	void Start(const z1::audio::Cue& Cue);
 	void UpdateLoop(const std::string& Key, const std::string& Name, float Volume, bool bPositional, const FVector& At, float LowPassHz);
 
-	TMap<FString, FZ1Variants> Bank;
+	TMap<FString, FZ1SampleSet> Bank;
 	UPROPERTY() TMap<FString, TObjectPtr<UAudioComponent>> Running;
 	UPROPERTY() TObjectPtr<USoundAttenuation> Spatial;
 	UPROPERTY() TArray<FZ1Voice> Voices;

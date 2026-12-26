@@ -135,14 +135,14 @@ void AZ1AudioModule::ReadVolumes()
 	bMuteUnfocused = Mute != 0.f;
 }
 
-FZ1Variants* AZ1AudioModule::Load(const std::string& Name)
+FZ1SampleSet* AZ1AudioModule::Load(const std::string& Name)
 {
 	FString Key = UTF8_TO_TCHAR(Name.c_str());
 	Key.ReplaceInline(TEXT(":"), TEXT("_"));    // "loop:wind" is the file loop_wind_0
-	FZ1Variants* Found = Bank.Find(Key);
+	FZ1SampleSet* Found = Bank.Find(Key);
 	if (!Found)
 	{
-		FZ1Variants New;
+		FZ1SampleSet New;
 		for (int32 I = 0; I < 16; ++I)
 		{
 			const FString File = FPaths::ProjectContentDir() / TEXT("Data/audio") / FString::Printf(TEXT("%s_%d.wav"), *Key, I);
@@ -164,7 +164,7 @@ FZ1Variants* AZ1AudioModule::Load(const std::string& Name)
 // never the same variant twice running
 TSharedPtr<const FZ1Sample, ESPMode::ThreadSafe> AZ1AudioModule::Pick(const std::string& Name)
 {
-	FZ1Variants* V = Load(Name);
+	FZ1SampleSet* V = Load(Name);
 	if (!V) return nullptr;
 	int32 I = FMath::RandRange(0, V->Samples.Num() - 1);
 	if (I == V->Last && V->Samples.Num() > 1) I = (I + 1) % V->Samples.Num();

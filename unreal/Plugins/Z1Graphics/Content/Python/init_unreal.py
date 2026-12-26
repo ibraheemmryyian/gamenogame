@@ -412,7 +412,6 @@ MATERIALS = [
     ("M_Z1_Glass", glass, True),
     ("M_Z1_Water", water, False),
     ("M_Z1_Rain", rain, True),
-    ("M_Z1_Cloud", cloud, False),
     ("M_Z1_Ground", ground, False),
 ]
 
