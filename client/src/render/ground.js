@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { N, HALF, TGRID, TN, WATER_Y } from '../../../shared/constants.js';
 import { patch, U, clamp } from './core.js';
+import { noise2, fbm } from '../../../shared/rng.js';
 import { L, ARRAY_GLSL, arrayUniforms } from './materials.js';
 import { Geo } from './geo.js';
 
@@ -24,7 +25,7 @@ export class Ground {
       const q = this.world.heightAt(c.cx, c.cz); c.y = q; this.chunks.push(c);
     }
     this.blocks = []; for (let j = 0; j < NC; j += BL) for (let i = 0; i < NC; i += BL) this.blocks.push({ list: this.chunks.filter(c => c.i >= i && c.i < i + BL && c.j >= j && c.j < j + BL), mesh: null });
-    this._slabs(surfMat); this._water();
+    this._slabs(surfMat); this._water(); this._skirt();
   }
   /** rendered ground minus simulated ground at world x,z (outside buildings) */
   offset(x, z) { const cx = Math.floor(x + HALF), cz = Math.floor(z + HALF); if (cx < 0 || cz < 0 || cx >= N || cz >= N || this.world.bOf[cz * N + cx] >= 0) return 0; return this.blockAt(cx, cz) ? KERB : 0; }
@@ -153,8 +154,8 @@ diffuseColor.rgb = col * (1.0 - 0.25 * uWet) * (1.0 - 0.45 * hPud);`,
   update(cam, budget = 3) {
     for (const c of this.chunks) {
       const d = Math.hypot(Math.max(0, Math.abs(cam.x - c.cx) - CH / 2), Math.max(0, Math.abs(cam.z - c.cz) - CH / 2));
-      const want = d < 70 ? 0 : d < 260 ? 1 : 2;
-      if (c.lod === want) continue; if (c.lod >= 0 && (want < c.lod ? false : d < [70, 260][c.lod] + 16)) continue;
+      const want = d < 70 ? 0 : d < 560 ? 1 : 2; // with the fog gone the hills show their shape far off: full height detail (4 m) out to 560 m
+      if (c.lod === want) continue; if (c.lod >= 0 && (want < c.lod ? false : d < [70, 560][c.lod] + 16)) continue;
       if (!c.meshes[want]) { if (budget <= 0 && c.lod >= 0) continue; budget -= want === 0 ? 2 : 1; /* a full-detail chunk costs a few ms: at most one per frame */ const m = c.meshes[want] = new THREE.Mesh(this._chunkGeo(c, [1, 4, 16][want]), this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); }
       c.meshes.forEach((m, k) => { if (m) m.visible = k === want; }); c.lod = want;
     }
@@ -188,6 +189,18 @@ diffuseColor.rgb = col * (1.0 - 0.25 * uWet) * (1.0 - 0.45 * hPud);`,
       }
       const m = new THREE.Mesh(g.build(), surfMat); m.receiveShadow = true; m.matrixAutoUpdate = false; this.group.add(m);
     }
+  }
+  /** Ranges beyond the map edge, out to about 2.9 km: the rim mountains carry on outwards and settle into lower hills, so from a peak
+   *  the world does not stop at a cliff over nothing. Not walkable, one mesh of 64 m cells, a few thousand triangles. */
+  _skirt() {
+    const w = this.world, S = 64, R = Math.ceil(2900 / S) * S, n = 2 * R / S, E = HALF, pos = [], nor = [], idx = [], at = new Map();
+    const h = (x, z) => { const cx = clamp(x, -E + 1, E - 1), cz = clamp(z, -E + 1, E - 1), d = Math.max(Math.abs(x), Math.abs(z)) - E, base = w.heightAt(cx, cz);
+      if (d <= 0) return base; const k = Math.exp(-d / 700), ridge = 1 - Math.abs(noise2(x / 420, z / 420, 909) * 2 - 1); return base * k + (1 - k) * (30 + 150 * fbm(x / 900, z / 900, 911, 3)) + ridge * 70 * Math.min(1, d / 300) * (.4 + .6 * k); };
+    const v = (i, j) => { const k = j * (n + 1) + i; let q = at.get(k); if (q !== undefined) return q; q = pos.length / 3; at.set(k, q); const x = -R + i * S, z = -R + j * S, y = h(x, z), e = 6, gx = (h(x + e, z) - h(x - e, z)) / (2 * e), gz = (h(x, z + e) - h(x, z - e)) / (2 * e), l = 127 / Math.hypot(gx, 1, gz);
+      pos.push(x, y - (Math.max(Math.abs(x), Math.abs(z)) <= E + .5 ? .5 : 0), z); /* the seam tucks under the map's own edge, whose chunk walls hide the rest */ nor.push(-gx * l, l, -gz * l, 0); return q; };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x0 = -R + i * S, z0 = -R + j * S; if (x0 >= -E && x0 + S <= E && z0 >= -E && z0 + S <= E) continue; const a = v(i, j), b = v(i + 1, j), c = v(i, j + 1), d = v(i + 1, j + 1); idx.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(nor), 4, true)); g.setIndex(idx); g.computeBoundingSphere();
+    const m = this.skirt = new THREE.Mesh(g, this.mat); m.receiveShadow = false; m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m);
   }
   _water() {
     const H = this.world.H, pos = [], dep = [], idx = [], at = new Map();

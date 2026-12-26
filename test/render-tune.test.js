@@ -66,3 +66,18 @@ test('carry pose: the elbow bends the forearm forward and the fingers close', ()
   for (const k of ['fingersR', 'fingertipsR', 'thumbR']) assert.ok(1 - Math.abs(H[idx[k]].q.w) > .01, k + ' turns');
   assert.equal(holdPose({}, [], 1), null, 'a skeleton without the bones gets no carry pose');
 });
+
+test('instances: a camera that holds still sends nothing new to the card; moved trees always do', async () => {
+  const { PropField } = await import('../client/src/render/props.js'), g = new THREE.BoxGeometry(1, 4, 1); g.computeBoundingSphere(); const mat = new THREE.MeshStandardMaterial();
+  const F = new PropField({ prop: () => ({ lods: [{ geometry: g, material: mat, dist: 0 }], size: [1, 4, 1] }) }, { key: 't', max: 500 }); for (let i = 0; i < 50; i++) F.add('x', (i % 10) * 5, 0, 10 + Math.floor(i / 10) * 5, 0, 1, 1);
+  const cam = new THREE.PerspectiveCamera(66, 1.6, .1, 3000); cam.position.set(20, 2, 0); cam.lookAt(20, 2, 40); cam.updateMatrixWorld(); const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  F.cull(cam.position, fr, .65); const im = F.models.get('x').lods[0].mesh, v = im.instanceMatrix.version; assert.ok(im.count > 0);
+  F.cull(cam.position, fr, .65); assert.equal(im.instanceMatrix.version, v, 'same picks: no upload');
+  F.dirty = true; F.cull(cam.position, fr, .65); assert.ok(im.instanceMatrix.version > v, 'dirty field: uploads again');
+});
+
+test('the ranges beyond the map edge start just under the map rim and reach out past the far corner', async () => {
+  const { Ground } = await import('../client/src/render/ground.js'), w = new World(1337), G = new Ground(w, { un: {} }, new THREE.MeshStandardMaterial()), P = G.skirt.geometry.attributes.position;
+  let seam = -1e9, far = 0; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), e = Math.max(Math.abs(x), Math.abs(z)); far = Math.max(far, e); if (e === 768) seam = Math.max(seam, P.getY(i) - w.heightAt(Math.max(-767, Math.min(767, x)), Math.max(-767, Math.min(767, z)))); }
+  assert.ok(seam < 0 && seam > -1, `seam ${seam}`); assert.ok(far > 2800, 'reaches past the far corner of the map seen from inside');
+});

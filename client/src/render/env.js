@@ -58,8 +58,9 @@ export class Env {
     const sun = mix3(a.sun, b.sun, t), si = lerp(a.si, b.si, t) * lerp(1.15, .25, r), fog = mix3(a.fog, b.fog, t), glow = mix3(a.glow, b.glow, t).map(v => v * (1 - .8 * r));
     this.envBase = lerp(1.45, 1.1, night); this.scene.environmentIntensity = this.envBase * amb; this.targetExposure = lerp(a.ex, b.ex, t); this.night = night; this.amb = amb;
     U.uFogCol.value.setRGB(...fog.map(v => v * lerp(1, .8, r))); U.uFogSun.value.setRGB(...glow);
-    // thinner than it was: a clear day reads to the hills, rain still closes in but no longer to a hundred metres
-    U.uFog.value.set(lerp(.0010, .0036, r) * lerp(1, 1.25, night), .038, 14, lerp(.0004, .0017, r)); U.uWet.value = lerp(.22, 1, sstep(.2, .75, r)); U.uRain.value = sstep(.55, .9, r);
+    // clear air: from a hill the whole map shows, with only a faint blue for depth (about a fifth at the far side of the map);
+    // heavy rain still greys things out past a few hundred metres
+    U.uFog.value.set(lerp(.00008, .0012, r * r) * lerp(1, 1.25, night), .038, 14, lerp(.00005, .0006, r * r)); U.uWet.value = lerp(.22, 1, sstep(.2, .75, r)); U.uRain.value = sstep(.55, .9, r);
     U.uWind.value.z = lerp(.4, 1.3, r);
     this.un.w.value.set(w[0] / this.means[0], w[1] / this.means[1], w[2] / this.means[2]); this.un.level.value = amb; this.un.over.value = lerp(.25, .9, r) * (1 - night * .6);
     // sun by day, moon by night, never lower than ~12 degrees so shadows stay finite
