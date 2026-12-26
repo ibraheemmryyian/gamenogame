@@ -166,7 +166,7 @@ export const motion = {
     Q.dx = -dx; Q.dz = -dz;
   },
   /** distance from the body to edge d of its cell */
-  _atEdge(i, d) { const n = this.node[i], fx = this.x[i] - this.nav.wx(n), fz = this.z[i] - this.nav.wz(n); return 0.5 - (d === 0 ? -fz : d === 1 ? fx : d === 2 ? fz : -fx); },
+  _atEdge(i, d) { const n = this.node[i], fx = this.x[i] - this.nav.wx(n), fz = this.z[i] - this.nav.wz(n), e = 0.5 - (d === 0 ? -fz : d === 1 ? fx : d === 2 ? fz : -fx), T = this.world.timber; return T !== null && T.owns(n, d) ? Math.min(e, T.reach(n, d, this.x[i], this.z[i])) : e; },
   _sill(i) { const n = this.node[i]; let v = 0; for (let d = 0; d < 4; d++) if (this.world.edges[n * 4 + d] === EDGE.WINDOW_BROKEN) { const e = this._atEdge(i, d); if (e < 0.5) v = Math.max(v, SILL_H * Math.min(1, (0.5 - e) * 3)); } return v; },
 
   // --- calm and searching

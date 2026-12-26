@@ -1,18 +1,18 @@
 // Things lying about: building loot, dropped items, corpses, cars, doors and trees.
-import { HALF, EDGE } from '../../shared/constants.js';
+import { HALF, EDGE, TICK_HZ } from '../../shared/constants.js';
 import { ITEMS, LOOT } from '../../shared/items.js';
 import { RNG, hash32 } from '../../shared/rng.js';
 import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
-import { hyp } from './util.js';
+import { hyp, d2 } from './util.js';
 
-const CELL = 32, SHOW = 66, HIDE = 84, DROP0 = 10000, RESTOCK = 3600, FILL = 0.62, REACH = 2.7, ALARM_S = 25;
+const CELL = 32, SHOW = 66, HIDE = 84, DROP0 = 10000, RESTOCK = 3600, FILL = 0.62, REACH = 2.7, ALARM_S = 25, VIEW_TICKS = TICK_HZ / 2;
 const key = (x, z) => Math.floor((x + HALF) / CELL) * 64 + Math.floor((z + HALF) / CELL);
 
 export class Loot {
   constructor(sim) {
     this.sim = sim; const w = sim.world; this.spots = []; this.grid = new Map(); this.taken = new Map(); this.drops = new Map(); this.nextDrop = DROP0;
-    this.corpses = new Map(); this.cars = new Map(); this.alarms = new Map(); this.hits = new Map(); this.doorHp = new Map(); this.known = new Map(); this.tView = 0; this.tRestock = 60;
+    this.corpses = new Map(); this.cars = new Map(); this.alarms = new Map(); this.hits = new Map(); this.doorHp = new Map(); this.known = new Map(); this.rolls = new Map(); this.stale = false; this.viewN = 0; this.tRestock = 60;
     for (const b of w.buildings) for (const s of b.layout.loot) {
       const n = w.bnode(b, s.f, s.x, s.z), i = this.spots.length, h = hash32(sim.seed, i, 5), x = w.worldX(n) + ((h & 255) / 255 - .5) * .5, z = w.worldZ(n) + ((h >>> 8 & 255) / 255 - .5) * .5;
       this.spots.push({ n, x, z, y: w.nodeY(n, x, z), table: s.table, b: b.id, own: b.site === 'haven' ? 'haven' : null }); this._grid(x, z, i);
@@ -23,7 +23,9 @@ export class Loot {
   _grid(x, z, id) { const k = key(x, z); let s = this.grid.get(k); if (!s) this.grid.set(k, s = new Set()); s.add(id); }
   /** loot spot ids inside a building */
   spotsOf(b) { if (!this.byB) { this.byB = new Map(); this.spots.forEach((s, i) => { const l = this.byB.get(s.b); if (l) l.push(i); else this.byB.set(s.b, [i]); }); } return this.byB.get(b) || []; }
-  _roll(i, epoch) {
+  /** what a spot holds in an epoch never changes, and views ask for it over and over */
+  _roll(i, epoch) { const c = this.rolls.get(i); if (c && c.epoch === epoch) return c.r; const r = this._rollNew(i, epoch); this.rolls.set(i, { epoch, r }); return r; }
+  _rollNew(i, epoch) {
     const rng = new RNG(hash32(this.sim.seed, i + 7919, epoch)); if (!rng.chance(FILL)) return null;
     const table = LOOT[this.spots[i].table]; if (!table) throw new Error(`no loot table ${this.spots[i].table}`);
     const [item, , a, b] = rng.weighted(table.map(e => [e, e[1]])), def = ITEMS[item];
@@ -43,14 +45,14 @@ export class Loot {
       const L = { id, item, n: k, x: e.x, z: e.z, y: w.nodeY(e.node, e.x, e.z), node: e.node, at: this.sim.time }; if (meta) L.meta = { ...meta };
       this.drops.set(id, L); this._grid(L.x, L.z, id);
     }
-    this.tView = 0;
+    this.stale = true;
   }
   _gone(id, L) { if (id >= DROP0) { this.drops.delete(id); this.grid.get(key(L.x, L.z))?.delete(id); } for (const [pid, set] of this.known) if (set.delete(id)) this.sim.out.to(pid, { t: 'lootGone', id }); }
   /** move a loot item into an inventory. Returns the number taken. */
   takeInto(id, inv, maxW) {
     const L = this.get(id); if (!L) return 0; const left = Inv.add(inv, L.item, L.n, L.meta, maxW), got = L.n - left; if (!got) return 0;
     if (id >= DROP0) { if (left) L.n = left; } else { const st = this.taken.get(id); this.taken.set(id, { e: st ? st.e : 0, at: this.sim.time, left }); }
-    this._gone(id, left ? { ...L, x: NaN, z: NaN } : L); if (left && id >= DROP0) { this.drops.set(id, L); } this.tView = 0; return got;
+    this._gone(id, left ? { ...L, x: NaN, z: NaN } : L); if (left && id >= DROP0) { this.drops.set(id, L); } this.stale = true; return got;
   }
   pickup(p, id) {
     const L = this.get(id); if (!L) return 'Already gone'; if (hyp(L.x, L.z, p.x, p.z) > REACH || Math.abs(L.y - p.y) > 2.2) return 'Too far away';
@@ -117,6 +119,7 @@ export class Loot {
     const hp = (this.hits.get(id) ?? Math.round(240 * t.s)) - dmg; this.hits.set(id, hp); this.sim.noise(t.x, t.y + 1, t.z, 'chop', { by: a.id }); this.sim.out.near(t.x, t.z, 200, { t: 'treehit', id });
     if (hp > 0) return null; this.hits.delete(id); const dir = Math.atan2(t.x - a.x, t.z - a.z); this.sim.world.fellTree(id); this.sim.navChanged(this.sim.world.groundCell(t.x, t.z));
     this.sim.out.all({ t: 'felled', id, dir: +dir.toFixed(3) }); this.sim.noise(t.x, t.y + 1, t.z, 'tree_fall', { by: a.id }); const logs = t.kind === 'dead' ? 2 : 3 + (t.s > 1.05 ? 1 : 0);
+    if (a.kind === 'player') { this.sim.timber.felled(t, dir, logs); return null; } // real logs to carry; people of the camps bundle theirs into packs
     for (let i = 0; i < logs; i++) this.drop('log', 1, null, t.x + Math.sin(dir) * (1 + i * 1.3), t.y, t.z + Math.cos(dir) * (1 + i * 1.3)); return null;
   }
 
@@ -124,7 +127,7 @@ export class Loot {
   tick(dt) {
     const sim = this.sim, t = sim.time;
     for (const [id, a] of this.alarms) if (t < a.until && t >= a.next) { a.next = t + 2; const c = sim.world.cars[id]; sim.noise(c.x, c.y + 1, c.z, 'car_alarm', { by: 0 }); }
-    if ((this.tView -= dt) <= 0) { this.tView = 0.5; for (const p of sim.players.online()) this.updateView(p, false); }
+    const all = this.stale; this.stale = false; this.viewN++; for (const p of sim.players.online()) if (all || (this.viewN + p.id) % VIEW_TICKS === 0) this.updateView(p, false); // twice a second each, not all in the same tick
     if ((this.tRestock -= dt) <= 0) { this.tRestock = 60; this._restock(); }
   }
   _restock() {
@@ -137,7 +140,7 @@ export class Loot {
   updateView(p, silent) {
     let set = this.known.get(p.id); if (!set) this.known.set(p.id, set = new Set()); const out = [], k = Math.ceil(SHOW / CELL);
     if (silent) set.clear();
-    for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) for (const id of this.grid.get(key(p.x + i * CELL, p.z + j * CELL)) || []) { if (set.has(id)) continue; const L = this.get(id); if (!L || hyp(L.x, L.z, p.x, p.z) > SHOW) continue; set.add(id); if (silent) out.push(this.view(L)); else this.sim.out.to(p.id, { t: 'loot', ...this.view(L) }); }
+    for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) for (const id of this.grid.get(key(p.x + i * CELL, p.z + j * CELL)) || []) { if (set.has(id)) continue; const at = id >= DROP0 ? this.drops.get(id) : this.spots[id]; if (!at || d2(at.x, at.z, p.x, p.z) > SHOW * SHOW) continue; const L = this.get(id); if (!L) continue; set.add(id); if (silent) out.push(this.view(L)); else this.sim.out.to(p.id, { t: 'loot', ...this.view(L) }); }
     if (!silent) for (const id of set) { const L = id >= DROP0 ? this.drops.get(id) : this.spots[id]; if (!L || hyp(L.x, L.z, p.x, p.z) > HIDE) { set.delete(id); this.sim.out.to(p.id, { t: 'lootGone', id }); } }
     return out;
   }

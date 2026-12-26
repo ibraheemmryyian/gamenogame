@@ -5,6 +5,7 @@ const T = {
   n: num, i: v => Number.isInteger(v) && Math.abs(v) < 1e9, b: v => typeof v === 'boolean' || v === 0 || v === 1,
   s: v => typeof v === 'string' && v.length <= 300, id: v => (Number.isInteger(v) && Math.abs(v) < 1e9) || (typeof v === 'string' && v.length <= 40),
   v3: v => Array.isArray(v) && v.length === 3 && v.every(num),
+  wood: v => !!v && typeof v === 'object' && !Array.isArray(v) && ['log', 'plank', 'door'].includes(v.k) && T.i(v.q) && T.v3(v.a) && T.v3(v.b) && (v.u === undefined || T.v3(v.u)) && (v.h === undefined || num(v.h)),
   target: v => T.i(v) || (Array.isArray(v) && v.length === 2 && v.every(T.i)),
   pairs: v => Array.isArray(v) && v.length <= 24 && v.every(p => Array.isArray(p) && p.length === 2 && p.every(T.i)),
 };
@@ -17,6 +18,7 @@ export const SCHEMA = {
   build: { id: 's', x: 'i', z: 'i', node: 'i?', rot: 'i' }, hammer: { id: 'i' }, demolish: { id: 'i' },
   dialog: { npc: 'i', choice: 's?' }, trade: { npc: 'i', give: 'pairs', take: 'pairs' }, order: { npc: 'i', job: 's' },
   respawn: { at: 'id?' }, chat: { text: 's' },
+  tpick: { id: 'i' }, tplace: { p: 'wood' }, tdrop: { n: 'i?', v: 'v3?' }, tcut: { id: 'i', m: 's', at: 'i' }, ttake: { id: 'i' }, tdoor: { id: 'i' }, tfix: { id: 'i' },
 };
 /** -> {msg} | {err} */
 export function parse(raw) {

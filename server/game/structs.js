@@ -7,14 +7,14 @@ import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
 import { hyp } from './util.js';
 
-const REACH = 8, POWER_R = 30, GEN_TANK = ITEMS.fuel.fuel * 3, SAW_TIME = 4;
+const REACH = 8, POWER_R = 30, GEN_TANK = ITEMS.fuel.fuel * 3, SAW_TIME = 4, MOB = 12, MOB_S = 3; // hands it takes to rock a tower off its legs, and how long a pair counts
 const NO_HAMMER = new Set(['campfire', 'bed', 'tin_alarm', 'spikes']); // made by hand, quietly
 const OPENINGS = new Set([EDGE.DOOR, EDGE.DOOR_OPEN, EDGE.WINDOW, EDGE.WINDOW_BROKEN]);
 const need = def => Object.values(def.cost).reduce((a, b) => a + b, 0);
 const slotsFor = def => def.store || (def.converts ? 12 : 0);
 
 export class Structs {
-  constructor(sim) { this.sim = sim; this.all = new Map(); this.edgeOf = new Map(); this.cellOf = new Map(); this.dirty = new Set(); this.tSlow = 0; this.tFast = 0; this.nextMigration = 90; this.migrations = 0; }
+  constructor(sim) { this.sim = sim; this.all = new Map(); this.edgeOf = new Map(); this.cellOf = new Map(); this.dirty = new Set(); this.mobs = new Map(); this.tSlow = 0; this.tFast = 0; this.nextMigration = 90; this.migrations = 0; }
   view(s, withStore = false) {
     const v = { id: s.id, def: s.def, x: s.x, z: s.z, node: s.node, rot: s.rot, y: +s.y.toFixed(2), done: s.done, need: s.need, hp: Math.round(s.hp), on: !!s.on, owner: s.owner, open: !!s.open };
     if (s.fuel !== undefined) v.fuel = Math.round(s.fuel); if (s.stock !== undefined) v.stock = s.stock; if (s.queue) v.queue = s.queue;
@@ -42,7 +42,7 @@ export class Structs {
     for (const n of nodes) {
       if (w.cellX(n) < 2 || w.cellZ(n) < 2 || w.cellX(n) > N - 3 || w.cellZ(n) > N - 3) return 'Out of bounds';
       const f = w.flags[n]; if (def.place !== 'open' && (f & NF.WATER)) return 'Too wet to build'; if (def.place !== 'open' && (f & (NF.RAMP | NF.HOLE))) return 'Not on stairs';
-      ys.push(w.nodeY(n, w.worldX(n), w.worldZ(n)));
+      if (def.climb && w.bOf[n] >= 0) return 'A tower needs open sky'; ys.push(w.nodeY(n, w.worldX(n), w.worldZ(n)));
       for (const s of w.sites) if (s.id === 'haven') {
         const cx = w.cellX(n), cz = w.cellZ(n), fence = w.fences.find(q => q.site === 'haven');
         if (Math.abs(cx - s.x) < s.r && Math.abs(cz - s.z) < s.r && by && by.faction !== 'haven') {
@@ -132,11 +132,10 @@ export class Structs {
     this.sim.noise(c.x, s.y + 1, c.z, bare ? 'place' : 'hammer', { by: a.id, node: s.node }); this.send(s); return null;
   }
   remove(s) {
-    this.all.delete(s.id); this.dirty.delete(s); const w = this.sim.world, def = BUILDABLES[s.def];
+    this.all.delete(s.id); this.dirty.delete(s); this.mobs.delete(s.id); const w = this.sim.world, def = BUILDABLES[s.def];
     for (const [n, d] of s.edges) this.edgeOf.delete(this.sim.ekey(n, d)); for (const n of s.cells) this.cellOf.delete(n);
     if (this.complete(s)) { s.edges.forEach(([n, d], i) => this.sim.layerEdge(n, d, s.under[i])); for (const n of s.cells) { w.flags[n] &= ~((def.blocks ? NF.BLOCKED : 0) | (def.hazard ? NF.HAZARD : 0)); this.sim.navChanged(n); } }
-    for (const a of this.sim.actors.values()) if (a.perch === s.id) { a.perch = 0; a.node = w.nodeAt(a.x, a.z, s.y); }
-    this.sim.out.all({ t: 'structGone', id: s.id });
+    this.sim.out.all({ t: 'structGone', id: s.id }); for (const p of this.sim.players.all.values()) if (p.perch === s.id) this.sim.players.unseat(p); // after structGone: the client must not stand on a deck that is no longer there
   }
   _spill(s, share) { const c = this.pos(s), L = this.sim.loot; for (const [m, n] of Object.entries(s.got)) { const k = Math.floor(n * share); if (k) L.drop(m, k, null, c.x, s.y, c.z, s.node); } if (s.store) for (const q of s.store) if (q) L.drop(q[0], q[1], q[2], c.x, s.y, c.z, s.node); if (s.queue) L.drop('log', s.queue, null, c.x, s.y, c.z, s.node); }
   demolish(p, id) {
@@ -183,12 +182,15 @@ export class Structs {
   deck(p) { const s = this.all.get(p.perch); if (!s) { p.perch = 0; return; } const c = this.pos(s); p.x = Math.max(c.x - 1.2, Math.min(c.x + 1.2, p.x)); p.z = Math.max(c.z - 1.2, Math.min(c.z + 1.2, p.z)); p.y = s.y + BUILDABLES[s.def].deckY; }
   near(x, z, r, test) { for (const s of this.all.values()) if (this.complete(s) && test(BUILDABLES[s.def], s)) { const c = this.pos(s); if (hyp(c.x, c.z, x, z) < r) return s; } return null; }
 
+  /** Log legs shrug off a few fists and give way to a crowd pushing together: share of a blow that counts, by how many struck lately */
+  _mob(s, id) { let m = this.mobs.get(s.id); if (!m) this.mobs.set(s.id, m = new Map()); const t = this.sim.time; m.set(id, t); for (const [k, at] of m) if (t - at > MOB_S) m.delete(k); return Math.min(1, m.size / MOB); }
+
   provider() {
     return {
       edgeHp: (node, dir) => this.edgeOf.get(this.sim.ekey(node, dir))?.hp ?? 0,
       edgeH: (node, dir) => { const s = this.edgeOf.get(this.sim.ekey(node, dir)); return s ? BUILDABLES[s.def].h || 2.6 : 2.6; },
       hitEdge: (node, dir, dmg, id) => { const s = this.edgeOf.get(this.sim.ekey(node, dir)); if (!s || !this.complete(s)) return 0; const def = BUILDABLES[s.def]; if (def.shock && s.on) this.sim.horde.damage(id, def.shock, { knock: 1 }); return this.damage(s, dmg); },
-      hitCell: (node, dmg) => { const s = this.cellOf.get(node); return s && this.complete(s) ? this.damage(s, dmg) : 0; },
+      hitCell: (node, dmg, id) => { const s = this.cellOf.get(node); return s && this.complete(s) ? this.damage(s, BUILDABLES[s.def].climb ? dmg * this._mob(s, id) : dmg) : 0; },
       hazardAt: node => { const s = this.cellOf.get(node); return s && this.complete(s) ? BUILDABLES[s.def].hazard || 0 : 0; },
     };
   }

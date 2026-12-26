@@ -51,10 +51,17 @@ export class People {
   }
   newRoamer(at) {
     const r = this.sim.rng; let who = null; for (let k = 0; k < ROAM.length && !who; k++) { const q = ROAM[this.roamNext++ % ROAM.length]; if (![...this.npcs.values()].some(a => a.name === q[0]) && !this.dead.some(d => d.name === q[0])) who = q; } 
-    for (let k = 0; k < 40 && !who; k++) { const sex = r.pick(['m', 'f']), nm = `${r.pick(sex === 'f' ? FIRST_F : FIRST_M)} ${r.pick(LAST)}`; if (![...this.npcs.values()].some(a => a.name === nm) && !this.dead.some(d => d.name === nm)) who = [nm, sex, r.weighted([['friendly', 4], ['wary', 4], ['treacherous', 2]])]; } // strangers from further away
+    if (!who) { const q = this.stranger(); if (q) who = [...q, r.weighted([['friendly', 4], ['wary', 4], ['treacherous', 2]])]; } // strangers from further away
     if (!who) return null;
     const pts = this.sim.nav.pts.filter(p => Math.hypot(p.x, p.z) > 330 && !this.sim.society.inHaven(p.x, p.z, 30) && hyp(p.x, p.z, this.camp().x, this.camp().z) > 180), quiet = q => { let n = 0; this.sim.horde.queryRadius(q.x, q.z, 70, () => n++); return n; }, p = at || Array.from({ length: 14 }, () => r.pick(pts)).map(q => [quiet(q), q]).sort((a, b) => a[0] - b[0])[0][1], gun = r.pick(['pistol', 'shotgun', 'bow', 'pistol', 'rifle']);
     return this.add({ name: who[0], role: 'survivor', sex: who[1], faction: 'survivors', dispo: who[2], node: p.node, items: [[gun, 1], [r.pick(['knife', 'bat', 'machete', 'axe']), 1], [ITEMS[gun].ammo, r.int(8, 20)], ['beans', 2], ['bandage', 1]] });
+  }
+  /** [name, sex] of somebody nobody here has met */
+  stranger() { const r = this.sim.rng; for (let k = 0; k < 40; k++) { const sex = r.pick(['m', 'f']), nm = `${r.pick(sex === 'f' ? FIRST_F : FIRST_M)} ${r.pick(LAST)}`; if (![...this.npcs.values()].some(a => a.name === nm) && !this.dead.some(d => d.name === nm)) return [nm, sex]; } return null; }
+  /** While Creed lives, drifters keep joining the Dogs: one walks in from the edge of the map and takes the place of someone who died. */
+  newDog() {
+    const l = [...this.npcs.values()].filter(a => a.faction === 'dogs'), boss = l.find(a => a.role === 'boss'), role = ['patrol', 'raider', 'guard'].find(q => l.filter(a => a.role === q).length < 3), at = this.edgeRoad(), who = this.stranger(); if (!boss || !role || !at || !who) return null;
+    const mate = l.find(a => a.role === role) || boss, gun = this.sim.rng.pick(['pistol', 'pistol', 'shotgun', 'carbine']); return this.add({ name: who[0], role, sex: who[1], faction: 'dogs', dispo: 'hostile', node: at.node, home: mate.home, work: mate.work, items: [[gun, 1], ['machete', 1], [ITEMS[gun].ammo, 30], ['bandage', 1]] });
   }
   /** shopkeepers get goods once a day; what players sold them stays on the shelf */
   restock() {
@@ -108,10 +115,10 @@ export class People {
     }
   }
   say(a, p, text, tone = 'talk') { this.sim.out.to(p.id, { t: 'toast', text: `${a.name}: ${text}`, tone, npc: a.id }); }
-  serialize() { return { npcs: [...this.npcs.values()].map(a => Object.fromEntries(SAVE.map(k => [k, a[k]]))), dead: this.dead, quests: this.quests, dogs: { ...this.dogs, scout: null, raid: null }, gates: this.gates, stockDay: this.stockDay, roamNext: this.roamNext }; }
+  serialize() { return { npcs: [...this.npcs.values()].map(a => Object.fromEntries(SAVE.map(k => [k, a[k]]))), dead: this.dead, quests: this.quests, dogs: { ...this.dogs, scout: null, raid: null }, gates: this.gates, stockDay: this.stockDay, roamNext: this.roamNext, nextArrival: this.nextArrival, nextDog: this.nextDog }; }
   restore(d) {
     for (const o of d.npcs) { Inv.check(o.inv, `npc ${o.name}`); const a = { ...o }; if (this.sim.world.flags[a.node] & NF.BLOCKED) a.node = this.sim.nav.free(a.node); this._live(a); }
-    this.dead = d.dead; this.quests = d.quests; this.dogs = d.dogs; this.gates = d.gates; this.stockDay = d.stockDay; this.roamNext = d.roamNext;
+    this.dead = d.dead; this.quests = d.quests; this.dogs = d.dogs; this.gates = d.gates; this.stockDay = d.stockDay; this.roamNext = d.roamNext; this.nextArrival = d.nextArrival; this.nextDog = d.nextDog;
   }
 }
 Object.assign(People.prototype, npcMove, npcAi, dialog);

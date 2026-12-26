@@ -6,10 +6,11 @@ import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
 import { hyp, clamp } from './util.js';
 import { eyeY } from './combat.js';
-import { WALK, JOG, SPRINT } from './npcmove.js';
+import { WALK, JOG, SPRINT, BOLT } from './npcmove.js';
 
 const GUNS = new Set(['pistol', 'pistol_suppressed', 'rifle', 'rifle_suppressed', 'shotgun', 'explosion']), BASE_SOUNDS = new Set(['generator', 'sawmill', 'radio']);
-const FIGHTERS = new Set(['guard', 'leader', 'hunter', 'boss', 'patrol', 'raider', 'survivor']);
+const FIGHTERS = new Set(['guard', 'leader', 'hunter', 'boss', 'patrol', 'raider', 'survivor', 'recruit']);
+const ROVERS = new Set(['patrol', 'raider', 'survivor', 'recruit']), WARY_R = 28; // people who are often out in the open
 const slotOf = (a, kind) => a.inv.findIndex(s => s && ITEMS[s[0]].kind === kind);
 
 export const npcAi = {
@@ -18,7 +19,7 @@ export const npcAi = {
     const sim = this.sim, t = sim.time; a.tz = null; a.te = null; if (a.missing) { a.speed = 0; if (!a.escort) return; }
     if (t - a.lastHurt > 12) a.hp = Math.min(100, a.hp + .04); else if (a.hp < 45 && t - a.lastHurt > 4 && Inv.take(a.inv, 'bandage', 1)) { a.hp += 25; sim.combat.anim(a, ANIM.USE, 1.5); }
     this._scan(a); if (a.te) { a.lastSeen = { x: a.te.x, z: a.te.z, t }; a.task = 'fight'; return this.fight(a, a.te); }
-    if (a.tz && this.fightDead(a)) { a.task = 'fight'; return; } if (a.task === 'fight') { a.task = null; this.halt(a); }
+    if (a.tz && this.fightDead(a)) { a.task = 'fight'; return; } if (a.task === 'fight') { a.task = null; this.halt(a); } if (a.herdSeen && this.skirt(a, a.herdSeen)) return;
     if (a.talkUntil > t && a.faction !== 'survivors') { this.halt(a); const p = sim.actors.get(a.talkTo); if (p) { a.yaw = Math.atan2(p.x - a.x, p.z - a.z); if (hyp(p.x, p.z, a.x, a.z) > 6) a.talkUntil = 0; } return; } // mid-conversation
     if (a.lastSeen && t - a.lastSeen.t < 9 && FIGHTERS.has(a.role) && a.hp > 40) { this.go(a, a.lastSeen.x, a.lastSeen.z, { near: 3, speed: JOG }); return; }
     if (a.escort) return this.escortThink(a); if (a.boss) return this.recruitThink(a); if (a.faction === 'haven') return this.havenThink(a); if (a.faction === 'dogs') return this.dogThink(a); return this.roamThink(a);
@@ -27,6 +28,9 @@ export const npcAi = {
     const sim = this.sim, h = sim.horde, R = this.asleep(a) ? 7 : 22; let bd = R, best = -1, n = 0;
     h.queryRadius(a.x, a.z, R, i => { const st = h.state[i]; if (st === ZS.DEAD || st === ZS.DORMANT || Math.abs(h.y[i] - a.y) > 2.4) return; const d = hyp(h.x[i], h.z[i], a.x, a.z); if (st === ZS.WANDER && d > 7) return; if (d < 15 && (st !== ZS.WANDER || d < 7)) n++; if (d < bd) { bd = d; best = i; } });
     if (best >= 0 && (bd < 2.5 || sim.sees(a.x, eyeY(a), a.z, h.x[best], h.y[best] + 1.2, h.z[best]))) a.tz = { i: best, d: bd, n };
+    a.herdSeen = null; if (ROVERS.has(a.role) && !(best >= 0 && bd < 7)) { // a loose herd that has not noticed them yet
+      let hd = WARY_R, hi = -1, hn = 0; h.queryRadius(a.x, a.z, WARY_R, i => { if (h.state[i] !== ZS.WANDER) return; hn++; const d = hyp(h.x[i], h.z[i], a.x, a.z); if (d < hd) { hd = d; hi = i; } }); if (hn >= 3 && sim.sees(a.x, eyeY(a), a.z, h.x[hi], h.y[hi] + 1.2, h.z[hi])) a.herdSeen = { x: h.x[hi], z: h.z[hi], n: hn };
+    }
     let ed = 70; for (const b of sim.actors.values()) { if (b === a || !b.alive) continue; const d = hyp(a.x, a.z, b.x, b.z); if (d < ed && this.hostile(a, b) && this.sees(a, b, 70)) { ed = d; a.te = b; } }
   },
   shootAt(a, x, y, z, d, person) {
@@ -36,11 +40,18 @@ export const npcAi = {
     meta.mag--; a.nextFire = t + 60 / W.rpm * (W.auto ? 1.4 : 1.2) + sim.rng.range(.25, person ? 1.3 : .8); sim.combat.shoot(a, it[0], meta.sup, [a.x, oy, a.z], D, { spread: W.spread + (person ? .035 : .022), seed: sim.rng.int(0, 1e9), scale: person ? .6 : 1 }); return true;
   },
   swingAt(a, x, z) { const m = slotOf(a, 'melee'); if (m >= 0) a.slot = m; const y = Math.atan2(x - a.x, z - a.z); a.lock = this.sim.time + .3; a.yaw = y; this.sim.combat.melee(a, y); },
-  flee(a, x, z) {
-    const t = this.sim.time; if (a.fleeUntil > t && a.dest) return; a.fleeUntil = t + 2.5; const w = this.sim.world, hx = w.worldX(a.home), hz = w.worldZ(a.home), dh = hyp(a.x, a.z, hx, hz);
-    if (dh > 4 && dh < 90 && (hx - a.x) * (x - a.x) + (hz - a.z) * (z - a.z) <= 0) return this.go(a, hx, hz, { node: a.home, speed: SPRINT }); const b = Math.atan2(a.x - x, a.z - z);
-    const h = this.sim.horde; let bn = -1, bv = Infinity; for (const q of [0, .7, -.7, 1.4, -1.4, 2.2, -2.2]) { const nx = clamp(a.x + Math.sin(b + q) * 20, -HALF + 6, HALF - 6), nz = clamp(a.z + Math.cos(b + q) * 20, -HALF + 6, HALF - 6), n = w.groundCell(nx, nz); if ((w.flags[n] & (NF.BLOCKED | NF.WATER)) || w.bOf[n] >= 0) continue; let v = Math.abs(q) * 1.5; h.queryRadius((a.x + nx) / 2, (a.z + nz) / 2, 11, i => { if (h.state[i] !== ZS.DORMANT && h.state[i] !== ZS.DEAD) v++; }); if (v < bv) { bv = v; bn = n; } }
-    if (bn >= 0) this.go(a, w.worldX(bn), w.worldZ(bn), { node: bn, speed: SPRINT, near: 2 }); // towards where there are fewest of them
+  /** Slip past a herd that is minding its own business: quietly, and by another road if it keeps being in the way. true while doing so */
+  skirt(a, q) {
+    const t = this.sim.time, C = this.camp(), B = a.boss ? a.base : a.faction === 'dogs' ? C : null; if (a.escort || a.siege || (this.dogs.raid && this.dogs.raid.ids.includes(a.id)) || (a.job === 'follow' && a.boss) || (B && hyp(a.x, a.z, B.x, B.z) < 45)) return false;
+    if (a.skirtUntil > t) return !!a.dest; if (t - (a.skirtUntil || -99) > 90) a.skirts = 0; a.skirtUntil = t + 5; if (++a.skirts > 3) { a.skirts = 0; a.trip = a.goal = a.beat = null; } // not this way
+    a.fleeUntil = 0; this.flee(a, q.x, q.z, WALK * 1.2); return !!a.dest;
+  },
+  flee(a, x, z, speed = BOLT) {
+    const t = this.sim.time; if (a.fleeUntil > t && a.dest && a.goSpeed >= speed) return; a.fleeUntil = t + 2.5; a.scare = { x, z, until: t + 60 }; const w = this.sim.world, base = a.boss && a.base ? this.sim.nav.free(w.groundCell(a.base.x, a.base.z)) : a.home, hx = w.worldX(base), hz = w.worldZ(base), dh = hyp(a.x, a.z, hx, hz);
+    if (dh > 4 && dh < (a.boss ? 400 : 90) && !(a.faction === 'dogs' && a.tz) && // nobody leads them home to the camp
+      (hx - a.x) * (x - a.x) + (hz - a.z) * (z - a.z) <= 0) return this.go(a, hx, hz, { node: base, speed }); const b = Math.atan2(a.x - x, a.z - z);
+    const h = this.sim.horde; let bn = -1, bv = Infinity; for (const q of [0, .7, -.7, 1.4, -1.4, 2.2, -2.2]) { const nx = clamp(a.x + Math.sin(b + q) * 24, -HALF + 6, HALF - 6), nz = clamp(a.z + Math.cos(b + q) * 24, -HALF + 6, HALF - 6), n = w.groundCell(nx, nz); if ((w.flags[n] & (NF.BLOCKED | NF.WATER)) || w.bOf[n] >= 0) continue; let v = Math.abs(q) * 1.5 + 12 - hyp(nx, nz, a.x, a.z) / 2; const near = i => { if (h.state[i] !== ZS.DORMANT && h.state[i] !== ZS.DEAD) v++; }; h.queryRadius((a.x + nx) / 2, (a.z + nz) / 2, 11, near); h.queryRadius(nx, nz, 16, near); if (v < bv) { bv = v; bn = n; } }
+    if (bn >= 0) this.go(a, w.worldX(bn), w.worldZ(bn), { node: bn, speed, near: 2 }); // towards where there are fewest of them
   },
   fight(a, b) {
     const d = hyp(a.x, a.z, b.x, b.z), brave = FIGHTERS.has(a.role) || a.job === 'guard'; if (!brave || (a.hp < 28 && a.role !== 'guard' && a.role !== 'boss')) return this.flee(a, b.x, b.z);
@@ -49,9 +60,10 @@ export const npcAi = {
   },
   /** returns true when the dead have this person's full attention */
   fightDead(a) {
-    const h = this.sim.horde, { i, d, n } = a.tz, brave = FIGHTERS.has(a.role) || a.job === 'guard', many = n >= (this.dogs.raid && this.dogs.raid.ids.includes(a.id) ? 10 : a.role === 'survivor' ? 3 : a.role === 'patrol' || a.role === 'raider' ? 4 : 5) && a.role !== 'guard'; if (d < 1.9 && !(many && a.hp > 15 && a.dodge !== a.fleeUntil)) { this.halt(a); this.swingAt(a, h.x[i], h.z[i]); return true; }
+    const h = this.sim.horde, { i, d, n } = a.tz, atBase = !!a.boss && !!a.base && hyp(a.x, a.z, a.base.x, a.base.z) < 14, brave = FIGHTERS.has(a.role) || a.job === 'guard', onRaid = !!this.dogs.raid && this.dogs.raid.ids.includes(a.id), nerve = onRaid ? 10 : atBase ? 9 : a.role === 'survivor' ? 3 : a.role === 'patrol' || a.role === 'raider' ? 4 : 5,
+      running = !onRaid && !atBase && this.sim.time - (a.fleeUntil || -99) < 5, many = n >= nerve - (running ? 1 : 0) && a.role !== 'guard'; if (d < 1.9 && !(many && a.hp > 15 && a.dodge !== a.fleeUntil)) { this.halt(a); this.swingAt(a, h.x[i], h.z[i]); return true; }
     if (!brave || a.hp < 30 || many) { if (d < 14) { this.flee(a, h.x[i], h.z[i]); if (d < 1 && a.speed < 1) a.dodge = a.fleeUntil; return true; } return false; }
-    const w = this.sim.world, post = hyp(a.x, a.z, w.worldX(a.work), w.worldZ(a.work)); if (this.armed(a) >= 0 && (n >= 3 || d > 4.5 && a.role === 'guard' && h.state[i] >= ZS.CHASE) && d < 26) { this.halt(a); this.shootAt(a, h.x[i], h.y[i] + 1.25, h.z[i], d, false); return true; }
+    const w = this.sim.world, post = hyp(a.x, a.z, w.worldX(a.work), w.worldZ(a.work)); if (this.armed(a) >= 0 && (n >= (a.faction === 'dogs' ? 6 : 3) || d > 4.5 && a.role === 'guard' && a.faction !== 'dogs' && h.state[i] >= ZS.CHASE) && d < 26) { this.halt(a); this.shootAt(a, h.x[i], h.y[i] + 1.25, h.z[i], d, false); return true; }
     if (d < 9 && (a.role !== 'guard' || post < 30)) { this.go(a, h.x[i], h.z[i], { near: 1.2, speed: JOG }); a.slot = Math.max(0, slotOf(a, 'melee')); return true; } return false;
   },
 
@@ -104,7 +116,7 @@ export const npcAi = {
   },
   basesNear(x, z, r) { const S = this.sim.structs, own = new Map(); for (const s of S.all.values()) if (typeof s.owner === 'number' && S.complete(s)) { const c = S.pos(s); if (hyp(c.x, c.z, x, z) < r) { const q = own.get(s.owner) || { x: 0, z: 0, n: 0, owner: s.owner }; q.x += c.x; q.z += c.z; q.n++; own.set(s.owner, q); } } let b = null; for (const q of own.values()) if (!b || q.n > b.n) b = q; return b && { x: b.x / b.n, z: b.z / b.n, n: b.n, owner: b.owner }; },
   scoutThink(a, s) {
-    const C = this.camp(); if (s.state === 'go') { this.go(a, s.x, s.z, { near: 24, speed: JOG }); if (this.arrived(a) || hyp(a.x, a.z, s.x, s.z) < 25) { s.found = this.basesNear(s.x, s.z, 60); s.state = 'back'; } else if (a.failed || this.sim.time - s.at > 600) { a.failed = false; s.state = 'back'; } return; }
+    const C = this.camp(); if (s.state === 'go') { this.go(a, s.x, s.z, { near: 24, speed: JOG }); if (this.arrived(a) || hyp(a.x, a.z, s.x, s.z) < 25) { s.found = this.basesNear(s.x, s.z, 60); s.state = 'back'; } else if (a.failed || this.sim.time - s.at > 900) { a.failed = false; s.state = 'back'; } return; }
     this.go(a, C.x - 10, C.z + 4, { near: 6, speed: JOG }); if (this.arrived(a) || a.failed) { a.failed = false; this.dogs.scout = null; this.dogs.intel = this.dogs.intel.filter(q => hyp(q.x, q.z, s.x, s.z) > 70); if (s.found) this.dogs.base = { ...s.found, at: this.sim.time, raidAt: this.sim.time + this.sim.rng.range(50, 130) }; }
   },
   dogsPlan() {
@@ -168,8 +180,8 @@ export const npcAi = {
     if (a.job === 'chop') {
       if (Inv.count(a.inv, 'log') >= 3) { if (this._stash(a, s => s[0] !== 'log')) return; } if (!Inv.count(a.inv, 'axe')) { if (this._fetch(a, 'axe', 1)) return; return this.idle(a, 'I need an axe. Put one in a crate.'); }
       const log = sim.loot.nearest(a.x, a.z, 9, L => L.item === 'log'); if (log) { this.go(a, log.x, log.z, { near: 1 }); if (this.arrived(a)) sim.loot.takeInto(log.id, a.inv, 60); return; }
-      const w = sim.world; let T = w.trees[a.tree]; if (!T || T.felled) { let bd = 70; T = null; const c = w.groundCell(B.x, B.z), cx = c % N, cz = c / N | 0; for (let j = -60; j <= 60; j++) for (let i = -60; i <= 60; i++) { const q = w.treeAt.get((cz + j) * N + cx + i); if (q === undefined) continue; const d = Math.hypot(i, j); if (d < bd && d > 5) { bd = d; T = w.trees[q]; } } a.tree = T ? T.id : -1; if (!T) return this.idle(a, 'No trees left near here.'); }
-      if (hyp(a.x, a.z, T.x, T.z) < 2.1) { this.halt(a); if (t > (a.nextBash || 0)) { a.nextBash = t + 1.2; a.slot = a.inv.findIndex(s => s && s[0] === 'axe'); a.yaw = Math.atan2(T.x - a.x, T.z - a.z); sim.combat.anim(a, ANIM.MELEE, .8); sim.loot.chop(a, T.id, 45); } } else { this.go(a, T.x, T.z, { near: 1.7 }); if (a.failed) a.tree = -1; } return;
+      const w = sim.world; let T = w.trees[a.tree]; if (!T || T.felled) { let bd = 70; T = null; const c = w.groundCell(B.x, B.z), cx = c % N, cz = c / N | 0; for (let j = -60; j <= 60; j++) for (let i = -60; i <= 60; i++) { const q = w.treeAt.get((cz + j) * N + cx + i); if (q === undefined || a.badTrees?.has(q)) continue; const d = Math.hypot(i, j); if (d < bd && d > 5) { bd = d; T = w.trees[q]; } } a.tree = T ? T.id : -1; if (!T) return this.idle(a, 'No trees left near here.'); }
+      const dT = hyp(a.x, a.z, T.x, T.z); if (dT < 2.1 || (dT < 2.5 && this.arrived(a))) { this.halt(a); if (t > (a.nextBash || 0)) { a.nextBash = t + 1.2; a.slot = a.inv.findIndex(s => s && s[0] === 'axe'); a.yaw = Math.atan2(T.x - a.x, T.z - a.z); sim.combat.anim(a, ANIM.MELEE, .8); sim.loot.chop(a, T.id, 45); } } else { this.go(a, T.x, T.z, { near: 1.7 }); if (a.failed || this.arrived(a)) { a.failed = false; a.tree = -1; (a.badTrees ||= new Set()).add(T.id); } } return; // no way to stand beside it: try another
     }
     if (a.job === 'build') {
       let s = null, bd = 70; const S = sim.structs; for (const q of S.all.values()) { if (!S.friendly(a, q)) continue; const def = BUILDABLES[q.def], c = S.pos(q), d = hyp(c.x, c.z, a.x, a.z); if (d >= bd) continue; const lack = S.complete(q) ? (q.hp < def.hp * .85 ? Object.keys(def.cost) : null) : Object.keys(def.cost).filter(m => (q.got[m] || 0) < def.cost[m]); if (!lack || !lack.some(m => Inv.count(a.inv, m) || this._chest(a, st => Inv.count(st, m)))) continue; bd = d; s = q; a.lack = lack; }
@@ -191,6 +203,7 @@ export const npcAi = {
     if (Q.antibiotics.state !== 'done' && Q.antibiotics.state !== 'failed' && day > 6) { Q.antibiotics.state = 'failed'; const w = [...this.npcs.values()].find(a => a.role === 'cook'); if (w) this.sim.combat.kill(w, { kind: 'infection' }); }
     if (Q.missing.state !== 'done' && Q.missing.state !== 'failed' && day > 8) { const w = [...this.npcs.values()].find(a => a.missing && !a.escort); if (w) this.sim.combat.kill(w, { kind: 'bleed' }); }
     if (t > (this.nextArrival ??= t + 500)) { this.nextArrival = t + 500; if ([...this.npcs.values()].filter(a => a.faction === 'survivors' && !a.boss).length < 7) { const p = this.edgeRoad(); if (p) this.newRoamer(p); } } // somebody new walks in from outside
+    if (t > (this.nextDog ??= t + 700)) { this.nextDog = t + 700; this.newDog(); }
     for (const s of this.sim.structs.all.values()) if (BUILDABLES[s.def].recruits && s.on && typeof s.owner === 'number' && t > (s.nextCall ??= t + 120)) { s.nextCall = t + 400; this.radioCall(s); }
   },
 };

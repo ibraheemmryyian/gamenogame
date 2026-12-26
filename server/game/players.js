@@ -9,8 +9,8 @@ import * as Inv from './inv.js';
 import { clamp, hyp, isCount } from './util.js';
 import { held } from './combat.js';
 
-const COAST = [60, 735], G = 9.81, SAFE_FALL = 3.4, LINGER = 15;
-const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt'];
+const COAST = [60, 735], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
+const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt', 'carry'];
 
 export class Players {
   constructor(sim) { this.sim = sim; this.all = new Map(); this.byToken = new Map(); this.tNeeds = 0; }
@@ -28,9 +28,9 @@ export class Players {
     } else if (name) p.name = this.cleanName(name);
     p.connected = true; p.lingerUntil = 0; if (p.alive) this.sim.actors.set(p.id, p); return { p, fresh };
   }
-  _transient(p) { Object.assign(p, { connected: false, speed: 0, budget: 1, lastState: 0, fall: null, crouch: false, aim: false, light: false, mv: 0, anim: 0, animUntil: 0, hist: [], reload: null, busy: null, openStore: 0, invDirty: true, stepAt: 0, loud: 0, lastHurt: -99, trail: { x: p.x, z: p.z, t: 0 } }); }
+  _transient(p) { Object.assign(p, { connected: false, speed: 0, budget: 1, air: 0, sunk: false, lastState: 0, fall: null, crouch: false, aim: false, light: false, mv: 0, anim: 0, animUntil: 0, hist: [], reload: null, busy: null, openStore: 0, invDirty: true, stepAt: 0, loud: 0, lastHurt: -99, trail: { x: p.x, z: p.z, t: 0 } }); }
   _reset(p) {
-    Object.assign(p, { hp: 100, stamina: 100, food: 80, water: 80, infection: 0, bleed: 0, slot: 0, alive: true, perch: 0, kills: 0, born: this.sim.time, inv: Inv.empty(), yaw: Math.PI / 2, pitch: 0 }); this._transient(p);
+    Object.assign(p, { hp: 100, stamina: 100, food: 80, water: 80, infection: 0, bleed: 0, slot: 0, alive: true, perch: 0, carry: [], kills: 0, born: this.sim.time, inv: Inv.empty(), yaw: Math.PI / 2, pitch: 0 }); this._transient(p);
     for (const [id, n] of [['knife', 1], ['flashlight', 1], ['bandage', 1], ['water', 1]]) Inv.add(p.inv, id, n);
   }
   _place(p, node) { const w = this.sim.world; p.node = node; p.x = w.worldX(node); p.z = w.worldZ(node); p.y = p.gy = w.nodeY(node, p.x, p.z); p.fall = null; p.trail = { x: p.x, z: p.z, t: this.sim.time }; }
@@ -42,6 +42,7 @@ export class Players {
   leave(p) { p.connected = false; p.openStore = 0; this.sim.loot.forget(p.id); if (p.alive && this.sim.time - p.lastHurt < 10) { p.lingerUntil = this.sim.time + LINGER; return; } this._vanish(p); }
   _vanish(p) { p.lingerUntil = 0; if (this.sim.actors.delete(p.id)) this.sim.out.all({ t: 'actorGone', id: p.id }); }
   died(p, killer, kind) {
+    this.sim.timber.dropAll(p);
     p.inv = Inv.empty(); p.diedAt = this.sim.time; p.reload = p.busy = null; p.perch = 0; p.infection = p.bleed = 0; const by = killer ? killer.name : { bite: 'the dead', bleed: 'blood loss', hunger: 'hunger', thirst: 'thirst', infection: 'infection', fall: 'a fall', fire: 'fire', blast: 'an explosion', spikes: 'stakes' }[kind] || 'the world';
     this.sim.out.to(p.id, { t: 'dead', by, days: Math.floor((this.sim.time - p.born) / 1800 * 10) / 10, kills: p.kills }); if (!p.connected) p.lingerUntil = 0;
   }
@@ -62,20 +63,22 @@ export class Players {
       const go = Math.min(d, Math.max(0, p.budget)); p.budget -= go; const oy = p.gy, w = this.sim.world; if (go > 0) { w.move(p, dx / d * go, dz / d * go); this._ground(p, oy); if (p.busy && go > .12) p.busy = null; }
       if (hyp(p.x, p.z, m.x, m.z) > 0.45) this.correct(p);
     }
-    if (!p.fall) { const g = this.sim.world.nodeY(p.node, p.x, p.z); if (m.y > g + 1.6 || m.y < g - 1.6) this.correct(p); p.y = clamp(m.y, g, g + 1.25); } // jumps are visual only
+    if (!p.fall) { const g = this.sim.world.groundAt(p.node, p.x, p.z, p.y); if (m.y > g + 1.6 || m.y < g - 1.6) this.correct(p); p.y = p.sunk ? g : clamp(m.y, g, g + 1.25); } // jumps are visual only, and nobody hangs up there out of reach
   }
-  _ground(p, oy) { const g = this.sim.world.nodeY(p.node, p.x, p.z); if (p.fall) return; if (oy - g > 1.3) { p.fall = { top: oy, v: 0 }; p.y = oy; } else p.y = g; p.gy = g; }
+  _ground(p, oy) { const g = this.sim.world.groundAt(p.node, p.x, p.z, p.y); if (p.fall) return; if (oy - g > 1.3) { p.fall = { top: oy, v: 0 }; p.y = oy; } else p.y = g; p.gy = g; }
+  /** the deck under this player is gone */
+  unseat(p) { const w = this.sim.world; p.perch = 0; p.node = w.groundCell(p.x, p.z); p.gy = w.nodeY(p.node, p.x, p.z); if (p.alive && (p.connected || p.lingerUntil)) { p.fall = { top: p.y, v: 0 }; this.correct(p, true); } else p.y = p.gy; }
   _fall(p, dt) {
-    const f = p.fall; f.v += G * dt; p.y -= f.v * dt; const g = this.sim.world.nodeY(p.node, p.x, p.z); if (p.y > g) return; p.y = p.gy = g; p.fall = null; const drop = f.top - g; this.sim.noise(p.x, p.y, p.z, 'land', { by: p.id, node: p.node });
+    const f = p.fall, y0 = p.y; f.v += G * dt; p.y -= f.v * dt; const g = this.sim.world.groundAt(p.node, p.x, p.z, y0 - .4); if (p.y > g) return; p.y = p.gy = g; p.fall = null; const drop = f.top - g; this.sim.noise(p.x, p.y, p.z, 'land', { by: p.id, node: p.node });
     if (drop > SAFE_FALL) { this.sim.combat.hurt(p, (drop - SAFE_FALL) * 13 + 6, { kind: 'fall' }); if (p.alive && drop > 6) p.bleed = Math.min(3, p.bleed + 1); }
   }
-  maxSpeed(p) { return p.crouch ? SPEED.sneak * 1.5 : p.stamina <= 0 ? 4.3 : SPEED.run * 1.12; }
+  maxSpeed(p) { return p.carry?.length ? this.sim.timber.maxSpeed() : p.crouch ? SPEED.sneak * 1.5 : p.stamina <= 0 ? 4.3 : SPEED.run * 1.12; }
 
   tick(dt) {
     const t = this.sim.time, needs = (this.tNeeds -= dt) <= 0; if (needs) this.tNeeds = 1;
     for (const p of this.all.values()) {
       if (!p.alive) continue; if (!p.connected) { if (p.lingerUntil) { if (p.fall) this._fall(p, dt); if (p.alive && t > p.lingerUntil) this._vanish(p); } continue; }
-      p.budget = Math.min(this.maxSpeed(p) * 0.7, p.budget + this.maxSpeed(p) * dt); if (p.fall) this._fall(p, dt); if (!p.alive) continue;
+      p.budget = Math.min(this.maxSpeed(p) * 0.7, p.budget + this.maxSpeed(p) * dt); p.air = !p.perch && !p.fall && p.y - p.gy > .25 ? p.air + dt : Math.max(0, p.air - dt); if (p.air > AIR_S) p.sunk = true; else if (!p.air) p.sunk = false; if (p.fall) this._fall(p, dt); if (!p.alive) continue;
       const tr = p.trail; if (t - tr.t >= 0.2) { const v = hyp(p.x, p.z, tr.x, tr.z) / (t - tr.t); p.speed = p.speed * .3 + v * .7; if (p.speed < .05) p.speed = 0; tr.x = p.x; tr.z = p.z; tr.t = t; }
       const run = p.speed > 4, walk = p.speed > 2.1; p.stamina = clamp(p.stamina + (run ? -7 : p.speed > .3 ? 7 : 12) * dt * (p.food < 5 || p.water < 5 ? .5 : 1), 0, 100);
       const kind = run ? 'run' : walk ? 'walk' : p.speed > .3 ? 'sneak' : null; const soft = !(this.sim.world.flags[p.node] & (NF.ROAD | NF.INDOOR)), scale = this.sim.world.flags[p.node] & NF.WATER ? 1.5 : soft ? .8 : 1; p.loud = kind ? Math.round(NOISE[kind] * scale) : 0;

@@ -8,6 +8,7 @@ import { clamp, hyp, angDiff } from './util.js';
 
 export const REWIND = 0.12, EYE = 1.62, EYE_CROUCH = 1.1;
 const FISTS = { dmg: 9, reach: 1.4, rate: .6, stamina: 4, arc: .8 };
+const INNER = new Set(['bleed', 'hunger', 'thirst', 'infection']); // slow harm must not stop you from treating it
 const v3 = (x, y, z) => [+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)];
 export const eyeY = a => a.y + (a.crouch ? EYE_CROUCH : EYE);
 export const held = a => a.slot >= 0 && a.inv[a.slot] ? a.inv[a.slot] : null;
@@ -139,17 +140,19 @@ export class Combat {
     const sim = this.sim, w = sim.world; sim.out.near(x, z, 600, { t: 'boom', x, y, z, r }); sim.horde.explode(x, y + .3, z, r, dmg);
     for (const a of [...sim.actors.values()]) { const d = Math.hypot(a.x - x, a.y - y, a.z - z); if (a.alive && d < r && sim.sees(x, y + .5, z, a.x, a.y + 1, a.z)) this.hurt(a, dmg * (1 - d / r), { by, kind: 'blast', dx: (a.x - x) / (d || 1), dz: (a.z - z) / (d || 1) }); }
     for (const s of [...sim.structs.all.values()]) { const c = sim.structs.pos(s), d = Math.hypot(c.x - x, c.z - z); if (d < r && Math.abs(s.y - y) < 4) sim.structs.damage(s, dmg * 2 * (1 - d / r), by); }
+    sim.timber.blast(x, y, z, r, dmg * 2, by);
     const n = w.nodeAt(x, z, y), seen = new Set([n]), q = [n]; for (let i = 0; i < q.length && i < 400; i++) for (let d = 0; d < 4; d++) { if (w.edge(q[i], d) === EDGE.WINDOW) sim.loot.breakGlass(q[i], d, by); const m = w.neighbor(q[i], d); if (m >= 0 && !seen.has(m) && w.edge(q[i], d) !== EDGE.WALL && hyp(w.worldX(m), w.worldZ(m), x, z) < r) { seen.add(m); q.push(m); } }
     sim.noise(x, y, z, 'explosion', { by });
   }
 
   // --- damage and death
   bite({ zombie, actorId, dmg }) {
+    if (this.sim.timber.bite({ zombie, actorId, dmg })) return; // it hit the log in between, or the post you stand on
     const a = this.sim.actors.get(actorId), h = this.sim.horde; if (!a || !a.alive || a.perch) return; const dx = a.x - h.x[zombie], dz = a.z - h.z[zombie], l = Math.hypot(dx, dz) || 1;
     this.hurt(a, dmg, { kind: 'bite', dx: dx / l, dz: dz / l }); if (a.alive && a.kind === 'player' && !a.infection && this.sim.rng.chance(.12)) { a.infection = 3; this.sim.out.to(a.id, { t: 'toast', text: 'The bite burns. You need antibiotics', tone: 'bad' }); }
   }
   hurt(a, dmg, { by = 0, kind = 'other', dx = 0, dz = 0 } = {}) {
-    if (!a.alive || !(dmg > 0)) return; const src = by && by !== a.id ? this.sim.actors.get(by) : null; if (a.kind === 'npc') { if (src && src.kind === 'npc' && !this.sim.people.hostile(src, a) && ((src.faction === a.faction && a.faction !== 'survivors') || (src.boss && src.boss === a.boss))) return; dmg *= src ? .85 : kind === 'bite' ? (a.faction === 'dogs' ? .28 : .45) : 1; } a.hp -= dmg; a.lastHurt = this.sim.time; a.busy = null; a.lastBy = by; a.lastKind = kind;
+    if (!a.alive || !(dmg > 0)) return; const src = by && by !== a.id ? this.sim.actors.get(by) : null; if (a.kind === 'npc') { if (src && src.kind === 'npc' && !this.sim.people.hostile(src, a) && ((src.faction === a.faction && a.faction !== 'survivors') || (src.boss && src.boss === a.boss))) return; dmg *= src ? .85 : kind === 'bite' ? (a.faction === 'dogs' ? .28 : .45) : 1; } a.hp -= dmg; a.lastHurt = this.sim.time; if (!INNER.has(kind)) a.busy = null; a.lastBy = by; a.lastKind = kind;
     if (a.kind === 'player') { this.sim.out.to(a.id, { t: 'hurt', dmg: Math.round(dmg), dx: +dx.toFixed(2), dz: +dz.toFixed(2), by }); const ch = { bullet: .5, bite: .28, melee: .3, blast: .4, spikes: .5 }[kind] || 0; if (this.sim.rng.chance(ch)) a.bleed = Math.min(3, a.bleed + 1); }
     if (src) this.sim.society.assaulted(src, a, dmg, a.hp <= 0); if (a.kind === 'npc') this.sim.people.onHurt(a, src, kind); if (a.hp <= 0) this.kill(a, { by, kind });
   }
@@ -161,7 +164,7 @@ export class Combat {
   tick(dt) {
     const t = this.sim.time; for (const a of this.sim.actors.values()) { const h = a.hist || (a.hist = []); h.push({ t, x: a.x, y: a.y, z: a.z, crouch: a.crouch }); if (h.length > 8) h.shift(); if (a.reload && t >= a.reload.until) this._finishReload(a); }
     this.proj = this.proj.filter(q => this._proj(q, dt));
-    for (const f of this.fires) if (t >= f.next) { f.next = t + .5; for (const a of [...this.sim.actors.values()]) if (a.alive && Math.abs(a.y - f.y) < 2 && hyp(a.x, a.z, f.x, f.z) < f.r) this.hurt(a, 6, { by: f.by, kind: 'fire' }); for (const s of [...this.sim.structs.all.values()]) { const c = this.sim.structs.pos(s); if (hyp(c.x, c.z, f.x, f.z) < f.r && Math.abs(s.y - f.y) < 3) this.sim.structs.damage(s, 6, f.by); } }
+    for (const f of this.fires) if (t >= f.next) { f.next = t + .5; this.sim.timber.blast(f.x, f.y, f.z, f.r, 9, f.by); for (const a of [...this.sim.actors.values()]) if (a.alive && Math.abs(a.y - f.y) < 2 && hyp(a.x, a.z, f.x, f.z) < f.r) this.hurt(a, 6, { by: f.by, kind: 'fire' }); for (const s of [...this.sim.structs.all.values()]) { const c = this.sim.structs.pos(s); if (hyp(c.x, c.z, f.x, f.z) < f.r && Math.abs(s.y - f.y) < 3) this.sim.structs.damage(s, 6, f.by); } }
     this.fires = this.fires.filter(f => t < f.until);
   }
 }

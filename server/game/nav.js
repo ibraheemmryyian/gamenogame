@@ -1,7 +1,7 @@
 // Pathing for people. Local A* over the shared node graph, plus a coarse road graph for long trips.
 import { N, HALF, EDGE, NF, DX, DZ } from '../../shared/constants.js';
 
-const COST = new Float32Array(16).fill(-1);
+const SCARE_R = 18, COST = new Float32Array(16).fill(-1);
 COST[EDGE.OPEN] = 1; COST[EDGE.DOORWAY] = 1; COST[EDGE.DOOR_OPEN] = 1; COST[EDGE.DOOR] = 3; COST[EDGE.WINDOW_BROKEN] = 7;
 
 export class Nav {
@@ -29,6 +29,7 @@ export class Nav {
     if (n >= N * N && m < N * N && !w.links.has(n * 4 + dir)) return -1; // no jumping out of upper windows
     const f = w.flags[m]; if (f & (NF.BLOCKED | NF.HOLE)) return -1;
     if (f & NF.WATER) c += 5; if (f & NF.HAZARD) c += 25; if (!(f & (NF.ROAD | NF.INDOOR))) c += 0.15;
+    if (who && who.scare && Math.abs(w.worldX(m) - who.scare.x) + Math.abs(w.worldZ(m) - who.scare.z) < SCARE_R) c += 6; // they remember where they had to run
     return c;
   }
   /** A*. Returns {path:[nodes], ok}. When the goal is out of reach within cap, path leads to the closest node found. */

@@ -17,7 +17,7 @@ import { combat } from './combat.js';
 export const MODE = { CALM: 0, TURN: 1, SEEK: 2, SEARCH: 3 };
 export const PH = { NONE: 0, FALL: 1, GETUP: 2, STAGGER: 3 };
 export const SLOTS = 24, FIELD_R = 128, NEAR_R = 44, HP = [100, 80, 60];
-const POPS_PER_TICK = 24000, RING = 512, NOISES = 1024;
+const POPS_PER_TICK = 24000, POPS_SLICE = 4000, FIELD_MS = 6, RING = 512, NOISES = 1024;
 
 export class Horde {
   /** opts: { seed, rng, on, count = target population, place = [{x,z,y?,type?}] explicit starting bodies instead of populate() } */
@@ -141,8 +141,8 @@ export class Horde {
         if (s.resp > 0) s.lastUse = this.now; else if (this.now - s.lastUse > 6) s.used = false;
       }
     }
-    const S = this.solver; let budget = this.load > 1 ? POPS_PER_TICK * 0.6 : POPS_PER_TICK;
-    for (let g = 0; g < 4 && budget > 0; g++) {
+    const S = this.solver, t0 = performance.now(), late = () => performance.now() - t0 > FIELD_MS; let budget = this.load > 1 ? POPS_PER_TICK * 0.6 : POPS_PER_TICK;
+    for (let g = 0; g < 4 && budget > 0 && !late(); g++) {
       if (!S.busy) {
         // two jobs per attractor: the wide field, and for moving actors a small one round them that is cheap to keep fresh
         let best = null, bp = 0, small = false;
@@ -159,7 +159,7 @@ export class Horde {
         if (!small) { s.dirty = false; s.sx = s.x; s.sz = s.z; s.snode = s.node; }
         S.start({ x0: cx - R, z0: cz - R, x1: cx + R, z1: cz + R, b: s.b, seeds, fenceCost: this.fenceCost, structCost: this.structCost, doorCost: this.doorCost });
       }
-      const before = S.pops; if (!S.run(budget)) return; budget -= S.pops - before;
+      for (;;) { const before = S.pops, done = S.run(Math.min(budget, POPS_SLICE)); budget -= S.pops - before; if (done) break; if (budget <= 0 || late()) return; } // the solver picks up where it stopped
       const s = this.solving; if (s.gen === this.solvingGen && s.used) S.finish(this.solvingInto, this.now); else S.finish(this._junk ||= new Field(), this.now);
     }
   }

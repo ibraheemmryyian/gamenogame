@@ -8,6 +8,7 @@ export const N2 = N * N;
 export const STEP = [-N, 1, N, -1];
 export const PASS = new Uint8Array(16); for (let k = 0; k < 16; k++) PASS[k] = passable(k) ? 1 : 0;
 
+const HOLD = { x: 0, z: 0 };
 export class Nav {
   constructor(world) {
     this.w = world; this.edges = world.edges; this.flags = world.flags; this.bOf = world.bOf; this.ramp = world.ramp; this.H = world.H;
@@ -52,7 +53,7 @@ export class Nav {
   }
   /** floor height under x,z inside node n */
   groundY(n, x, z) {
-    const bi = this.bOf[n]; if (bi < 0) return this.terrain(x, z);
+    const bi = this.bOf[n]; if (bi < 0) { const t = this.terrain(x, z), T = this.w.timber, q = T !== null && T.low.size ? T.low.get(n) : undefined; return q > t ? q : t; } // low timber floors carry the dead
     const y = this.baseY[bi] + this.floor(n) * FLOOR_H, r = this.ramp[n]; if (!r) return y;
     const fx = x + HALF - this.cx(n), fz = z + HALF - this.cz(n);
     let t = r === 1 ? 1 - fz : r === 2 ? fx : r === 3 ? fz : 1 - fx; t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -80,7 +81,7 @@ export class Nav {
             const d = Math.sqrt(d2); fx = px + ox / d * rr; fz = pz + oz / d * rr;
           }
         }
-        x = cx + fx; z = cz + fz;
+        x = cx + fx; z = cz + fz; if (this.w.timber !== null && this.w.timber.owned.size && (E[n * 4] | E[n * 4 + 1] | E[n * 4 + 2] | E[n * 4 + 3]) !== 0 && x >= cx && x < cx + 1 && z >= cz && z < cz + 1) { HOLD.x = x; HOLD.z = z; this.w.timber.hold(n, HOLD, r); x = HOLD.x; z = HOLD.z; fx = x - cx; fz = z - cz; } // the wood stands where it stands, not on the cell border
         let dir = -1; if (fx < 0) dir = 3; else if (fx >= 1) dir = 1; else if (fz < 0) dir = 0; else if (fz >= 1) dir = 2;
         if (dir < 0) break;
         if (dir === 0 ? o0 : dir === 1 ? o1 : dir === 2 ? o2 : o3) {

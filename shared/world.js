@@ -11,6 +11,7 @@ const STEP = [-N, 1, N, -1];
 export class World {
   constructor(seed) {
     const g = generateWorld(seed); Object.assign(this, g); this.seed = seed;
+    this.timber = null;                     // shared/timber.js attaches itself: freeform pieces, collided with and seen as they really are
     let total = N * N;
     for (const b of this.buildings) {
       b.layout = layoutBuilding(b); b.nodeBase = total; total += (b.floors - 1) * b.w * b.d;
@@ -80,6 +81,8 @@ export class World {
     let t = d === 0 ? 1 - fz : d === 1 ? fx : d === 2 ? fz : 1 - fx; t = t < 0 ? 0 : t > 1 ? 1 : t;
     return y + (this.rampStep[n] + t) * FLOOR_H / STAIR_LEN;
   }
+  /** what feet at height y stand on: the floor, or timber no more than a step above them */
+  groundAt(n, x, z, y) { const g = this.nodeY(n, x, z); return this.timber === null ? g : Math.max(g, this.timber.surface(x, z, Math.max(y, g) + 0.46)); }
   /** node whose floor supports feet at height y */
   nodeAt(x, z, y = -1e9) {
     const c = this.groundCell(x, z), bi = this.bOf[c]; if (bi < 0) return c;
@@ -113,7 +116,7 @@ export class World {
    *  compare e.y with nodeY(e.node,...) (after stepping through an upper window node is the ground outside). */
   move(e, dx, dz, r = 0.32) {
     const dist = Math.hypot(dx, dz), steps = Math.max(1, Math.ceil(dist / 0.3));
-    for (let s = 0; s < steps; s++) { e.x += dx / steps; e.z += dz / steps; this._resolve(e, r); }
+    for (let s = 0; s < steps; s++) { e.x += dx / steps; e.z += dz / steps; if (this.timber !== null && e.y !== undefined && !e.vault) this.timber.push(e, r, e.y, e.kind !== undefined); this._resolve(e, r); }
     return e;
   }
   _resolve(e, r) {
@@ -147,7 +150,7 @@ export class World {
     }
   }
   _open(n, dir) {
-    if (n < 0 || !PASS[this.edges[n * 4 + dir]]) return false;
+    if (n < 0 || !(PASS[this.edges[n * 4 + dir]] || (this.timber !== null && this.timber.owns(n, dir)))) return false; // timber stops bodies by its real shape, not by cells
     const m = this.neighbor(n, dir); if (m < 0) return false;
     return !(this.flags[m] & NF.BLOCKED) || (m < N * N && this.treeAt.has(m)); // trees use round collision
   }
@@ -160,7 +163,7 @@ export class World {
   }
   _seeEdge(n, dir, y) {
     const k = this.edges[n * 4 + dir];
-    if (k === EDGE.OPEN || k === EDGE.RAIL) return true;
+    if (k === EDGE.OPEN || k === EDGE.RAIL || (this.timber !== null && this.timber.owns(n, dir))) return true;
     const h = y - (this.bOf[n] < 0 ? this.heightAt(this.worldX(n), this.worldZ(n)) : this.buildings[this.bOf[n]].baseY + this.floorOf(n) * FLOOR_H);
     if (k === EDGE.WINDOW || k === EDGE.WINDOW_BROKEN) return h > SILL_H && h < WIN_TOP;
     if (k === EDGE.DOORWAY || k === EDGE.DOOR_OPEN) return h < DOOR_H;
@@ -168,7 +171,8 @@ export class World {
     return false;
   }
   /** 3D line test against walls, floors and terrain. Returns fraction travelled in [0,1]; 1 = clear. */
-  raycast(x0, y0, z0, x1, y1, z1) {
+  raycast(x0, y0, z0, x1, y1, z1) { const f = this._raycast(x0, y0, z0, x1, y1, z1), h = this.timber !== null ? this.timber.hit(x0, y0, z0, x1, y1, z1) : null; return h !== null && h.f < f ? h.f : f; }
+  _raycast(x0, y0, z0, x1, y1, z1) {
     const dx = x1 - x0, dz = z1 - z0, dy = y1 - y0;
     let cx = Math.floor(x0 + HALF), cz = Math.floor(z0 + HALF);
     const sx = Math.sign(dx), sz = Math.sign(dz), ix = dx ? Math.abs(1 / dx) : Infinity, iz = dz ? Math.abs(1 / dz) : Infinity;

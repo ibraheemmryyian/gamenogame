@@ -6,20 +6,20 @@
 //   full = 0  only the near ones (NEAR_R). An id that is absent has simply not been updated; keep it.
 // A zombie that dies is announced by `zdead` and is in no later frame. ACTORS frames are always complete and leave out the receiver.
 import { WebSocketServer } from 'ws';
-import { INTEREST_R, MAX_SNAP_ZOMBIES, ZS } from '../../shared/constants.js';
+import { INTEREST_R, MAX_SNAP_ZOMBIES, TICK_HZ, SNAP_HZ, ZS } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
 import { encodeZombies, encodeActors, ANIM, AF } from '../../shared/protocol.js';
 import { parse, Limiter } from './validate.js';
 import { held } from './combat.js';
 import { log, warn, errText, hyp } from './util.js';
 
-const NEAR_R = 75, FULL_EVERY = 5, SOFT = 256 * 1024, HARD = 8 * 1024 * 1024, KICK_AFTER = 400;
+const NEAR_R = 75, FULL_EVERY = 5, SNAP_TICKS = Math.round(TICK_HZ / SNAP_HZ), SOFT = 256 * 1024, HARD = 8 * 1024 * 1024, KICK_AFTER = 400;
 const HELD = Object.fromEntries(Object.keys(ITEMS).map((k, i) => [k, i + 1]));
 
 export class Net {
   constructor() {
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false }); this.conns = new Map(); this.all = new Set(); this.sim = null; this.stats = { bad: 0, limited: 0, errors: 0, skipped: 0, joined: 0 };
-    this.ids = []; this.dist = []; this.snapN = 0; this.accA = 0; this.accZ = 0; this.accY = 0; this.accT = 0; this.wss.on('connection', (ws, req) => this._open(ws, req));
+    this.ids = []; this.dist = []; this.ticks = 0; this.accA = 0; this.held = []; this.flush = () => { for (const s of this.held) s.uncork(); this.held.length = 0; }; this.accY = 0; this.accT = 0; this.wss.on('connection', (ws, req) => this._open(ws, req));
     this.out = {
       to: (id, m) => { const c = this.conns.get(id); if (c) this._send(c, JSON.stringify(m)); },
       near: (x, z, r, m, except) => { let s = null; for (const c of this.conns.values()) { const p = c.p; if (p.id === except || hyp(p.x, p.z, x, z) > r) continue; this._send(c, s || (s = JSON.stringify(m))); } },
@@ -27,9 +27,11 @@ export class Net {
     };
   }
   attach(sim) { this.sim = sim; }
-  _send(c, data) { if (c.ws.readyState !== 1) return; if (c.ws.bufferedAmount > HARD) { warn('net', `client ${c.n} is not reading, dropping it`); c.ws.terminate(); return; } c.ws.send(data); }
+  _send(c, data) { if (c.ws.readyState !== 1) return; if (c.ws.bufferedAmount > HARD) { warn('net', `client ${c.n} is not reading, dropping it`); c.ws.terminate(); return; } this._write(c, data); }
+  /** Everything said to one client within a tick (or while handling one message) leaves in a single socket write: a swarm makes hundreds of small frames. */
+  _write(c, data) { const s = c.ws._socket; if (s && !this.held.includes(s)) { if (!this.held.length) process.nextTick(this.flush); s.cork(); this.held.push(s); } c.ws.send(data); }
   _open(ws, req) {
-    const c = { ws, p: null, n: ++this.stats.joined, bad: 0, lim: new Limiter(() => performance.now() / 1000), full: this.stats.joined % FULL_EVERY, last: '' }; this.all.add(c); log('net', `client ${c.n} connected from ${req.socket.remoteAddress}`);
+    const c = { ws, p: null, n: ++this.stats.joined, bad: 0, lim: new Limiter(() => performance.now() / 1000), snaps: this.stats.joined % FULL_EVERY, last: '' }; this.all.add(c); log('net', `client ${c.n} connected from ${req.socket.remoteAddress}`);
     ws.on('message', (raw, bin) => { try { this._message(c, raw, bin); } catch (e) { this.stats.errors++; warn('net', `error handling message from client ${c.n}: ${errText(e)}`); } });
     ws.on('error', e => warn('net', `client ${c.n}: ${e.message}`)); ws.on('close', () => { this.all.delete(c); if (c.p && this.conns.get(c.p.id) === c) { this.conns.delete(c.p.id); this.sim.players.leave(c.p); this.out.all({ t: 'chat', from: '', text: `${c.p.name} left` }); } log('net', `client ${c.n} disconnected`); });
   }
@@ -44,6 +46,7 @@ export class Net {
   }
   /** returns a text for the player when the request was refused */
   _do(S, p, m) {
+    const wood = S.timber.handle(p, m); if (wood !== undefined) return wood;
     switch (m.t) {
       case 'state': S.players.state(p, m); return null; case 'fire': return S.combat.fire(p, m); case 'melee': return S.combat.melee(p, m.yaw, m.pitch || 0); case 'reload': return S.combat.reload(p); case 'throw': return S.combat.throwItem(p, m);
       case 'equip': return S.players.equip(p, m.slot); case 'use': return S.players.use(p, m.i); case 'move': return S.players.move(p, m); case 'drop': return S.players.drop(p, m.i, m.n); case 'craft': return S.players.craft(p, m.id); case 'attach': return S.players.attach(p, m.i);
@@ -58,29 +61,31 @@ export class Net {
   _join(c, m) {
     if (c.p) return this._reject(c, 'joined twice'); const S = this.sim, { p, fresh } = S.players.join(m.name, m.token), old = this.conns.get(p.id); if (old) { this.conns.delete(p.id); old.p = null; old.ws.close(4001, 'signed in elsewhere'); } c.p = p; const w = S.world;
     const doors = [...S.edgeDelta.values()].filter(([n, d]) => !S.structs.complete(S.structs.edgeOf.get(S.ekey(n, d)) || { done: 0, need: 1 })).map(([n, d, k]) => [n, d, k]); for (const s of S.structs.all.values()) if (S.structs.complete(s)) for (const [n, d] of s.edges) doors.push([n, d, w.edge(n, d)]);
-    const h = S.horde; c.ws.send(JSON.stringify({ t: 'welcome', id: p.id, token: p.token, seed: S.seed, time: S.time, hour: +S.hour.toFixed(3), day: S.day, you: S.players.you(p, true), doors, felled: w.trees.filter(t => t.felled).map(t => t.id), structs: [...S.structs.all.values()].map(s => S.structs.view(s)), loot: S.loot.updateView(p, true), corpses: [...S.loot.corpses.values()].map(q => S.loot.corpseView(q)), actors: [...S.actors.values()].map(a => S.people.card(a)), factions: S.society.view(p.id), horde: { alive: h.alive, count: h.count } }));
-    this.conns.set(p.id, c); if (!p.alive) this.out.to(p.id, { t: 'dead', by: 'the world', days: 0, kills: p.kills }); else for (const o of this.conns.values()) if (o !== c) this._send(o, JSON.stringify({ t: 'actor', ...S.people.card(p) })); this.out.all({ t: 'chat', from: '', text: `${p.name} ${fresh ? 'arrived' : 'is back'}` }); log('net', `client ${c.n} is player ${p.id} ${p.name}${fresh ? ' (new)' : ''}`);
+    const h = S.horde; this._write(c, JSON.stringify({ t: 'welcome', id: p.id, token: p.token, seed: S.seed, time: S.time, hour: +S.hour.toFixed(3), day: S.day, you: S.players.you(p, true), doors, felled: w.trees.filter(t => t.felled).map(t => t.id), structs: [...S.structs.all.values()].map(s => S.structs.view(s)), loot: S.loot.updateView(p, true), corpses: [...S.loot.corpses.values()].map(q => S.loot.corpseView(q)), actors: [...S.actors.values()].map(a => S.people.card(a)), factions: S.society.view(p.id), horde: { alive: h.alive, count: h.count } }));
+    this._send(c, JSON.stringify(S.timber.snapshot())); this.conns.set(p.id, c); S.timber.showCarry(p); if (!p.alive) this.out.to(p.id, { t: 'dead', by: 'the world', days: 0, kills: p.kills }); else for (const o of this.conns.values()) if (o !== c) this._send(o, JSON.stringify({ t: 'actor', ...S.people.card(p) })); this.out.all({ t: 'chat', from: '', text: `${p.name} ${fresh ? 'arrived' : 'is back'}` }); log('net', `client ${c.n} is player ${p.id} ${p.name}${fresh ? ' (new)' : ''}`);
   }
 
   // --- snapshots
   tick(dt) {
-    if ((this.accA += dt * 15) >= 1) { this.accA -= 1; this._actors(); } if ((this.accZ += dt * 10) >= 1 - 1e-9) { this.accZ -= 1; this.snapN++; for (const c of this.conns.values()) this._zombies(c); }
+    if ((this.accA += dt * 15) >= 1) { this.accA -= 1; this._actors(); } this.ticks++; for (const c of this.conns.values()) if ((this.ticks + c.n) % SNAP_TICKS === 0) this._zombies(c); // half the clients each tick
     if ((this.accY += dt * 5) >= 1) { this.accY -= 1; for (const c of this.conns.values()) { if (!c.p.alive) continue; const s = JSON.stringify({ t: 'you', ...this.sim.players.you(c.p) }); if (s !== c.last) { c.last = s; this._send(c, s); } } }
-    if ((this.accT += dt) >= 10) { this.accT = 0; this.out.all({ t: 'time', hour: +this.sim.hour.toFixed(3), day: this.sim.day, time: this.sim.time }); }
+    if ((this.accT += dt) >= 10) { // keep last: the flush below belongs inside the timed tick
+      this.accT = 0; this.out.all({ t: 'time', hour: +this.sim.hour.toFixed(3), day: this.sim.day, time: this.sim.time }); }
+    this.flush();
   }
   _busy(c) { if (c.ws.bufferedAmount <= SOFT) return false; this.stats.skipped++; return true; }
   _zombies(c) {
-    if (c.ws.readyState !== 1) return; const full = (this.snapN + c.full) % FULL_EVERY === 0 || c.owed; if (this._busy(c)) { if (full) c.owed = true; return; } c.owed = false; const h = this.sim.horde, p = c.p, ids = this.ids, R = full ? INTEREST_R : NEAR_R; ids.length = 0;
+    if (c.ws.readyState !== 1) return; const full = ++c.snaps % FULL_EVERY === 0 || c.owed; if (this._busy(c)) { if (full) c.owed = true; return; } c.owed = false; const h = this.sim.horde, p = c.p, ids = this.ids, R = full ? INTEREST_R : NEAR_R; ids.length = 0;
     h.queryRadius(p.x, p.z, R, i => { if (h.state[i] !== ZS.DEAD) ids.push(i); });
     if (ids.length > MAX_SNAP_ZOMBIES) { // nearest first, by counting rings instead of sorting everything
       const D = this.dist, B = 256, cnt = new Uint32Array(B + 1); D.length = ids.length; for (let k = 0; k < ids.length; k++) { const i = ids[k], b = Math.min(B - 1, Math.floor(hyp(h.x[i], h.z[i], p.x, p.z) / R * B)); D[k] = b; cnt[b]++; } let sum = 0, cut = 0; while (cut < B && sum + cnt[cut] <= MAX_SNAP_ZOMBIES) sum += cnt[cut++]; let spare = MAX_SNAP_ZOMBIES - sum, w = 0; for (let k = 0; k < D.length; k++) if (D[k] < cut || (D[k] === cut && spare-- > 0)) ids[w++] = ids[k]; ids.length = w;
     }
-    const rec = this.rec || (this.rec = {}); c.ws.send(encodeZombies(this.sim.time, ids.length, full, k => { const i = ids[k]; rec.id = i; rec.x = h.x[i]; rec.y = h.y[i]; rec.z = h.z[i]; rec.yaw = h.yaw[i]; rec.state = h.state[i]; rec.type = h.type[i]; rec.speed = h.speed[i]; rec.flags = h.flags[i] & 255; return rec; }));
+    const rec = this.rec || (this.rec = {}); this._write(c, encodeZombies(this.sim.time, ids.length, full, k => { const i = ids[k]; rec.id = i; rec.x = h.x[i]; rec.y = h.y[i]; rec.z = h.z[i]; rec.yaw = h.yaw[i]; rec.state = h.state[i]; rec.type = h.type[i]; rec.speed = h.speed[i]; rec.flags = h.flags[i] & 255; return rec; }));
   }
   _anim(a) { const t = this.sim.time; if (a.animUntil > t) return a.anim; if (a.missing && !a.escort) return ANIM.SIT; if (a.speed > .25) return a.crouch ? ANIM.SNEAK : ANIM.MOVE; if (a.kind === 'player' && a.aim) return ANIM.AIM; return ANIM.IDLE; }
   _actors() {
     const S = this.sim, t = S.time; if (!this.conns.size) return; const recs = []; for (const a of S.actors.values()) { const it = held(a), aim = a.kind === 'player' ? a.aim : a.lock > t; recs.push({ a, id: a.id, x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: a.pitch, anim: this._anim(a), base: (a.kind === 'npc' ? AF.NPC : 0) | (a.crouch ? AF.CROUCH : 0) | (a.light ? AF.LIGHT : 0) | (aim ? AF.AIMING : 0), flags: 0, held: it ? HELD[it[0]] : 0, hp: Math.max(1, a.hp), speed: a.speed }); }
-    for (const c of this.conns.values()) { if (c.ws.readyState !== 1 || this._busy(c)) continue; const p = c.p, list = recs.filter(r => r.a !== p && hyp(r.x, r.z, p.x, p.z) < INTEREST_R); for (const r of list) r.flags = r.base | (r.a.kind === 'npc' && S.people.hostile(r.a, p) ? AF.HOSTILE : 0); c.ws.send(encodeActors(t, list)); }
+    for (const c of this.conns.values()) { if (c.ws.readyState !== 1 || this._busy(c)) continue; const p = c.p, list = recs.filter(r => r.a !== p && hyp(r.x, r.z, p.x, p.z) < INTEREST_R); for (const r of list) r.flags = r.base | (r.a.kind === 'npc' && S.people.hostile(r.a, p) ? AF.HOSTILE : 0); this._write(c, encodeActors(t, list)); }
   }
   close() { for (const c of this.all) c.ws.close(1001, 'server closing'); this.wss.close(); setTimeout(() => { for (const c of this.all) c.ws.terminate(); }, 400).unref(); }
 }

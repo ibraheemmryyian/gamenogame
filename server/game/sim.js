@@ -5,7 +5,7 @@ import { N, HALF, DAY_SECONDS, START_HOUR, EDGE, NF, ZS } from '../../shared/con
 import { NOISE } from '../../shared/noise.js';
 import { RNG, hash32 } from '../../shared/rng.js';
 import { Nav } from './nav.js'; import { Players } from './players.js'; import { Combat } from './combat.js'; import { Loot } from './loot.js';
-import { Structs } from './structs.js'; import { People } from './people.js'; import { Society } from './society.js';
+import { Structs } from './structs.js'; import { TimberYard } from './timber.js'; import { People } from './people.js'; import { Society } from './society.js';
 import { log } from './util.js';
 
 export const SAVE_VERSION = 1;
@@ -19,12 +19,12 @@ export class Sim {
     this.edgeDelta = new Map(); // canonical edge -> [node,dir,kind,broken]; structures are layered on top and saved separately
     this.ready = false;
     if (data) { for (const id of data.felled) this.world.fellTree(id); for (const [n, d, k, b] of data.edges) { this.world.setEdge(n, d, k); this.edgeDelta.set(this.ekey(n, d), [n, d, k, b]); } }
-    this.structs = new Structs(this); this.nav = new Nav(this.world, (n, d, who) => this.structs.walkCost(n, d, who));
+    this.structs = new Structs(this); this.timber = new TimberYard(this); this.nav = new Nav(this.world, (n, d, who) => this.structs.walkCost(n, d, who));
     this.society = new Society(this); this.loot = new Loot(this); this.combat = new Combat(this); this.players = new Players(this); this.people = new People(this);
-    if (data) this.structs.restore(data.structs);
+    if (data) this.structs.restore(data.structs); if (data?.timber) this.timber.restore(data.timber); // saves from before timber simply have none
     const opts = { seed, rng: new RNG(hash32(seed, 99)), on: (e, d) => this.onHorde(e, d) };
     this.horde = data ? Horde.restore(this.world, data.horde, opts) : new Horde(this.world, opts);
-    this.horde.setStructProvider(this.structs.provider());
+    this.horde.setStructProvider(this.timber.provider(this.structs.provider()));
     this.nav.now = () => this.time; this.nav.dangerAt = (x, z) => { let n = 0; this.horde.queryRadius(x, z, 32, i => { const s = this.horde.state[i]; if (s !== ZS.DORMANT && s !== ZS.DEAD) n++; }); return n; };
     if (data) { this.society.restore(data.society); this.loot.restore(data.loot); this.players.restore(data.players); this.people.restore(data.people); } else if (npcs) this.people.populate();
     this.ready = true;
@@ -78,8 +78,8 @@ export class Sim {
   // --- loop ------------------------------------------------------------------------------------
   tick(dt) {
     this.time += dt;
-    this.players.tick(dt); this.people.tick(dt); this.combat.tick(dt); this.loot.tick(dt); this.structs.tick(dt); this.society.tick(dt);
-    const list = []; for (const a of this.actors.values()) if (a.alive) { a.visible = true; list.push(a); }
+    this.players.tick(dt); this.people.tick(dt); this.combat.tick(dt); this.loot.tick(dt); this.structs.tick(dt); this.timber.tick(dt); this.society.tick(dt);
+    const list = []; for (const a of this.actors.values()) if (a.alive) { a.visible = true; list.push(this.timber.actorView(a)); }
     if (this.horde.setNight) this.horde.setNight(this.dark ? 1 : 0); this.horde.tick(dt, this.time, list);
   }
   /** is there an unobstructed line between two eye points? */
@@ -89,7 +89,7 @@ export class Sim {
 
   serialize() {
     return { version: SAVE_VERSION, seed: this.seed, time: this.time, rng: this.rng.s, nextId: this.nextId, nextActor: this.nextActor,
-      felled: this.world.trees.filter(t => t.felled).map(t => t.id), edges: [...this.edgeDelta.values()], structs: this.structs.serialize(), horde: this.horde.serialize(),
+      felled: this.world.trees.filter(t => t.felled).map(t => t.id), edges: [...this.edgeDelta.values()], structs: this.structs.serialize(), timber: this.timber.serialize(), horde: this.horde.serialize(),
       society: this.society.serialize(), loot: this.loot.serialize(), players: this.players.serialize(), people: this.people.serialize() };
   }
 }

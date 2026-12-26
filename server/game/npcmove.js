@@ -2,7 +2,7 @@
 import { EDGE, NF } from '../../shared/constants.js';
 import { hyp } from './util.js';
 
-export const WALK = 1.7, JOG = 3.6, SPRINT = 5.1;
+export const WALK = 1.7, JOG = 3.6, SPRINT = 5.1, BOLT = 6.1; // BOLT: running for your life, a shade faster than the fastest of the dead
 export const npcMove = {
   /** ask a to be at x,z. near = close enough distance in metres */
   go(a, x, z, { node, near = 0.8, speed = WALK } = {}) {
@@ -16,7 +16,7 @@ export const npcMove = {
   _dir(n, m) { for (let d = 0; d < 4; d++) if (this.sim.world.neighbor(n, d) === m) return d; return -1; },
   _plan(a) {
     const nav = this.sim.nav, D = a.dest; if (nav.budget <= 0) return false; if (!a.route) a.route = nav.route(a.x, a.z, D.x, D.z);
-    while (a.route.length && hyp(a.route[0].x, a.route[0].z, a.x, a.z) < 9) a.route.shift(); const T = a.route[0] || D, r = nav.find(a.node, T.node, { cap: 7000, who: a, near: a.route.length ? 3 : 0 });
+    while (a.route.length && hyp(a.route[0].x, a.route[0].z, a.x, a.z) < 9) a.route.shift(); if (a.scare && a.scare.until < this.sim.time) a.scare = null; const T = a.route[0] || D, r = nav.find(a.node, T.node, { cap: 7000, who: a, near: a.route.length ? 3 : 0 });
     a.path = r.path; a.pi = 1; a.short = !r.ok; if (r.path.length < 2) { if (a.route.length) a.route.shift(); else { a.failed = !this.arrived(a); a.path = null; if (a.failed) a.dest = null; } return false; } return true;
   },
   /** one tick of walking. speed 0 when nothing to do */
