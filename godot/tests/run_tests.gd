@@ -2,6 +2,7 @@ extends SceneTree
 ## Checks the GDScript ports against answers from the JavaScript code (tools/godot-fixtures.mjs).
 ## Run: godot --headless --path godot --script res://tests/run_tests.gd    (exit code 0 = all passed)
 ## Modules may add their own test files here as tests/test_<module>.gd with a static run(t) -> void using t.check().
+## A test file that extends SceneTree is a suite of its own and is skipped here: run it with --script.
 
 const FX := "res://tests/fixtures/"
 var failed := 0
@@ -26,7 +27,9 @@ func _init() -> void:
 		if f.begins_with("test_") and f.ends_with(".gd"):
 			var s = load("res://tests/" + f)
 			check(s != null and s.can_instantiate(), f + " loads")
-			if s != null and s.can_instantiate(): s.run(self)
+			if s == null or not s.can_instantiate(): continue
+			if s.get_instance_base_type() == &"SceneTree": continue  # a suite of its own, run it separately with --script
+			if s.get_script_method_list().any(func(m): return m.name == "run"): s.run(self)
 	print("%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
