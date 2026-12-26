@@ -13,7 +13,7 @@ class Game {
   constructor() {
     this.settings = loadSettings(); if (Q.get('name')) this.settings.name = Q.get('name').slice(0, 20); if (['low', 'medium', 'high'].includes(Q.get('quality'))) this.settings.quality = Q.get('quality');
     this.state = { phase: 'title', id: 0, you: EMPTY(), actors: new Map(), loot: new Map(), corpses: new Map(), structs: new Map(), zeds: new Map(), factions: {}, agit: new Map(), journal: [], box: null, hour: 17.2, day: 1, rain: 0, horde: null, dead: false, tension: 0 };
-    this.audio = new AudioEngine({ volume: this.settings.volume }); this.ui = new UI(document.getElementById('ui'), this); this.hud = this.ui.hud; this.events = new EventsPlay(this); this.hands = new Hands(); this.hordeSum = AudioEngine.horde([], { x: 0, y: 0, z: 0 });
+    this.store = store; this.info = null; this.audio = new AudioEngine({ volume: this.settings.volume }); this.ui = new UI(document.getElementById('ui'), this); this.hud = this.ui.hud; this.events = new EventsPlay(this); this.hands = new Hands(); this.hordeSum = AudioEngine.horde([], { x: 0, y: 0, z: 0 });
     this.input = new Input(canvas, { onAction: (a, v, e) => this.action(a, v, e), onLock: (on, refused) => this.onLock(on, refused) }); this.input.free = Q.get('autojoin') === '1';
     this.renderer = null; this.world = null; this.net = null; this.sendT = 0; this.seq = 0; this.slowT = 0; this.last = performance.now(); this.t = 0; this.hold = 0; this.target = null; this.busy = null; this.animT = {}; this.shotAt = -9; this.ammo = 0; this.slotAt = -9; this.pressed = false; this.lowFps = 0;
     addEventListener('resize', () => this.resize()); addEventListener('keydown', e => { if (this.ui.key(e)) e.stopImmediatePropagation(); }, true);
@@ -26,7 +26,7 @@ class Game {
   // ---------------------------------------------------------------- boot
   async boot() {
     const tick = () => new Promise(r => setTimeout(r)), title = this.ui.title; requestAnimationFrame(() => this.frame());
-    this.audio.load().catch(e => title.fail(`Sound could not be prepared: ${e.message}`)); title.progress(0, 'world'); await tick(); await tick();
+    this.audio.load().catch(e => title.fail(`Sound could not be prepared: ${e.message}`)); this.loadInfo(); title.progress(0, 'world'); await tick(); await tick();
     this.useWorld(new World(WORLD_SEED)); title.progress(.06, 'assets');
     const stub = import.meta.env.DEV && (Q.has('stub')) ? await import('./ui/dev/stub-renderer.js') : null, [{ loadAssets }, { GameRenderer }] = stub ? [stub, stub] : await Promise.all([import('./assets.js'), import('./render/index.js')]); this.GameRenderer = GameRenderer;
     this.assets = await loadAssets(null, (f, l) => title.progress(.06 + f * .84, l)); title.progress(.92, 'renderer'); await tick(); this.makeRenderer(); title.progress(1, 'ready');
@@ -36,10 +36,12 @@ class Game {
   useWorld(w) { this.world = w; this.sync = new WorldSync(w); this.state.structs = this.sync.structs; this.player = new Player(this.sync); this.player.view = this.settings.view === 'first' ? 'first' : 'third'; this.plan = new BuildMode(this.sync); this.timber = new TimberPlay(this, w); this.audio.setWorld(w); const n = store.get(`hush.notes.${w.seed}`); try { this.ui.book.notes = n ? JSON.parse(n) : []; } catch (e) { console.warn('[notes] unreadable:', e.message); this.ui.book.notes = []; } }
   makeRenderer() { this.renderer = new this.GameRenderer(canvas, this.world, this.assets, { quality: this.settings.quality }); this.timber.attach(this.renderer); this.resize(); }
   resize() { this.renderer?.resize(innerWidth, innerHeight); if (this.ui.book.open && this.ui.book.tab === 'map') this.ui.book.drawMap(); }
-  async play(name) {
+  /** this server's name, password rule and server list, for the title and the server browser */
+  loadInfo() { fetch('/info', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(i => { if (i?.game !== 'hush') return; this.info = i; this.ui.title.server(i); }).catch(e => console.warn('[hush] server info unavailable:', e.message)); }
+  async play(name, password = '') {
     this.settings.name = name; this.saveSettings(); this.audio.start().catch(e => console.warn('[audio]', e.message)); this.ui.title.waiting('Joining'); this.ui.title.fail(''); if (!this.input.free) this.input.lock();
     const Impl = import.meta.env.DEV && Q.has('mock') ? (await import('./ui/dev/mock-net.js')).Net : Net, url = pickEndpoint(location, Q.get('ws'), !!import.meta.env.DEV);
-    this.net = new Impl(url, { name, tokenKey: tokenKeyFor(url, Q.get('name') ? name : ''), on: (t, m) => { try { this.message(t, m); } catch (e) { const k = this.failed ||= {}; k[t] = (k[t] || 0) + 1; if (k[t] <= 3) console.error(`[net] handling "${t}" failed:`, e); } } }); this.net.connect();
+    this.net = new Impl(url, { name, password, tokenKey: tokenKeyFor(url, Q.get('name') ? name : ''), on: (t, m) => { try { this.message(t, m); } catch (e) { const k = this.failed ||= {}; k[t] = (k[t] || 0) + 1; if (k[t] <= 3) console.error(`[net] handling "${t}" failed:`, e); } } }); this.net.connect();
   }
   quit() { this.net?.close(); location.reload(); }
   // ---------------------------------------------------------------- messages
@@ -70,7 +72,9 @@ class Game {
     }
   }
   status(m) {
-    if (m.state === 'joined') { this.ui.notice.hide(); this.netText = ''; return; } if (m.state !== 'lost') return;
+    if (m.state === 'joined') { this.ui.notice.hide(); this.netText = ''; return; }
+    if (m.state === 'refused') { const why = m.reason || 'The server would not let you in.', text = why.charAt(0).toUpperCase() + why.slice(1) + '.'; if (this.state.phase === 'title') { this.ui.title.waiting(null); this.ui.title.fail(text); if (m.code === 4003) this.ui.title.askPassword(true); } else { this.input.enabled = false; this.closePanels(); this.audio.silence(); this.ui.notice.show('Turned away', text, ['Back to title', () => this.quit()]); } return; }
+    if (m.state !== 'lost') return;
     if (this.state.phase === 'title') { this.ui.title.waiting(null); this.ui.title.fail(m.reason || 'No answer from the server. Trying again.'); return; }
     this.input.enabled = false; this.closePanels(); this.audio.silence(); this.ui.notice.show('Lost contact', `The server stopped answering${m.reason ? ` (${m.reason})` : ''}. Trying again${m.attempt > 1 ? `, attempt ${m.attempt}` : ''}. Your place is kept.`, ['Back to title', () => this.quit()]);
   }
@@ -119,6 +123,7 @@ class Game {
   closeAll() { this.closePanels(); this.resume(); }
   resume() { if (this.state.phase !== 'play' || this.ui.panel) return; this.ui.resume.show(false); canvas.focus(); if (!this.input.free) this.input.lock(); }
   openBook(tab, keepBox) { if (this.state.dead) return; if (!keepBox) this.state.box = null; this.plan.stop(); this.ui.talk.close(); this.ui.trade.close(); if (this.ui.paused) { this.ui.paused = false; this.ui.pause.show(false); } this.ui.book.show(tab); this.input.clear(); this.input.unlock(); this.ui.resume.show(false); }
+  openServers() { this.ui.servers.show(true); } closeServers() { this.ui.servers.show(false); }
   openSettings() { this.ui.settings.show(true); } closeSettings() { this.ui.settings.show(false); this.saveSettings(); if (this.ui.paused) this.ui.pause.show(true); }
   saveSettings() { store.set('hush.settings', JSON.stringify(this.settings)); }
   applySettings(key) { if (key === 'view') { this.player.view = this.settings.view === 'first' ? 'first' : 'third'; this.saveSettings(); } this.audio.setVolume(this.settings.volume); if (this.audio.bus) this.audio.bus.music.gain.value = .55 * this.settings.music; if (key === 'quality') { this.saveSettings(); if (this.renderer?.setQuality) this.renderer.setQuality(this.settings.quality); else this.ui.settings.note.textContent = 'The new picture setting starts when you reload the page.'; } }
@@ -133,7 +138,7 @@ class Game {
   chatDone(t) { if (t) this.send('chat', { text: t }); canvas.focus(); }
   // ---------------------------------------------------------------- input
   action(a, v, e) {
-    const s = this.state, ui = this.ui; if (s.phase !== 'play') { if (a === 'escape' && ui.settings.open) this.closeSettings(); return; }
+    const s = this.state, ui = this.ui; if (s.phase !== 'play') { if (a === 'escape' && ui.servers.open) this.closeServers(); else if (a === 'escape' && ui.settings.open) this.closeSettings(); return; }
     if (a === 'escape') { if (ui.settings.open) this.closeSettings(); else if (s.dead) return; else if (ui.panel) this.closeAll(); else if (this.plan.def) this.plan.stop(); else { ui.openPause(); this.input.unlock(); } return true; }
     if (s.dead || ui.settings.open) return; const tab = { pack: 'pack', build: 'plans', map: 'map', journal: 'journal' }[a];
     if (tab) { if (ui.talk.open || ui.trade.open) return true; if (this.plan.def && a === 'build') this.plan.stop(); else if (ui.book.open && ui.book.tab === tab) this.closeAll(); else this.openBook(tab, tab === 'pack' && ui.book.open); return true; }

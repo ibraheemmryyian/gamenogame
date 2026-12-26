@@ -1,0 +1,25 @@
+# docker compose up -d            the game server on port 3000, saves kept in the hush-save volume
+# docker compose --profile list up -d   also runs a server list on port 3100
+services:
+  hush:
+    build: .
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    volumes:
+      - hush-save:/data
+    environment:                    # every setting from hush.config.json, as an environment variable
+      HUSH_NAME: "My HUSH server"
+      HUSH_MAX_PLAYERS: "16"
+      HUSH_PASSWORD: ""
+      HUSH_PUBLIC: "false"
+      HUSH_REGISTRY: ""
+    stop_grace_period: 30s
+  list:
+    profiles: ["list"]
+    build: .
+    restart: unless-stopped
+    command: ["node", "server/registry.js"]
+    environment: { REGISTRY_PORT: "3100" }
+    ports: ["3100:3100"]
+volumes:
+  hush-save:
