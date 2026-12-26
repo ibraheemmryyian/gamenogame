@@ -268,6 +268,6 @@ func _draw_shoulders() -> void:
 		var len: float = w.q * Rules.QL; mi.mesh = _mesh(w.k, len, bool(w.get("sp", 0)))
 		var fwd := Vector3(sin(a.yaw), 0, cos(a.yaw)); var right := Vector3(-fwd.z, 0, fwd.x)
 		var dir := (fwd + Vector3(0, 0.08, 0)).normalized()
-		var at := Vector3(a.x, a.y + 1.5 + k * 0.12, a.z) + right * (0.22 + k * 0.05) + fwd * 0.3
+		var at := Vector3(a.x, a.y + 1.5 + k * 0.12, a.z) - right * (0.22 + k * 0.05) + fwd * 0.3 # the left shoulder: the camera looks over the right one
 		var x := dir.cross(Vector3.UP).normalized(); var z := x.cross(dir)
 		mi.transform = Transform3D(Basis(x, dir, z), at)
