@@ -73,13 +73,17 @@ float hushGridSky(vec3 n){ if (vL.y > 200.0) return 1.0; vec3 wn = transpose(mat
     fragColor: /* glsl */`
 float ly = vL.x; vec2 suv = vec2(vA.x, -vA.y) * uScale[int(ly+0.5)];
 vec4 hA = texture(uAlb, vec3(suv, ly)); hN = texture(uNrm, vec3(suv, ly));
+if (vL.y > 200.0 && (ly == ${L.plaster}.0 || ly == ${L.plaster_old}.0 || ly == ${L.brick_painted}.0) && vL.z > 95.0) { // render that has come away shows the brick underneath
+  float sp = texture2D(uNoise, vA * 0.043 + 0.17).g * 0.6 + texture2D(uNoise, vA * 0.19).g * 0.3 + texture2D(uNoise, vA * 0.7).r * 0.1 + (1.0 - vC.a) * 0.10, k = smoothstep(0.735, 0.75, sp), rim = smoothstep(0.700, 0.735, sp) * (1.0 - k);
+  if (rim + k > 0.0) { vec2 bu = vec2(vA.x, -vA.y) * uScale[${L.brick_old}]; hA.rgb *= 1.0 - 0.35 * rim; if (k > 0.0) { vec4 bA = textureGrad(uAlb, vec3(bu, ${L.brick_old}.0), dFdx(bu), dFdy(bu)), bN = textureGrad(uNrm, vec3(bu, ${L.brick_old}.0), dFdx(bu), dFdy(bu)); hA = mix(hA, vec4(bA.rgb * 0.72, bA.a), k); hN = mix(hN, bN, k); hN.b *= mix(1.0, 0.72, k); } } }
+if (ly == ${L.brick}.0 || ly == ${L.brick_old}.0) hA.rgb = mix(vec3(dot(hA.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.12, 0.97, 0.88), hA.rgb, 0.52);
 vec3 mac = texture2D(uNoise, vA * 0.037).rgb; float grime = vL.z / 255.0 * (vL.y > 200.0 ? 0.75 : 0.4);
 diffuseColor.rgb *= hA.rgb * vC.rgb;
 diffuseColor.rgb *= mix(1.0, 0.72 + 0.5 * mac.g, 0.7);
 { // run-off marks on outside walls only, wandering and broken up so they never read as stretched texels; blotches elsewhere; dirt pools where the vertex ao is low
   float up = abs(dot(normalize(vNormal), (viewMatrix * vec4(0.0,1.0,0.0,0.0)).xyz)), wallK = vL.y > 200.0 ? smoothstep(0.5, 0.2, up) : 0.0; vec3 blo = texture2D(uNoise, vA * vec2(0.19, 0.17) + mac.b).rgb;
-  float wx = vA.x + (blo.g - 0.5) * 0.7, sa = texture2D(uNoise, vec2(wx * 0.137, vA.y * 0.031 + 0.4)).g, sb = texture2D(uNoise, vec2(wx * 0.41 + 0.3, vA.y * 0.083)).r, st = mix(blo.r * 0.6 + blo.g * 0.4, (sa * 0.6 + sb * 0.4) * (0.55 + 0.9 * blo.b), wallK * 0.6);
-  float d = clamp(grime * (0.35 + 1.1 * smoothstep(0.35, 0.8, st * 0.6 + mac.r * 0.5)) + (1.0 - vC.a) * 0.55, 0.0, 1.0);
+  float wx = vA.x + (blo.g - 0.5) * 0.10, sa = texture2D(uNoise, vec2(wx * 0.137, vA.y * 0.031 + 0.4)).g, sb = texture2D(uNoise, vec2(wx * 0.41 + 0.3, vA.y * 0.083)).r, st = mix(blo.r * 0.6 + blo.g * 0.4, (sa * 0.6 + sb * 0.4) * (0.55 + 0.9 * blo.b), wallK * 0.6);
+  float d = clamp(grime * (0.35 + 1.1 * smoothstep(0.35, 0.8, st * 0.6 + mac.r * 0.5)) + (1.0 - vC.a) * mix(0.55, 0.35 + 1.5 * smoothstep(0.30, 0.72, sa * 0.45 + sb * 0.55), wallK), 0.0, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.33, 0.29), d * 0.85);
 }
 ${instanced ? 'diffuseColor.rgb *= vTint.rgb;' : ''}`,

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { HALF, N, TN, TGRID, WATER_Y } from '../../../shared/constants.js';
 import { hash32, RNG } from '../../../shared/rng.js';
 import { PropField } from './props.js';
-import { patch, U, clamp } from './core.js';
+import { patch, U, clamp, CLEAR_PARS, CLEAR_FRAG } from './core.js';
 import { KERB } from './ground.js';
 
 const WIND = `{ vec3 io = instanceMatrix[3].xyz; float ph = io.x*0.13 + io.z*0.17, hh = max(position.y, 0.0), g = 0.6 + 0.4*sin(uTime*0.37 + io.x*0.02); float sw = uWind.z * g * hh * hh * 0.00085;
@@ -14,7 +14,7 @@ const VIEWS = 8, GRASS = 34000;
 export class Foliage {
   constructor(R) {
     this.R = R; const w = R.world, q = R.q; this.falling = []; this.hits = new Map();
-    const T = this.trees = new PropField(R.assets, { key: 'tree', shadowDist: 55, max: 620 * q.trees, lodScale: q.lodScale, wet: false, patchOpts: m => ({ key: m.userData?.foliage ? 'treeL' : 'treeB', cutout: true, vertexPos: WIND.replace('LEAF', m.userData?.foliage ? LEAF : ''), fragColor: 'diffuseColor.rgb *= 0.82 + 0.3 * fract(sin(dot(floor(vTr), vec2(12.9898,78.233))) * 43758.5453);', vertexPars: 'varying vec2 vTr;', vertexSetup: 'vTr = instanceMatrix[3].xz;', fragPars: 'varying vec2 vTr; vec3 hushTrans(vec3 n){ vec3 s = (viewMatrix * vec4(uSunDir, 0.0)).xyz; return uFogSun * 2.0 * (0.4 + 0.6 * max(0.0, dot(normalize(vViewPosition), -s))); }', fragRough: m.userData?.foliage ? 'roughnessFactor = max(roughnessFactor, 0.62); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3,0.6,0.1))), diffuseColor.rgb, 0.78) * 1.45;' : '', fragLight: m.userData?.foliage ? 'reflectedLight.directDiffuse += diffuseColor.rgb * hushTrans(normal) * 0.5; reflectedLight.indirectDiffuse *= 1.2;' : '' }) }); R.scene.add(T.group);
+    const T = this.trees = new PropField(R.assets, { key: 'tree', shadowDist: 55, max: 620 * q.trees, lodScale: q.lodScale, wet: false, patchOpts: m => ({ key: m.userData?.foliage ? 'treeL' : 'treeB', cutout: true, vertexPos: WIND.replace('LEAF', m.userData?.foliage ? LEAF : ''), fragColor: 'diffuseColor.rgb *= 0.82 + 0.3 * fract(sin(dot(floor(vTr), vec2(12.9898,78.233))) * 43758.5453);', vertexPars: 'varying vec2 vTr;', vertexSetup: 'vTr = instanceMatrix[3].xz;', fragPars: CLEAR_PARS + 'varying vec2 vTr; vec3 hushTrans(vec3 n){ vec3 s = (viewMatrix * vec4(uSunDir, 0.0)).xyz; return uFogSun * 2.0 * (0.4 + 0.6 * max(0.0, dot(normalize(vViewPosition), -s))); }', fragRough: CLEAR_FRAG + (m.userData?.foliage ? 'roughnessFactor = max(roughnessFactor, 0.62); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3,0.6,0.1))), diffuseColor.rgb, 0.78) * 1.45;' : ''), fragLight: m.userData?.foliage ? 'reflectedLight.directDiffuse += diffuseColor.rgb * hushTrans(normal) * 0.5; reflectedLight.indirectDiffuse *= 1.2;' : '' }) }); R.scene.add(T.group);
     const kinds = ['pine', 'fir', 'broadleaf', 'dead']; this.kinds = kinds; this.items = new Array(w.trees.length);
     this.names = {}; for (const k of kinds) { const vs = ['', '1', '2', '3', '4'].map(s => 'tree_' + k + s).filter(n => (R.assets?.hasProp ? R.assets.hasProp(n) : false) && T.has(n)); this.names[k] = vs.length ? vs : null; }
     const any = Object.values(this.names).find(Boolean); for (const k of kinds) this.names[k] ||= any || null;
@@ -40,7 +40,7 @@ export class Foliage {
     const q = new THREE.PlaneGeometry(hw * 2, H); q.translate(0, H / 2 + y0, 0); const far = Math.max(42, (m.lods.at(-1).dist || 0) * 1.0); m.lods = m.lods.filter(l => l.dist < 70); m.lods.push({ geo: q, mat, dist: Math.max(75, m.lods.at(-1).dist + 20), mesh: null, n: 0 });
   }
   _under(R) {
-    const w = R.world, f = this.under = new PropField(R.assets, { key: 'under', shadowDist: 16, max: 85 * R.q.trees, minPx: .004, lodScale: R.q.lodScale, wet: false, patchOpts: m => ({ key: 'under' + (m.userData?.foliage ? 'F' : ''), cutout: true, vertexPos: m.userData?.foliage ? '{ float hh = max(position.y,0.0); vec3 io = instanceMatrix[3].xyz; transformed.x += hh*0.05*uWind.z*sin(uTime*2.1 + io.x + position.y*2.0); transformed.z += hh*0.04*uWind.z*cos(uTime*1.7 + io.z); }' : '', fragRough: 'roughnessFactor = max(roughnessFactor, 0.6);' + (m.userData?.foliage ? 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3,0.6,0.1))) * vec3(1.02,1.0,0.86), diffuseColor.rgb, 0.52) * 0.82;' : '') }) }); R.scene.add(f.group);
+    const w = R.world, f = this.under = new PropField(R.assets, { key: 'under', shadowDist: 16, max: 85 * R.q.trees, minPx: .004, lodScale: R.q.lodScale, wet: false, patchOpts: m => ({ key: 'under' + (m.userData?.foliage ? 'F' : ''), cutout: true, vertexPos: m.userData?.foliage ? '{ float hh = max(position.y,0.0); vec3 io = instanceMatrix[3].xyz; transformed.x += hh*0.05*uWind.z*sin(uTime*2.1 + io.x + position.y*2.0); transformed.z += hh*0.04*uWind.z*cos(uTime*1.7 + io.z); }' : '', fragPars: CLEAR_PARS, fragRough: CLEAR_FRAG + 'roughnessFactor = max(roughnessFactor, 0.6);' + (m.userData?.foliage ? 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3,0.6,0.1))) * vec3(1.02,1.0,0.86), diffuseColor.rgb, 0.52) * 0.82;' : '') }) }); R.scene.add(f.group);
     const c2 = R.ground.c2, at = (x, z, ch) => c2[(Math.floor(z) * N + Math.floor(x)) * 4 + ch]; const S = 3.6;
     for (let j = 1; j < N / S - 1; j++) for (let i = 1; i < N / S - 1; i++) {
       const h = hash32(i, j, 909), x = i * S + (h & 255) / 255 * S, z = j * S + (h >>> 8 & 255) / 255 * S, r = (h >>> 16 & 1023) / 1023; if (at(x, z, 3) < 100) continue; const y = w.cellHeight(x, z); if (y < WATER_Y + .3) continue;
@@ -48,7 +48,16 @@ export class Foliage {
     }
     // weeds breaking through kerb lines and wall bases in town
     const C = w.city, P = C.block + C.street; for (let bx = 0; bx < C.n; bx++) for (let bz = 0; bz < C.n; bz++) for (let k = 0; k < 46; k++) { const h = hash32(bx * 100 + bz, k, 31), t = (h & 1023) / 1023 * C.block, sd = h >>> 10 & 3, o = .1 + (h >>> 12 & 15) / 60, x = C.x0 + C.street + bx * P + (sd === 0 ? t : sd === 1 ? C.block - o : sd === 2 ? t : o), z = C.z0 + C.street + bz * P + (sd === 0 ? o : sd === 1 ? t : sd === 2 ? C.block - o : t); f.add(h >>> 20 & 1 ? 'weed' : 'grass_tall', x - HALF, w.cellHeight(x, z) + KERB - .02, z - HALF, (h & 63) / 10, .7 + (h >>> 22 & 31) / 40, 1); }
-    for (const r of w.rocks) { const n = ['rock2', 'rock3', 'rock'][hash32(r.x * 8 | 0, r.z * 8 | 0) % 3]; R.outdoor.add(R.outdoor.has(n) ? n : 'rock2', r.x, r.y - .18 * r.s, r.z, r.rot, r.s * .85, 1); }
+    for (const n of ['rock', 'rock2', 'rock3']) if (R.assets?.hasProp?.(n)) for (const l of R.assets.prop(n).lods) for (const m of [].concat(l.material)) m.userData.rock = true;
+    for (const r of w.rocks) this._rock(R, r);
+  }
+  /** a boulder lies in the slope: its base leans with the ground, up to about 32 degrees, and is sunk until no side of it hangs free */
+  _rock(R, r) {
+    const w = R.world, names = ['rock2', 'rock3', 'rock'], n = names[hash32(r.x * 8 | 0, r.z * 8 | 0) % 3], name = R.outdoor.has(n) ? n : 'rock2', m = R.outdoor._model(name); if (!m) return; const s = r.s * .85, g = m.lods[0].geo; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, c = Math.cos(r.rot), k = Math.sin(r.rot);
+    const at = (u, v) => { const x = u * c + v * k, z = -u * k + v * c; return [x, w.heightAt(r.x + x, r.z + z) - w.heightAt(r.x, r.z), z]; }, X = at(b.max.x * s, 0), X0 = at(b.min.x * s, 0), Z = at(0, b.max.z * s), Z0 = at(0, b.min.z * s);
+    const ax = new THREE.Vector3(X[0] - X0[0], X[1] - X0[1], X[2] - X0[2]), up = new THREE.Vector3(Z[0] - Z0[0], Z[1] - Z0[1], Z[2] - Z0[2]).cross(ax).normalize(), steep = Math.hypot(up.x, up.z), lim = Math.min(steep, .53); if (steep > lim) { const k = lim / steep; up.set(up.x * k, Math.sqrt(1 - lim * lim), up.z * k); } ax.set(c, 0, -k).addScaledVector(up, -(c * up.x - k * up.z)).normalize(); const fz = ax.clone().cross(up).normalize();
+    let gap = 0; for (const u of [b.min.x, 0, b.max.x]) for (const v of [b.min.z, 0, b.max.z]) { const p = at(u * s * .8, v * s * .8), flat = -(up.x * p[0] + up.z * p[2]) / up.y; gap = Math.max(gap, flat - p[1]); }
+    const M = new THREE.Matrix4().makeBasis(ax, up, fz).scale(new THREE.Vector3(s, s, s)), drop = (b.min.y * s) + (.16 + .2 * steep) * (b.max.y - b.min.y) * s + gap; M.setPosition(r.x - up.x * drop, w.heightAt(r.x, r.z) - up.y * drop, r.z - up.z * drop); R.outdoor.add(name, 0, 0, 0, 0, s, 1, null, M.elements);
   }
   _grass(R) {
     const n = GRASS; const S = this.gs = 52, w = R.world, r = new RNG(77);

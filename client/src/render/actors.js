@@ -10,6 +10,8 @@ import { Clock } from './horde.js';
 import { angLerp, clamp, lerp, patch } from './core.js';
 
 const IK = Object.keys(ITEMS), ROWS = 256, DELAY = .12, UP = /spine|chest|neck|head|jaw|clav|arm|fore|hand|finger|thumb/;
+// how far head and neck turn from the clip towards where the person is looking; the rest is the clip's own movement
+const LOOK = { [ANIM.DEAD]: 0, [ANIM.DOWN]: 0, [ANIM.WORK]: 0, [ANIM.RELOAD]: .4, [ANIM.USE]: .5, [ANIM.SIT]: .6, [ANIM.MELEE]: .75 }, eu = new THREE.Euler();
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
 
 export class Actors {
@@ -55,7 +57,7 @@ export class Actors {
     if (a !== ANIM.DEAD && a !== ANIM.DOWN) { if (a === ANIM.MELEE) up = 's_melee'; else if (a === ANIM.RELOAD) up = 's_reload'; else if (a === ANIM.USE) up = 's_use'; else if (gun && (aim || (item.hands === 2 && a !== ANIM.SIT && a !== ANIM.WORK))) { up = item.hands === 1 ? 's_aim_pistol' : 's_aim_idle'; ready = aim ? 0 : 1; } }
     const run = (t, name, dist) => { const c = C(name); if (t.n !== name) { t.fade = 1; t.pq = t.q ? t.q.slice() : null; if (!(t.c?.loop && c.loop && t.c.speed && c.speed)) t.f = 0; else t.f = t.f / t.c.frames * c.frames; t.n = name; t.c = c; } let r = c.fps; if (dist && c.speed > .05) r = c.fps * o.vsp * (o.back ? -1 : 1) / (c.speed * (o.v.scale || 1)); t.f += r * dt; t.f = c.loop ? ((t.f % c.frames) + c.frames) % c.frames : Math.min(t.f, c.frames - 1.001); };
     run(o.lo, lo, true); if (up) { if (a === ANIM.MELEE && (o.lastA !== a || o.again)) { o.up.f = 0; o.again = false; } run(o.up, up, false); if (a === ANIM.MELEE && o.up.f >= o.up.c.frames - 1.1 && !o.up.c.loop) { /* hold until the state changes */ } } else o.up.n = null;
-    o.lastA = a; o.upW = lerp(o.upW ?? 0, up ? 1 : 0, Math.min(1, dt * 9)); o.ready = lerp(o.ready ?? 0, ready, Math.min(1, dt * 9)); const full = a === ANIM.DEAD || a === ANIM.DOWN; o.pitchW = lerp(o.pitchW ?? 0, full ? 0 : aim ? 1 : .35, Math.min(1, dt * 9));
+    o.lastA = a; o.upW = lerp(o.upW ?? 0, up ? 1 : 0, Math.min(1, dt * 9)); o.ready = lerp(o.ready ?? 0, ready, Math.min(1, dt * 9)); const full = a === ANIM.DEAD || a === ANIM.DOWN; o.pitchW = lerp(o.pitchW ?? 0, full ? 0 : aim ? 1 : .35, Math.min(1, dt * 9)); o.look = lerp(o.look ?? 0, LOOK[a] ?? .88, Math.min(1, dt * 9)); o.lookP = lerp(o.lookP ?? 0, clamp(o.pitch || 0, -1, 1) * (aim ? 1 : .7), Math.min(1, dt * 12));
   }
   _compose(o, dt) {
     const n = this.n, Q = o.q ||= new Float32Array(n * 4), first = !o.has; o.has = true; const S = (t) => { const c = t.c, f = Math.floor(t.f), g = c.loop ? (f + 1) % c.frames : Math.min(c.frames - 1, f + 1); return [this._pose(c.row + f), this._pose(c.row + g), t.f - f]; };
@@ -64,7 +66,7 @@ export class Actors {
     for (let i = 0; i < n; i++) {
       const j = i * 4; q1.fromArray(a.q, j).slerp(q2.fromArray(b.q, j), k); if (U && this.up[i]) { const uq = this._uq ||= new THREE.Quaternion(); uq.fromArray(U[0].q, j).slerp(q2.fromArray(U[1].q, j), U[2]); q1.slerp(uq, o.upW); }
       q2.fromArray(Q, j); if (first || q2.lengthSq() < .5) q2.copy(q1); else q2.slerp(q1, this.up[i] && o.anim === ANIM.MELEE ? Math.min(1, sm * 2) : sm); q2.toArray(Q, j);
-      const p = this.par[i]; if (p < 0) { G[i].copy(q2); P[i].set(hips[0], hips[1], hips[2]); } else { G[i].copy(G[p]); if (this.spine.includes(i)) { const ax = this._ax ||= new THREE.Quaternion(); ax.setFromAxisAngle(v1.set(1, 0, 0), -(pitch + (o.kick || 0) * .05) / this.spine.length); G[i].premultiply(ax); } P[i].set(...this.rest[i]).applyQuaternion(G[p]).add(P[p]); G[i].multiply(q2); }
+      const p = this.par[i]; if (p < 0) { G[i].copy(q2); P[i].set(hips[0], hips[1], hips[2]); } else { G[i].copy(G[p]); if (this.spine.includes(i)) { const ax = this._ax ||= new THREE.Quaternion(); ax.setFromAxisAngle(v1.set(1, 0, 0), -(pitch + (o.kick || 0) * .05) / this.spine.length); G[i].premultiply(ax); } P[i].set(...this.rest[i]).applyQuaternion(G[p]).add(P[p]); G[i].multiply(q2); if (o.look > .01 && (i === this.head || i === this.idx.neck)) G[i].slerp(q1.setFromEuler(eu.set(-o.lookP, 0, 0)), i === this.head ? o.look : o.look * .5); }
     }
     // the premultiplied pitch turned the spine bone in model space; children inherit it through G
     this.R.timber?.pose(o, G, P, this); // logs on the shoulder

@@ -7,7 +7,7 @@ import { Geo } from './geo.js';
 
 const W = (l, c, g = 90) => [L[l], c, g];
 export const STYLES = {
-  hospital: { walls: [W('plaster', 0xcfcdc4, 120)], base: W('concrete', 0xa8a69d, 140), frame: W('plain', 0x555b5e), sill: W('concrete', 0xbab8b0), sillOut: .06, mull: 1, transom: .72, door: 'glass', parapet: 1.1, band: W('concrete', 0xb9b7ae, 150) },
+  hospital: { walls: [W('plaster', 0xcfcdc4, 120)], base: W('concrete', 0xa8a69d, 140), frame: W('plain', 0x555b5e), sill: W('concrete', 0xbab8b0), sillOut: .06, mull: 1, transom: .72, door: 'glass', parapet: 1.1, band: W('concrete', 0xb9b7ae, 150), pil: 6 },
   office: { walls: [W('concrete', 0xb4b2aa, 130), W('plaster_grey', 0xb9b5ab, 130), W('concrete_dirty', 0xc0b9ab, 120)], frame: W('plain', 0x35393b), sill: W('concrete', 0xaaa89f), sillOut: .05, mull: 1, transom: .3, door: 'glass', parapet: .9, band: W('concrete', 0xa9a79e, 150), pil: 4 },
   apartment: { walls: [W('brick', 0xd6cbc2, 100), W('brick_old', 0xd8cdbf, 100), W('brick_painted', 0xc9c1b1, 130)], base: W('concrete_dirty', 0xb3afa5, 140), frame: W('plain', 0x8f8d84), sill: W('concrete', 0xb5b2a8), sillOut: .08, lintel: W('concrete', 0xb1ada3), transom: .5, door: 'paint', parapet: .8, band: W('concrete', 0xb0ada3, 130), cornice: 1, escape: 1, ac: 1 },
   store: { walls: [W('brick_painted', 0xc4bdae, 110), W('brick', 0xcabfb5, 100), W('plaster_old', 0xc8bda5, 120)], frame: W('plain', 0x454a4c), sill: W('concrete', 0xaaa79e), sillOut: .05, transom: .8, door: 'glass', parapet: .9, sign: 1, awning: 1, cornice: 1 },
@@ -102,7 +102,7 @@ function front_(g, o, S, n, H, T2, rng, M, F) {
   if (b.type === 'hospital') {
     const cw = 5.2, dp = 5.4; M([L.concrete, 0xb7b5ac, 150]); g.bbox(dc - cw, 2.75, T2, dc + cw, 3.2, T2 + dp, .03); M([L.plaster, 0x9da09a, 120]); g.ao = 140; g.quad(dc - cw + .3, 2.745, T2, dc + cw - .3, 2.745, T2, dc + cw - .3, 2.745, T2 + dp - .3, dc - cw + .3, 2.745, T2 + dp - .3); g.ao = 255;
     M([L.concrete, 0xa9a79f, 160]); for (const s of [dc - cw + .5, dc + cw - .5]) { g.tube(s, -.12, T2 + dp - .6, s, 2.76, T2 + dp - .6, .21, .21, 16); g.bbox(s - .32, -.13, T2 + dp - .92, s + .32, .12, T2 + dp - .28, .03); }
-    put('hospital', dc - 3.52, 2.76, dc + 3.52, 3.2, T2 + dp + .006, 1); const yb = H - FLOOR_H * 1 + 2.42; put('hospital', n / 2 - 6.4, H + .12, n / 2 + 6.4, H + .92, T2 + .012, 0);
+    put('hospital', dc - 3.52, 2.76, dc + 3.52, 3.2, T2 + dp + .006, 1); const yb = H - FLOOR_H * 1 + 2.42; put('hospital', n / 2 - 6.4, H + .12, n / 2 + 6.4, H + .92, T2 + .3, 0); M([L.plain, 0xa9a69c, 130]); g.box(n / 2 - 6.5, H + .06, T2, n / 2 + 6.5, H + .98, T2 + .294);
     M([L.plain, 0x8f1f1c, 70]); const cx = 5, cy = H + .55; g.bbox(cx - .14, cy - .42, T2, cx + .14, cy + .42, T2 + .1, .015); g.bbox(cx - .42, cy - .14, T2, cx + .42, cy + .14, T2 + .1, .015);
   }
   if (b.type === 'police') { M([L.concrete, 0xb0aea5, 140]); g.bbox(dc - 2, 2.35, T2, dc + 2, 2.55, T2 + 1.5, .02); M([L.plain_metal, 0x55595b, 90]); g.tube(dc - 1.8, 2.35, T2 + 1.4, dc - 1.8, 0, T2 + 1.4, .05, .05, 8); g.tube(dc + 1.8, 2.35, T2 + 1.4, dc + 1.8, 0, T2 + 1.4, .05, .05, 8); for (const s of [-2.3, 2.3]) { M([L.plain, 0x7f93a6, 40]); g.tube(dc + s, 1.95, T2 + .2, dc + s, 2.25, T2 + .2, .12, .12, 12); } }

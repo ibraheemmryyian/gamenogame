@@ -15,6 +15,8 @@ export const U = {
   uRain: { value: 0 },
   uNoise: { value: null },
   uSkyGrid: { value: null },    // R8 array, one layer per storey: how much sky an indoor cell sees
+  uPlayer: { value: new THREE.Vector4(0, 0, 0, 0) }, // chest of the local player, w = 1 while a camera follows them
+  uMsaa: { value: 1 }, // 0 when the picture has no samples for alpha to coverage to use
   uWind: { value: new THREE.Vector4(0.8, 0.6, 0.5, 0) },
 };
 
@@ -35,6 +37,18 @@ float hushFogAmount(vec3 cam, vec3 p){
 export const HASH_GLSL = /* glsl */`
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 `;
+
+/** foliage gives way to the camera: thins out right in front of the lens and in a cone between lens and player */
+export const CLEAR_PARS = 'uniform vec4 uPlayer; uniform float uMsaa;';
+export const CLEAR_FRAG = /* glsl */`{ vec3 cv = vWP - cameraPosition; float cd = length(cv), keep = smoothstep(1.1, 2.7, cd);
+  if (uPlayer.w > 0.5) { vec3 pv = uPlayer.xyz - cameraPosition; float pl = length(pv), t = dot(cv, pv) / pl, r = length(cv - pv * (t / pl)), cone = 0.30 + 0.62 * clamp(t / pl, 0.0, 1.0); keep = min(keep, max(smoothstep(cone * 0.65, cone * 1.5, r), smoothstep(pl - 0.5, pl + 0.1, t))); }
+  if (keep < 0.999) { float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), kk = floor(keep * 4.0 + ign) * 0.25;
+#ifdef ALPHA_TO_COVERAGE
+    if (uMsaa < 0.5) kk = step(ign, keep - 0.001); if (kk <= 0.0) discard; diffuseColor.a *= kk;
+#else
+    if (ign >= keep) discard;
+#endif
+  } }`;
 
 /** Values of `sky`:
  *  'none'  outdoors (1.0)

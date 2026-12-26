@@ -97,7 +97,7 @@ float w1 = rock * (1.0 - road), rem = (1.0 - road) * (1.0 - rock); float wGr = m
 float wFo = forest * rem; rem -= wFo; float dry = smoothstep(0.4, 0.62, n2.g * 0.6 + n1.g * 0.4);
 hA = vec4(0.0); hN = vec4(0.0); float brk = smoothstep(0.45, 0.62, n2.b * 0.5 + n1.g * 0.5);
 lay(${L.asphalt}.0, road * (1.0 - brk), cp, n1, 1.0); lay(${L.asphalt_cracked}.0, road * brk, cp, n1, 1.0);
-lay(${L.rock}.0, w1, vec2(cp.x + cp.y, vWP.y * 1.4 + cp.x * 0.3), n1, 0.0); lay(${L.gravel}.0, wGr, cp, n1, 1.0); lay(${L.mud}.0, wMu, cp, n1, 1.0);
+if (w1 > 0.015) { float rx = smoothstep(0.38, 0.62, abs(gN.x) / max(1e-4, abs(gN.x) + abs(gN.z))); lay(${L.rock}.0, w1 * (1.0 - rx), vec2(cp.x, vWP.y * 1.4), n1, 0.0); lay(${L.rock}.0, w1 * rx, vec2(cp.y, vWP.y * 1.4), n1, 0.0); } lay(${L.gravel}.0, wGr, cp, n1, 1.0); lay(${L.mud}.0, wMu, cp, n1, 1.0);
 float ff = smoothstep(0.4, 0.6, n1.b); lay(${L.forest}.0, wFo * ff, cp, n1, 1.0); lay(${L.forest_floor}.0, wFo * (1.0 - ff), cp, n1, 1.0); lay(${L.grass}.0, rem * (1.0 - dry), cp, n1, 1.0); lay(${L.grass_dry}.0, rem * dry, cp, n1, 1.0);
 vec3 col = hA.rgb * mix(1.0, 0.62 + 0.76 * n2.g, 0.55) * mix(1.0, 0.78 + 0.44 * n1.r, 0.6);
 // tyre ruts, oil and paint

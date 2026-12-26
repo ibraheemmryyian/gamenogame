@@ -49,5 +49,9 @@ Object.assign(SCENES, {
   },
   cars(c, o) { c.R.setTime(o.h ?? 13); c.R.setWeather(.35); const k = ['car_sedan', 'car_van', 'car_pickup', 'car_hatch'].map(m => c.world.cars.filter(q => q.model === m)[o.n || 0]), p = k[o.i || 0], a = p.rot + (o.a ?? .7), d = o.d ?? 6; cam(c, p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, a + Math.PI, -.12, 1.65, 62); return p; },
   burn(c, o) { SCENES.corpses(c, o); c.sim.onTick = null; c.sim.z.forEach((z, i) => { z.flags = i % 3 ? 0 : 2; z.speed = 0; }); c.R.setTime(o.h ?? 19.5); },
+  /** any world point: {x,z,yaw,pitch,h} */
+  at(c, o) { c.R.setTime(o.h ?? 13); c.R.setWeather(o.w ?? .35); cam(c, o.x, o.z, o.yaw ?? 0, o.pitch ?? 0, o.up ?? 1.7, o.fov ?? 66); },
+  /** the player with the game camera, anywhere, nobody else around */
+  walk(c, o) { c.sim.onTick = () => gameCam(c, o); c.R.setTime(o.h ?? 13); c.R.setWeather(o.w ?? .35); player(c, o.x, o.z, o.yaw ?? 0, { p: { speed: o.s ?? 0, anim: o.a ?? 0, held: o.held ?? 0, look: { body: o.body || 'f', outfit: 1, seed: 2 }, pitch: o.pitch || 0 } }); },
   gun(c, o) { SCENES.tps(c, { ...o, game: 0 }); const p = c.R.local, a = o.a2 ?? 2.4; p.pitch = 0; c.R.freeCam = { x: p.x + Math.sin(a) * 2, y: p.y + 1.45, z: p.z + Math.cos(a) * 2, yaw: a + Math.PI, pitch: -.08, fov: 58 }; },
 });

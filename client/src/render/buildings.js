@@ -72,13 +72,15 @@ export class Buildings {
       g.mat(L.concrete_dirty, 0xb0aea6, 170); if (lo) g.quad(-T2, lowest, T2, n + T2, lowest, T2, n + T2, 0, T2, -T2, 0, T2); else { g.box(-T2 - .05, lowest, 0, n + T2 + .05, .12, T2 + .05, 4 | 16); }
       for (let f = 0; f < b.floors; f++) {
         const y0 = f * FLOOR_H, y1 = y0 + FLOOR_H, k = []; for (let s = 0; s < n; s++) k.push(S.kind(f, s));
-        const E = s => s <= 0 ? -T2 : s >= n ? n + T2 : s, face = (s0, s1, a, c, aos) => { if (c - a > 1e-3) g.quad(E(s0), a, T2, E(s1), a, T2, E(s1), c, T2, E(s0), c, T2, aos); };
+        const E = s => s <= 0 ? -T2 : s >= n ? n + T2 : s, under = st.band && f < b.floors - 1 ? y1 - .3 : y1, // water runs down from ledges: walls are darkest right below a band or sill and at the splash line, and clear further down
+          clean = (y, sill) => Math.min(f === 0 ? .5 + .5 * Math.min(1, (y - y0) / .85) : 1, y > under ? .5 : .56 + .44 * Math.min(1, (under - y) / .75), sill ? .42 + .58 * Math.min(1, (y1s - y) / .6) : 1), y1s = y0 + SILL_H,
+          face = (s0, s1, a, c, sill) => { if (c - a < 1e-3) return; const ys = [a, ...[y0 + .85, y1s - .6, under - .75, under].sort((p, q) => p - q).filter((y, i, l) => y > a + .04 && y < c - .04 && !(l[i - 1] > y - .04)), c]; for (let i = 0; i < ys.length - 1; i++) { const p = clean(ys[i], sill), q = clean(ys[i + 1], sill); g.quad(E(s0), ys[i], T2, E(s1), ys[i], T2, E(s1), ys[i + 1], T2, E(s0), ys[i + 1], T2, [p, p, q, q]); } };
         for (let s = 0; s < n;) {
           let e = s + 1; const w = isWin(k[s]), d = isDoor(k[s]); while (e < n && isWin(k[e]) === w && isDoor(k[e]) === d) e++;
           wallMat(f);
-          if (!w && !d) { face(s, e, y0, y1, f === 0 ? [.6, .6, 1, 1] : null); s = e; continue; }
+          if (!w && !d) { face(s, e, y0, y1); s = e; continue; }
           const top = y0 + (d ? DOOR_H : WIN_TOP), bot = d ? y0 : y0 + SILL_H, a = s + .07, c = e - .07;
-          face(s, e, top, y1); if (w) face(s, e, y0, bot, f === 0 ? [.6, .6, 1, 1] : null);
+          face(s, e, top, y1); if (w) face(s, e, y0, bot, true);
           g.quad(E(s), bot, T2, a, bot, T2, a, top, T2, E(s), top, T2); g.quad(c, bot, T2, E(e), bot, T2, E(e), top, T2, c, top, T2);
           if (lo) { if (w) { g.mat(L.plain, 0x15191b, 30); g.quad(a, bot, 0, c, bot, 0, c, top, 0, a, top, 0); for (let i = s; i <= e; i += Math.max(1, st.mull || 1)) { g.mat(st.frame[0], st.frame[1], 60); const m = Math.min(Math.max(i, a), c); g.quad(m - .035, bot, .02, m + .035, bot, .02, m + .035, top, .02, m - .035, top, .02); } } else { g.mat(L.planks, 0x5a4c40, 100); g.quad(a, bot, .0, c, bot, .0, c, top, .0, a, top, .0); } s = e; continue; }
           // reveals (outer half, the inner half belongs to the interior)
@@ -212,7 +214,7 @@ export class Buildings {
     if (!raw) { const rg = new RNG(b.seed + f * 31); for (const r of b.layout.rooms) { if (r.f !== f || r.kind === 'stairs' || r.kind === 'bedroom') continue; for (let zz = r.z + 1; zz < r.z + r.d; zz += 3) for (let xx = r.x + 1; xx < r.x + r.w; xx += 4) { if (hole(xx, zz, f + 1) || rg.chance(.15)) continue; const px = X0 + xx + .5, pz = Z0 + zz + .5, hang = rg.chance(.07) ? .35 : 0; g.frame(hang ? [.94, .34, 0, -.34, .94, 0, 0, 0, 1, px, cy - .2, pz] : [1, 0, 0, 0, 1, 0, 0, 0, 1, px, cy, pz]); g.mat(L.plain, 0xa9a9a2, 90); g.bbox(-.62, -.07, -.15, .62, 0, .15, .012); g.mat(L.plain, 0xd6d8d2, 70); g.tube(-.56, -.085, -.06, .56, -.085, -.06, .016, .016, 6); g.tube(-.56, -.085, .06, .56, -.085, .06, .016, .016, 6); } } g.frame(null); }
     // litter so floors are not sterile
     { const rg = new RNG(b.seed * 3 + f), n = Math.min(160, W * D / 5 | 0); for (let i = 0; i < n; i++) { const x = rg.range(.3, W - .3), z = rg.range(.3, D - .3), cx = x | 0, cz = z | 0, nd = node(cx, cz); if (w.ramp[nd] || hole(cx, cz, f)) continue; const s = rg.range(.035, .1), a = rg.range(0, 6.28), ca = Math.cos(a), sa = Math.sin(a), lx = x - cx, lz = z - cz; if (lx < .25 || lx > .75 || lz < .25 || lz > .75) continue; const paper = rg.chance(.6); g.mat(paper ? L.plain : L.concrete, paper ? 0xb7b4a6 : 0x8a8478, 120); const px = X0 + x, pz = Z0 + z, h = y + .006 + rg.next() * .004, k = paper ? 1.4 : 1; const P = (u, v) => [px + (u * ca * k - v * sa) * s, h + (paper ? 0 : Math.max(0, .5 - Math.abs(u)) * .05), pz + (u * sa * k + v * ca) * s]; g.quad(...P(-1, 1), ...P(1, 1), ...P(1, -1), ...P(-1, -1)); } }
-    const lift = { register: .92, television: .52 }; for (const p of b.layout.props) if (p.f === f && lift[p.model]) { const h = lift[p.model], q = p.rot, c = Geo.yaw(X0 + p.x + .5 - DX[q] * .06, y, Z0 + p.z + .5 - DZ[q] * .06, Math.atan2(DX[q], DZ[q])); g.frame(c); g.mat(L.planks, 0xa08a70, 110); g.bbox(-.46, .06, -.3, .46, h - .04, .28, .012); g.mat(L.plain, 0x2d2925, 90); g.box(-.43, 0, -.27, .43, .06, .24); g.mat(L.planks, 0xc0a886, 80); g.bbox(-.49, h - .04, -.33, .49, h, .33, .01); g.frame(null); }
+    const lift = { register: .92, television: .52 }; for (const p of b.layout.props) if (p.f === f && lift[p.model]) { const h = lift[p.model], it = this._place(o, p, p.rot, y, 1, hash32(b.seed, p.x * 97 + p.z, f), X0, Z0); if (!it) continue; this.props.remove(it); const c = Geo.yaw(it.x, y, it.z, Math.atan2(DX[p.rot], DZ[p.rot])); g.frame(c); g.mat(L.planks, 0xa08a70, 110); g.bbox(-.46, .06, -.3, .46, h - .04, .28, .012); g.mat(L.plain, 0x2d2925, 90); g.box(-.43, 0, -.27, .43, .06, .24); g.mat(L.planks, 0xc0a886, 80); g.bbox(-.49, h - .04, -.33, .49, h, .33, .01); g.frame(null); }
     const m = new THREE.Mesh(g.build(), this.mat); m.receiveShadow = true; m.castShadow = true; o.g.add(m);
     const items = []; for (const p of b.layout.props) if (p.f === f) { const s = this.sky.at(node(p.x, p.z)), q = p.rot, h = hash32(b.seed, p.x * 97 + p.z, f); const it = this._place(o, p, q, y, s, h, X0, Z0); if (it) { items.push(it); if (lift[p.model]) { it.mt[13] += lift[p.model]; it.by += lift[p.model]; } const sz = it.m.size, stk = { crate_wood: 3, box_cardboard: 3, crate_plastic: 4, crate_military: 2 }[p.model]; if (stk && sz) { const n = 1 + (h >>> 7) % stk; for (let i = 1; i < n; i++) items.push(this.props.add(p.model, it.x + ((h >> i & 7) - 3.5) * .012, y + sz[1] * i, it.z + ((h >> i + 3 & 7) - 3.5) * .012, Math.atan2(DX[q], DZ[q]) + ((h >> i * 2 & 7) - 3.5) * .08, 1, s)); } } }
     return { mesh: m, items };
@@ -220,7 +222,14 @@ export class Buildings {
   _place(o, p, q, y, sky, h, X0, Z0) {
     const m = this.props._model(p.model); if (!m) return null; const yaw = Math.atan2(DX[q], DZ[q]), size = m.size || [1, 1, 1]; // back against the wall behind it
     const depth = size[2] ?? size.z ?? .6, off = Math.max(-.6, Math.min(.38, .5 - T2 - .03 - depth / 2)), wall = p.model !== 'chair' || (h & 3), jit = wall ? 0 : ((h >> 4 & 63) / 63 - .5) * 2.4;
-    return this.props.add(p.model, X0 + p.x + .5 - DX[q] * off, y, Z0 + p.z + .5 - DZ[q] * off, yaw + jit + ((h >> 10 & 15) / 15 - .5) * .1, 1, sky);
+    const rot = yaw + jit + ((h >> 10 & 15) / 15 - .5) * .1, x = X0 + p.x + .5 - DX[q] * off, z = Z0 + p.z + .5 - DZ[q] * off, [ax, az] = this._inside(o.b, p, m, rot, x - X0 - p.x, z - Z0 - p.z); return this.props.add(p.model, x + ax, y, z + az, rot, 1, sky);
+  }
+  /** models can be wider than their cell: shift one so its footprint stays on this side of the walls around the cell */
+  _inside(b, p, m, rot, cx, cz) {
+    const g = m.lods[0].geo; if (!g.boundingBox) g.computeBoundingBox(); const { min, max } = g.boundingBox, s = Math.sin(rot), c = Math.cos(rot); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) { const X = cx + x * c + z * s, Z = cz - x * s + z * c; x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z); }
+    const n = this.w.bnode(b, p.f, p.x, p.z), wall = q => { const k = this.w.edge(n, q); return k === EDGE.WALL || isWin(k); }, T = T2 + .012, fit = (lo, hi, a, z) => { const l = a ? Math.max(0, T - lo) : 0, r = z ? Math.max(0, hi - 1 + T) : 0; return l && r ? (l - r) / 2 : l - r; }, side = (dx, dz) => wall([0, 1, 2, 3].find(q => DX[q] === dx && DZ[q] === dz));
+    return [fit(x0, x1, side(-1, 0), side(1, 0)), fit(z0, z1, side(0, -1), side(0, 1))];
   }
   // things on walls: radiators under windows, kitchen cupboards, pictures, pipes, notice boards
   _dress(g, o, f, y, X0, Z0, rooms, E, R, at, raw) {
