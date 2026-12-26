@@ -117,9 +117,9 @@ void AZ1EventsModule::Remove(int32 Id)
 	for (USceneComponent* Root : {View.Box.Get(), View.Heli.Get()})
 	{
 		if (!Root) continue;
-		TArray<USceneComponent*> Children;
-		Root->GetChildrenComponents(true, Children);
-		for (USceneComponent* Child : Children) Child->DestroyComponent();
+		TArray<USceneComponent*> Parts;
+		Root->GetChildrenComponents(true, Parts);
+		for (USceneComponent* Child : Parts) Child->DestroyComponent();
 		Root->DestroyComponent();
 	}
 }
@@ -314,9 +314,9 @@ void AZ1EventsModule::Tick(float DeltaSeconds)
 		if (P.Gone)
 		{
 			View.Flight.Flown = true;
-			TArray<USceneComponent*> Children;
-			View.Heli->GetChildrenComponents(true, Children);
-			for (USceneComponent* Child : Children) Child->DestroyComponent();
+			TArray<USceneComponent*> Parts;
+			View.Heli->GetChildrenComponents(true, Parts);
+			for (USceneComponent* Child : Parts) Child->DestroyComponent();
 			View.Heli->DestroyComponent();
 			View.Heli = nullptr;
 			View.Rotor = nullptr;
