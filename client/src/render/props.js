@@ -56,7 +56,7 @@ export class PropField {
   _near(m, x, z, reach) { const i0 = Math.floor((x - reach) / CELL), i1 = Math.floor((x + reach) / CELL), j0 = Math.floor((z - reach) / CELL), j1 = Math.floor((z + reach) / CELL); if (!((i1 - i0 + 1) * (j1 - j0 + 1) < m.cells.size)) return m.cells.values(); const out = this._cl ||= []; out.length = 0; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = m.cells.get(i * 4096 + j); if (c) out.push(c); } return out; }
   _fill(m, l) {
     const n = l.pick.length; if (!n) { if (l.mesh) l.mesh.visible = false; return; } const im = this._mesh(m, l, n), M = im.instanceMatrix.array; for (let i = 0; i < n; i++) M.set(l.pick[i].mt, i * 16); const up = [im.instanceMatrix];
-    if (!l.shadowOnly) { const C = im.instanceColor.array, S = im.geometry.attributes.aSky.array; for (let i = 0; i < n; i++) { const it = l.pick[i], t = it.tint; S[i] = it.sky; if (t) { C[i * 3] = t[0]; C[i * 3 + 1] = t[1]; C[i * 3 + 2] = t[2]; } else C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = 1; } up.push(im.instanceColor, im.geometry.attributes.aSky); this.shown += n; }
+    if (!l.shadowOnly) { const C = im.instanceColor.array, S = im.geometry.attributes.aSky.array; for (let i = 0; i < n; i++) { const it = l.pick[i], t = it.tint; S[i] = m.fade ? it.near : it.sky; if (t) { C[i * 3] = t[0]; C[i * 3 + 1] = t[1]; C[i * 3 + 2] = t[2]; } else C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = 1; } up.push(im.instanceColor, im.geometry.attributes.aSky); this.shown += n; }
     for (const a of up) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } im.count = n; im.visible = true;
   }
   cull(cam, frustum, tanHalf) {
@@ -69,7 +69,7 @@ export class PropField {
           const it = items[i]; if (!it.on) continue; const dx = it.bx - cx, dy = it.by - cy, dz = it.bz - cz, d2 = dx * dx + dy * dy + dz * dz, lim = max + it.r; if (d2 > lim * lim) continue;
           const d = Math.sqrt(d2); if (px && d > it.r && it.r / d < px) continue; if (sh && d < sd) sh.pick.push(it);
           if (!whole) { _s.center.set(it.bx, it.by, it.bz); _s.radius = it.r; } if (!whole && (sh || !(d < sd)) && !(vis && frustum.intersectsSphere(_s))) continue;
-          const e = d * this.lodScale / it.s; let k = L.length - 1; while (k > 0 && e < L[k].dist) k--; L[k].pick.push(it);
+          const e = d * this.lodScale / it.s; let k = L.length - 1; while (k > 0 && e < L[k].dist) k--; if (m.fade) { const f = L.length - 1, u = (L[f].dist + m.fade - e) / (2 * m.fade); it.near = u < 0 ? 0 : u > 1 ? 1 : u; if (u > 0 && u < 1) { L[f].pick.push(it); if (k === f) k--; } } L[k].pick.push(it);
         }
       }
       for (const l of L) this._fill(m, l); if (sh) this._fill(m, sh);

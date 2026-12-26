@@ -50,6 +50,10 @@ export const CLEAR_FRAG = /* glsl */`{ vec3 cv = vWP - cameraPosition; float cd 
 #endif
   } }`;
 
+/** two levels of detail share the change-over: each keeps the pixels the other one drops. vFd = share of the nearer level */
+export const FADE_VERT = 'attribute float aSky; varying float vFd;', FADE_FRAG = 'varying float vFd;';
+export const fadeOut = far => `if (vFd ${far ? '> 0.001' : '< 0.999'}) { float fi = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (fi ${far ? '<' : '>='} vFd) discard; }`;
+
 /** Values of `sky`:
  *  'none'  outdoors (1.0)
  *  'attr'  float attribute aSky per instance/vertex
