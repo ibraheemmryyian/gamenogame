@@ -84,10 +84,14 @@ func _settings(gs: Node) -> void:
 	for k in UiLogic.data().keys: ok(InputMap.has_action(k.action), "input action %s exists" % k.action)
 	ok(gs.key_for("forward") == KEY_W and gs.key_for("pack") == KEY_TAB and gs.key_for("chat") == KEY_ENTER, "default keys match the web build")
 	ok(InputMap.has_action("fire") and InputMap.has_action("belt_6") and InputMap.has_action("pause"), "mouse, belt and pause actions")
+	for a in ["move_forward", "move_back", "move_left", "move_right", "fire_mode", "empty_hands", "swap_shoulder", "toggle_view", "slot_1", "slot_6", "slot_next", "slot_prev"]:
+		ok(InputMap.has_action(a), "player module action %s exists" % a)
+	ok(gs.key_for("toggle_view") == KEY_T and gs.key_for("move_left") == KEY_A, "player module names on the same keys")
 	var lost: String = gs.rebind("forward", KEY_E)
 	ok(gs.key_for("forward") == KEY_E and lost == "interact" and gs.key_for("interact") == KEY_NONE, "rebinding takes the key from the action that had it")
 	var ev := InputEventKey.new(); ev.physical_keycode = KEY_E; ev.pressed = true
 	ok(InputMap.event_is_action(ev, "forward") and not InputMap.event_is_action(ev, "interact"), "rebound key drives the new action")
+	ok(InputMap.event_is_action(ev, "move_forward"), "and the player module's name for it")
 	gs.reset_keys()
 	ok(gs.key_for("forward") == KEY_W and gs.key_for("interact") == KEY_E, "keys go back to defaults (forward %s, interact %s)" % [OS.get_keycode_string(gs.key_for("forward")), OS.get_keycode_string(gs.key_for("interact"))])
 	var g: Dictionary = gs.graphics()
@@ -192,6 +196,18 @@ func _hud() -> void:
 	v.item = null; v.target = null; v.plan = {"name": "Log wall", "reason": ""}
 	hud.update_view(0.016, v)
 	ok(hud.held_name.text == "Bare hands" and not hud.ammo_row.visible and hud.planbar.visible and not hud.prompt.visible, "bare hands and the building plan bar")
+	# the player module's signals reach the HUD and the sound engine
+	var fake := FakePlayer.new()
+	PlayerGlue.connect_player(fake, hud)
+	var played: int = root.get_node("GameAudio").stats.played
+	fake.fired.emit("rifle", Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, -20), "wall")
+	fake.hit_marker.emit(false, true, false); fake.notice.emit("No 9mm rounds left"); fake.footstep.emit(3, Vector3.ZERO)
+	fake.hurt.emit(20.0, Vector2(1, 0)); fake.view_changed.emit("first")
+	ok(root.get_node("GameAudio").stats.played > played + 3, "player signals play sounds")
+	ok(hud.strip.pulses.size() >= 2 and hud.loud >= 260, "your rifle shot shows 260 m on the strip")
+	ok(hud.marks.hit_kill and hud.notes.get_child_count() >= 2, "hit marker and notice reach the HUD")
+	ok(root.get_node("GameSettings").get_value("view") == "first", "view change is saved")
+	root.get_node("GameSettings").set_value("view", "third")
 	hud.queue_free()
 
 
@@ -223,3 +239,12 @@ func _menus(gs: Node) -> void:
 	ok((m.death_box.get_child(1) as Label).text == "Killed by the dead. You put down 14 of them first.", "death line")
 	ok(m.death_box.get_child(3).get_child_count() == 2, "respawn choices")
 	m.queue_free()
+
+
+class FakePlayer extends Node:
+	signal fired(item: String, origin: Vector3, dir: Vector3, hit: Vector3, what: String)
+	signal hit_marker(head: bool, kill: bool, melee: bool)
+	signal notice(text: String)
+	signal footstep(mv: int, at: Vector3)
+	signal hurt(dmg: float, from_dir: Vector2)
+	signal view_changed(view: String)

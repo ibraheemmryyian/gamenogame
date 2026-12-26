@@ -30,7 +30,10 @@ const QUALITY := {
 }
 const SHADOW_SIZE := {"off": 0, "low": 1024, "medium": 2048, "high": 4096}
 ## the web game's key table (client/src/input.js KEYS) as Godot physical keys, plus mouse actions
-const MOUSE_ACTIONS := {"fire": MOUSE_BUTTON_LEFT, "aim": MOUSE_BUTTON_RIGHT, "belt_prev": MOUSE_BUTTON_WHEEL_UP, "belt_next": MOUSE_BUTTON_WHEEL_DOWN}
+const MOUSE_ACTIONS := {"fire": MOUSE_BUTTON_LEFT, "aim": MOUSE_BUTTON_RIGHT, "belt_prev": MOUSE_BUTTON_WHEEL_UP, "belt_next": MOUSE_BUTTON_WHEEL_DOWN, "slot_prev": MOUSE_BUTTON_WHEEL_UP, "slot_next": MOUSE_BUTTON_WHEEL_DOWN}
+## the same keys under the names the player module (godot/player/core/player_input.gd) reads; a rebind moves both
+const ALIASES := {"forward": "move_forward", "back": "move_back", "left": "move_left", "right": "move_right", "mode": "fire_mode",
+	"hands": "empty_hands", "shoulder": "swap_shoulder", "view": "toggle_view"}
 
 var values: Dictionary = {}
 var binds: Dictionary = {}   # action -> Key (physical keycode), only the ones the player changed
@@ -170,9 +173,9 @@ func register_actions(force := false) -> void:
 			InputMap.add_action(a)
 			var ev := InputEventMouseButton.new(); ev.button_index = MOUSE_ACTIONS[a]; InputMap.action_add_event(a, ev)
 	for i in range(1, 7):
-		var a := "belt_%d" % i
-		if not InputMap.has_action(a):
-			InputMap.add_action(a); _add_key(a, KEY_0 + i)
+		for a in ["belt_%d" % i, "slot_%d" % i]:
+			if not InputMap.has_action(a):
+				InputMap.add_action(a); _add_key(a, KEY_0 + i)
 	if not InputMap.has_action("pause"):
 		InputMap.add_action("pause"); _add_key("pause", KEY_ESCAPE)
 
@@ -188,6 +191,7 @@ func _set_key(a: String, key: int) -> void:
 	for ev in InputMap.action_get_events(a):
 		if ev is InputEventKey: InputMap.action_erase_event(a, ev)
 	if key != KEY_NONE: _add_key(a, key)
+	if ALIASES.has(a): _set_key(ALIASES[a], key)
 
 
 func _add_key(a: String, key: int) -> void:

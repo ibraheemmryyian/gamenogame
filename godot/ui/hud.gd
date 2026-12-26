@@ -9,6 +9,8 @@ extends CanvasLayer
 
 signal chat_done(text: String)
 
+## false when another module draws the crosshair and hit marker (the player module has its own)
+var draw_crosshair := true
 ## optional: func(item_id: String) -> Texture2D, for item pictures. Without one the belt shows names, as the web does
 var icon_provider: Callable
 
@@ -251,7 +253,7 @@ func heard(m: Dictionary, me: Dictionary, mine: bool) -> void:
 
 ## our blow or bullet landed
 func hitmark(head := false, kill := false) -> void:
-	marks.hit(head, kill)
+	if draw_crosshair: marks.hit(head, kill)
 
 
 ## we were hurt: yaw = our facing, dx,dz = where it came from relative to us, dmg = how much
@@ -314,7 +316,7 @@ func update_view(dt: float, v: Dictionary) -> void:
 		ammo_num.add_theme_color_override("font_color", UiStyle.WARN if int(v.get("ammo", 0)) == 0 and not v.get("reloading", false) else UiStyle.CHALK)
 	mode_label.text = str(v.get("mode", ""))
 	set_belt(y.get("inv", []), int(y.get("slot", -1)))
-	marks.gun = gun; marks.aim = bool(v.get("aim", false)); marks.cross_visible = v.get("plan") == null
+	marks.gun = gun; marks.aim = bool(v.get("aim", false)); marks.cross_visible = draw_crosshair and v.get("plan") == null
 	marks.gap = (3.0 + float(v.get("spread", 0)) * float(v.get("pxPerRad", 0))) if gun else 6.0
 	marks.step(dt)
 	_prompt(v)
