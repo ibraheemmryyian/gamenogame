@@ -6,6 +6,7 @@
 //   full = 0  only the near ones (NEAR_R). An id that is absent has simply not been updated; keep it.
 // A zombie that dies is announced by `zdead` and is in no later frame. ACTORS frames are always complete and leave out the receiver.
 import { WebSocketServer } from 'ws';
+import { samePassword, Lockout } from '../hosting/info.js';
 import { INTEREST_R, MAX_SNAP_ZOMBIES, TICK_HZ, SNAP_HZ, ZS } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
 import { encodeZombies, encodeActors, ANIM, AF } from '../../shared/protocol.js';
@@ -18,7 +19,7 @@ const HELD = Object.fromEntries(Object.keys(ITEMS).map((k, i) => [k, i + 1]));
 
 export class Net {
   constructor() {
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false }); this.conns = new Map(); this.all = new Set(); this.sim = null; this.stats = { bad: 0, limited: 0, errors: 0, skipped: 0, joined: 0 };
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false }); this.conns = new Map(); this.all = new Set(); this.sim = null; this.stats = { bad: 0, limited: 0, errors: 0, skipped: 0, joined: 0, refused: 0 }; this.gate = null; this.lockout = new Lockout();
     this.ids = []; this.dist = []; this.ticks = 0; this.accA = 0; this.held = []; this.flush = () => { for (const s of this.held) s.uncork(); this.held.length = 0; }; this.accY = 0; this.accT = 0; this.wss.on('connection', (ws, req) => this._open(ws, req));
     this.out = {
       to: (id, m) => { const c = this.conns.get(id); if (c) this._send(c, JSON.stringify(m)); },
@@ -31,7 +32,7 @@ export class Net {
   /** Everything said to one client within a tick (or while handling one message) leaves in a single socket write: a swarm makes hundreds of small frames. */
   _write(c, data) { const s = c.ws._socket; if (s && !this.held.includes(s)) { if (!this.held.length) process.nextTick(this.flush); s.cork(); this.held.push(s); } c.ws.send(data); }
   _open(ws, req) {
-    const c = { ws, p: null, n: ++this.stats.joined, bad: 0, lim: new Limiter(() => performance.now() / 1000), snaps: this.stats.joined % FULL_EVERY, last: '' }; this.all.add(c); log('net', `client ${c.n} connected from ${req.socket.remoteAddress}`);
+    const c = { ws, ip: String(req.socket.remoteAddress || ''), p: null, n: ++this.stats.joined, bad: 0, lim: new Limiter(() => performance.now() / 1000), snaps: this.stats.joined % FULL_EVERY, last: '' }; this.all.add(c); log('net', `client ${c.n} connected from ${req.socket.remoteAddress}`);
     ws.on('message', (raw, bin) => { try { this._message(c, raw, bin); } catch (e) { this.stats.errors++; warn('net', `error handling message from client ${c.n}: ${errText(e)}`); } });
     ws.on('error', e => warn('net', `client ${c.n}: ${e.message}`)); ws.on('close', () => { this.all.delete(c); if (c.p && this.conns.get(c.p.id) === c) { this.conns.delete(c.p.id); this.sim.players.leave(c.p); this.out.all({ t: 'chat', from: '', text: `${c.p.name} left` }); } log('net', `client ${c.n} disconnected`); });
   }
@@ -58,8 +59,16 @@ export class Net {
         default: return 'Unknown interaction'; }
     } return 'Unknown request';
   }
+  /** hosting rules from hush.config.json: a password and a player cap. Closes the socket with a reason the client shows. */
+  _admit(c, m) {
+    const g = this.gate; if (!g) return true; const refuse = (code, why) => { this.stats.refused++; log('net', `client ${c.n} refused: ${why}`); c.ws.close(code, why); return false; };
+    if (g.password) { if (this.lockout.locked(c.ip)) return refuse(4005, 'too many wrong passwords, wait a minute'); if (!samePassword(m.password, g.password)) { this.lockout.fail(c.ip); return refuse(4003, m.password ? 'wrong password' : 'this server needs a password'); } }
+    const known = m.token ? this.sim.players.byToken.get(m.token) : null; // someone already playing who reconnects keeps their place
+    if (g.maxPlayers && !known?.connected && this.conns.size >= g.maxPlayers) return refuse(4004, `server full (${g.maxPlayers} players)`);
+    return true;
+  }
   _join(c, m) {
-    if (c.p) return this._reject(c, 'joined twice'); const S = this.sim, { p, fresh } = S.players.join(m.name, m.token), old = this.conns.get(p.id); if (old) { this.conns.delete(p.id); old.p = null; old.ws.close(4001, 'signed in elsewhere'); } c.p = p; const w = S.world;
+    if (c.p) return this._reject(c, 'joined twice'); if (!this._admit(c, m)) return; const S = this.sim, { p, fresh } = S.players.join(m.name, m.token), old = this.conns.get(p.id); if (old) { this.conns.delete(p.id); old.p = null; old.ws.close(4001, 'signed in elsewhere'); } c.p = p; const w = S.world;
     const doors = [...S.edgeDelta.values()].filter(([n, d]) => !S.structs.complete(S.structs.edgeOf.get(S.ekey(n, d)) || { done: 0, need: 1 })).map(([n, d, k]) => [n, d, k]); for (const s of S.structs.all.values()) if (S.structs.complete(s)) for (const [n, d] of s.edges) doors.push([n, d, w.edge(n, d)]);
     const h = S.horde; this._write(c, JSON.stringify({ t: 'welcome', id: p.id, token: p.token, seed: S.seed, time: S.time, hour: +S.hour.toFixed(3), day: S.day, you: S.players.you(p, true), doors, felled: w.trees.filter(t => t.felled).map(t => t.id), structs: [...S.structs.all.values()].map(s => S.structs.view(s)), loot: S.loot.updateView(p, true), corpses: [...S.loot.corpses.values()].map(q => S.loot.corpseView(q)), actors: [...S.actors.values()].map(a => S.people.card(a)), factions: S.society.view(p.id), horde: { alive: h.alive, count: h.count } }));
     this._send(c, JSON.stringify(S.timber.snapshot())); this.conns.set(p.id, c); S.timber.showCarry(p); if (!p.alive) this.out.to(p.id, { t: 'dead', by: 'the world', days: 0, kills: p.kills }); else for (const o of this.conns.values()) if (o !== c) this._send(o, JSON.stringify({ t: 'actor', ...S.people.card(p) })); this.out.all({ t: 'chat', from: '', text: `${p.name} ${fresh ? 'arrived' : 'is back'}` }); log('net', `client ${c.n} is player ${p.id} ${p.name}${fresh ? ' (new)' : ''}`);

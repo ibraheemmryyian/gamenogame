@@ -7,3 +7,4 @@ save/
 *.log
 # agent scratch
 tools/_*
+hush.config.json

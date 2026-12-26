@@ -1,0 +1,9 @@
+node_modules
+dist
+save
+.git
+.remember
+godot
+assets-src
+*.log
+hush.config.json
