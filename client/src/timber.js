@@ -69,7 +69,7 @@ export class TimberPlay {
     const V = this.view; V.anim.set(-1, { t: 0, delay: 0, kind: 'lay', s: .5, from: this.pending.from, piece: { ...g.piece, id: -1 } }); if (g.piece.k === 'door') V.anim.delete(-1); V.dirty = true; this.turn = 0;
   }
   /** the axe came down: did it land on timber? */
-  strike() { const c = this.cut; if (!c || this.enemyNear()) return false; this.game.send('tcut', { id: c.id, m: c.m, at: c.at || 0 }); return true; }
+  strike() { const c = this.cut; if (!c || this.enemyNear()) return false; if (!c.open) this.job = null; else if (!this.job) this.job = { ids: c.open.list.map(q => q.p.id), c: c.open.c, h: c.open.h, y0: c.open.y0, y1: c.open.y1 }; this.game.send('tcut', { id: c.id, m: c.m, at: c.at || 0 }); return true; }
   hammer() { const t = this.game.target; if (t?.kind !== 'timber' || !t.p || t.p.hp >= HP[t.p.k]) return false; this.game.send('tfix', { id: t.id }); this.game.animT.work = this.game.t + .5; return true; }
   enemyNear() { const p = this.game.player, s = Math.sin(p.yaw), c = Math.cos(p.yaw); for (const q of this.game.state.zeds.values()) { if (q.state === ZS.DEAD || Math.abs(q.y - p.y) > 1.6) continue; const x = q.x - p.x, z = q.z - p.z, d = Math.hypot(x, z); if (d < 2.4 && (d < .6 || (x * s + z * c) / d > .55)) return true; } return false; }
 
@@ -80,12 +80,14 @@ export class TimberPlay {
     const p = this.game.player, { o, d } = this.ray(cam), near = [...this.loose.values()].filter(l => Math.abs(l.x - p.x) < 5 && Math.abs(l.z - p.z) < 5 && !this.view.anim.has(l.id)), hit = this.T.hit(...o, ...o.map((v, i) => v + d[i] * 5)), lo = hitLoose(near, o, d, 5), eye = [p.x, p.y + 1.3, p.z]; this.cut = null;
     let q = null; if (hit && (!lo || hit.f < lo.f)) { const P = hit.p; if (segSeg(P.a, P.b, [eye[0], p.y + .7, eye[2]], [eye[0], p.y + 1.6, eye[2]]).d < ARM) q = { p: P, s: hit.s }; } else if (lo) { const [a, b] = looseEnds(lo.l); if (segSeg(a, b, [eye[0], p.y + .7, eye[2]], [eye[0], p.y + 1.6, eye[2]]).d < ARM) q = { l: lo.l, s: lo.s }; }
     if (this.busy && q && (q.p ? q.p.k !== 'door' : !this.fits(q.l))) q = null; // arms full: only a door or one more log is any use
+    const J = this.job; if (J && !this.busy && this.game.hands.def?.chop && Math.hypot(J.c[0] - p.x, J.c[2] - p.z) < 3.6) { // an opening that was begun: the crosshair now looks through the hole, the next log is still meant
+      const c = segSeg([J.c[0], J.y0, J.c[2]], [J.c[0], J.y1, J.c[2]], o, o.map((v, i) => v + d[i] * 6)); if (c.d < J.h + .1) { const id = J.ids.find(i => this.T.pieces.has(i)), P = this.T.pieces.get(id); if (P) q = { p: P, s: P.len / 2, job: true }; else this.job = null; } } else this.job = null;
     if (!q) { // the crosshair slides past a log at your feet: take the nearest one in front
       let b = null; for (const l of near) { const c = segSeg(...looseEnds(l), o, o.map((v, i) => v + d[i] * 4)); if (c.d < .55 && (!b || c.d < b.d) && Math.hypot(c.x[0] - p.x, c.x[2] - p.z) < 2.3) b = { d: c.d, l, s: c.s * l.q * QL }; } if (b && !this.game.hands.def?.chop && (!this.busy || this.fits(b.l))) q = b; if (!q) return null; }
     const axe = this.game.hands.def?.chop, w = q.p || q.l, name = sizeWord(w) || 'door';
     if (axe && !this.busy && !(this.enemyNear())) {
-      const wall = q.p ? openingAt(this.T, q.p, q.s, 'door') : null, mode = wall ? MODES[this.cutMode] : 'cut'; let c = null; if (mode !== 'cut') { const open = openingAt(this.T, q.p, q.s, mode); if (open) c = { m: mode, at: 0, open }; } c ||= cutAt(q.p ? w : { ...w, up: false }, q.s);
-      if (c) { const ends = q.p ? [w.a, w.b] : looseEnds(w); this.cut = { ...c, id: w.id, k: w.k, q: w.q, ends, near: q.s > w.q * QL / 2, canOpen: !!wall }; const b = this.blows.get(c.open ? c.open.list[0].p.id : w.id), left = c.open ? c.open.list.length * 2 - (b?.n || 0) : c.blows - (b?.n || 0); return { kind: 'timber', id: w.id, p: q.p, l: q.l, name: CUT[c.m](this.cut), verb: null, cut: true, detail: `${left} ${left === 1 ? 'blow' : 'blows'}, each carries ${NOISE.chop} m${wall ? `. Right mouse: ${['doorway', 'window', 'single cut'][this.cutMode]}` : ''}` }; }
+      let wall = q.p ? openingAt(this.T, q.p, q.s, 'door') : null; if (wall && wall.tall < 3 && !q.job) wall = null; const mode = wall || q.job ? MODES[this.cutMode] : 'cut'; let c = null; if (mode !== 'cut') { const open = openingAt(this.T, q.p, q.s, mode); if (open) c = { m: mode, at: 0, open }; } c ||= cutAt(q.p ? w : { ...w, up: false }, q.s);
+      if (c) { const ends = q.p ? [w.a, w.b] : looseEnds(w); this.cut = { ...c, id: w.id, k: w.k, q: w.q, ends, near: q.s > w.q * QL / 2, canOpen: !!wall || !!q.job }; const b = this.blows.get(c.open ? c.open.list[0].p.id : w.id), left = c.open ? c.open.list.length * 2 - (b?.n || 0) : c.blows - (b?.n || 0); return { kind: 'timber', id: w.id, p: q.p, l: q.l, name: CUT[c.m](this.cut), verb: null, cut: true, detail: `${left} ${left === 1 ? 'blow' : 'blows'}, each carries ${NOISE.chop} m${wall ? `. Right mouse: ${['doorway', 'window', 'single cut'][this.cutMode]}` : ''}` }; }
     }
     if (q.l) return { kind: 'timber', id: w.id, l: w, name, verb: 'Shoulder', hold: 0, detail: w.k === 'log' ? 'Quiet work. Two at most' : 'You can carry eight' };
     const hurt = w.hp < HP[w.k] * .97 ? `${Math.max(1, Math.round(w.hp / HP[w.k] * 100))}% intact` : ''; if (w.k === 'door') return { kind: 'timber', id: w.id, p: w, name: 'door', verb: w.open ? 'Close' : 'Open', hold: 0, detail: hurt || `Carries ${NOISE.door} m` };
@@ -104,7 +106,7 @@ export class TimberPlay {
     } this.prompt(this.plan, c);
   }
   prompt(g, c) {
-    const other = this.game.target?.kind === 'timber'; show(this.el, !!g && !other); if (!g || other) return; const p = g.piece, loud = p.k !== 'log' || /Brace|rafter|climbing|ramp/.test(g.label) ? NOISE.hammer : NOISE.place; setText(this.what, g.why || g.label); this.what.classList.toggle('why', !!g.why); setText(this.note, g.why ? g.label : `Carries ${loud} m`); this.note.classList.toggle('loud', !g.why && loud > 30);
+    const other = this.game.target?.kind === 'timber'; show(this.el, !!g && !other); if (!g || other) return; const p = g.piece, loud = p.k !== 'log' || /Brace|rafter|climbing|ramp/.test(g.label) ? NOISE.hammer : NOISE.place; setText(this.what, g.why || g.label); this.what.classList.toggle('why', !!g.why); setText(this.note, g.why ? g.label : `Carries ${loud} m`); this.note.classList.toggle('tloud', !g.why && loud > 30);
     const top = c.at(-1), keys = [['Left mouse', p.k === 'door' ? 'Hang it' : 'Place'], ['reload', top.k === 'plank' ? 'Turn' : this.mode === 'lay' ? 'Stand it up' : 'Lay it down'], ['Wheel', 'Angle'], ['drop', 'Put down, hold to throw']], id = JSON.stringify(keys); if (id !== this.keyset) { this.keyset = id; this.keys.replaceChildren(...keys.map(([k, t]) => h('span', {}, cap(k), ` ${t}`))); }
   }
 }

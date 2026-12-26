@@ -2,6 +2,6 @@
 .tprompt { position: absolute; left: 50%; right: auto; top: 58%; bottom: auto; height: max-content; width: max-content; max-width: 60vw; align-content: start; transform: translateX(-50%); display: none; justify-items: center; text-align: center; gap: .35em; pointer-events: none; }
 .tprompt.on { display: grid; }
 .tprompt .twhat { font-size: var(--t-l); font-weight: 600; } .tprompt .twhat.why { color: #f08a76; }
-.tprompt .tnote { color: var(--chalk-dim); font-size: var(--t-m); } .tprompt .tnote.loud { color: #e8b25c; }
+.tprompt .tnote { color: var(--chalk-dim); font-size: var(--t-m); } .tprompt .tnote.tloud { color: #e8b25c; }
 .tprompt .tkeys { display: flex; flex-wrap: wrap; justify-content: center; gap: .5em 1.3em; margin-top: .45em; font-size: var(--t-s); color: var(--chalk-dim); }
 .tprompt .tkeys span { display: inline-flex; align-items: center; gap: .45em; } .tprompt .tkeys .cap { font-size: var(--t-s); }

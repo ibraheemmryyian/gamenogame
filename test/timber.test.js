@@ -71,3 +71,8 @@ test('rafters lean from ridge to plate, and boards cover them', () => {
   reset(); const s = ring(T, put, X, Z, 0, 6), top = s[2][5], tz = s[0][5]; const y = top.a[1] + R; const g1 = put({ k: 'log', q: 2, a: [X, y - .005, Z - 1.4], b: [X, y + 1.595, Z - 1.4] }), g2 = put({ k: 'log', q: 2, a: [X, y - .005, Z + 1.4], b: [X, y + 1.595, Z + 1.4] }); assert.ok(tz && g1 && g2);
   const plates = s.flat().filter(p => Math.abs(p.dir[2]) > .9).slice(-1)[0], ridge = put({ k: 'log', q: 4, a: [X, y + 1.77, Z - 1.6], b: [X, y + 1.77, Z + 1.6] }); assert.ok(plates); const side = Math.sign(mid(plates)[0] - X) || 1, r = look([X + side * 4, Z], [X + side * .8, y + .9, Z], log(4)); assert.equal(r.label, 'Lean it as a rafter'); assert.equal(r.why, null, r.why); const a = put(r.piece); assert.ok(a.a[1] > a.b[1] !== a.a[1] < a.b[1]); assert.ok(ridge);
 });
+test('an opening reports how many courses stand in its column, so a two-course wall is not a doorway', () => {
+  for (const [n, want] of [[2, 2], [8, 8]]) {
+    reset(); const s = ring(T, put, X, Z, 0, n), cut = openingAt(T, s[0][1], 1.6, 'door'); assert.ok(cut, `${n} courses`); assert.equal(cut.tall, want, `${n} courses`);
+  }
+});
