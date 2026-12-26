@@ -7,7 +7,7 @@ The B-menu blueprints stay as the guide book. `shared/timber.js` is the single t
 `{id, k, a:[x,y,z], b:[x,y,z], q, sp, hp, own}`. `a`/`b` are the ends of the axis, rounded to 1 cm, any angle.
 - `log` radius .175 m, `q` quarters long (4 = 3.2 m). `sp` = sharpened top. `plank` .3 x .06 m, `u` = up vector of its flat side. `door` hangs in an opening (`h`, `open`).
 - A standing log is sunk .4 m, so its top is 2.8 m up: exactly 8 courses of a stacked wall.
-- Mass in sixteenths of a log: log = 4 per quarter, plank = 1 per quarter, door = 4 full planks. Cutting and splitting conserve it exactly. Only the dead, fire and blasts destroy wood.
+- Mass in sixteenths of a log: log = 4 per quarter, plank = 1 per quarter, door = 4 full planks. Cutting and splitting conserve it exactly. Only the dead, fire, blasts and an axe on somebody else's timber destroy wood: a stranger's axe wears a piece down and leaves splinters, never logs to carry off.
 
 ## Where wood can be
 placed (`pieces`), lying (`loose`), carried (`player.carry`, 2 logs or 8 planks, saved with the player, dropped on death). Every change moves a piece between these in one call.

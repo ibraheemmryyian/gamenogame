@@ -73,8 +73,9 @@ export class TimberYard {
 
   // --- the axe
   cut(p, m) {
-    const it = held(p), W = it && ITEMS[it[0]], now = this.sim.clock(); if (p.carry?.length) return 'Put down what you carry first'; if (!W?.chop) return 'You need an axe in your hands'; const q = this.T.pieces.get(m.id), l = q ? null : this.loose.get(m.id), t = q || l; if (!t) return 'Nothing to cut'; if (q?.k === 'door') return 'Take a door down with your hands';
-    if (now < (p.nextSwing || 0) - .03 || p.busy) return null; if (p.stamina < W.stamina / 2) return 'Too tired'; const [a, b] = l ? looseEnds(l) : [q.a, q.b]; if (!this.reach(p, a, b, ARM + .3)) return 'Too far away'; const at = m.at | 0; let job = null, need, spot;
+    const it = held(p), W = it && ITEMS[it[0]], now = this.sim.clock(); if (p.carry?.length) return 'Put down what you carry first'; if (!W?.chop) return 'You need an axe in your hands'; const q = this.T.pieces.get(m.id), l = q ? null : this.loose.get(m.id), t = q || l; if (!t) return 'Nothing to cut'; const theirs = q && !this.friendly(p, q); if (q?.k === 'door' && !theirs) return 'Take a door down with your hands';
+    if (now < (p.nextSwing || 0) - .03 || p.busy) return null; if (p.stamina < W.stamina / 2) return 'Too tired'; const [a, b] = l ? looseEnds(l) : [q.a, q.b]; if (!this.reach(p, a, b, ARM + .3)) return 'Too far away'; if (theirs) return this._hack(p, q, W, now); // somebody else's timber: an axe breaks it, but never cuts it into wood to carry off
+    const at = m.at | 0; let job = null, need, spot;
     if (m.m === 'door' || m.m === 'window') { job = q && openingAt(this.T, q, q.len / 2, m.m); if (!job) return 'That wall cannot be opened there'; need = BLOWS.open; const c = job.list[0]; spot = add(c.p.a, c.p.dir, (c.from + c.to) / 2 * QL); }
     else if (m.m === 'cross') { if (at < 1 || at >= t.q) return 'Bad cut'; need = BLOWS.cross; spot = add(a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]], at / t.q); }
     else if (m.m === 'split') { if (t.k !== 'log' || q?.up) return 'That does not split'; need = BLOWS.split; const near = hyp(a[0], a[2], p.x, p.z) < hyp(b[0], b[2], p.x, p.z) ? a : b; spot = near; } else if (m.m === 'spike') { if (!q?.up || q.k !== 'log' || q.sp) return 'That is sharp already'; need = BLOWS.spike; spot = q.b; } else return 'Bad cut';
@@ -84,6 +85,12 @@ export class TimberYard {
     if (m.m === 'spike') { q.sp = 1; q.b[1] = +q.b[1].toFixed(3); this.say({ pieces: [view(q)], why: 'spike', by: p.id }); this._shake([...q.under], 'cut'); return null; }
     const src = job ? job.list[0].p : q, own = src.own, f = src.hp / HP.log, under = this._take(src), pieces = [], loose = []; if (job) { const o = cutOut(src, job.list[0].from, job.list[0].to); for (const k of o.keep) pieces.push(this._add({ ...k, own, hp: HP.log * f })); loose.push(this._layEnds(o.out, 0, .55, p)); } else for (const o of cutPiece(src, m.m, at)) if (m.m === 'split') loose.push(this._layEnds(o)); else pieces.push(this._add({ ...o, own, hp: src.hp }));
     this.say({ gone: [src.id], pieces: pieces.map(view), loose: loose.map(viewLoose), why: job ? 'open' : m.m, by: p.id }); this._shake([...under, ...pieces.map(o => o.id)], 'cut'); return null;
+  }
+
+  /** an axe on a stranger's piece: every blow is heard and wears it down as the dead do, and what breaks is splinters, not logs */
+  _hack(p, q, W, now) {
+    p.nextSwing = now + W.rate; p.stamina = Math.max(0, p.stamina - W.stamina * .7); this.sim.combat.anim(p, ANIM.MELEE, .7); this.sim.out.near(p.x, p.z, 90, { t: 'swing', id: p.id }); const y = eyeY(p), spot = segSeg(q.a, q.k === 'door' ? add(q.b, [0, 1, 0], 1) : q.b, [p.x, y - .8, p.z], [p.x, y, p.z]).x;
+    this.sim.noise(spot[0], spot[1], spot[2], 'chop', { by: p.id }); this.sim.out.near(spot[0], spot[2], 90, { t: 'tcutfx', id: q.id, m: 'hack', at: 0, x: +spot[0].toFixed(2), y: +spot[1].toFixed(2), z: +spot[2].toFixed(2), n: 0, of: 0, by: p.id }); this.damage(q, W.dmg, p.id); return null;
   }
 
   // --- wood changes hands here and nowhere else
