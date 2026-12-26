@@ -1,5 +1,5 @@
 // GameRenderer: owns the scene and wires the parts together. Contract: docs/plans/2026-12-25-contracts.md
-import * as THREE from 'three';
+import * as THREE from 'three'; import { EventsView } from './events.js';
 import { HALF, NF, FLOOR_H, EDGE, DX, DZ } from '../../../shared/constants.js';
 import { U, makeNoiseTexture, lerp, clamp, CASTER, SUN_ONLY, DETAIL } from './core.js';
 import { buildArrays, surfaceMaterial } from './materials.js';
@@ -55,7 +55,7 @@ export class GameRenderer {
     this.outdoor = new PropField(assets, { key: 'out', patchOpts: m => m.userData?.paint ? { key: 'paint' } : m.userData?.rock ? { key: 'rock', fragColor: '{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); vec3 mo = texture2D(uNoise, vWP.xz * 0.23 + vWP.y * 0.31).rgb; diffuseColor.rgb = mix(vec3(l) * vec3(1.75, 1.7, 1.6), diffuseColor.rgb, 0.16) * (0.72 + 0.56 * mo.g); }', fragRough: 'roughnessFactor = max(roughnessFactor, 0.7);' } : { key: 'plainv', vertexPos: '\n#ifdef USE_INSTANCING_COLOR\n vColor.rgb = vec3(1.0);\n#ifdef USE_COLOR\n vColor.rgb = color.rgb;\n#endif\n#endif\n' }, shadowDist: 38, minPx: .0028, max: 2400 }); this.scene.add(this.outdoor.group);
     this.fx = new FX(this); this.scenery = new Scenery(this); this.foliage = new Foliage(this); this.structs = new Structures(this);
     this.buildings = new Buildings(world, assets, this.arr, this.surf, this.sky, this.furn, q); this.scene.add(this.buildings.group);
-    this.horde = new Horde(world, assets, this.sky, this.ground, q); this.scene.add(this.horde.group); this.actors = new Actors(this); this.vm = new ViewModel(this); this.viewState = null;
+    this.horde = new Horde(world, assets, this.sky, this.ground, q); this.scene.add(this.horde.group); this.actors = new Actors(this); this.events = new EventsView(this); this.vm = new ViewModel(this); this.viewState = null;
     this.post = new Post(r, q); this.dyn = new DynRes({ min: q.minScale ?? .6 }); this.dynOn = !/[?&]dynres=0/.test(globalThis.location?.search || ''); this._gl = r.getContext(); this._tq = this._gl.getExtension?.('EXT_disjoint_timer_query_webgl2'); this._qs = []; U.uMsaa.value = q.msaa ? 1 : 0; this.local = null; this.time = 0; this._broken = new Set(); this.exposure = 1; this.frustum = new THREE.Frustum(); this._pv = new THREE.Matrix4(); this.fpsAvg = 16; this.view = { x: 0, y: 30, z: 0, sky: 1 }; this.freeCam = null;
     const s = canvas.getBoundingClientRect?.() || {}; this.resize(s.width || 1280, s.height || 720); this.last = null;
   }
@@ -91,6 +91,7 @@ export class GameRenderer {
   setLoot(l) { this.structs.setLoot(l); } removeLoot(id) { this.structs.removeLoot(id); }
   ghost(def, o) { this.structs.ghost(def, o); }
   shot(m) { this.fx.shot(m); this.actors.fired(m.id); } blood(m) { this.fx.blood(m); } boom(m) { this.fx.boom(m); } fire(m) { this.fx.fire(m); } throwItem(m) { this.fx.throwItem(m); } noiseRing(x, y, z, r) { this.fx.ring(x, y, z, r); }
+  setEvent(E) { this.events.set(E); } removeEvent(id) { this.events.remove(id); } heliAt(id) { return this.events.heliAt(id); }
   agitation(b, level) { this.buildings.agitate(b, level, this.time + 1.6); this.fx.agitate(b, level); }
   pour(m) { this.fx.pour(m); }
   zombieDead(m) { const had = this.horde.corpses.has(m.id); this.horde.dead(m); if (had) return; const o = this.horde.corpses.get(m.id); this.fx.pool(o ? this._chest(m, o.c, o.yaw) : m); }
@@ -120,7 +121,7 @@ export class GameRenderer {
     const now = this._now(), cpu0 = performance.now(); let frameMs = 0; if (this.last !== null) { frameMs = (now - this.last) * 1000; this.fpsAvg = lerp(this.fpsAvg, frameMs, .06); } this.last = now; dt = clamp(dt, 0, .1); this.time += dt; U.uTime.value = this.time; const r = this.r, c = this.camera; r.info.reset();
     this._camera(dt); this.vm.update(dt, this.viewState && { ...this.viewState, sky: this.actors.me?.sky ?? 1 }); { const l = this.local; if (l && !l.firstPerson) U.uPlayer.value.set(l.x, l.y + (l.crouch ? .8 : 1.15) + this.ground.offset(l.x, l.z), l.z, 1); else U.uPlayer.value.w = 0; } c.updateMatrixWorld(); this._pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this._pv); const p = c.position, tan = Math.tan(c.fov * Math.PI / 360);
     const first = !this._warm; this._warm = true; this.ground.update(p, first ? 1e9 : 2); this.buildings.update(p, dt, this.time, first ? 1e9 : 1);
-    this.horde.update(dt, now, p, this.frustum); this.actors.update(dt, now, p, this.frustum); this.timber?.update(dt); this.foliage.update(dt, c, this.frustum, tan); this.structs.update(dt); this._burn(dt); this.fx.update(dt); this.furn.cull(p, this.frustum, tan); this.outdoor.cull(p, this.frustum, tan);
+    this.horde.update(dt, now, p, this.frustum); this.actors.update(dt, now, p, this.frustum); this.timber?.update(dt); this.foliage.update(dt, c, this.frustum, tan); this.structs.update(dt); this.events.update(dt); this._burn(dt); this.fx.update(dt); this.furn.cull(p, this.frustum, tan); this.outdoor.cull(p, this.frustum, tan);
     // eyes adapt: interiors open up, but never to daylight
     const ex = this.env.targetExposure * lerp(lerp(3.4, 1.5, this.env.night), 1, Math.pow(clamp(this.view.sky, 0, 1), .6)); this.exposure = first ? ex : lerp(this.exposure, ex, Math.min(1, dt * 1.6));
     const gq = this._gpuBegin(); r.setRenderTarget(this.post.scene); r.render(this.scene, c); r.setRenderTarget(null); this.post.render(c, { exposure: this.exposure, time: this.time, night: this.env.night, hurt: this.fx.hurt || 0 }); this._gpuEnd(gq);

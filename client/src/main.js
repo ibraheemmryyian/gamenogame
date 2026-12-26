@@ -2,7 +2,7 @@
 import { pickEndpoint, tokenKeyFor } from './endpoint.js';
 import * as THREE from 'three';
 import { World } from '../../shared/world.js'; import { WORLD_SEED, DAY_SECONDS, ZS, HALF, EDGE } from '../../shared/constants.js'; import { decodeZombies, decodeActors, decodeSwarm, ANIM, AF } from '../../shared/protocol.js'; import { ITEMS } from '../../shared/items.js'; import { BUILDABLES } from '../../shared/buildables.js'; import { NOISE } from '../../shared/noise.js'; import { noise2 } from '../../shared/rng.js';
-import { Net, store } from './net.js'; import { Input } from './input.js'; import { Player, Hands, aimPoint, dirTo, findTarget, MV, lookDir, rightOf } from './player.js'; import { WorldSync, BuildMode, isBuilt, structCentre } from './build.js'; import { AudioEngine, PREDICTED } from './audio/index.js'; import { UI } from './ui/index.js'; import { TimberPlay } from './timber.js'; import { renderIcons } from './ui/icons.js'; import { compassName, bearingTo, moveItem, roughly } from './ui/logic.js';
+import { Net, store } from './net.js'; import { Input } from './input.js'; import { Player, Hands, aimPoint, dirTo, findTarget, MV, lookDir, rightOf } from './player.js'; import { WorldSync, BuildMode, isBuilt, structCentre } from './build.js'; import { AudioEngine, PREDICTED } from './audio/index.js'; import { UI } from './ui/index.js'; import { TimberPlay } from './timber.js'; import { EventsPlay } from './events.js'; import { renderIcons } from './ui/icons.js'; import { compassName, bearingTo, moveItem, roughly } from './ui/logic.js';
 
 const Q = new URLSearchParams(location.search), canvas = document.getElementById('view'), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const DEFAULTS = { name: '', sens: 1, fov: 70, volume: .8, music: .8, invert: false, quality: 'high', view: 'third' };
@@ -13,7 +13,7 @@ class Game {
   constructor() {
     this.settings = loadSettings(); if (Q.get('name')) this.settings.name = Q.get('name').slice(0, 20); if (['low', 'medium', 'high'].includes(Q.get('quality'))) this.settings.quality = Q.get('quality');
     this.state = { phase: 'title', id: 0, you: EMPTY(), actors: new Map(), loot: new Map(), corpses: new Map(), structs: new Map(), zeds: new Map(), factions: {}, agit: new Map(), journal: [], box: null, hour: 17.2, day: 1, rain: 0, horde: null, dead: false, tension: 0 };
-    this.store = store; this.info = null; this.audio = new AudioEngine({ volume: this.settings.volume }); this.ui = new UI(document.getElementById('ui'), this); this.hud = this.ui.hud; this.hands = new Hands(); this.hordeSum = AudioEngine.horde([], { x: 0, y: 0, z: 0 });
+    this.store = store; this.info = null; this.audio = new AudioEngine({ volume: this.settings.volume }); this.ui = new UI(document.getElementById('ui'), this); this.hud = this.ui.hud; this.events = new EventsPlay(this); this.hands = new Hands(); this.hordeSum = AudioEngine.horde([], { x: 0, y: 0, z: 0 });
     this.input = new Input(canvas, { onAction: (a, v, e) => this.action(a, v, e), onLock: (on, refused) => this.onLock(on, refused) }); this.input.free = Q.get('autojoin') === '1';
     this.renderer = null; this.world = null; this.net = null; this.sendT = 0; this.seq = 0; this.slowT = 0; this.last = performance.now(); this.t = 0; this.hold = 0; this.target = null; this.busy = null; this.animT = {}; this.shotAt = -9; this.ammo = 0; this.slotAt = -9; this.pressed = false; this.lowFps = 0;
     addEventListener('resize', () => this.resize()); addEventListener('keydown', e => { if (this.ui.key(e)) e.stopImmediatePropagation(); }, true);
@@ -46,7 +46,7 @@ class Game {
   quit() { this.net?.close(); location.reload(); }
   // ---------------------------------------------------------------- messages
   message(t, m) {
-    const s = this.state, r = this.renderer, w = this.world; if (this.timber.message(t, m)) return;
+    const s = this.state, r = this.renderer, w = this.world; if (this.timber.message(t, m) || this.events.message(t, m)) return;
     switch (t) {
       case 'status': this.status(m); break; case 'welcome': this.welcome(m); break; case 'you': this.you(m); break;
       case 'swarm': { if (s.phase !== 'play') break; const cells = []; decodeSwarm(m, (x, z, n, awake) => { if (awake) cells.push({ x, z, awake }); }, HALF); s.swarm = cells; break; } // the far horde, heard not seen
@@ -88,7 +88,7 @@ class Game {
     s.corpses.clear(); for (const c of m.corpses || []) { s.corpses.set(c.id, c); r.setCorpse?.(c); } for (const id of old.corpses) if (!s.corpses.has(id)) r.removeCorpse?.(id);
     s.actors.clear(); s.zeds.clear(); s.agit.clear(); s.id = m.id; for (const A of m.actors || []) { if (A.id === m.id) s.look = A.look; else s.actors.set(A.id, { ...A }); r.setActor(A); } for (const id of old.actors) if (!s.actors.has(id)) r.removeActor(id);
     if (Array.isArray(m.factions)) s.factions = Object.fromEntries(m.factions.map(f => [f.id, { ...f, rep: f.rep ?? f.value ?? 0 }])); else s.factions = m.factions || {}; for (const a of m.agit || []) this.message('agit', a);
-    s.hour = m.hour ?? s.hour; s.day = m.day ?? s.day; s.population = m.horde; s.phase = 'play'; this.ui.title.show(false); this.hud.el.classList.add('on'); r.freeCam = null; this.input.enabled = true;
+    s.hour = m.hour ?? s.hour; s.day = m.day ?? s.day; s.population = m.horde; this.events.welcome(m.events); s.phase = 'play'; this.ui.title.show(false); this.hud.el.classList.add('on'); r.freeCam = null; this.input.enabled = true;
     if (m.you) { s.look = m.you.look || s.look; this.you(m.you, true); if (m.you.x !== undefined) this.player.place(m.you.x, m.you.y, m.you.z); if (m.you.yaw !== undefined && !again) this.player.yaw = m.you.yaw; if (m.you.alive !== false) { s.dead = false; this.ui.death.hide(); } }
     this.resume();
   }
@@ -158,7 +158,7 @@ class Game {
   reload() { const y = this.state.you; if (this.hands.reload(this.ammo, y.reserve)) { this.send('reload'); this.audio.own('reload', .5); if (this.hands.item === 'rifle' || this.hands.item === 'shotgun') this.audio.own('bolt', .45, { delay: this.hands.reloadT - .55 }); } else if (this.hands.def?.kind === 'weapon' && !y.reserve && this.ammo < this.hands.def.mag) this.toast(`No ${ITEMS[this.hands.def.ammo].name} left`, 'bad'); }
   place() { const a = this.plan.at; if (!a || this.plan.reason) { this.toast(this.plan.reason || 'It does not fit here', 'bad'); return; } this.send('build', { id: this.plan.def.id, x: a.x, z: a.z, node: a.node, rot: a.rot }); this.audio.own('place', .4); if (!this.taughtBuild) { this.taughtBuild = true; this.toast('Marked out. Walk up to it and hold E to build it, piece by piece'); } }
   interact(t) {
-    const p = this.player; if (t.kind === 'timber') { this.timber.interact(t); return; } if (t.act === 'bench') { this.openBook('pack'); return; } if (t.act === 'hammer') { this.send('hammer', { id: t.id }); this.animT.work = this.t + .5; return; }
+    const p = this.player; if (t.kind === 'timber') { this.timber.interact(t); return; } if (t.kind === 'event') { this.send('interact', { kind: 'event', id: t.id }); return; } if (t.act === 'bench') { this.openBook('pack'); return; } if (t.act === 'hammer') { this.send('hammer', { id: t.id }); this.animT.work = this.t + .5; return; }
     if (t.kind === 'corpse' || (t.kind === 'struct' && (BUILDABLES[t.S.def].store || BUILDABLES[t.S.def].converts))) this.wantBox = t.id; if (t.kind === 'car') this.busy = null; if (t.kind === 'loot') this.animT.use = this.t + .4; this.send('interact', { kind: t.kind, id: t.id }); if (t.kind === 'npc') p.vx = p.vz = 0;
   }
   // ---------------------------------------------------------------- frame
@@ -179,7 +179,7 @@ class Game {
     if (s.dead) { this.deadT = (this.deadT || 0) + dt; const k = 1 - Math.exp(-this.deadT * .5); cam.x -= cam.dir[0] * k; cam.y += k * 2.2; cam.z -= cam.dir[2] * k; cam.pitch = Math.min(cam.pitch, -.75 * k); cam.firstPerson = false; } else this.deadT = 0;
     const bodies = []; for (const [id, q] of s.zeds) if (q.state !== ZS.DEAD && Math.abs(q.x - p.x) < 200 && Math.abs(q.z - p.z) < 200) bodies.push({ id, x: q.x, y: q.y, z: q.z, h: q.type === 2 ? .7 : 1.85, r: .42 }); for (const a of s.actors.values()) if (a.x !== undefined) bodies.push({ id: a.id, x: a.x, y: a.y, z: a.z, h: 1.85, r: .42 });
     if (this.busy) { this.busy.t += dt; if (this.busy.t >= this.busy.dur || (p.speed > 2.2 && this.busy.t > .15)) this.busy = null; }
-    if (play) { this.act(dt, cam, bodies); this.targets(dt, cam); } else { this.target = null; this.hold = 0; } this.timber.update(dt, cam, play);
+    if (play) { this.act(dt, cam, bodies); this.targets(dt, cam); } else { this.target = null; this.hold = 0; } this.timber.update(dt, cam, play); this.events.update(dt);
     if ((this.sendT += dt) >= .05) { this.sendT = Math.min(.05, this.sendT - .05); if (!s.dead) this.send('state', { x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), mv: p.mv, crouch: p.crouch, aim: p.aim, light: p.light, seq: ++this.seq }); }
     if ((this.slowT -= dt) <= 0) { this.slowT = .2; this.slow(); }
     // --- draw
@@ -215,7 +215,7 @@ class Game {
     }
   }
   targets(dt, cam) {
-    const s = this.state; if ((this.findT = (this.findT || 0) - dt) <= 0) { this.findT = .08; let t = this.plan.def ? null : findTarget({ world: this.world, sync: this.sync, player: this.player, cam, loot: s.loot, corpses: s.corpses, actors: s.actors, hands: this.hands, inv: s.you.inv }); const wood = this.plan.def ? null : this.timber.target(cam); if (wood && (!t || t.kind === 'tree' || t.kind === 'car' || t.kind === 'hint' || wood.cut)) t = wood; if (!t || !this.target || String(t.id) !== String(this.target.id) || t.kind !== this.target.kind) { this.hold = 0; } this.target = t; }
+    const s = this.state; if ((this.findT = (this.findT || 0) - dt) <= 0) { this.findT = .08; let t = this.plan.def ? null : findTarget({ world: this.world, sync: this.sync, player: this.player, cam, loot: s.loot, corpses: s.corpses, actors: s.actors, hands: this.hands, inv: s.you.inv }); const wood = this.plan.def ? null : this.timber.target(cam); if (wood && (!t || t.kind === 'tree' || t.kind === 'car' || t.kind === 'hint' || wood.cut)) t = wood; const ev = this.plan.def ? null : this.events.target(cam); if (ev && (!t || ['tree', 'car', 'hint', 'loot', 'door'].includes(t.kind))) t = ev; if (!t || !this.target || String(t.id) !== String(this.target.id) || t.kind !== this.target.kind) { this.hold = 0; } this.target = t; }
     const t = this.target; if (!t?.verb || t.kind === 'hint' || !this.input.has('interact') || this.busy) { if (!this.input.has('interact')) { this.holdDone = false; } this.hold = 0; return; }
     if (t.repeat) { this.repT = (this.repT || 0) - dt; if (this.repT <= 0) { this.repT = t.repeat; this.interact(t); } return; } if (this.holdDone) return; this.hold += dt; if (this.hold >= (t.hold || 0)) { this.holdDone = true; this.hold = 0; this.interact(t); }
   }
