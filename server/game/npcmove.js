@@ -2,7 +2,7 @@
 import { EDGE, NF } from '../../shared/constants.js';
 import { hyp } from './util.js';
 
-export const WALK = 1.7, JOG = 3.6, SPRINT = 5.1, BOLT = 6.1; // BOLT: running for your life, a shade faster than the fastest of the dead
+export const WALK = 1.7, JOG = 3.6, SPRINT = 5.1, BOLT = 6.8; // BOLT: running for your life. The fastest of the dead do 5.9, and only distance makes them give up
 export const npcMove = {
   /** ask a to be at x,z. near = close enough distance in metres */
   go(a, x, z, { node, near = 0.8, speed = WALK } = {}) {

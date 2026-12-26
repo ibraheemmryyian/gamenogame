@@ -135,7 +135,7 @@ export class Structs {
     this.all.delete(s.id); this.dirty.delete(s); this.mobs.delete(s.id); const w = this.sim.world, def = BUILDABLES[s.def];
     for (const [n, d] of s.edges) this.edgeOf.delete(this.sim.ekey(n, d)); for (const n of s.cells) this.cellOf.delete(n);
     if (this.complete(s)) { s.edges.forEach(([n, d], i) => this.sim.layerEdge(n, d, s.under[i])); for (const n of s.cells) { w.flags[n] &= ~((def.blocks ? NF.BLOCKED : 0) | (def.hazard ? NF.HAZARD : 0)); this.sim.navChanged(n); } }
-    this.sim.out.all({ t: 'structGone', id: s.id }); for (const p of this.sim.players.all.values()) if (p.perch === s.id) this.sim.players.unseat(p); // after structGone: the client must not stand on a deck that is no longer there
+    this.sim.out.all({ t: 'structGone', id: s.id }); for (const p of this.sim.players.all.values()) if (p.perch === s.id) { p.node = w.groundCell(p.x, p.z); this.sim.players.letFall(p); } // after structGone: the client must not stand on a deck that is no longer there
   }
   _spill(s, share) { const c = this.pos(s), L = this.sim.loot; for (const [m, n] of Object.entries(s.got)) { const k = Math.floor(n * share); if (k) L.drop(m, k, null, c.x, s.y, c.z, s.node); } if (s.store) for (const q of s.store) if (q) L.drop(q[0], q[1], q[2], c.x, s.y, c.z, s.node); if (s.queue) L.drop('log', s.queue, null, c.x, s.y, c.z, s.node); }
   demolish(p, id) {
@@ -182,7 +182,8 @@ export class Structs {
   deck(p) { const s = this.all.get(p.perch); if (!s) { p.perch = 0; return; } const c = this.pos(s); p.x = Math.max(c.x - 1.2, Math.min(c.x + 1.2, p.x)); p.z = Math.max(c.z - 1.2, Math.min(c.z + 1.2, p.z)); p.y = s.y + BUILDABLES[s.def].deckY; }
   near(x, z, r, test) { for (const s of this.all.values()) if (this.complete(s) && test(BUILDABLES[s.def], s)) { const c = this.pos(s); if (hyp(c.x, c.z, x, z) < r) return s; } return null; }
 
-  /** Log legs shrug off a few fists and give way to a crowd pushing together: share of a blow that counts, by how many struck lately */
+  /** Whatever carries people shrugs off a few fists and gives way to a crowd pushing together: the share of zombie id's blow that counts, by how
+   *  many struck lately. s is anything with an id (structure, timber support); forget it with mobs.delete(s.id) when it goes. */
   _mob(s, id) { let m = this.mobs.get(s.id); if (!m) this.mobs.set(s.id, m = new Map()); const t = this.sim.time; m.set(id, t); for (const [k, at] of m) if (t - at > MOB_S) m.delete(k); return Math.min(1, m.size / MOB); }
 
   provider() {
@@ -190,7 +191,7 @@ export class Structs {
       edgeHp: (node, dir) => this.edgeOf.get(this.sim.ekey(node, dir))?.hp ?? 0,
       edgeH: (node, dir) => { const s = this.edgeOf.get(this.sim.ekey(node, dir)); return s ? BUILDABLES[s.def].h || 2.6 : 2.6; },
       hitEdge: (node, dir, dmg, id) => { const s = this.edgeOf.get(this.sim.ekey(node, dir)); if (!s || !this.complete(s)) return 0; const def = BUILDABLES[s.def]; if (def.shock && s.on) this.sim.horde.damage(id, def.shock, { knock: 1 }); return this.damage(s, dmg); },
-      hitCell: (node, dmg, id) => { const s = this.cellOf.get(node); return s && this.complete(s) ? this.damage(s, BUILDABLES[s.def].climb ? dmg * this._mob(s, id) : dmg) : 0; },
+      hitCell: (node, dmg, id) => { const s = this.cellOf.get(node); return s && this.complete(s) ? this.damage(s, BUILDABLES[s.def].deckY ? dmg * this._mob(s, id) : dmg) : 0; },
       hazardAt: node => { const s = this.cellOf.get(node); return s && this.complete(s) ? BUILDABLES[s.def].hazard || 0 : 0; },
     };
   }

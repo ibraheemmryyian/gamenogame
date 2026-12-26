@@ -17,7 +17,7 @@ const DOGS = [['Harlan Creed', 'boss', 'm', 'shotgun'], ['Tick', 'guard', 'm', '
 const ROAM = [['Rae Collins', 'f', 'friendly'], ['Theo Marsh', 'm', 'wary'], ['Ines Duarte', 'f', 'friendly'], ['Caleb Stroud', 'm', 'treacherous'], ['Mina Zhao', 'f', 'wary'], ['Gus Whitlock', 'm', 'friendly'], ['Petra Hale', 'f', 'treacherous'], ['Anton Reyes', 'm', 'wary'],
   ['Joss Weller', 'm', 'friendly'], ['Freya Lund', 'f', 'wary'], ['Mack Dorsey', 'm', 'friendly'], ['Orla Quinn', 'f', 'friendly'], ['Silas Pike', 'm', 'treacherous'], ['Hana Mori', 'f', 'wary'], ['Desmond Ray', 'm', 'friendly'], ['Tova Berg', 'f', 'friendly']];
 const FIRST_F = ['Alma', 'Bea', 'Carys', 'Dora', 'Elin', 'Faye', 'Greta', 'Ivy', 'June', 'Lotte', 'Nell', 'Rosa'], FIRST_M = ['Abel', 'Bram', 'Cole', 'Dov', 'Emil', 'Finn', 'Hugo', 'Ivan', 'Karl', 'Luis', 'Niall', 'Omar'], LAST = ['Ash', 'Birch', 'Calder', 'Dunn', 'Eriksen', 'Frost', 'Garza', 'Holt', 'Ito', 'Kemp', 'Lowe', 'Mercer', 'Novak', 'Oakes', 'Price', 'Rusk', 'Shaw', 'Vance', 'Wren', 'Yates'];
-const SAVE = ['id', 'name', 'faction', 'role', 'look', 'x', 'y', 'z', 'yaw', 'node', 'hp', 'inv', 'slot', 'home', 'work', 'op', 'dispo', 'boss', 'job', 'loyalty', 'missing', 'shift', 'fedDay', 'met', 'kills', 'stock', 'base', 'escort'];
+const SAVE = ['id', 'name', 'faction', 'role', 'look', 'x', 'y', 'z', 'yaw', 'node', 'hp', 'inv', 'slot', 'home', 'work', 'op', 'dispo', 'boss', 'job', 'loyalty', 'missing', 'shift', 'fedDay', 'met', 'kills', 'stock', 'base', 'escort', 'paidUntil'];
 
 export class People {
   constructor(sim) {
@@ -87,6 +87,7 @@ export class People {
   hostile(a, b) {
     if (a === b || !b.alive) return false; if (a.angry?.[b.id] > this.sim.time) return true; const boss = b.boss || (b.kind === 'player' ? b.id : 0);
     if (a.boss) return b.faction === 'dogs' || (b.angry?.[a.boss] > this.sim.time) || (b.kind === 'npc' && b.angry?.[a.id] > this.sim.time);
+    const loner = q => q.kind === 'npc' && q.faction === 'survivors' && !q.boss; if ((a.faction === 'dogs' && loner(b)) || (b.faction === 'dogs' && loner(a))) return false; // the Dogs live off people on the road, they do not shoot them on sight: see shakedown()
     if (a.faction === 'dogs') return b.faction !== 'dogs'; if (b.faction === 'dogs') return !(a.missing); if (a.faction === 'haven' && boss) return this.sim.society.standing('haven', boss) === 'kill'; return false;
   }
   // --- things that happen to people

@@ -66,8 +66,9 @@ export class Players {
     if (!p.fall) { const g = this.sim.world.groundAt(p.node, p.x, p.z, p.y); if (m.y > g + 1.6 || m.y < g - 1.6) this.correct(p); p.y = p.sunk ? g : clamp(m.y, g, g + 1.25); } // jumps are visual only, and nobody hangs up there out of reach
   }
   _ground(p, oy) { const g = this.sim.world.groundAt(p.node, p.x, p.z, p.y); if (p.fall) return; if (oy - g > 1.3) { p.fall = { top: oy, v: 0 }; p.y = oy; } else p.y = g; p.gy = g; }
-  /** the deck under this player is gone */
-  unseat(p) { const w = this.sim.world; p.perch = 0; p.node = w.groundCell(p.x, p.z); p.gy = w.nodeY(p.node, p.x, p.z); if (p.alive && (p.connected || p.lingerUntil)) { p.fall = { top: p.y, v: 0 }; this.correct(p, true); } else p.y = p.gy; }
+  /** Whatever held this player up is gone (tower deck, timber floor, anything raised): they fall from where they are onto what is really below,
+   *  _fall() does the damage. Call it after the support has left the world and the client has been told so. Offline people are just set down. */
+  letFall(p) { const w = this.sim.world; p.perch = 0; p.gy = w.groundAt(p.node, p.x, p.z, p.y - .4); if (p.alive && !p.fall && p.y - p.gy > .3 && (p.connected || p.lingerUntil)) { p.fall = { top: p.y, v: 0 }; this.correct(p, true); } else if (!p.fall) p.y = p.gy; }
   _fall(p, dt) {
     const f = p.fall, y0 = p.y; f.v += G * dt; p.y -= f.v * dt; const g = this.sim.world.groundAt(p.node, p.x, p.z, y0 - .4); if (p.y > g) return; p.y = p.gy = g; p.fall = null; const drop = f.top - g; this.sim.noise(p.x, p.y, p.z, 'land', { by: p.id, node: p.node });
     if (drop > SAFE_FALL) { this.sim.combat.hurt(p, (drop - SAFE_FALL) * 13 + 6, { kind: 'fall' }); if (p.alive && drop > 6) p.bleed = Math.min(3, p.bleed + 1); }

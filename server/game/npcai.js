@@ -19,7 +19,8 @@ export const npcAi = {
     const sim = this.sim, t = sim.time; a.tz = null; a.te = null; if (a.missing) { a.speed = 0; if (!a.escort) return; }
     if (t - a.lastHurt > 12) a.hp = Math.min(100, a.hp + .04); else if (a.hp < 45 && t - a.lastHurt > 4 && Inv.take(a.inv, 'bandage', 1)) { a.hp += 25; sim.combat.anim(a, ANIM.USE, 1.5); }
     this._scan(a); if (a.te) { a.lastSeen = { x: a.te.x, z: a.te.z, t }; a.task = 'fight'; return this.fight(a, a.te); }
-    if (a.tz && this.fightDead(a)) { a.task = 'fight'; return; } if (a.task === 'fight') { a.task = null; this.halt(a); } if (a.herdSeen && this.skirt(a, a.herdSeen)) return;
+    if (a.tz && this.fightDead(a)) { a.task = 'fight'; return; } if (a.runUntil > t && a.scare) { a.task = 'fight'; this.flee(a, a.scare.x, a.scare.z); return; } // out of sight is not out of mind: keep going until they have really lost you
+    if (a.task === 'fight') { a.task = null; this.halt(a); } if (a.herdSeen && this.skirt(a, a.herdSeen)) return;
     if (a.talkUntil > t && a.faction !== 'survivors') { this.halt(a); const p = sim.actors.get(a.talkTo); if (p) { a.yaw = Math.atan2(p.x - a.x, p.z - a.z); if (hyp(p.x, p.z, a.x, a.z) > 6) a.talkUntil = 0; } return; } // mid-conversation
     if (a.lastSeen && t - a.lastSeen.t < 9 && FIGHTERS.has(a.role) && a.hp > 40) { this.go(a, a.lastSeen.x, a.lastSeen.z, { near: 3, speed: JOG }); return; }
     if (a.escort) return this.escortThink(a); if (a.boss) return this.recruitThink(a); if (a.faction === 'haven') return this.havenThink(a); if (a.faction === 'dogs') return this.dogThink(a); return this.roamThink(a);
@@ -50,11 +51,11 @@ export const npcAi = {
     const t = this.sim.time; if (a.fleeUntil > t && a.dest && a.goSpeed >= speed) return; a.fleeUntil = t + 2.5; a.scare = { x, z, until: t + 60 }; const w = this.sim.world, base = a.boss && a.base ? this.sim.nav.free(w.groundCell(a.base.x, a.base.z)) : a.home, hx = w.worldX(base), hz = w.worldZ(base), dh = hyp(a.x, a.z, hx, hz);
     if (dh > 4 && dh < (a.boss ? 400 : 90) && !(a.faction === 'dogs' && a.tz) && // nobody leads them home to the camp
       (hx - a.x) * (x - a.x) + (hz - a.z) * (z - a.z) <= 0) return this.go(a, hx, hz, { node: base, speed }); const b = Math.atan2(a.x - x, a.z - z);
-    const h = this.sim.horde; let bn = -1, bv = Infinity; for (const q of [0, .7, -.7, 1.4, -1.4, 2.2, -2.2]) { const nx = clamp(a.x + Math.sin(b + q) * 24, -HALF + 6, HALF - 6), nz = clamp(a.z + Math.cos(b + q) * 24, -HALF + 6, HALF - 6), n = w.groundCell(nx, nz); if ((w.flags[n] & (NF.BLOCKED | NF.WATER)) || w.bOf[n] >= 0) continue; let v = Math.abs(q) * 1.5 + 12 - hyp(nx, nz, a.x, a.z) / 2; const near = i => { if (h.state[i] !== ZS.DORMANT && h.state[i] !== ZS.DEAD) v++; }; h.queryRadius((a.x + nx) / 2, (a.z + nz) / 2, 11, near); h.queryRadius(nx, nz, 16, near); if (v < bv) { bv = v; bn = n; } }
+    const h = this.sim.horde; let bn = -1, bv = Infinity; for (const q of [0, .7, -.7, 1.4, -1.4, 2.2, -2.2]) { const nx = clamp(a.x + Math.sin(b + q) * 24, -HALF + 6, HALF - 6), nz = clamp(a.z + Math.cos(b + q) * 24, -HALF + 6, HALF - 6), n = w.groundCell(nx, nz); if ((w.flags[n] & (NF.BLOCKED | NF.WATER)) || w.bOf[n] >= 0) continue; let v = Math.abs(q) * 1.5 + Math.max(0, 80 - (HALF - Math.max(Math.abs(nx), Math.abs(nz)))) / 5; /* not into a corner of the map */ const near = i => { if (h.state[i] !== ZS.DORMANT && h.state[i] !== ZS.DEAD) v++; }; h.queryRadius((a.x + nx) / 2, (a.z + nz) / 2, 11, near); h.queryRadius(nx, nz, 16, near); if (v < bv) { bv = v; bn = n; } }
     if (bn >= 0) this.go(a, w.worldX(bn), w.worldZ(bn), { node: bn, speed, near: 2 }); // towards where there are fewest of them
   },
   fight(a, b) {
-    const d = hyp(a.x, a.z, b.x, b.z), brave = FIGHTERS.has(a.role) || a.job === 'guard'; if (!brave || (a.hp < 28 && a.role !== 'guard' && a.role !== 'boss')) return this.flee(a, b.x, b.z);
+    const d = hyp(a.x, a.z, b.x, b.z), brave = FIGHTERS.has(a.role) || a.job === 'guard'; if (!brave || (a.hp < 28 && a.role !== 'guard' && a.role !== 'boss')) return this.flee(a, b.x, b.z, SPRINT);
     if (this.armed(a) >= 0) { const W = ITEMS[a.inv[this.armed(a)][0]]; if (d < Math.min(60, W.range * .75)) { this.halt(a); this.shootAt(a, b.x, b.y + (b.crouch ? .8 : 1.2), b.z, d, true); return; } }
     else if (d < 1.9) { this.halt(a); this.swingAt(a, b.x, b.z); return; } this.go(a, b.x, b.z, { node: b.node, near: 1.2, speed: d > 4 ? SPRINT : JOG });
   },
@@ -62,7 +63,7 @@ export const npcAi = {
   fightDead(a) {
     const h = this.sim.horde, { i, d, n } = a.tz, atBase = !!a.boss && !!a.base && hyp(a.x, a.z, a.base.x, a.base.z) < 14, brave = FIGHTERS.has(a.role) || a.job === 'guard', onRaid = !!this.dogs.raid && this.dogs.raid.ids.includes(a.id), nerve = onRaid ? 10 : atBase ? 9 : a.role === 'survivor' ? 3 : a.role === 'patrol' || a.role === 'raider' ? 4 : 5,
       running = !onRaid && !atBase && this.sim.time - (a.fleeUntil || -99) < 5, many = n >= nerve - (running ? 1 : 0) && a.role !== 'guard'; if (d < 1.9 && !(many && a.hp > 15 && a.dodge !== a.fleeUntil)) { this.halt(a); this.swingAt(a, h.x[i], h.z[i]); return true; }
-    if (!brave || a.hp < 30 || many) { if (d < 14) { this.flee(a, h.x[i], h.z[i]); if (d < 1 && a.speed < 1) a.dodge = a.fleeUntil; return true; } return false; }
+    if (!brave || a.hp < 30 || many) { if (d < (running ? 22 : 14)) { if (!atBase) a.runUntil = this.sim.time + 12; this.flee(a, h.x[i], h.z[i]); if (d < 1 && a.speed < 1) a.dodge = a.fleeUntil; return true; } return false; }
     const w = this.sim.world, post = hyp(a.x, a.z, w.worldX(a.work), w.worldZ(a.work)); if (this.armed(a) >= 0 && (n >= (a.faction === 'dogs' ? 6 : 3) || d > 4.5 && a.role === 'guard' && a.faction !== 'dogs' && h.state[i] >= ZS.CHASE) && d < 26) { this.halt(a); this.shootAt(a, h.x[i], h.y[i] + 1.25, h.z[i], d, false); return true; }
     if (d < 9 && (a.role !== 'guard' || post < 30)) { this.go(a, h.x[i], h.z[i], { near: 1.2, speed: JOG }); a.slot = Math.max(0, slotOf(a, 'melee')); return true; } return false;
   },
@@ -107,12 +108,20 @@ export const npcAi = {
   camp() { const s = this.sim.world.sites.find(q => q.id === 'raiders'); return { x: s.x - HALF, z: s.z - HALF, gx: s.x - HALF - 46, gz: s.z - HALF }; },
   dogThink(a) {
     const sim = this.sim, D = this.dogs, t = sim.time, w = sim.world, C = this.camp(); a.siege = false; if (D.raid && D.raid.ids.includes(a.id)) return this.raidThink(a, D.raid); if (D.scout && D.scout.id === a.id) return this.scoutThink(a, D.scout);
-    if (this.checkNoise(a)) return; const night = sim.hour < 6 || sim.hour > 22;
+    if (this.shakedown(a)) return; if (this.checkNoise(a)) return; const night = sim.hour < 6 || sim.hour > 22;
     if (a.role === 'patrol') {
       const lead = [...this.npcs.values()].find(b => b.faction === 'dogs' && b.role === 'patrol' && !(D.raid && D.raid.ids.includes(b.id)) && !(D.scout && D.scout.id === b.id)); if (lead && lead !== a) { if (hyp(a.x, a.z, lead.x, lead.z) > 4) this.go(a, lead.x + (a.id % 2 ? 1.5 : -1.5), lead.z + 1.5, { near: 2.2, speed: lead.speed > .5 ? JOG : WALK }); return; }
       if (a.failed || !a.beat || (this.arrived(a) && t > a.beatAt)) { a.failed = false; a.beat = night ? { x: C.x - 8, z: C.z + 4 } : sim.nav.quiet(sim.rng, p => hyp(p.x, p.z, C.x, C.z) < 460 && p.x > w.city.x0 + w.city.size - HALF + 25) || { x: C.x - 8, z: C.z + 4 }; a.beatAt = t + 1e9; this.go(a, a.beat.x, a.beat.z, { node: a.beat.node, near: 3 }); } else { this.go(a, a.beat.x, a.beat.z, { node: a.beat.node, near: 3 }); if (this.arrived(a) && a.beatAt > t + 1e6) a.beatAt = t + sim.rng.range(15, 60); } return;
     }
     const n = night && a.role !== 'guard' ? a.home : a.work; this.go(a, w.worldX(n), w.worldZ(n), { node: n }); if (this.arrived(a)) { if (night && a.role !== 'guard') { a.task = 'sleep'; sim.combat.anim(a, ANIM.SIT, .6); } else if (a.role === 'guard') { if (t > (a.turnAt || 0)) { a.turnAt = t + sim.rng.range(4, 9); a.yaw = -Math.PI / 2 + sim.rng.range(-1.2, 1.2); } } else sim.combat.anim(a, ANIM.SIT, .6); }
+  },
+  /** somebody alone on the road pays: half their food and ammunition. Now and then one of them has had enough and it comes to shooting */
+  shakedown(a) {
+    const t = this.sim.time; for (const b of this.npcs.values()) {
+      if (b.faction !== 'survivors' || b.boss || t < (b.paidUntil || 0) || b.task === 'fight' || Math.abs(b.y - a.y) > 2) continue; const d = hyp(a.x, a.z, b.x, b.z); if (d > 16 || !this.sees(a, b, 16)) continue; if (d > 3) { this.go(a, b.x, b.z, { node: b.node, near: 2, speed: JOG }); return true; }
+      this.halt(a); this.halt(b); a.yaw = Math.atan2(b.x - a.x, b.z - a.z); b.yaw = a.yaw + Math.PI; b.paidUntil = t + 900; if (b.dispo !== 'treacherous' && this.sim.rng.chance(.12)) { a.angry[b.id] = b.angry[a.id] = t + 60; return true; }
+      b.inv.forEach((s, i) => { if (s && ['food', 'ammo'].includes(ITEMS[s[0]].kind) && s[1] > 1) Inv.transfer(b.inv, i, s[1] >> 1, a.inv, 60); }); b.waitUntil = t + 4; return true;
+    } return false;
   },
   basesNear(x, z, r) { const S = this.sim.structs, own = new Map(); for (const s of S.all.values()) if (typeof s.owner === 'number' && S.complete(s)) { const c = S.pos(s); if (hyp(c.x, c.z, x, z) < r) { const q = own.get(s.owner) || { x: 0, z: 0, n: 0, owner: s.owner }; q.x += c.x; q.z += c.z; q.n++; own.set(s.owner, q); } } let b = null; for (const q of own.values()) if (!b || q.n > b.n) b = q; return b && { x: b.x / b.n, z: b.z / b.n, n: b.n, owner: b.owner }; },
   scoutThink(a, s) {
