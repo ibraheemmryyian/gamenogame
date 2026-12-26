@@ -17,6 +17,9 @@ test('export holds every tree, building and the full height grid', () => {
     assert.ok(Math.abs(w.trees[o] - t.x) < 1e-3 && Math.abs(w.trees[o + 2] - t.z) < 1e-3);
     assert.equal(TREE_KINDS[w.trees[o + 5]], t.kind);
   }
+  assert.equal(w.nav.length, ref.nodeCount * 9);
+  assert.equal(w.nav[777 * 4 + 1], ref.edges[777 * 4 + 1]);
+  assert.equal(w.meta.nav.links.length, ref.links.size);
   const b = ref.buildings[5], e = w.meta.buildings[5];
   assert.equal(e.x, b.x - HALF); assert.equal(e.w, b.w);
   // a world point reads the same height from the export as from the game's own lookup

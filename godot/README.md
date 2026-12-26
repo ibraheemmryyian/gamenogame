@@ -2,7 +2,7 @@
 
 This draws the **whole z1 map at once**: all 18,333 trees, all buildings, cars and rocks, out to the edge of the 1.5 km map. Nothing is capped and nothing is cut off by distance. The browser build draws only the nearest 620 trees.
 
-The world is the game's own: `tools/export-world.mjs` generates it from the same seed the server uses and writes it to `godot/world/`. The trees, buildings and cars are simple stand-in shapes for now, so judge the view distance and smoothness, not the art.
+The world is the game's own: `tools/export-world.mjs` generates it from the same seed the server uses and writes it to `godot/data/world/`. The trees, buildings and cars are simple stand-in shapes for now, so judge the view distance and smoothness, not the art.
 
 ![Whole map from the north-west hills](../docs/img/godot-prototype-whole-map.png)
 
@@ -18,4 +18,8 @@ Controls: click to grab the mouse, WASD to move, Shift for speed, E/Q to go up a
 
 ## Regenerate the world
 
-`node tools/export-world.mjs [seed]` rewrites `godot/world/`. Run it after a worldgen change (a bigger map, a new downtown) and the prototype picks it up.
+`node tools/export-world.mjs [seed]` rewrites `godot/data/world/`. Run it after a worldgen change (a bigger map, a new downtown) and the prototype picks it up.
+
+## Connect to the game server
+
+Start the server in the repository root with `npm start`, then run the Godot project. It connects to `ws://localhost:3000/ws`. For another server, pass `-- server=ws://host:3000/ws name=YourName` on the command line. How the project is organised: `docs/godot/CONVENTIONS.md`.
