@@ -1,0 +1,109 @@
+// The local player. Movement, the two cameras and the weapons are the plain C++ in Rules/ (checked against the
+// web client); this pawn feeds it the keys and the server's messages, sends what it decides, and draws
+// placeholders. Keys are the web game's (Config/DefaultInput.ini).
+#pragma once
+#include "CoreMinimal.h"
+#include "Core/Z1PlayerPawnBase.h"
+#include "Rules/Z1Play.h"
+#include "Rules/Z1ViewPose.h"
+#include "Z1PlayerPawn.generated.h"
+
+class SZ1HitMarker;
+class UCameraComponent;
+class UInputComponent;
+class USceneComponent;
+class UStaticMeshComponent;
+class UZ1GameSubsystem;
+class UZ1HeldItemComponent;
+class FJsonObject;
+
+UCLASS()
+class AZ1PlayerPawn : public AZ1PlayerPawnBase
+{
+	GENERATED_BODY()
+
+public:
+	AZ1PlayerPawn();
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void PossessedBy(AController* NewController) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+
+	virtual FVector GetGamePos() const override;
+	virtual void SetGamePos(const FVector& GamePos) override;
+	virtual double GetGameYaw() const override;
+	virtual double GetGamePitch() const override;
+	virtual FString GetHeldItem() const override;
+	virtual bool IsAiming() const override;
+	virtual int32 GetAmmo() const override;
+	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const override;
+
+	/** filled by AZ1PlayerActors: the people and zombies a shot or a blow can land on, in game space */
+	TFunction<void(std::vector<z1::player::Target>&)> BodiesProvider;
+
+	UPROPERTY(EditAnywhere, Category = "Z1") float Fov = 70.f; // vertical, as on the web
+	UPROPERTY(EditAnywhere, Category = "Z1") float Sensitivity = 1.f;
+
+private:
+	UPROPERTY(VisibleAnywhere, Category = "Z1") TObjectPtr<UCameraComponent> Camera;
+	/** the placeholder third-person body */
+	UPROPERTY() TObjectPtr<USceneComponent> Body;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Torso;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Head;
+	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> BodyItem;
+	/** first person: hands drawn from the camera, at half size and half distance so walls never cut through them */
+	UPROPERTY() TObjectPtr<USceneComponent> Hands;
+	UPROPERTY() TObjectPtr<USceneComponent> Grip;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmRight;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmLeft;
+	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> ViewItem;
+
+	TUniquePtr<z1::player::IWorld> World;
+	TUniquePtr<z1::player::Play> Play;
+	z1::player::ViewModelRules View;
+	TSharedPtr<SZ1HitMarker> Marker;
+	double HitAt = -9;
+	bool bHitStrong = false;
+	bool bJoinedOnce = false;
+	bool bFirePressed = false;
+	float MoveForward = 0.f;
+	float MoveRight = 0.f;
+
+	UZ1GameSubsystem* Game() const;
+	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
+	z1::player::YouMsg ReadYou(const FJsonObject& You) const;
+	/** the game's yaw and pitch live in the controller's rotation, so mouse and gamepad both turn us */
+	void ReadLook();
+	void WriteLook();
+	void Draw(double DeltaSeconds);
+	void DrawHands(double DeltaSeconds, const FString& Item);
+	void Drain();
+	void Sound(const TCHAR* Name, const FVector& GamePos);
+	static void Reach(UStaticMeshComponent* Arm, const FVector& From, const FVector& To);
+
+	void AxisForward(float Value) { MoveForward = Value; }
+	void AxisRight(float Value) { MoveRight = Value; }
+	void AxisTurn(float Value);
+	void AxisLookUp(float Value);
+	void OnFire() { bFirePressed = true; }
+	void OnJump();
+	void OnCrouch();
+	void OnView();
+	void OnShoulder();
+	void OnReload();
+	void OnFireMode();
+	void OnLight();
+	void OnEmptyHands();
+	void OnSlotNext();
+	void OnSlotPrev();
+	void OnSlot1();
+	void OnSlot2();
+	void OnSlot3();
+	void OnSlot4();
+	void OnSlot5();
+	void OnSlot6();
+	void OnInteractDown();
+	void OnInteractUp();
+};

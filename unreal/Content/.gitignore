@@ -1,0 +1,10 @@
+# This repository is public. Fab, Megascans and bought packs may not be shared as files (they may only go in a
+# private repository), so nothing under Content/ is committed except the game's own data and Z1/Open/
+# (CC0 or our own). See docs/unreal/ASSETS.md.
+*
+!.gitignore
+!Data/
+!Data/**
+!Z1/
+!Z1/Open/
+!Z1/Open/**

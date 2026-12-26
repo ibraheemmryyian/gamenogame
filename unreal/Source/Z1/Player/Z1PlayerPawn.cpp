@@ -1,0 +1,482 @@
+#include "Z1PlayerPawn.h"
+#include "Camera/CameraComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Core/Z1Art.h"
+#include "Core/Z1Coords.h"
+#include "Core/Z1GameSubsystem.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Rules/Z1RulesWorld.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Weapons/Z1HeldItemComponent.h"
+#include "Weapons/Z1HitMarker.h"
+
+namespace
+{
+	/** camera space of the web client (x right, y up, z towards you, metres) to the camera component's (cm) */
+	FVector Z1FromViewSpace(const z1::player::Vec3& V) { return FVector(-V.z, V.x, V.y) * 100.0; }
+	/** the web client's x-up, y-left, z-roll rotation in YXZ order; mirroring into Unreal's axes flips each angle */
+	FQuat Z1FromViewRotation(const z1::player::Vec3& R)
+	{
+		return FQuat(FVector::UpVector, -R.y) * FQuat(FVector::RightVector, -R.x) * FQuat(FVector::ForwardVector, R.z);
+	}
+	FVector Z1Game(const z1::player::Vec3& V) { return FVector(V.x, V.y, V.z); }
+}
+
+AZ1PlayerPawn::AZ1PlayerPawn()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Feet"));
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(RootComponent);
+	Camera->SetUsingAbsoluteLocation(true);
+	Camera->SetUsingAbsoluteRotation(true);
+	Camera->bUsePawnControlRotation = false;
+
+	Body = CreateDefaultSubobject<USceneComponent>(TEXT("Body"));
+	Body->SetupAttachment(RootComponent);
+	BodyItem = CreateDefaultSubobject<UZ1HeldItemComponent>(TEXT("BodyItem"));
+	BodyItem->SetupAttachment(Body);
+	BodyItem->SetRelativeLocation(FVector(30, 22, 120));
+
+	Hands = CreateDefaultSubobject<USceneComponent>(TEXT("Hands"));
+	Hands->SetupAttachment(Camera);
+	Hands->SetRelativeScale3D(FVector(0.5));
+	Grip = CreateDefaultSubobject<USceneComponent>(TEXT("Grip"));
+	Grip->SetupAttachment(Hands);
+	ViewItem = CreateDefaultSubobject<UZ1HeldItemComponent>(TEXT("ViewItem"));
+	ViewItem->SetupAttachment(Grip);
+	ViewItem->bHideStock = true;
+	ViewItem->bCastShadows = false;
+
+	Torso = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Torso"));
+	Torso->SetupAttachment(Body);
+	Head = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Head"));
+	Head->SetupAttachment(Body);
+	ArmRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ArmRight"));
+	ArmRight->SetupAttachment(Hands);
+	ArmLeft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ArmLeft"));
+	ArmLeft->SetupAttachment(Hands);
+	for (UStaticMeshComponent* Part : { Torso.Get(), Head.Get(), ArmRight.Get(), ArmLeft.Get() }) Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+UZ1GameSubsystem* AZ1PlayerPawn::Game() const { return UZ1GameSubsystem::Get(this); }
+
+void AZ1PlayerPawn::BeginPlay()
+{
+	Super::BeginPlay(); // registers this as Game.LocalPlayer
+
+	Torso->SetStaticMesh(Z1Art::Cylinder());
+	Torso->SetRelativeLocation(FVector(0, 0, 75));
+	Torso->SetRelativeScale3D(FVector(0.4, 0.5, 1.5));
+	Torso->SetMaterial(0, Z1Art::Color(Torso, FLinearColor(0.05f, 0.07f, 0.04f)));
+	Head->SetStaticMesh(Z1Art::Sphere());
+	Head->SetRelativeLocation(FVector(0, 0, 163));
+	Head->SetRelativeScale3D(FVector(0.24));
+	Head->SetMaterial(0, Z1Art::Color(Head, FLinearColor(0.33f, 0.18f, 0.12f)));
+	ArmRight->SetStaticMesh(Z1Art::Cube());
+	ArmLeft->SetStaticMesh(Z1Art::Cube());
+	ArmRight->SetCastShadow(false);
+	ArmLeft->SetCastShadow(false);
+	ArmRight->SetMaterial(0, Z1Art::Color(ArmRight, FLinearColor(0.035f, 0.036f, 0.028f)));
+	ArmLeft->SetMaterial(0, Z1Art::Color(ArmLeft, FLinearColor(0.035f, 0.036f, 0.028f)));
+
+	UZ1GameSubsystem* State = Game();
+	if (!State || !State->IsWorldLoaded()) return; // the subsystem has already logged why: without the map there is nothing to walk on
+
+	World = MakeUnique<z1::player::RulesWorld>(State->Rules());
+	Play = MakeUnique<z1::player::Play>(World.Get());
+	Play->random = []() { return static_cast<double>(FMath::FRand()) * 0.999999; };
+	// axe on timber and the hammer belong to other folders
+	Play->strikeTimber = [this]() { return Game()->Melee(GetHeldItem()); };
+	Play->hammerBlow = [this]() { return Game()->Melee(GetHeldItem()); };
+	const FVector At = Z1Coords::ToGame(GetActorLocation());
+	Play->motor.Place(At.X, At.Y, At.Z);
+	State->OnMessage.AddUObject(this, &AZ1PlayerPawn::HandleMessage);
+
+	if (GEngine && GEngine->GameViewport)
+	{
+		Marker = SNew(SZ1HitMarker);
+		GEngine->GameViewport->AddViewportWidgetContent(Marker.ToSharedRef(), 15);
+	}
+}
+
+void AZ1PlayerPawn::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (UZ1GameSubsystem* State = Game()) State->OnMessage.RemoveAll(this);
+	if (Marker.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Marker.ToSharedRef());
+	Marker.Reset();
+	Super::EndPlay(Reason);
+}
+
+void AZ1PlayerPawn::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+	if (APlayerController* PC = Cast<APlayerController>(NewController))
+	{
+		AddTickPrerequisiteActor(PC); // look and keys are read after the controller has processed them
+		PC->SetInputMode(FInputModeGameOnly());
+		PC->bShowMouseCursor = false;
+	}
+}
+
+void AZ1PlayerPawn::SetupPlayerInputComponent(UInputComponent* Input)
+{
+	Super::SetupPlayerInputComponent(Input);
+	Input->BindAxis(TEXT("MoveForward"), this, &AZ1PlayerPawn::AxisForward);
+	Input->BindAxis(TEXT("MoveRight"), this, &AZ1PlayerPawn::AxisRight);
+	Input->BindAxis(TEXT("Turn"), this, &AZ1PlayerPawn::AxisTurn);
+	Input->BindAxis(TEXT("LookUp"), this, &AZ1PlayerPawn::AxisLookUp);
+	Input->BindAction(TEXT("Fire"), IE_Pressed, this, &AZ1PlayerPawn::OnFire);
+	Input->BindAction(TEXT("Jump"), IE_Pressed, this, &AZ1PlayerPawn::OnJump);
+	Input->BindAction(TEXT("Crouch"), IE_Pressed, this, &AZ1PlayerPawn::OnCrouch);
+	Input->BindAction(TEXT("View"), IE_Pressed, this, &AZ1PlayerPawn::OnView);
+	Input->BindAction(TEXT("Shoulder"), IE_Pressed, this, &AZ1PlayerPawn::OnShoulder);
+	Input->BindAction(TEXT("Reload"), IE_Pressed, this, &AZ1PlayerPawn::OnReload);
+	Input->BindAction(TEXT("FireMode"), IE_Pressed, this, &AZ1PlayerPawn::OnFireMode);
+	Input->BindAction(TEXT("Light"), IE_Pressed, this, &AZ1PlayerPawn::OnLight);
+	Input->BindAction(TEXT("Hands"), IE_Pressed, this, &AZ1PlayerPawn::OnEmptyHands);
+	Input->BindAction(TEXT("SlotNext"), IE_Pressed, this, &AZ1PlayerPawn::OnSlotNext);
+	Input->BindAction(TEXT("SlotPrev"), IE_Pressed, this, &AZ1PlayerPawn::OnSlotPrev);
+	Input->BindAction(TEXT("Slot1"), IE_Pressed, this, &AZ1PlayerPawn::OnSlot1);
+	Input->BindAction(TEXT("Slot2"), IE_Pressed, this, &AZ1PlayerPawn::OnSlot2);
+	Input->BindAction(TEXT("Slot3"), IE_Pressed, this, &AZ1PlayerPawn::OnSlot3);
+	Input->BindAction(TEXT("Slot4"), IE_Pressed, this, &AZ1PlayerPawn::OnSlot4);
+	Input->BindAction(TEXT("Slot5"), IE_Pressed, this, &AZ1PlayerPawn::OnSlot5);
+	Input->BindAction(TEXT("Slot6"), IE_Pressed, this, &AZ1PlayerPawn::OnSlot6);
+	Input->BindAction(TEXT("Interact"), IE_Pressed, this, &AZ1PlayerPawn::OnInteractDown);
+	Input->BindAction(TEXT("Interact"), IE_Released, this, &AZ1PlayerPawn::OnInteractUp);
+}
+
+// mouse look, slowed while aiming; the controller turns, we read the result every frame
+void AZ1PlayerPawn::AxisTurn(float Value)
+{
+	const float Aim = Play.IsValid() ? static_cast<float>(Play->motor.aimT) : 0.f;
+	AddControllerYawInput(Value * Sensitivity * (1.f - 0.45f * Aim));
+}
+void AZ1PlayerPawn::AxisLookUp(float Value)
+{
+	const float Aim = Play.IsValid() ? static_cast<float>(Play->motor.aimT) : 0.f;
+	AddControllerPitchInput(Value * Sensitivity * (1.f - 0.45f * Aim));
+}
+
+void AZ1PlayerPawn::OnJump() { if (Play.IsValid()) Play->Jump(); }
+void AZ1PlayerPawn::OnCrouch() { if (Play.IsValid()) Play->ToggleCrouch(); }
+void AZ1PlayerPawn::OnView() { if (Play.IsValid()) Play->ToggleView(); }
+void AZ1PlayerPawn::OnShoulder() { if (Play.IsValid()) Play->SwapShoulder(); }
+void AZ1PlayerPawn::OnReload() { if (Play.IsValid()) Play->Reload(); }
+void AZ1PlayerPawn::OnFireMode() { if (Play.IsValid()) Play->ToggleFireMode(); }
+void AZ1PlayerPawn::OnLight() { if (Play.IsValid()) Play->ToggleLight(); }
+void AZ1PlayerPawn::OnEmptyHands() { if (Play.IsValid()) Play->EmptyHands(); }
+void AZ1PlayerPawn::OnSlotNext() { if (Play.IsValid()) Play->Wheel(1); }
+void AZ1PlayerPawn::OnSlotPrev() { if (Play.IsValid()) Play->Wheel(-1); }
+void AZ1PlayerPawn::OnSlot1() { if (Play.IsValid()) Play->Equip(0); }
+void AZ1PlayerPawn::OnSlot2() { if (Play.IsValid()) Play->Equip(1); }
+void AZ1PlayerPawn::OnSlot3() { if (Play.IsValid()) Play->Equip(2); }
+void AZ1PlayerPawn::OnSlot4() { if (Play.IsValid()) Play->Equip(3); }
+void AZ1PlayerPawn::OnSlot5() { if (Play.IsValid()) Play->Equip(4); }
+void AZ1PlayerPawn::OnSlot6() { if (Play.IsValid()) Play->Equip(5); }
+void AZ1PlayerPawn::OnInteractDown() { if (UZ1GameSubsystem* State = Game()) State->Interact(true); }
+void AZ1PlayerPawn::OnInteractUp() { if (UZ1GameSubsystem* State = Game()) State->Interact(false); }
+
+void AZ1PlayerPawn::ReadLook()
+{
+	if (!GetController()) return;
+	const FRotator Look = GetControlRotation();
+	Play->motor.yaw = Z1Coords::YawToGame(Look.Yaw);
+	Play->motor.pitch = FMath::Clamp(FMath::DegreesToRadians(FRotator::NormalizeAxis(Look.Pitch)), -1.35, 1.3);
+}
+
+void AZ1PlayerPawn::WriteLook()
+{
+	if (AController* Driver = GetController()) Driver->SetControlRotation(Z1Coords::Rot(Play->motor.yaw, Play->motor.pitch));
+}
+
+FVector AZ1PlayerPawn::GetGamePos() const
+{
+	return Play.IsValid() ? FVector(Play->motor.body.x, Play->motor.body.y, Play->motor.body.z) : Super::GetGamePos();
+}
+
+void AZ1PlayerPawn::SetGamePos(const FVector& GamePos)
+{
+	Super::SetGamePos(GamePos);
+	if (Play.IsValid()) Play->motor.Place(GamePos.X, GamePos.Y, GamePos.Z);
+}
+
+double AZ1PlayerPawn::GetGameYaw() const { return Play.IsValid() ? Play->motor.yaw : Super::GetGameYaw(); }
+double AZ1PlayerPawn::GetGamePitch() const { return Play.IsValid() ? Play->motor.pitch : Super::GetGamePitch(); }
+FString AZ1PlayerPawn::GetHeldItem() const { return Play.IsValid() ? FString(UTF8_TO_TCHAR(Play->hands.item.c_str())) : FString(); }
+bool AZ1PlayerPawn::IsAiming() const { return Play.IsValid() && Play->motor.aim; }
+int32 AZ1PlayerPawn::GetAmmo() const { return Play.IsValid() ? Play->ammo : 0; }
+
+bool AZ1PlayerPawn::GetViewRay(FVector& OutStart, FVector& OutDir) const
+{
+	if (!Play.IsValid()) return false;
+	OutStart = Z1Game(Play->cam.pos);
+	OutDir = Z1Game(Play->cam.dir);
+	return true;
+}
+
+void AZ1PlayerPawn::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!Play.IsValid()) return;
+	const double Delta = FMath::Min(static_cast<double>(DeltaSeconds), 0.25);
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	Play->fov = Fov;
+	ReadLook();
+
+	z1::player::PlayInput Input;
+	Input.active = PC && !PC->bShowMouseCursor;
+	if (Input.active)
+	{
+		Input.mx = MoveRight;
+		Input.mz = MoveForward;
+		Input.sprint = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
+		Input.aim = PC->IsInputKeyDown(EKeys::RightMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
+		Input.fire = PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_RightTrigger);
+		Input.pressed = bFirePressed;
+	}
+	bFirePressed = false;
+
+	std::vector<z1::player::Target> Bodies;
+	if (BodiesProvider) BodiesProvider(Bodies);
+	Play->Frame(Delta, Input, Bodies);
+	WriteLook(); // recoil moved the aim
+	Draw(Delta);
+	Drain();
+}
+
+void AZ1PlayerPawn::Sound(const TCHAR* Name, const FVector& GamePos)
+{
+	if (UZ1GameSubsystem* State = Game()) State->OnLocalSound.Broadcast(FString(Name), GamePos);
+}
+
+// what the rules decided this frame: messages for the server, then noises and effects
+void AZ1PlayerPawn::Drain()
+{
+	UZ1GameSubsystem* State = Game();
+	for (const z1::player::OutMsg& Out : Play->out)
+	{
+		TSharedPtr<FJsonObject> Message;
+		if (State && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(UTF8_TO_TCHAR(Out.json.c_str()))), Message) && Message.IsValid())
+			State->Send(FString(UTF8_TO_TCHAR(Out.type.c_str())), Message);
+	}
+	Play->out.clear();
+
+	const FVector At = GetGamePos();
+	for (const z1::player::Feedback& Event : Play->feedback)
+	{
+		const std::string& Id = Event.item;
+		const z1::player::ItemDef* Def = Id.empty() ? nullptr : z1::player::FindItem(Id);
+		switch (Event.kind)
+		{
+		case z1::player::Feedback::Step:
+			Sound(World->IsIndoor(Play->motor.body.node) ? TEXT("step_wood") : TEXT("step_dirt"), At);
+			break;
+		case z1::player::Feedback::Land: Sound(TEXT("land"), At); break;
+		case z1::player::Feedback::Jumped: Sound(TEXT("loot"), At); break;
+		case z1::player::Feedback::Vaulted: Sound(TEXT("vault"), At); break;
+		case z1::player::Feedback::Dry:
+		case z1::player::Feedback::Jam: Sound(TEXT("dry"), At); break;
+		case z1::player::Feedback::ReloadStarted: Sound(TEXT("reload"), At); break;
+		case z1::player::Feedback::Thrown: Sound(Id == "grenade" ? TEXT("pin") : TEXT("swing_mid"), At); break;
+		case z1::player::Feedback::Swung:
+		{
+			const bool bHeavy = Def && Def->Is("melee") && Def->rate >= 0.9;
+			const bool bLight = !Def || !Def->Is("melee") || Def->reach < 1.8;
+			Sound(bHeavy ? TEXT("swing_heavy") : bLight ? TEXT("swing_light") : TEXT("swing_mid"), At);
+			break;
+		}
+		case z1::player::Feedback::UseStarted:
+			Sound(Def && Def->Is("drink") ? TEXT("drink") : Def && Def->Is("food") ? TEXT("eat") : TEXT("bandage"), At);
+			break;
+		case z1::player::Feedback::Shot:
+		{
+			if (Def)
+			{
+				FString Noise = UTF8_TO_TCHAR(Def->noise);
+				if (Event.suppressed) Noise += TEXT("_suppressed");
+				Sound(*Noise, At);
+			}
+			// placeholder tracer until there are real effects (debug lines are not drawn in Shipping builds)
+			const UZ1HeldItemComponent* Item = Play->cam.firstPerson ? ViewItem.Get() : BodyItem.Get();
+			DrawDebugLine(GetWorld(), Item->MuzzleLocation(), Z1Coords::ToUE(Z1Game(Event.to)), FColor(255, 214, 140), false, 0.06f, 0, 0.6f);
+			break;
+		}
+		case z1::player::Feedback::HitMark:
+			HitAt = Play->t;
+			bHitStrong = Event.head || Event.kill;
+			View.Hit(Event.melee ? 1.0 : 0.25);
+			Sound(Event.kill ? TEXT("hit_kill") : TEXT("hit_tick"), At);
+			if (Event.melee) Sound(TEXT("smack"), At);
+			break;
+		case z1::player::Feedback::Hurt: Sound(TEXT("hurt"), At); break;
+		case z1::player::Feedback::Notice:
+			if (State) State->OnToast.Broadcast(FString(UTF8_TO_TCHAR(Event.text.c_str())), FString(TEXT("warn")));
+			break;
+		default: break;
+		}
+	}
+	Play->feedback.clear();
+}
+
+void AZ1PlayerPawn::Draw(double DeltaSeconds)
+{
+	const z1::player::CameraOut& Cam = Play->cam;
+	const z1::player::Motor& Motor = Play->motor;
+	Camera->SetWorldLocationAndRotation(Z1Coords::ToUE(Z1Game(Cam.pos)), Z1Coords::Rot(Cam.yaw, Cam.pitch));
+	// the game's fov is vertical (three.js); Unreal's is horizontal
+	float Aspect = 16.f / 9.f;
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		int32 Width = 0, Height = 0;
+		PC->GetViewportSize(Width, Height);
+		if (Width > 0 && Height > 0) Aspect = static_cast<float>(Width) / static_cast<float>(Height);
+	}
+	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(static_cast<float>(Cam.fov)) * 0.5f) * Aspect)));
+
+	SetActorLocationAndRotation(Z1Coords::ToUE(Z1Game(Cam.body)), FRotator(0.0, Z1Coords::YawToUE(Motor.yaw), 0.0));
+	const FString Item = Play->handsBusy ? FString() : GetHeldItem();
+	const bool bFirst = Cam.firstPerson && !Play->dead && !Play->handsBusy;
+	Body->SetRelativeScale3D(FVector(1.0, 1.0, Motor.crouch ? 0.72 : 1.0));
+	BodyItem->SetItem(Item);
+	BodyItem->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(Motor.pitch), 0.0, 0.0));
+	Body->SetVisibility(!Cam.firstPerson, true);
+
+	Hands->SetVisibility(bFirst, true);
+	if (bFirst) DrawHands(DeltaSeconds, Item);
+	else View.Hide();
+
+	if (Marker.IsValid())
+	{
+		Marker->bShowMark = !Play->dead && Play->t - HitAt < (bHitStrong ? 0.35 : 0.18);
+		Marker->bMarkStrong = bHitStrong;
+	}
+}
+
+void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
+{
+	const z1::player::Motor& Motor = Play->motor;
+	const z1::player::Hands& Held = Play->hands;
+	const z1::player::ItemDef* Def = Held.Def();
+	ViewItem->SetItem(Item);
+	View.top = FMath::Max(0.02, ViewItem->TopMetres());
+	View.tip = FMath::Max(0.05, ViewItem->TipMetres());
+
+	z1::player::ViewState Now;
+	Now.item = TCHAR_TO_UTF8(*Item);
+	Now.t = Play->t;
+	Now.yaw = Play->cam.yaw;
+	Now.pitch = Play->cam.pitch;
+	Now.aim = Motor.aimT;
+	Now.run = Motor.moveState == z1::Mv::RUN && !Motor.aim ? 1 : 0;
+	Now.bob = Motor.bobA;
+	Now.bobPh = Motor.bobPh;
+	Now.shotAt = Play->shotAt;
+	Now.swingAt = Play->swingAt;
+	Now.swingDur = Play->swingDur;
+	Now.reload = Held.reloadT > 0 && Def && Def->reload > 0 ? 1 - Held.reloadT / Def->reload : -1;
+	Now.use = Play->busy.active && Play->busy.anim == z1::Anim::USE ? Play->busy.t / Play->busy.dur : Held.useT > 0 ? Held.useT / Held.UseTime() : 0;
+	Now.block = Play->WallAhead();
+	const z1::player::ViewPose Pose = View.Update(DeltaSeconds, Now);
+
+	const FTransform GripAt(Z1FromViewRotation(Pose.r), Z1FromViewSpace(Pose.p));
+	Grip->SetRelativeTransform(GripAt);
+
+	// forearms run from below the picture to the hands; the left hand goes where the item needs it
+	const bool bTwo = Pose.kind == z1::player::PoseKind::Long || Pose.kind == z1::player::PoseKind::Short;
+	const bool bFist = Pose.kind == z1::player::PoseKind::Fist;
+	auto OnItem = [&GripAt](const z1::player::Vec3& Local) { return GripAt.TransformPosition(Z1FromViewSpace(Local)); };
+	Reach(ArmRight, Z1FromViewSpace({ .3, -.55, .12 }), OnItem({ 0, -.01, .02 }));
+	ArmLeft->SetVisibility(bTwo || bFist);
+	if (bTwo || bFist)
+	{
+		const FVector To = bFist ? Z1FromViewSpace(Pose.fistL)
+			: OnItem(Pose.kind == z1::player::PoseKind::Long ? z1::player::Vec3{ -.012, -.02, -FMath::Min(.32, View.tip * .55) } : z1::player::Vec3{ -.035, -.045, .01 });
+		Reach(ArmLeft, Z1FromViewSpace({ -.26, -.6, .15 }), To);
+	}
+}
+
+void AZ1PlayerPawn::Reach(UStaticMeshComponent* Arm, const FVector& From, const FVector& To)
+{
+	const FVector Delta = To - From;
+	const double Length = FMath::Max(5.0, Delta.Size() - 1.0);
+	const FQuat Rotation = FQuat::FindBetweenNormals(FVector::UpVector, Delta.GetSafeNormal());
+	Arm->SetRelativeLocationAndRotation(From + Rotation.RotateVector(FVector::UpVector) * (Length * 0.5), Rotation);
+	Arm->SetRelativeScale3D(FVector(0.08, 0.08, Length / 100.0));
+}
+
+z1::player::YouMsg AZ1PlayerPawn::ReadYou(const FJsonObject& You) const
+{
+	z1::player::YouMsg Out;
+	double Number = 0;
+	const TArray<TSharedPtr<FJsonValue>>* Slots = nullptr;
+	if (You.TryGetArrayField(TEXT("inv"), Slots))
+	{
+		Out.hasInv = true;
+		for (const TSharedPtr<FJsonValue>& Value : *Slots)
+		{
+			z1::player::Slot Slot;
+			const TArray<TSharedPtr<FJsonValue>>* Parts = nullptr;
+			if (Value.IsValid() && Value->TryGetArray(Parts) && Parts->Num() > 1)
+			{
+				Slot.id = TCHAR_TO_UTF8(*(*Parts)[0]->AsString());
+				Slot.count = static_cast<int>((*Parts)[1]->AsNumber());
+				const TSharedPtr<FJsonObject>* Meta = nullptr;
+				if (Parts->Num() > 2 && (*Parts)[2].IsValid() && (*Parts)[2]->TryGetObject(Meta))
+				{
+					if ((*Meta)->TryGetNumberField(TEXT("mag"), Number)) Slot.meta.mag = static_cast<int>(Number);
+					if ((*Meta)->TryGetNumberField(TEXT("cond"), Number)) Slot.meta.cond = Number;
+					Slot.meta.sup = (*Meta)->HasField(TEXT("sup"));
+					Slot.meta.ext = (*Meta)->HasField(TEXT("ext"));
+				}
+			}
+			Out.inv.push_back(Slot);
+		}
+	}
+	if (You.TryGetNumberField(TEXT("slot"), Number)) { Out.hasSlot = true; Out.slot = static_cast<int>(Number); }
+	if (You.TryGetNumberField(TEXT("ammo"), Number)) { Out.hasAmmo = true; Out.ammo = static_cast<int>(Number); }
+	if (You.TryGetNumberField(TEXT("reserve"), Number)) { Out.hasReserve = true; Out.reserve = static_cast<int>(Number); }
+	if (You.TryGetNumberField(TEXT("stamina"), Number)) { Out.hasStamina = true; Out.stamina = Number; }
+	if (You.TryGetNumberField(TEXT("weight"), Number)) { Out.hasWeight = true; Out.weight = Number; }
+	if (You.TryGetNumberField(TEXT("hp"), Number)) { Out.hasHp = true; Out.hp = Number; }
+	return Out;
+}
+
+void AZ1PlayerPawn::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message)
+{
+	if (!Play.IsValid() || !Message.IsValid()) return;
+	const FJsonObject& M = *Message;
+	auto Num = [](const FJsonObject& From, const TCHAR* Name) { double Value = 0; From.TryGetNumberField(Name, Value); return Value; };
+	auto Flag = [](const FJsonObject& From, const TCHAR* Name) { bool Value = false; From.TryGetBoolField(Name, Value); return Value; };
+	const TSharedPtr<FJsonObject>* You = nullptr;
+
+	if (Type == TEXT("you")) Play->OnYou(ReadYou(M), false);
+	else if (Type == TEXT("pos")) Play->OnPos(Num(M, TEXT("x")), Num(M, TEXT("y")), Num(M, TEXT("z")));
+	else if (Type == TEXT("hurt")) Play->OnHurt(Num(M, TEXT("dmg")), Num(M, TEXT("dx")), Num(M, TEXT("dz")));
+	else if (Type == TEXT("hitmark")) Play->OnHitMark(Flag(M, TEXT("head")), Flag(M, TEXT("kill")), Flag(M, TEXT("melee")));
+	else if (Type == TEXT("dead")) Play->OnDead();
+	else if ((Type == TEXT("welcome") || Type == TEXT("spawned")) && M.TryGetObjectField(TEXT("you"), You))
+	{
+		const FJsonObject& Y = **You;
+		double Yaw = 0;
+		// a reconnect keeps the way we were facing, as the web client does
+		const bool bFace = Y.TryGetNumberField(TEXT("yaw"), Yaw) && (Type == TEXT("spawned") || !bJoinedOnce);
+		if (Y.HasField(TEXT("x"))) Play->OnSpawn(ReadYou(Y), Num(Y, TEXT("x")), Num(Y, TEXT("y")), Num(Y, TEXT("z")), bFace, Yaw);
+		else Play->OnYou(ReadYou(Y), true);
+		if (bFace) WriteLook();
+		bJoinedOnce = true;
+		bool bAlive = true;
+		if (Y.TryGetBoolField(TEXT("alive"), bAlive) && !bAlive) Play->OnDead();
+	}
+}

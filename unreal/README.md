@@ -11,7 +11,7 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 3. Start the server in the repository folder: `npm install` (first time) then `npm start`.
 4. Double-click `unreal/Z1.uproject`. Say **Yes** when it offers to rebuild the `Z1` module. The first build takes a while.
 5. If it only says the module could not be compiled: right-click `Z1.uproject`, choose **Generate Visual Studio project files**, open the `.sln`, build **Development Editor / Win64**, and send the first error from the Output window.
-6. In the editor press **Play**. The map is empty until then: everything is spawned from C++.
+6. In the editor press **Play**. The map is empty until then: everything is spawned from C++. In the editor Esc stops the game, so press **P** for the menu.
 
 To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server. Or write `unreal/z1.cfg` with `server=ws://...` and `name=...` lines. F3 shows frame rate and frame time; a gamepad works (the right stick turns the camera).
 
@@ -24,6 +24,9 @@ Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `c
 | `Source/Z1/Core`, `Net`, `World`, `Config/`, `Z1.Build.cs`, `Z1.uproject`, `tools/unreal-export.mjs`, `tools/export-world.mjs`, `Content/Data/` (top level and `world/`) | lead | session state, server link, map rules, terrain, trees, buildings, sky |
 | `Source/Z1/Player` | player task | the local pawn (movement and prediction, cameras, first person), combat and weapons, **other players and NPCs** (`Net.OnActors`) |
 | `Source/Z1/Building`, `Vehicles`, `Loot` | building task | blueprints and structures, timber (`z1::TimberHook`), cars, loot on the ground, corpses |
+| `Source/Z1/Graphics` (new), and the sky, sun, fog and foliage now in `World/Z1WorldActor.cpp` | graphics task | lighting, sky, weather, foliage. Tell the lead before changing other parts of `World` |
+| `Source/Z1/Events` (new) | the "everything left" task | world events, server joining, gaps nobody else has |
+| `docs/unreal/ASSETS.md`, `unreal/Content/Z1/`, `CREDITS-assets.md` | assets task | art. The repository is public: only CC0 or our own files may be committed |
 | `Source/Z1/Zombies`, `UI`, `Audio` | zombies task | the horde (`Net.OnZombies`, `OnSwarm`), HUD, menus, map, chat, all sound |
 
 ## How the folders meet

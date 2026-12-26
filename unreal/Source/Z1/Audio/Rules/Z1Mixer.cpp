@@ -1,0 +1,430 @@
+#include "Z1Mixer.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace z1::audio
+{
+namespace detail
+{
+	constexpr float SpeedOfSound = 343.f;
+	constexpr float Tau = 6.28318530718f;
+	constexpr int Alert = 2, Chase = 3, Attack = 4, DeadState = 9, Runner = 1, Crawler = 2;
+
+	float Dist(const Vec3& A, const Vec3& B) { return std::sqrt((A.X - B.X) * (A.X - B.X) + (A.Y - B.Y) * (A.Y - B.Y) + (A.Z - B.Z) * (A.Z - B.Z)); }
+	float Flat(const Vec3& A, const Vec3& B) { return std::hypot(A.X - B.X, A.Z - B.Z); }
+	float Sat(float V, float K) { return 1.f - std::exp(-V / K); }
+	bool In(const std::string& K, std::initializer_list<const char*> List)
+	{
+		for (const char* S : List) if (K == S) return true;
+		return false;
+	}
+	bool IsGun(const std::string& K) { return In(K, {"pistol", "rifle", "shotgun", "pistol_suppressed", "rifle_suppressed", "bow"}); }
+	// sounds the player hears at once from prediction; the server's echo of these is ignored
+	bool IsPredicted(const std::string& K) { return IsGun(K) || In(K, {"sneak", "walk", "run", "land", "melee"}); }
+
+	float ServerLevel(const std::string& K)
+	{
+		static const std::map<std::string, float> L = {{"glass", .8f}, {"door", .4f}, {"door_bash", .8f}, {"chop", .75f}, {"tree_fall", 1.f},
+			{"hammer", .7f}, {"loot", .35f}, {"place", .5f}, {"tin_alarm", .7f}, {"body_fall", .55f}, {"melee", .35f}, {"moan", .75f}, {"scream", 1.f}, {"land", .5f}};
+		const auto F = L.find(K);
+		return F == L.end() ? .6f : F->second;
+	}
+}
+
+float TierLowPassHz(ETier Tier)
+{
+	switch (Tier)
+	{
+	case ETier::Far: return 6500;
+	case ETier::Distant: return 2600;
+	case ETier::Muffled: return 1500;
+	case ETier::Blocked: return 750;
+	default: return 0;
+	}
+}
+
+HordeSummary SummarizeHorde(const std::vector<Zombie>& Zombies, const Vec3& Ears)
+{
+	HordeSummary H;
+	Vec3 Acc;
+	for (const Zombie& Z : Zombies)
+	{
+		if (Z.State < detail::Alert || Z.State == detail::DeadState) continue;
+		const Vec3 P{Z.X, Z.Y, Z.Z};
+		const float D = detail::Dist(P, Ears);
+		++H.Awake;
+		if (D < 60) ++H.AwakeNear;
+		H.Nearest = std::min(H.Nearest, D);
+		H.Near += std::clamp(1 - D / 26, 0.f, 1.f);
+		H.Mid += std::clamp(1 - D / 80, 0.f, 1.f);
+		H.Far += std::clamp(1 - D / 240, 0.f, 1.f);
+		const float W = 1.f / (4.f + D);
+		Acc.X += P.X * W; Acc.Y += P.Y * W; Acc.Z += P.Z * W;
+		H.Weight += W;
+	}
+	if (H.Weight > 0) H.At = {Acc.X / H.Weight, Acc.Y / H.Weight, Acc.Z / H.Weight};
+	return H;
+}
+
+int VoiceToSteal(const std::vector<float>& Weights, float NewWeight)
+{
+	if (Weights.empty()) return -1;
+	const auto Low = std::min_element(Weights.begin(), Weights.end());
+	return *Low >= NewWeight ? -1 : static_cast<int>(Low - Weights.begin());
+}
+
+float Mixer::Rand()
+{
+	Random ^= Random << 13; Random ^= Random >> 17; Random ^= Random << 5;
+	return (Random >> 8) / 16777216.f;
+}
+
+void Mixer::Listener(const Vec3& Pos, const std::string& InRoom)
+{
+	Ears = Pos;
+	Indoor = !InRoom.empty();
+}
+
+Path Mixer::PathTo(const Vec3& Pos, float Radius) const
+{
+	Path P;
+	P.Distance = detail::Dist(Pos, Ears);
+	const float Reach = Radius * 1.35f + 6;
+	P.Gain = std::pow(std::clamp(1.f - P.Distance / Reach, 0.f, 1.f), 1.6f) * std::pow(1.f / (1.f + P.Distance / 60.f), 0.35f);
+	P.Tier = P.Distance < 60 ? ETier::Near : (P.Distance < 180 ? ETier::Far : ETier::Distant);
+	if (P.Distance > 1.2f && P.Gain > 0.002f)
+	{
+		P.Blocked = RayTo({Pos.X, Pos.Y + 0.3f, Pos.Z}) < 0.985f;
+		if (P.Blocked)
+		{
+			const bool There = !Room(Pos).empty();
+			const bool Across = Indoor != There;
+			P.Gain *= Across ? 0.5f : 0.68f;
+			P.Tier = Across ? ETier::Blocked : ETier::Muffled;
+		}
+	}
+	return P;
+}
+
+void Mixer::Play(const std::string& Name, const Vec3& At, float Radius, float Gain, EBus Bus, float Priority, float Delay, bool Travel, float Rate)
+{
+	if (HasSound && !HasSound(Name)) return;
+	const Path P = PathTo(At, Radius);
+	const float G = P.Gain * Gain;
+	if (G < 0.004f) return;
+	Cue C;
+	C.Name = Name; C.Positional = true; C.At = At; C.Gain = G;
+	C.Rate = Rate * Rand(0.95f, 1.05f);
+	C.Delay = Delay + (Travel && P.Distance > 12 ? P.Distance / detail::SpeedOfSound : 0.f);
+	C.Bus = Bus; C.Tier = P.Tier; C.Weight = G + Priority;
+	Cues.push_back(C);
+}
+
+void Mixer::Own(const std::string& Name, float Gain, EBus Bus, float Delay, float Pan, float Rate)
+{
+	if (HasSound && !HasSound(Name)) return;
+	Cue C;
+	C.Name = Name; C.Gain = Gain; C.Delay = Delay; C.Pan = Pan; C.Bus = Bus;
+	C.Rate = Rate * Rand(0.96f, 1.04f);
+	C.Weight = 4;   // your own body and interface are never the voice to drop
+	Cues.push_back(C);
+}
+
+void Mixer::DuckTo(float Depth, float Release) { Duck = Depth; DuckRelease = Release; DuckHold = Now + 0.12; }
+
+void Mixer::Shot(const std::string& Noise)
+{
+	const bool Quiet = Noise.find("suppressed") != std::string::npos || Noise == "bow";
+	const bool Big = Noise != "pistol" && !Quiet;
+	Own(Noise, Quiet ? 0.5f : (Big ? 1.15f : 1.f));
+	if (Quiet) { DuckTo(0.75f, 0.2f); return; }
+	const float Pan = Rand(-0.4f, 0.4f);
+	Own(Big ? "tail_big" : "tail_small", Indoor ? 0.22f : (Big ? 0.62f : 0.45f), EBus::Sfx, 0.05f, Pan);
+	DuckTo(Big ? 0.22f : 0.35f, Big ? 0.9f : 0.5f);
+}
+
+void Mixer::Ring(float Amount)
+{
+	Ringing = 0.05f * Amount;
+	Deaf = 20000.f - 18900.f * Amount;
+	Recovering = true;
+}
+
+void Mixer::StartLoop(const std::string& Key, const std::string& Name, const Vec3& At, float Radius, float Ttl, float Gain)
+{
+	auto Found = LoopMap.find(Key);
+	if (Found != LoopMap.end())
+	{
+		Found->second.Until = Now + Ttl; Found->second.At = At; Found->second.Radius = Radius;
+		return;
+	}
+	Loop L;
+	L.Name = Name; L.At = At; L.Radius = Radius; L.Gain = Gain; L.Until = Now + Ttl;
+	LoopMap.emplace(Key, L);
+}
+
+void Mixer::Sound(const ServerSound& M)
+{
+	const std::string& K = M.Kind;
+	if (M.Mine && detail::IsPredicted(K)) return;
+	if (detail::In(K, {"sneak", "walk", "run"})) return;
+	const float R = M.Radius;
+	const std::string Spot = K + ":" + std::to_string(std::lround(M.At.X)) + ":" + std::to_string(std::lround(M.At.Z));
+	// server loop sounds: seconds it lasts after the last message, level
+	if (K == "car_alarm") { StartLoop(Spot, "loop:car_alarm", M.At, R, 2.7f, 0.5f); return; }
+	if (K == "generator") { StartLoop(Spot, "loop:generator", M.At, R, 4.6f, 0.55f); return; }
+	if (K == "sawmill") { StartLoop(Spot, "loop:sawmill", M.At, R, 4.6f, 0.5f); return; }
+	if (K == "radio") { StartLoop(Spot, "loop:radio", M.At, R, 9.0f, 0.35f); return; }
+	if (K == "noisemaker") { StartLoop(Spot, "loop:noisemaker", M.At, R, 2.6f, 0.5f); return; }
+	const float D = detail::Flat(M.At, Ears);
+	if (detail::IsGun(K))
+	{
+		const float Near = std::clamp(1.f - D / 220.f, 0.12f, 1.f);
+		Play(K, M.At, R, 1.2f * Near, EBus::Sfx, 1);
+		if (K.find("suppressed") == std::string::npos && K != "bow")
+		{
+			Play(K == "pistol" ? "tail_small" : "tail_big", M.At, R * 1.3f, 0.55f + 0.5f * std::clamp(D / 150.f, 0.f, 1.f), EBus::Sfx, 1, 0.04f);
+			if (D < 60) DuckTo(0.55f, 0.4f);
+		}
+		return;
+	}
+	if (K == "explosion")
+	{
+		Play("explosion", M.At, R, 1.5f, EBus::Sfx, 2);
+		if (D < 90) DuckTo(0.15f, 1.6f);
+		if (D < 14) Ring(1.f - D / 14.f);
+		return;
+	}
+	const std::string Name = K == "moan" ? "z_idle" : (K == "scream" ? "z_scream" : K);
+	Play(Name, M.At, std::max(R, 14.f), detail::ServerLevel(K), EBus::Sfx, (K == "scream" || K == "glass") ? 0.5f : 0.f);
+}
+
+void Mixer::Step(int Move, const std::string& InSurface)
+{
+	static const float Gains[] = {0.f, 0.09f, 0.26f, 0.5f};
+	const float G = Move >= 0 && Move < 4 ? Gains[Move] : 0.2f;
+	Foot = -Foot;
+	const float Level = G * Rand(0.9f, 1.1f);
+	const float Rate = (Move == 3 ? 1.04f : 0.96f) * Rand(0.97f, 1.03f);
+	Own("step_" + Surface(InSurface), Level, EBus::Sfx, 0, Foot, Rate);
+	if (Move == 3 && ++Gear % 2 == 0) Own("gear", 0.14f, EBus::Sfx, 0.03f, Foot * 0.5f);
+}
+
+void Mixer::StepAt(float Speed, const Vec3& At, const std::string& InSurface)
+{
+	const bool Run = Speed > 4;
+	Play("step_" + Surface(InSurface), At, Run ? 16 * 1.6f : (Speed > 2 ? 7 * 1.7f : 4.f), Run ? 0.7f : 0.45f, EBus::Sfx, 0, 0, false);
+}
+
+void Mixer::Impact(const Vec3& At, const std::string& Kind)
+{
+	const std::string K = Kind.empty() ? "dirt" : Kind;
+	Play(K == "water" ? "step_water" : "impact_" + K, At, 34, K == "metal" ? 0.6f : 0.75f, EBus::Sfx, 0.3f);
+	if ((K == "hard" || K == "metal") && Rand() < 0.22f) Play("ricochet", At, 60, 0.45f, EBus::Sfx, 0, 0.02f);
+}
+
+void Mixer::Whizz(const Vec3& At) { Play("whizz", At, 20, 0.8f, EBus::Sfx, 0.5f, 0, false); }
+
+void Mixer::Shell(const std::string& Item, const Vec3& At, const std::string& InSurface)
+{
+	if (Item.empty() || Item == "bow") return;
+	const std::string S = Surface(InSurface);
+	const bool Soft = detail::In(S, {"grass", "dirt", "water"}), Shotgun = Item == "shotgun";
+	const float Delay = Shotgun ? 0.5f : 0.32f + Rand() * 0.12f;
+	Play(Shotgun ? "shell_case" : "brass", {At.X + 0.4f, At.Y + 0.05f, At.Z}, 9, Soft ? 0.12f : 0.38f, EBus::Sfx, 0, Delay, false);
+}
+
+void Mixer::Swing(float Rate, float Damage, float Reach, bool HasDamage)
+{
+	const bool Heavy = Rate >= 0.9f || Damage >= 55;
+	const bool Light = !HasDamage || Reach < 1.8f;
+	Own(Heavy ? "swing_heavy" : (Light ? "swing_light" : "swing_mid"), Heavy ? 0.5f : (Light ? 0.32f : 0.42f), EBus::Sfx, 0, 0, Rand(0.94f, 1.06f));
+}
+
+void Mixer::Use(const std::string& ItemKind) { Own(ItemKind == "drink" ? "drink" : (ItemKind == "food" ? "eat" : "bandage"), 0.5f); }
+
+void Mixer::HitConfirm(bool Kill) { Own(Kill ? "hit_kill" : "hit_tick", 0.5f, EBus::Ui); }
+
+void Mixer::Update(double Dt, const Environment& Env)
+{
+	Now += Dt;
+	const float D = static_cast<float>(Dt);
+	for (auto It = LoopMap.begin(); It != LoopMap.end();)
+	{
+		Loop& L = It->second;
+		if (Now > L.Until)
+		{
+			L.Target = 0;
+			if (Now > L.Until + 1) { It = LoopMap.erase(It); continue; }
+		}
+		else if (Now > L.Next)
+		{
+			L.Next = Now + 0.25;
+			const Path P = PathTo(L.At, L.Radius);
+			L.Target = P.Gain * L.Gain;
+			L.Tier = P.Tier == ETier::Near ? ETier::Far : P.Tier;
+		}
+		L.Level += (L.Target - L.Level) * (1.f - std::exp(-D / 0.12f));
+		++It;
+	}
+	for (auto& Pair : BedMap) Pair.second.Level += (Pair.second.Target - Pair.second.Level) * (1.f - std::exp(-D / std::max(0.01f, Pair.second.Tau)));
+
+	if (DuckHold >= 0 && Now > DuckHold)
+	{
+		Duck += (1.f - Duck) * (1.f - std::exp(-D / std::max(0.01f, DuckRelease)));
+		if (Duck > 0.995f) { Duck = 1; DuckHold = -1; }
+	}
+
+	if (Now >= Timers["beds"]) { Timers["beds"] = Now + 0.2; UpdateBeds(Env, SummarizeHorde(Env.Zombies, Ears)); }
+	if (Now >= Timers["voices"]) { Timers["voices"] = Now + 0.12; VoiceZombies(Env.Zombies); }
+
+	const float St = Env.Stamina, Hp = Env.Hp;
+	if ((St < 32 || Env.Panting) && !Env.Dead && Now >= Timers["breath"])
+	{
+		Timers["breath"] = Now + 1.25 + St * 0.012;
+		const float G = 0.16f + 0.2f * std::clamp(1 - St / 32, 0.f, 1.f);
+		Own("breath_in", G); Own("breath_out", G, EBus::Sfx, 0.58f);
+	}
+	if ((Hp < 30 || Env.Tension > 0.85f) && !Env.Dead && Now >= Timers["heart"])
+	{
+		Timers["heart"] = Now + (Hp < 30 ? 0.75 + Hp * 0.008 : 0.7);
+		Own("heart", Hp < 30 ? 0.75f : 0.4f);
+	}
+
+	// death closes the world down to a low murmur; ringing ears clear more slowly than that
+	const float Want = Env.Dead ? 380.f : 20000.f;
+	const float Time = Env.Dead ? 0.8f : (Recovering ? 1.6f : 0.3f);
+	if (std::fabs(Deaf - Want) > 1) Deaf = std::exp(std::log(Deaf) + (std::log(Want) - std::log(Deaf)) * (1.f - std::exp(-D / Time)));
+	else Recovering = false;
+	Ringing *= std::exp(-D / 1.2f);
+}
+
+void Mixer::SetBed(const std::string& Name, float Target, EBus Bus, float InTau, const Vec3* At, bool Muffled)
+{
+	auto Found = BedMap.find(Name);
+	if (Found == BedMap.end())
+	{
+		if (Target < 0.003f || (HasSound && !HasSound(Name))) return;
+		Found = BedMap.emplace(Name, Bed()).first;
+	}
+	Bed& B = Found->second;
+	B.Target = Target; B.Tau = InTau; B.Bus = Bus;
+	if (At)
+	{
+		B.Positional = true; B.Muffled = Muffled;
+		if (B.Level > 0.01f) B.At = {(B.At.X + At->X) / 2, (B.At.Y + At->Y) / 2, (B.At.Z + At->Z) / 2};
+		else B.At = *At;
+	}
+}
+
+void Mixer::UpdateBeds(const Environment& Env, const HordeSummary& H)
+{
+	using detail::Sat;
+	const Vec3 At = H.Weight > 0 ? Vec3{H.At.X, H.At.Y + 1.4f, H.At.Z} : Vec3{Ears.X, Ears.Y, Ears.Z + 1};
+	const bool Muffled = H.Weight > 0 && RayTo(At) < 0.97f;
+	SetBed("loop:horde_near", 0.95f * Sat(H.Near, 5), EBus::Horde, 0.35f, &At, Muffled);
+	SetBed("loop:horde_mid", 0.8f * Sat(H.Mid, 14), EBus::Horde, 0.6f, &At, Muffled);
+	SetBed("loop:horde_far", 0.7f * Sat(H.Far, 40), EBus::Horde, 1.2f, &At, Muffled);
+	SetBed("loop:trample", 0.6f * Sat(H.Near + H.Mid * 0.3f, 14), EBus::Horde, 0.4f, &At, Muffled);
+	SetBed("loop:rumble", std::clamp(Env.Agitation * 0.95f + 0.35f * Sat(H.Mid, 30), 0.f, 1.1f), EBus::Horde, 0.5f);
+
+	const float City = std::clamp(Env.City, 0.f, 1.f), Storm = std::clamp(Env.Rain, 0.f, 1.f), Alt = std::clamp(Ears.Y / 60.f, 0.f, 1.f);
+	SetBed("loop:wind", (0.12f + 0.16f * Alt + 0.2f * Storm) * (Indoor ? 0.3f : 1.f), EBus::Ambience, 1.5f);
+	SetBed("loop:rain", Storm * (Indoor ? 0.16f : 0.42f), EBus::Ambience, 0.8f);
+	SetBed("loop:city", City * (Indoor ? 0.16f : 0.3f), EBus::Ambience, 2.f);
+	SetBed("loop:forest", (1 - City) * (Indoor ? 0.03f : 0.16f), EBus::Ambience, 2.f);
+
+	// birds go quiet first: that silence is the warning
+	const float Ten = Env.Tension;
+	CalmLevel += ((Ten > 0.12f || Env.Agitation > 0.15f ? 0.f : 1.f) - CalmLevel) * (Ten > 0.12f ? 0.3f : 0.006f);
+	const bool Day = Env.Hour > 5.5f && Env.Hour < 20;
+	if (!Indoor && Now >= Timers["bird"])
+	{
+		Timers["bird"] = Now + 1.2 + Rand() * (City > 0.5f ? 14.f : 5.f);
+		if (Day && Storm < 0.4f && CalmLevel > 0.6f)
+		{
+			const float A = Rand() * detail::Tau, Far = 14 + Rand() * 30;
+			const std::string Bird = Rand() < 0.12f ? "crow" : "chirp";
+			Play(Bird, {Ears.X + std::sin(A) * Far, Ears.Y + 7, Ears.Z + std::cos(A) * Far}, 80, 0.22f, EBus::Ambience);
+		}
+	}
+	Tension += (Ten - Tension) * (Ten > Tension ? 0.05f : 0.012f);
+	const float T = Tension;
+	auto Band = [T](float A, float B, float C) { return std::clamp((T - A) / (B - A), 0.f, 1.f) * (C >= 0 ? 1.f - std::clamp((T - C) / 0.2f, 0.f, 1.f) : 1.f); };
+	SetBed("loop:dread0", 0.3f * Band(0.1f, 0.3f, 0.75f), EBus::Music, 3);
+	SetBed("loop:dread1", 0.5f * Band(0.38f, 0.6f, 1.2f), EBus::Music, 2);
+	SetBed("loop:dread2", 0.62f * Band(0.7f, 0.92f, -1), EBus::Music, 1.2f);
+	if (Timers.find("toll") == Timers.end()) Timers["toll"] = 20;
+	if (Now >= Timers["toll"])
+	{
+		Timers["toll"] = Now + 24 + Rand() * 50;
+		const bool Night = Env.Hour < 5 || Env.Hour > 21;
+		if ((T > 0.15f && T < 0.8f) || Night) Own("toll", 0.3f, EBus::Music, 0, Rand() - 0.5f);
+	}
+}
+
+void Mixer::VoiceZombies(const std::vector<Zombie>& Zombies)
+{
+	int Budget = 3;
+	std::vector<std::pair<float, const Zombie*>> Near;
+	for (const Zombie& Z : Zombies)
+	{
+		const float D = std::hypot(Z.X - Ears.X, Z.Z - Ears.Z);
+		if (D < 75) Near.emplace_back(D, &Z);
+	}
+	const size_t Keep = std::min<size_t>(60, Near.size());
+	std::partial_sort(Near.begin(), Near.begin() + Keep, Near.end(), [](const auto& A, const auto& B) { return A.first < B.first; });
+
+	for (size_t I = 0; I < Keep && Budget > 0; ++I)
+	{
+		const float D = Near[I].first;
+		const Zombie& Z = *Near[I].second;
+		const auto Was = LastState.find(Z.Id);
+		const bool Seen = Was != LastState.end();
+		const int Before = Seen ? Was->second : 0;
+		LastState[Z.Id] = Z.State;
+		if (!NextVoice.count(Z.Id)) NextVoice[Z.Id] = Now + Rand() * 6;
+		auto Say = [&](const char* Name, float Gain, float Radius, double Next)
+		{
+			const size_t Count = Cues.size();
+			Play(Name, {Z.X, Z.Y + (Z.Type == detail::Crawler ? 0.3f : 1.6f), Z.Z}, Radius, Gain, EBus::Horde, Gain * 0.2f, 0, true,
+				0.88f + (static_cast<uint32_t>(Z.Id) * 2654435761U % 23) / 90.f);
+			if (Cues.size() > Count) --Budget;
+			NextVoice[Z.Id] = Now + Next;
+		};
+		const bool IsRunner = Z.Type == detail::Runner;
+		if (Seen && Before < detail::Alert && (Z.State == detail::Alert || Z.State == detail::Chase))
+		{
+			Say(IsRunner ? "z_scream" : "z_alert", 0.95f, IsRunner ? 95.f : 50.f, 2.5);
+			continue;
+		}
+		if (Seen && Before != detail::DeadState && Z.State == detail::DeadState) { Say("z_die", 0.55f, 26, 999); continue; }
+		if (Now < NextVoice[Z.Id] || Z.State == detail::DeadState) continue;
+		if (Z.State == detail::Attack) Say("z_attack", 0.95f, 34, 0.7 + Rand() * 0.8);
+		else if (Z.State == detail::Chase)
+		{
+			const char* Name = IsRunner && Rand() < 0.5f ? "z_scream" : (Rand() < 0.5f ? "z_alert" : "z_attack");
+			Say(Name, 0.85f, IsRunner ? 80.f : 45.f, 1.6 + Rand() * 3.5);
+		}
+		else if (Z.State == detail::Alert) Say("z_alert", 0.5f, 34, 3 + Rand() * 5);
+		else if (D < 32) Say("z_idle", 0.5f, 17 * 1.6f, 5 + Rand() * 13);
+		else NextVoice[Z.Id] = Now + 3;
+	}
+	// ids are reused by the server: forget the ones that are gone
+	if (LastState.size() > 4000) { LastState.clear(); NextVoice.clear(); }
+}
+
+void Mixer::Silence()
+{
+	LoopMap.clear(); BedMap.clear(); Cues.clear(); LastState.clear(); NextVoice.clear();
+	Duck = 1; DuckHold = -1; Deaf = 20000; Ringing = 0;
+}
+
+std::vector<Cue> Mixer::TakeCues()
+{
+	std::vector<Cue> Out;
+	Out.swap(Cues);
+	return Out;
+}
+}

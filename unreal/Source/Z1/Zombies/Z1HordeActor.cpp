@@ -1,0 +1,263 @@
+#include "Zombies/Z1HordeActor.h"
+#include "Core/Z1Art.h"
+#include "Core/Z1Coords.h"
+#include "Core/Z1GameSubsystem.h"
+#include "Net/Z1NetSubsystem.h"
+#include "Dom/JsonObject.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+
+static FAutoConsoleCommandWithWorldAndArgs GZ1HordeDemo(
+	TEXT("z1.HordeDemo"),
+	TEXT("z1.HordeDemo <count>: draw a pretend horde in front of the camera, no server needed."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World) return;
+		const int32 Count = Args.Num() ? FCString::Atoi(*Args[0]) : 500;
+		AZ1HordeActor* Horde = nullptr;
+		for (TActorIterator<AZ1HordeActor> It(World); It; ++It) { Horde = *It; break; }
+		if (Horde) Horde->StartDemo(FMath::Clamp(Count, 0, 20000));
+	}));
+
+AZ1HordeActor::AZ1HordeActor()
+{
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
+}
+
+UInstancedStaticMeshComponent* AZ1HordeActor::MakeBatch(UStaticMesh* Mesh, const FLinearColor& Color, bool bShadows)
+{
+	UInstancedStaticMeshComponent* C = Z1Art::Instances(this, Mesh, Color, false, bShadows);
+	C->SetNumCustomDataFloats(CustomFloats);
+	C->SetCanEverAffectNavigation(false);
+	return C;
+}
+
+void AZ1HordeActor::InitModule(UZ1GameSubsystem& Game)
+{
+	const FLinearColor Cloth(0.09f, 0.11f, 0.08f), Skin(0.22f, 0.27f, 0.18f);
+	NearBodies = MakeBatch(Z1Art::Cylinder(), Cloth, true);
+	NearHeads = MakeBatch(Z1Art::Sphere(), Skin, true);
+	FarBodies = MakeBatch(Z1Art::Cylinder(), Cloth, false);
+	FarHeads = MakeBatch(Z1Art::Sphere(), Skin, false);
+	CrowdBodies = MakeBatch(Z1Art::Cylinder(), Cloth, false);
+	CrowdHeads = MakeBatch(Z1Art::Sphere(), Skin, false);
+
+	Game.Net()->OnZombies.AddUObject(this, &AZ1HordeActor::HandleZombies);
+	Game.Net()->OnSwarm.AddUObject(this, &AZ1HordeActor::HandleSwarm);
+	Game.OnMessage.AddUObject(this, &AZ1HordeActor::HandleMessage);
+
+	FParse::Value(FCommandLine::Get(), TEXT("hordedemo="), DemoCount);
+	if (DemoCount > 0) StartDemo(FMath::Min(DemoCount, 20000));
+}
+
+void AZ1HordeActor::HandleZombies(const z1::ZombieSnapshot& Snapshot)
+{
+	if (!Demo.Num()) Sim.Apply(Snapshot, FPlatformTime::Seconds());
+}
+
+void AZ1HordeActor::HandleSwarm(const z1::SwarmFrame& Frame)
+{
+	if (Demo.Num()) return;
+	Sim.ApplySwarm(Frame, FPlatformTime::Seconds());
+	CrowdTimer = 0;
+}
+
+void AZ1HordeActor::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message)
+{
+	if (Type != TEXT("zdead")) return;
+	double Id = -1, X = 0, Y = 0, Z = 0, Yaw = 0;
+	if (!Message->TryGetNumberField(TEXT("id"), Id) || Id < 0) return;
+	Message->TryGetNumberField(TEXT("x"), X);
+	Message->TryGetNumberField(TEXT("y"), Y);
+	Message->TryGetNumberField(TEXT("z"), Z);
+	Message->TryGetNumberField(TEXT("yaw"), Yaw);
+	Sim.Kill(static_cast<int32>(Id), static_cast<float>(X), static_cast<float>(Y), static_cast<float>(Z), static_cast<float>(Yaw));
+}
+
+// Poses for the placeholder shapes, standing in for animation: crawlers lie flat, the dead topple,
+// attacks and lunges lean in, a stagger rocks back.
+void AZ1HordeActor::Add(const z1::HordeInstance& I, FBatch& Body, FBatch& Head) const
+{
+	using z1::EZClip;
+	float Lean = 0.f;       // degrees forward
+	float Bob = 0.f;        // metres
+	const float Swing = FMath::Sin(I.ClipFraction * PI);
+	switch (I.Clip)
+	{
+	case EZClip::Crawl: Lean = 82.f; break;
+	case EZClip::Die1: Lean = 90.f * FMath::Min(1.f, I.ClipFraction * 1.4f); break;
+	case EZClip::Die2: Lean = -90.f * FMath::Min(1.f, I.ClipFraction * 1.4f); break;
+	case EZClip::Fall: Lean = -85.f * I.ClipFraction; break;
+	case EZClip::GetUp: Lean = -85.f * (1.f - I.ClipFraction); break;
+	case EZClip::Attack1:
+	case EZClip::Attack2: Lean = 28.f * Swing; break;
+	case EZClip::Lunge: Lean = 45.f * Swing; break;
+	case EZClip::Stagger: Lean = -22.f * Swing; break;
+	case EZClip::Run: Lean = 16.f; Bob = 0.07f * FMath::Abs(FMath::Sin(I.ClipFraction * 2.f * PI)); break;
+	case EZClip::Jog: Lean = 10.f; Bob = 0.05f * FMath::Abs(FMath::Sin(I.ClipFraction * 2.f * PI)); break;
+	case EZClip::Walk1:
+	case EZClip::Walk2:
+	case EZClip::Limp: Lean = 7.f; Bob = 0.03f * FMath::Abs(FMath::Sin(I.ClipFraction * 2.f * PI)); break;
+	default: break;
+	}
+
+	const float S = I.Scale;
+	const FQuat Facing = FRotator(0.0, Z1Coords::YawToUE(I.Yaw), 0.0).Quaternion();
+	// pitching the nose down is a negative pitch in Unreal
+	const FQuat Rotation = Facing * FRotator(-Lean, 0.f, 0.f).Quaternion();
+	const FVector Up = Rotation.GetUpVector();
+	const bool bFlat = FMath::Abs(Lean) > 60.f;
+	const FVector Feet = Z1Coords::ToUE(I.X, I.Y + Bob + (bFlat ? 0.2f : 0.f), I.Z);
+
+	// engine shapes are 100 units across: a 0.45 x 0.3 x 1.45 m body and a 0.26 m head
+	Body.Transforms.Emplace(Rotation, Feet + Up * (72.5 * S), FVector(0.30 * S, 0.45 * S, 1.45 * S));
+	Head.Transforms.Emplace(Rotation, Feet + Up * (160.0 * S), FVector(0.26 * S));
+	const float Data[CustomFloats] = {I.Row0, I.Row1, I.RowT, I.PrevRow, I.PrevWeight, I.Seed};
+	Body.Custom.Append(Data, CustomFloats);
+	Head.Custom.Append(Data, CustomFloats);
+}
+
+// Instance counts only grow: spare ones are scaled to nothing, so a changing horde never rebuilds.
+void AZ1HordeActor::Flush(UInstancedStaticMeshComponent* Component, FBatch& Batch)
+{
+	const int32 Used = Batch.Transforms.Num();
+	const int32 Have = Component->GetInstanceCount();
+	const FTransform Hidden(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector);
+	if (Used < Have)
+	{
+		Batch.Transforms.Reserve(Have);
+		while (Batch.Transforms.Num() < Have) Batch.Transforms.Add(Hidden);
+	}
+	else if (Used > Have)
+	{
+		TArray<FTransform> More;
+		More.Init(Hidden, FMath::Max(Used - Have, 64));
+		Component->AddInstances(More, false, true);
+		while (Batch.Transforms.Num() < Component->GetInstanceCount()) Batch.Transforms.Add(Hidden);
+	}
+	if (Batch.Transforms.Num() == 0) return;
+	Component->BatchUpdateInstancesTransforms(0, Batch.Transforms, true, false, true);
+	for (int32 Index = 0; Index < Used; ++Index)
+	{
+		Component->SetCustomData(Index, TArrayView<const float>(&Batch.Custom[Index * CustomFloats], CustomFloats), false);
+	}
+	Component->MarkRenderStateDirty();
+}
+
+void AZ1HordeActor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || !PC->PlayerCameraManager || !NearBodies) return;
+	const FVector Camera = PC->PlayerCameraManager->GetCameraLocation();
+	const double Now = FPlatformTime::Seconds();
+	if (Demo.Num()) TickDemo(Now, Camera, PC->PlayerCameraManager->GetCameraRotation().Vector());
+
+	const FVector Eye = Z1Coords::ToGame(Camera);
+	const float Cx = Eye.X, Cy = Eye.Y, Cz = Eye.Z;
+	Sim.Settings().LodScale = LodScale;
+	Sim.Settings().CrowdBudget = CrowdBudget;
+	Sim.Step(DeltaSeconds, Now, Cx, Cy, Cz, Instances);
+	Sim.TakeLunges();   // the sound folder hears lunges from the snapshots itself
+
+	FBatch NearBody, NearHead, FarBody, FarHead;
+	for (const z1::HordeInstance& I : Instances)
+	{
+		if (I.CastShadow) Add(I, NearBody, NearHead);
+		else Add(I, FarBody, FarHead);
+	}
+	Flush(NearBodies, NearBody);
+	Flush(NearHeads, NearHead);
+	Flush(FarBodies, FarBody);
+	Flush(FarHeads, FarHead);
+	Shown = static_cast<int32>(Instances.size());
+
+	// the far crowd moves slowly: rebuilding it a few times a second is enough
+	CrowdTimer -= DeltaSeconds;
+	if (CrowdTimer <= 0)
+	{
+		CrowdTimer = 0.4;
+		std::function<float(float, float)> Height;
+		UZ1GameSubsystem* Game = GameState();
+		if (Game && Game->IsWorldLoaded()) Height = [Game](float X, float Z) { return static_cast<float>(Game->Rules().HeightAt(X, Z)); };
+		Sim.BuildCrowd(Now, Cx, Cz, Height, Crowd);
+		FBatch Body, Head;
+		for (const z1::HordeInstance& I : Crowd) Add(I, Body, Head);
+		Flush(CrowdBodies, Body);
+		Flush(CrowdHeads, Head);
+	}
+}
+
+void AZ1HordeActor::StartDemo(int32 Count)
+{
+	Sim.Clear();
+	Demo.Reset();
+	DemoYaw = 0;
+	DemoOriginX = DemoOriginY = DemoOriginZ = 0;
+	DemoTimer = 0;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		// a disc of bodies, ~1.2 m apart
+		const float A = I * 2.399f, R = 1.f + FMath::Sqrt(static_cast<float>(I)) * 0.7f;
+		Demo.Add({FMath::Cos(A) * R, FMath::Sin(A) * R, I % 10, static_cast<float>(I)});
+	}
+}
+
+void AZ1HordeActor::TickDemo(double Now, const FVector& Camera, const FVector& Forward)
+{
+	if (Now - DemoTimer < 0.1) return;
+	if (DemoTimer == 0)
+	{
+		// set the horde down once, ahead of wherever the camera is looking
+		const FVector Flat = Forward.GetSafeNormal2D();
+		const FVector Centre = Camera + Flat * (800.0 + 70.0 * FMath::Sqrt(static_cast<float>(Demo.Num())));
+		const FVector Ahead = Z1Coords::ToGame(Centre), Eye = Z1Coords::ToGame(Camera);
+		DemoOriginX = Ahead.X; DemoOriginZ = Ahead.Z;
+		DemoOriginY = Eye.Y - 1.7f;
+		DemoYaw = FMath::Atan2(Eye.X - Ahead.X, Eye.Z - Ahead.Z);
+	}
+	DemoTimer = Now;
+
+	z1::ZombieSnapshot S;
+	S.Time = Now;
+	S.Full = true;
+	S.List.reserve(Demo.Num());
+	const float Fx = FMath::Sin(DemoYaw), Fz = FMath::Cos(DemoYaw);
+	for (int32 I = 0; I < Demo.Num(); ++I)
+	{
+		FDemoBody& D = Demo[I];
+		z1::ZombieRec R{};
+		R.Id = I;
+		float Speed = 0.7f;
+		switch (D.Kind)
+		{
+		case 4: Speed = 3.6f; R.Type = z1::Zt::RUNNER; R.State = z1::Zs::CHASE; break;
+		case 5: Speed = 0.f; R.State = z1::Zs::ATTACK; break;
+		case 6: Speed = 0.f; R.State = FMath::Fmod(Now + D.Phase, 3.0) < 0.9 ? z1::Zs::STAGGER : z1::Zs::ALERT; break;
+		case 7: Speed = 0.5f; R.Type = z1::Zt::CRAWLER; R.State = z1::Zs::WANDER; break;
+		case 8: Speed = 2.2f; R.State = z1::Zs::CHASE; break;
+		case 9: Speed = 0.3f; R.State = z1::Zs::CHASE;
+			R.Flags = FMath::Fmod(Now + D.Phase, 2.5) < 0.55 ? z1::ZombieFlagLunge : 0; break;
+		default: R.State = z1::Zs::WANDER; break;
+		}
+		D.X += Fx * Speed * 0.1f;
+		D.Z += Fz * Speed * 0.1f;
+		if (D.X * Fx + D.Z * Fz > 15.f) { D.X -= Fx * 30.f; D.Z -= Fz * 30.f; }
+		R.X = DemoOriginX + D.X;
+		R.Z = DemoOriginZ + D.Z;
+		UZ1GameSubsystem* Game = GameState();
+		R.Y = Game && Game->IsWorldLoaded() ? static_cast<float>(Game->Rules().HeightAt(R.X, R.Z)) : DemoOriginY;
+		R.Yaw = DemoYaw;
+		R.Speed = Speed;
+		S.List.push_back(R);
+	}
+	Sim.Apply(S, Now);
+}
