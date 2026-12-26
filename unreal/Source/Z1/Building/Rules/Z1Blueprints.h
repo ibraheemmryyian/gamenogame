@@ -81,6 +81,10 @@ public:
 	void SetEdge(int node, int dir, int kind);
 	void UnderEdge(int node, int dir, int kind);
 	const Structs& All() const { return Structs_; }
+	/** is this edge closed by a finished structure? */
+	bool Covered(int node, int dir) const { return Over_.count(Key(node, dir)) != 0; }
+	/** something else wrote to a covered edge: put the structure back */
+	void Recover(int node, int dir);
 	const Struct* Find(int id) const;
 
 private:
