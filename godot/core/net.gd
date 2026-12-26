@@ -3,7 +3,7 @@ extends Node
 ## JSON frames arrive on `message(type, msg)`; binary snapshots on `zombies(snap)` and `actors(snap)` (see Protocol).
 ## Reconnects with backoff and keeps the saved identity token per server host in user://tokens.cfg.
 
-signal status(state: String, info: Dictionary)   # connecting | joined | lost
+signal status(state: String, info: Dictionary)   # connecting | joined | lost | refused (wrong password, full, locked out: no retry)
 signal message(type: String, msg: Dictionary)
 signal zombies(snap: Dictionary)
 signal actors(snap: Dictionary)
@@ -12,6 +12,8 @@ signal swarm(frame: PackedByteArray)               # far-horde cells (kind 3), r
 const DEFAULT_URL := "ws://localhost:3000/ws"
 var url := ""
 var player_name := "Survivor"
+var password := ""          # the server's join password, if it has one (docs/hosting.md)
+const REFUSED := {4003: "Wrong password", 4004: "The server is full", 4005: "Too many wrong passwords, try again later"}
 var joined := false
 var bytes_in := 0
 var msgs_in := 0
@@ -28,11 +30,13 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("server="): url = a.substr(7)
 		elif a.begins_with("name="): player_name = a.substr(5)
+		elif a.begins_with("password="): password = a.substr(9)
 
 
-func connect_to(u := "", n := "") -> void:
+func connect_to(u := "", n := "", pw = null) -> void:
 	if u != "": url = u
 	if n != "": player_name = n
+	if pw != null: password = str(pw)
 	_closed = false; _attempt = 0; _dial()
 
 
@@ -57,6 +61,8 @@ func _dial() -> void:
 func _lost(code: int, reason: String) -> void:
 	_open = false; joined = false
 	if _closed: return
+	if REFUSED.has(code):  # the server said no for a reason that retrying won't fix
+		_closed = true; status.emit("refused", {code = code, reason = REFUSED[code]}); return
 	var in_ms := mini(8000, int(700 * pow(2, _attempt))); _attempt += 1
 	status.emit("lost", {attempt = _attempt, in_ms = in_ms, code = code, reason = reason})
 	_retry_at = Time.get_ticks_msec() / 1000.0 + in_ms / 1000.0
@@ -72,7 +78,10 @@ func _process(_dt: float) -> void:
 	var st := _ws.get_ready_state()
 	if st == WebSocketPeer.STATE_OPEN:
 		if not _open:
-			_open = true; _ws.send_text(JSON.stringify({t = "join", name = player_name, token = _token()}))
+			_open = true
+			var j := {t = "join", name = player_name, token = _token()}
+			if password != "": j.password = password
+			_ws.send_text(JSON.stringify(j))
 		while _ws.get_available_packet_count() > 0:
 			var pkt := _ws.get_packet(); msgs_in += 1; bytes_in += pkt.size()
 			if _ws.was_string_packet(): _text(pkt.get_string_from_utf8())

@@ -17,8 +17,9 @@ server.on('upgrade', (req, sock) => {
       if (buf.length < o + 4 + len) return; const mask = buf.subarray(o, o + 4), op = buf[0] & 15, p = Buffer.from(buf.subarray(o + 4, o + 4 + len)); for (let i = 0; i < p.length; i++) p[i] ^= mask[i & 3]; buf = buf.subarray(o + 4 + len);
       if (op === 8) { sock.end(); return; } if (op !== 1) continue;
       const m = JSON.parse(p.toString());
+      if (m.t === 'join' && m.name === 'locked') { sock.write(Buffer.from([0x88, 2, 0x0f, 0xa3])); sock.end(); return; }
       if (m.t === 'join') {
-        sock.write(frame(JSON.stringify({ t: 'welcome', id: 7, token: 'tok-' + m.name, seed: 1337, time: 5, hour: 9.5, day: 2, you: { hp: 100 }, doors: [], felled: [3], structs: [], loot: [], corpses: [], actors: [] })));
+        sock.write(frame(JSON.stringify({ t: 'welcome', id: 7, token: 'tok-' + m.name, seed: 1337, time: 5, hour: 9.5, day: 2, you: { hp: 100 }, doors: [], felled: [3], structs: [], loot: [], corpses: [], actors: [], pw: m.password })));
         sock.write(frame(Buffer.from(encodeZombies(5, 2, true, i => ({ id: 10 + i, x: 1.5, y: 2, z: -3, yaw: 1, state: 3, type: 1, speed: 2, flags: 0 }))), true));
       } else if (m.t === 'chat') sock.write(frame(JSON.stringify({ t: 'chat', from: 'echo', text: m.text })));
     }
