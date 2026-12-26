@@ -1,4 +1,5 @@
 #include "Z1Timber.h"
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 
