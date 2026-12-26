@@ -71,7 +71,7 @@ public:
 	/** game position of the player, or of the camera when there is no player pawn */
 	FVector ViewerGamePos() const;
 
-	void RegisterModule(AZ1ModuleActor* Module) { Modules.Add(Module); }
+	void RegisterModule(AZ1ModuleActor* Module);
 	/** E pressed or released: the first folder that takes it wins */
 	bool Interact(bool bPressed);
 	/** a melee blow with Item: true when a folder used it (building: axe on timber, hammer), so don't also send "melee" */

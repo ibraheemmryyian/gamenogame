@@ -186,10 +186,15 @@ void UZ1GameSubsystem::HandleJson(const FString& Type, const TSharedPtr<FJsonObj
 FVector UZ1GameSubsystem::ViewerGamePos() const
 {
 	if (LocalPlayer.IsValid()) return LocalPlayer->GetGamePos();
-	const UWorld* World = GetGameInstance()->GetWorld();
+	UWorld* World = GetGameInstance()->GetWorld();
 	const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
 	if (Controller && Controller->PlayerCameraManager) return Z1Coords::ToGame(Controller->PlayerCameraManager->GetCameraLocation());
 	return FVector::ZeroVector;
+}
+
+void UZ1GameSubsystem::RegisterModule(AZ1ModuleActor* Module)
+{
+	Modules.Add(Module);
 }
 
 bool UZ1GameSubsystem::Interact(bool bPressed)
