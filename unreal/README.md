@@ -11,7 +11,7 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 3. Start the server in the repository folder: `npm install` (first time) then `npm start`.
 4. Double-click `unreal/Z1.uproject`. Say **Yes** when it offers to rebuild the `Z1` module. The first build takes a while.
 5. If it only says the module could not be compiled: right-click `Z1.uproject`, choose **Generate Visual Studio project files**, open the `.sln`, build **Development Editor / Win64**, and send the first error from the Output window.
-6. In the editor press **Play**. The map is empty until then: everything is spawned from C++.
+6. In the editor press **Play**. The map is empty until then: everything is spawned from C++. In the editor Esc stops the game, so press **P** for the menu.
 
 To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server. Or write `unreal/z1.cfg` with `server=ws://...` and `name=...` lines. F3 shows frame rate and frame time; a gamepad works (the right stick turns the camera).
 
