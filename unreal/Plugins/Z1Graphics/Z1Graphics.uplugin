@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "z1 graphics",
+	"Description": "Builds z1's own materials (ground, walls, foliage, glass, water, rain, clouds) when the editor starts.",
+	"Category": "z1",
+	"CanContainContent": true,
+	"EnabledByDefault": true,
+	"Plugins": [
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] }
+	]
+}
