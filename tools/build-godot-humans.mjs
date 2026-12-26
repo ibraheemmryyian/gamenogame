@@ -146,6 +146,7 @@ function paintCloth(o, f, G, X) {
   const g = z ? Math.min(G.dirt ?? .85, .85) : Math.min(X.spec.grime ?? .35, G.dirt ?? 1), low = smooth(.55, .05, o.y), knee = f.leg >= .5 ? Math.exp(-Math.pow((f.legT - 1) / .08, 2)) * smooth(0, .05, o.z) : 0, l = lum(o);
   to(o, l, l, l, .25 * g); const d = smooth(.40, .72, n1 * .5 + n2 * .35 + n3 * .15 + low * .22 + knee * .15); to(o, .27, .215, .155, d * .7 * g); o.rough = Math.min(.97, o.rough + d * .08);
   o.h += (n3 - .5) * .0006 + (n2 - .5) * .0018;
+  if (k === 'boots' || k === 'shoes') mul(o, .5); // leather reads dark under daylight
 }
 const J0 = () => 0;
 
