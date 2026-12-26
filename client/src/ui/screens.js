@@ -4,11 +4,15 @@ import { h, fill, setText, setVar, spatialNav } from './dom.js'; import { Strip 
 export class Title {
   constructor(app) {
     this.app = app; this.cv = h('canvas.trace', { 'aria-hidden': 'true' }); this.strip = new Strip(this.cv, { marks: false, max: 40, gain: 1.5 }); this.name = h('input', { type: 'text', maxlength: '20', autocomplete: 'off', spellcheck: 'false', placeholder: 'Your name', value: app.settings.name || '' });
+    this.pass = h('input', { type: 'password', maxlength: '64', autocomplete: 'off', placeholder: 'Server password' }); this.passBox = h('label', { hidden: true }, 'Password', this.pass); this.pass.addEventListener('keydown', e => { if (e.key !== 'Escape') e.stopPropagation(); }); this.where = h('p.where');
     this.goText = h('span', {}, 'Loading'); this.bar = h('i'); this.go = h('button.go', { type: 'submit', disabled: true }, this.goText, this.bar); this.err = h('p.err', { role: 'alert' });
     // your typing is the first noise you make
     this.name.addEventListener('input', () => { this.strip.pulse(18 + Math.random() * 60, .8); app.sound('pencil'); }); this.name.addEventListener('keydown', e => { if (e.key !== 'Escape') e.stopPropagation(); });
-    this.el = h('div.screen.title.on', {}, h('div.in', {}, h('h1', {}, 'Hush'), this.cv, h('p.lede', {}, 'Every sound you make travels a set distance, and everything dead inside it turns to look. Walk, and 7 metres hear you. Fire a rifle, and 260 do.'), h('form', { onsubmit: e => { e.preventDefault(); if (!this.go.disabled) app.play(this.name.value.trim() || 'Survivor'); } }, h('label', {}, 'Name', this.name), this.go), this.err), h('div.foot', {}, h('button.link', { onclick: () => app.openSettings() }, 'Settings and controls'), h('span', {}, 'Headphones recommended. You will hear them before you see them.'))); this.t = 0;
+    this.el = h('div.screen.title.on', {}, h('div.in', {}, h('h1', {}, 'Hush'), this.cv, h('p.lede', {}, 'Every sound you make travels a set distance, and everything dead inside it turns to look. Walk, and 7 metres hear you. Fire a rifle, and 260 do.'), h('form', { onsubmit: e => { e.preventDefault(); if (!this.go.disabled) app.play(this.name.value.trim() || 'Survivor', this.pass.value); } }, h('label', {}, 'Name', this.name), this.passBox, this.go), this.err, this.where), h('div.foot', {}, h('button.link', { onclick: () => app.openSettings() }, 'Settings and controls'), h('button.link', { onclick: () => app.openServers() }, 'Other servers'), h('span', {}, 'Headphones recommended. You will hear them before you see them.'))); this.t = 0;
   }
+  /** what this server says about itself (/info): its name, and whether it wants a password */
+  server(info) { setText(this.where, info.name ? `On ${info.name}${info.motd ? `: ${info.motd}` : ''}` : ''); if (info.locked) this.askPassword(); }
+  askPassword(focus) { this.passBox.hidden = false; if (focus) this.pass.focus(); }
   progress(f, label) { setVar(this.go, '--v', f.toFixed(3)); if (this.go.disabled) setText(this.goText, `Loading ${Math.floor(f * 100)}%`); this.go.title = label || ''; }
   ready() { this.go.disabled = false; setText(this.goText, 'Play'); this.bar.style.display = 'none'; }
   waiting(t) { this.go.disabled = !!t; setText(this.goText, t || 'Play'); }

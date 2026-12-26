@@ -46,7 +46,7 @@ Horde mutates `world` edges itself when breaking glass/doors (via world.setEdge)
 
 ## Messages (JSON unless marked). Positions are world metres.
 Client -> server
-- `join {name, token|null}` token = persisted identity (localStorage)
+- `join {name, token|null, password?}` token = persisted identity (localStorage). A refused join closes the socket: 4003 password, 4004 full, 4005 too many wrong passwords (docs/hosting.md). `GET /info` describes the server for server lists.
 - `state {x,y,z,yaw,pitch,mv:0 idle|1 sneak|2 walk|3 run, crouch, aim, light, seq}` 20 Hz. Server validates speed and walls; answers `pos` when it disagrees.
 - `fire {o:[x,y,z], d:[x,y,z], seed}` | `melee {yaw,pitch}` | `reload` | `equip {slot}` (hotbar index, -1 = hands) | `throw {d:[x,y,z]}`
 - `use {i}` inventory index (also reads a schematic, or spends a repair kit on the held weapon) | `move {from,to,n}` | `drop {i,n}` | `craft {id}` (a `learn` recipe needs its schematic read first) | `attach {i}` (suppressor or extended magazine onto the held gun; `i:-1` takes the suppressor off, `i:-2` the magazine)

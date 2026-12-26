@@ -10,7 +10,7 @@ const T = {
   pairs: v => Array.isArray(v) && v.length <= 24 && v.every(p => Array.isArray(p) && p.length === 2 && p.every(T.i)),
 };
 export const SCHEMA = {
-  join: { name: 's', token: 's?' },
+  join: { name: 's', token: 's?', password: 's?' },
   state: { x: 'n', y: 'n', z: 'n', yaw: 'n', pitch: 'n', mv: 'i', crouch: 'b?', aim: 'b?', light: 'b?', seq: 'i?' },
   fire: { o: 'v3', d: 'v3', seed: 'i?' }, melee: { yaw: 'n', pitch: 'n?' }, reload: {}, equip: { slot: 'i' }, throw: { d: 'v3' },
   use: { i: 'i' }, move: { from: 'i', to: 'i', n: 'i?' }, drop: { i: 'i', n: 'i?' }, craft: { id: 's' }, attach: { i: 'i' },

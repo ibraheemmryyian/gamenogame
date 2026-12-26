@@ -6,10 +6,13 @@ const store = { // localStorage can be blocked; the game still works, only the i
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { console.warn('[net] storage unavailable:', e.message); } },
 };
 
+/** close codes for a join the server will not take: 4003 password, 4004 full, 4005 too many wrong passwords */
+export const REFUSED = new Set([4003, 4004, 4005]);
+
 export class Net {
-  /** on(type, msg) for JSON; on('zombies'|'actors'|'swarm', ArrayBuffer) for snapshots; on('status', {state, attempt, inMs}) */
-  constructor(url, { name, tokenKey = 'hush.token', on, WS = globalThis.WebSocket }) {
-    Object.assign(this, { url, name, tokenKey, on, WS });
+  /** on(type, msg) for JSON; on('zombies'|'actors'|'swarm', ArrayBuffer) for snapshots; on('status', {state, attempt, inMs}) where state is connecting, joined, lost or refused */
+  constructor(url, { name, password, tokenKey = 'hush.token', on, WS = globalThis.WebSocket }) {
+    Object.assign(this, { url, name, password, tokenKey, on, WS });
     this.ws = null; this.open = false; this.joined = false; this.attempt = 0; this.closed = false; this.timer = 0;
     this.bytesIn = 0; this.msgsIn = 0;
   }
@@ -17,13 +20,14 @@ export class Net {
     clearTimeout(this.timer); this.closed = false;
     this.on('status', { state: 'connecting', attempt: this.attempt });
     const ws = this.ws = new this.WS(this.url); ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { this.open = true; ws.send(JSON.stringify({ t: 'join', name: this.name, token: store.get(this.tokenKey) })); };
+    ws.onopen = () => { this.open = true; ws.send(JSON.stringify({ t: 'join', name: this.name, token: store.get(this.tokenKey), ...(this.password ? { password: this.password } : {}) })); };
     ws.onmessage = ev => { if (ws === this.ws) this._message(ev.data); };
     ws.onerror = () => console.warn('[net] socket error');
     ws.onclose = ev => {
       if (ws !== this.ws) return;
       this.open = this.joined = false;
       if (this.closed) return;
+      if (REFUSED.has(ev.code)) { this.closed = true; this.on('status', { state: 'refused', code: ev.code, reason: ev.reason }); return; } // trying again would only be refused again
       const inMs = Math.min(8000, 700 * 2 ** this.attempt++);
       this.on('status', { state: 'lost', attempt: this.attempt, inMs, code: ev.code, reason: ev.reason });
       this.timer = setTimeout(() => this.connect(), inMs);
