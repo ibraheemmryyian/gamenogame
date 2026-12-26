@@ -53,6 +53,19 @@ export function generateWorld(seed) {
     buildings.push(b); return b;
   };
   const streetProps = [], cars = [], fences = [], parks = [], lots = [];
+  // downtown: the blocks around the hospital grow into towers. They draw on their own random numbers,
+  // so every other building, car, lamp and tree lands exactly where it did before.
+  const trng = new RNG(hash32(seed, 4242, 91));
+  const tower = (type, ring, bx, bz, qx, qz) => {
+    if (ring <= 1 && (type === 'office' || type === 'apartment')) { // the core: glass office towers and residential high-rises, 10 to 36 storeys
+      const office = type === 'office', w = trng.int(22, 28), d = trng.int(20, 28);
+      let floors = office ? (trng.chance(0.5) ? trng.int(20, 30) : trng.int(11, 18)) : trng.int(10, 20);
+      if (bx === 2 && bz === 1 && qx && !qz) floors = 36; // one landmark you can find the city by from anywhere on the map
+      return { type: office ? 'tower' : 'highrise', w, d, floors };
+    }
+    if (ring === 2 && type === 'office' && trng.chance(0.6)) return { type: 'tower', w: trng.int(20, 26), d: trng.int(18, 24), floors: trng.int(6, 10) }; // mid-rise edge so the skyline steps down
+    return null;
+  };
   for (let bx = 0; bx < C.n; bx++) for (let bz = 0; bz < C.n; bz++) {
     const x = C.x0 + C.street + bx * (C.block + C.street), z = C.z0 + C.street + bz * (C.block + C.street);
     const ring = Math.max(Math.abs(bx - 2), Math.abs(bz - 2));
@@ -64,9 +77,11 @@ export function generateWorld(seed) {
       if (bx === 1 && bz === 1 && !qx && !qz) type = 'police';
       if (bx === 3 && bz === 2 && !qx && qz) type = 'hardware';
       const tall = type === 'office' || type === 'apartment';
-      const w = tall ? rng.int(20, 27) : rng.int(15, 24), d = tall ? rng.int(14, 24) : rng.int(12, 20);
-      const floors = tall ? (ring <= 1 ? rng.int(3, 6) : rng.int(2, 4)) : type === 'police' ? 2 : 1;
+      let w = tall ? rng.int(20, 27) : rng.int(15, 24), d = tall ? rng.int(14, 24) : rng.int(12, 20);
+      let floors = tall ? (ring <= 1 ? rng.int(3, 6) : rng.int(2, 4)) : type === 'police' ? 2 : 1;
       const face = rng.chance(0.5) ? (qx ? 1 : 3) : (qz ? 2 : 0);
+      const t = tower(type, ring, bx, bz, qx, qz);
+      if (t) { type = t.type; w = t.w; d = t.d; floors = t.floors; }
       add(type, qx ? x + 64 - w - 3 : x + 3, qz ? z + 64 - d - 3 : z + 3, w, d, floors, face, 'city');
     }
   }
