@@ -1,7 +1,8 @@
 // Local player: predicted movement on the shared world, camera rig, weapon handling and what you are looking at.
 // No DOM and no three.js here: this file is unit tested in node.
 import { N, HALF, EDGE, NF, DX, DZ, SPEED, PLAYER_R, SILL_H } from '../../shared/constants.js';
-import { ITEMS } from '../../shared/items.js';
+import { ITEMS, magOf } from '../../shared/items.js';
+import { condOf } from '../../shared/loot.js';
 import { BUILDABLES, footprint } from '../../shared/buildables.js';
 import { ANIM, AF } from '../../shared/protocol.js';
 import { NOISE } from '../../shared/noise.js';
@@ -213,7 +214,8 @@ export class Hands {
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) { this.reloadT = 0; out.push({ k: 'reloaded' }); } }
     if (kind === 'weapon') {
       if ((pressed || (fire && this.auto)) && this.cool <= 0 && !this.reloadT && !run) {
-        if (ammo > 0) { this.cool = 60 / d.rpm; this.spread = Math.min(.16, this.spread + d.recoil * .7); out.push({ k: 'shot', def: d }); }
+        if (condOf(this.meta) <= 0) { if (pressed) { this.cool = .25; out.push({ k: 'jam' }); } } // the server refuses a jammed gun; say so here instead
+        else if (ammo > 0) { this.cool = 60 / d.rpm; this.spread = Math.min(.16, this.spread + d.recoil * .7); out.push({ k: 'shot', def: d }); }
         else if (pressed) { this.cool = .25; out.push({ k: reserve > 0 ? 'reload' : 'dry' }); }
       }
     } else if (kind === 'throw') { if (pressed && this.cool <= 0) { this.cool = .8; out.push({ k: 'throw', def: d }); } }
@@ -227,7 +229,7 @@ export class Hands {
     return out;
   }
   get useTime() { return this.def?.use || 1.2; }
-  reload(ammo, reserve) { const d = this.def; if (d?.kind !== 'weapon' || this.reloadT || reserve <= 0 || ammo >= d.mag) return false; this.reloadT = d.reload; return true; }
+  reload(ammo, reserve) { const d = this.def; if (d?.kind !== 'weapon' || this.reloadT || reserve <= 0 || ammo >= magOf(this.item, this.meta)) return false; this.reloadT = d.reload; return true; }
 }
 
 /** What the player can act on, best first. Returns {kind,id,verb,name,detail,hold,point} or null. */

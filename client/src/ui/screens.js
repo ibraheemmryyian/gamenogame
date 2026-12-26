@@ -1,5 +1,5 @@
 // Full-screen states: title, pause, settings, death, lost connection.
-import { h, fill, setText, setVar, spatialNav } from './dom.js'; import { Strip } from './strip.js'; import { keyLabel } from './hud.js'; import { KEYS, MOUSE_HELP } from '../input.js'; import { plural } from './logic.js';
+import { h, fill, setText, setVar, spatialNav } from './dom.js'; import { Strip } from './strip.js'; import { keyLabel } from './hud.js'; import { KEYS, MOUSE_HELP } from '../input.js'; import { plural, roadView } from './logic.js';
 
 export class Title {
   constructor(app) {
@@ -37,7 +37,7 @@ export class Death {
   constructor(app) { this.app = app; this.box = h('div.in'); this.el = h('div.screen.dead', { role: 'dialog', 'aria-label': 'You died' }, this.box); }
   show(m, beds) {
     const d = m.days || 0, whole = Math.floor(d), hours = Math.round((d - whole) * 24), lasted = whole ? plural(whole, 'day') + (hours ? ` and ${plural(hours, 'hour')}` : '') : hours ? plural(hours, 'hour') : 'less than an hour';
-    fill(this.box, h('h1', {}, `You lasted ${lasted}`), h('p', {}, m.by ? `Killed by ${m.by}.` : 'Nobody saw what happened.', m.by === 'the dead' ? ` You put down ${m.kills || 'none'} of them first.` : ` You put down ${m.kills || 'none'} of the dead.`), h('p', { style: { color: 'var(--chalk-dim)' } }, 'What you carried is still on your body, where you fell.'), h('div.wake', {}, h('button.btn', { disabled: true, onclick: () => this._go('coast') }, 'Start again on the west road'), beds.map(b => h('button.btn', { disabled: true, onclick: () => this._go(b.id) }, `Wake at your ${b.name}`)))); this.el.classList.add('on');
+    fill(this.box, h('h1', {}, `You lasted ${lasted}`), h('p', {}, m.by ? `Killed by ${m.by}.` : 'Nobody saw what happened.', m.by === 'the dead' ? ` You put down ${m.kills || 'none'} of them first.` : ` You put down ${m.kills || 'none'} of the dead.`), h('p', { style: { color: 'var(--chalk-dim)' } }, 'What you carried is still on your body, where you fell.'), m.prog && h('p', { style: { color: 'var(--chalk-dim)' } }, keptText(m.prog)), h('div.wake', {}, h('button.btn', { disabled: true, onclick: () => this._go('coast') }, 'Start again on the west road'), beds.map(b => h('button.btn', { disabled: true, onclick: () => this._go(b.id) }, `Wake at your ${b.name}`)))); this.el.classList.add('on');
     setTimeout(() => { for (const b of this.box.querySelectorAll('button')) b.disabled = false; this.box.querySelector('button')?.focus({ focusVisible: false }); }, 2100);
   }
   _go(at) { this.app.send('respawn', { at }); } hide() { this.el.classList.remove('on'); } get on() { return this.el.classList.contains('on'); } key(e) { return spatialNav(this.el, e.key); }
@@ -47,3 +47,5 @@ export class Notice {
   show(title, text, action) { fill(this.box, h('h1', {}, title), h('p', {}, text), action && h('div', {}, h('button.btn.big', { onclick: action[1] }, action[0]))); this.el.classList.add('on'); } hide() { this.el.classList.remove('on'); }
 }
 export class Resume { constructor(onclick) { this.el = h('div.screen.resume', {}, h('button', { onclick }, 'Click to look around')); } show(on) { if (this.on !== on) { this.on = on; this.el.classList.toggle('on', on); } } }
+/** the death screen's line on what carries over to the next life */
+export function keptText(prog) { const n = prog.known?.length || 0, R = roadView(prog); return `You stay a ${R.name}${n ? ` and still know ${plural(n, 'schematic')}` : ''}. Your skills keep half of what they were.`; }

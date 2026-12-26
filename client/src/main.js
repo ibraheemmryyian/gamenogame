@@ -1,8 +1,9 @@
 // HUSH client: load, title, connect, predict, draw. The server is right about everything; this makes it feel immediate.
 import { pickEndpoint, tokenKeyFor } from './endpoint.js';
+import { freshProgress } from '../../shared/progress.js';
 import * as THREE from 'three';
 import { World } from '../../shared/world.js'; import { WORLD_SEED, DAY_SECONDS, ZS, HALF, EDGE } from '../../shared/constants.js'; import { decodeZombies, decodeActors, ANIM, AF } from '../../shared/protocol.js'; import { ITEMS } from '../../shared/items.js'; import { BUILDABLES } from '../../shared/buildables.js'; import { NOISE } from '../../shared/noise.js'; import { noise2 } from '../../shared/rng.js';
-import { Net, store } from './net.js'; import { Input } from './input.js'; import { Player, Hands, aimPoint, dirTo, findTarget, MV, lookDir, rightOf } from './player.js'; import { WorldSync, BuildMode, isBuilt, structCentre } from './build.js'; import { AudioEngine, PREDICTED } from './audio/index.js'; import { UI } from './ui/index.js'; import { TimberPlay } from './timber.js'; import { renderIcons } from './ui/icons.js'; import { compassName, bearingTo, moveItem, roughly } from './ui/logic.js';
+import { Net, store } from './net.js'; import { Input } from './input.js'; import { Player, Hands, aimPoint, dirTo, findTarget, MV, lookDir, rightOf } from './player.js'; import { WorldSync, BuildMode, isBuilt, structCentre } from './build.js'; import { AudioEngine, PREDICTED } from './audio/index.js'; import { UI } from './ui/index.js'; import { TimberPlay } from './timber.js'; import { renderIcons } from './ui/icons.js'; import { compassName, bearingTo, moveItem, roughly, rankName } from './ui/logic.js';
 
 const Q = new URLSearchParams(location.search), canvas = document.getElementById('view'), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const DEFAULTS = { name: '', sens: 1, fov: 70, volume: .8, music: .8, invert: false, quality: 'high', view: 'third' };
@@ -12,7 +13,7 @@ const EMPTY = () => ({ hp: 100, stamina: 100, food: 100, water: 100, infection: 
 class Game {
   constructor() {
     this.settings = loadSettings(); if (Q.get('name')) this.settings.name = Q.get('name').slice(0, 20); if (['low', 'medium', 'high'].includes(Q.get('quality'))) this.settings.quality = Q.get('quality');
-    this.state = { phase: 'title', id: 0, you: EMPTY(), actors: new Map(), loot: new Map(), corpses: new Map(), structs: new Map(), zeds: new Map(), factions: {}, agit: new Map(), journal: [], box: null, hour: 17.2, day: 1, rain: 0, horde: null, dead: false, tension: 0 };
+    this.state = { phase: 'title', id: 0, you: EMPTY(), actors: new Map(), loot: new Map(), corpses: new Map(), structs: new Map(), zeds: new Map(), factions: {}, agit: new Map(), journal: [], box: null, prog: freshProgress(), hour: 17.2, day: 1, rain: 0, horde: null, dead: false, tension: 0 };
     this.audio = new AudioEngine({ volume: this.settings.volume }); this.ui = new UI(document.getElementById('ui'), this); this.hud = this.ui.hud; this.hands = new Hands(); this.hordeSum = AudioEngine.horde([], { x: 0, y: 0, z: 0 });
     this.input = new Input(canvas, { onAction: (a, v, e) => this.action(a, v, e), onLock: (on, refused) => this.onLock(on, refused) }); this.input.free = Q.get('autojoin') === '1';
     this.renderer = null; this.world = null; this.net = null; this.sendT = 0; this.seq = 0; this.slowT = 0; this.last = performance.now(); this.t = 0; this.hold = 0; this.target = null; this.busy = null; this.animT = {}; this.shotAt = -9; this.ammo = 0; this.slotAt = -9; this.pressed = false; this.lowFps = 0;
@@ -53,7 +54,9 @@ class Game {
       case 'actorGone': s.actors.delete(m.id); r.removeActor(m.id); if (this.ui.talk.npc === m.id || this.ui.trade.npc === m.id) { this.ui.talk.close(); this.ui.trade.close(); this.resume(); } break;
       case 'pos': this.player.place(m.x, m.y, m.z, false); this.fixes = (this.fixes || 0) + 1; break;
       case 'hurt': this.hud.hurt(this.player.yaw, m.dx, m.dz, m.dmg); this.player.shake = Math.min(2.2, this.player.shake + m.dmg / 14); this.audio.own('hurt', .55); this.audio.own('hit', .5); this.busy = null; break;
-      case 'dead': this.died(m); break; case 'spawned': this.spawned(m.you); break;
+      case 'dead': if (m.prog) s.prog = m.prog; this.died(m); break; case 'spawned': this.spawned(m.you); break;
+      case 'prog': s.prog = { known: m.known, skills: m.skills, record: m.record }; this.ui.book.refresh(); break;
+      case 'rank': this.toast(`You are now a ${m.name}. Fresh starts get more kit`, 'good'); this.log('rank', `You became a ${m.name}`, ''); this.audio.own('toll', .3, { bus: 'music' }); break;
       case 'edge': if (m.why === 'struct') { this.sync.underEdge(m.node, m.dir, m.kind); break; } this.sync.setEdge(m.node, m.dir, m.kind); r.edgeChanged(m.node, m.dir); break; // structures bring their own message
       case 'felled': this.sync.fell(m.id); r.treeFelled(m.id, m.dir); break; case 'treehit': { const q = w.trees[m.id]; r.treeHit?.(m.id); if (q && Math.hypot(q.x - this.player.x, q.z - this.player.z) < 3) this.player.shake += .15; break; }
       case 'struct': this.struct(m); break; case 'structGone': { const S = s.structs.get(m.id); this.sync.removeStruct(m.id); if (S) this.edgesOf(S); r.removeStruct(m.id); if (this.player.deck?.id === m.id) { this.player.deck = null; this.player.grounded = false; } if (s.box?.id === m.id) this.closeAll(); break; }
@@ -88,7 +91,7 @@ class Game {
     this.resume();
   }
   you(m, force) {
-    const s = this.state, slot = s.you.slot; Object.assign(s.you, m); delete s.you.t; if (!force && this.t - this.slotAt < .8) s.you.slot = slot; // our own choice is newer than this message
+    const s = this.state, slot = s.you.slot; if (m.prog) s.prog = m.prog; Object.assign(s.you, m); delete s.you.t; delete s.you.prog; if (!force && this.t - this.slotAt < .8) s.you.slot = slot; // our own choice is newer than this message
     if (m.inv) { if (force || this.hands.slot !== s.you.slot) this.hands.equip(s.you.slot, s.you.inv); else this.hands.sync(s.you.inv); }
     if (m.ammo !== undefined) this.ammo = this.t - this.shotAt > .4 ? m.ammo : Math.min(this.ammo, m.ammo); if (m.inv) { this.ui.book.refresh(); if (this.ui.trade.open) this.ui.trade.draw(); }
   }
@@ -134,7 +137,7 @@ class Game {
   action(a, v, e) {
     const s = this.state, ui = this.ui; if (s.phase !== 'play') { if (a === 'escape' && ui.settings.open) this.closeSettings(); return; }
     if (a === 'escape') { if (ui.settings.open) this.closeSettings(); else if (s.dead) return; else if (ui.panel) this.closeAll(); else if (this.plan.def) this.plan.stop(); else { ui.openPause(); this.input.unlock(); } return true; }
-    if (s.dead || ui.settings.open) return; const tab = { pack: 'pack', build: 'plans', map: 'map', journal: 'journal' }[a];
+    if (s.dead || ui.settings.open) return; const tab = { pack: 'pack', build: 'plans', map: 'map', journal: 'journal', road: 'road' }[a];
     if (tab) { if (ui.talk.open || ui.trade.open) return true; if (this.plan.def && a === 'build') this.plan.stop(); else if (ui.book.open && ui.book.tab === tab) this.closeAll(); else this.openBook(tab, tab === 'pack' && ui.book.open); return true; }
     if (ui.book.open && a === 'interact' && s.box) { this.closeAll(); return true; }
     if (ui.panel || !this.input.enabled) return; const p = this.player, h = this.hands, d = h.def;
@@ -199,7 +202,7 @@ class Game {
   act(dt, cam, bodies) {
     const p = this.player, y = this.state.you, h = this.hands, I = this.input; if (this.plan.def || this.timber.busy) { h.update(dt, { fire: false, pressed: false, ammo: 0, reserve: 0, stamina: 0 }); return; }
     for (const e of h.update(dt, { fire: I.fire && !this.busy, pressed: this.pressed && !this.busy, ammo: this.ammo, reserve: y.reserve, stamina: y.stamina, moving: p.speed > 1, aim: p.aim, run: p.mv === MV.RUN && !p.aim })) {
-      if (e.k === 'reload') this.reload(); else if (e.k === 'dry') { this.audio.own('dry', .4); this.toast(`No ${ITEMS[h.def.ammo].name} left`, 'bad'); }
+      if (e.k === 'reload') this.reload(); else if (e.k === 'dry') { this.audio.own('dry', .4); this.toast(`No ${ITEMS[h.def.ammo].name} left`, 'bad'); } else if (e.k === 'jam') { this.audio.own('dry', .4); this.toast(`Jammed. Mend it with a repair kit`, 'bad'); }
       else if (e.k === 'shot') {
         const a = aimPoint(this.world, cam, bodies, h.def.range), o = [p.x, cam.eye[1], p.z], d = dirTo(o, a.p), sup = !!h.meta?.sup, k = h.def.noise + (sup && h.def.suppressible ? '_suppressed' : ''), seed = Math.random() * 1e9 | 0; this.send('fire', { o: o.map(v => +v.toFixed(3)), d: d.map(v => +v.toFixed(5)), seed }); this.ammo--; this.shotAt = this.t; this.animT.fire = this.t + .13;
         this.audio.shot(k); if (h.item === 'rifle' || h.item === 'shotgun') this.audio.own('bolt', .4, { delay: .3 }); this.ownNoise(k); p.recoil(h.def.recoil * (p.aim ? .8 : 1.15) * (p.crouch ? .8 : 1)); p.yaw += (Math.random() - .5) * h.def.recoil * .35; p.shake += h.def.recoil * 3; const m = this.renderer.muzzleWorld(), hit = a.t >= h.def.range * .99 ? 'none' : a.hit ? 'zombie' : 'wall'; this.renderer.shot({ id: this.state.id, o: m ? [m.x, m.y, m.z] : o, d, hit: a.p, what: hit, item: h.item, sup }); if (hit === 'wall') this.audio.impact(...a.p, d); this.audio.shell(h.item, p.node, p.x, p.y, p.z);
@@ -213,7 +216,7 @@ class Game {
     const t = this.target; if (!t?.verb || t.kind === 'hint' || !this.input.has('interact') || this.busy) { if (!this.input.has('interact')) { this.holdDone = false; } this.hold = 0; return; }
     if (t.repeat) { this.repT = (this.repT || 0) - dt; if (this.repT <= 0) { this.repT = t.repeat; this.interact(t); } return; } if (this.holdDone) return; this.hold += dt; if (this.hold >= (t.hold || 0)) { this.holdDone = true; this.hold = 0; this.interact(t); }
   }
-  tags(cam) { const out = [], f = innerHeight / 2 / Math.tan(cam.fov * Math.PI / 360), [rx, rz] = rightOf(cam.yaw), d = cam.dir, up = lookDir(cam.yaw, cam.pitch + Math.PI / 2); for (const a of this.state.actors.values()) { if (a.x === undefined || a.npc || (a.flags & AF.NPC) || !a.name) continue; const x = a.x - cam.x, y = a.y + 2.05 - cam.y, z = a.z - cam.z, dist = Math.hypot(x, y, z); if (dist > 45) continue; const q = x * d[0] + y * d[1] + z * d[2]; if (q < .5) continue; if (this.world.raycast(cam.x, cam.y, cam.z, a.x, a.y + 1.7, a.z) < .98) continue; out.push({ name: a.name, x: innerWidth / 2 + (x * rx + z * rz) / q * f, y: innerHeight / 2 - (x * up[0] + y * up[1] + z * up[2]) / q * f, a: clamp(1.4 - dist / 40, .25, 1) }); if (out.length > 11) break; } return out; }
+  tags(cam) { const out = [], f = innerHeight / 2 / Math.tan(cam.fov * Math.PI / 360), [rx, rz] = rightOf(cam.yaw), d = cam.dir, up = lookDir(cam.yaw, cam.pitch + Math.PI / 2); for (const a of this.state.actors.values()) { if (a.x === undefined || a.npc || (a.flags & AF.NPC) || !a.name) continue; const x = a.x - cam.x, y = a.y + 2.05 - cam.y, z = a.z - cam.z, dist = Math.hypot(x, y, z); if (dist > 45) continue; const q = x * d[0] + y * d[1] + z * d[2]; if (q < .5) continue; if (this.world.raycast(cam.x, cam.y, cam.z, a.x, a.y + 1.7, a.z) < .98) continue; out.push({ name: a.rank ? `${a.name}, ${rankName(a.rank)}` : a.name, x: innerWidth / 2 + (x * rx + z * rz) / q * f, y: innerHeight / 2 - (x * up[0] + y * up[1] + z * up[2]) / q * f, a: clamp(1.4 - dist / 40, .25, 1) }); if (out.length > 11) break; } return out; }
   /** five times a second: what is out there, tension, other people's footsteps, weather */
   slow() {
     const s = this.state, p = this.player, l = { x: p.x, y: p.y + 1.6, z: p.z }, H = this.hordeSum = AudioEngine.horde(s.zeds.values(), l); this.hud.strip.setDead([...s.zeds.values()].filter(q => q.state >= ZS.ALERT && q.state !== ZS.DEAD).map(q => [Math.hypot(q.x - p.x, q.z - p.z), 1]));

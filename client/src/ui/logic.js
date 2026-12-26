@@ -1,5 +1,7 @@
 // Pure UI logic: bearings, loudness scale, inventory moves, wording. Unit tested in node, no DOM.
-import { ITEMS, MAX_WEIGHT, RECIPES } from '../../../shared/items.js';
+import { ITEMS, MAX_WEIGHT, RECIPES, magOf } from '../../../shared/items.js';
+import { tierOf, RARITY, condOf, condWord } from '../../../shared/loot.js';
+import { STAGES, COUNTS, SKILLS, levelOf, toNext, rankOf } from '../../../shared/progress.js';
 
 /** compass bearing in degrees: 0 = north (-z), 90 = east (+x) */
 export const bearing = yaw => ((180 - yaw * 180 / Math.PI) % 360 + 360) % 360;
@@ -40,22 +42,36 @@ export const split = n => Math.max(1, Math.floor(n / 2));
 export function itemActions(inv, i, slotHeld) {
   const s = inv[i]; if (!s) return []; const d = ITEMS[s[0]], out = [];
   if (!d) return ['drop'];
-  if (['food', 'drink', 'med'].includes(d.kind)) out.push('use');
-  if (d.kind === 'attach' && ITEMS[inv[slotHeld]?.[0]]?.suppressible && !inv[slotHeld][2]?.sup) out.push('attach');
+  const g = inv[slotHeld], G = g && ITEMS[g[0]];
+  if (['food', 'drink', 'med', 'note'].includes(d.kind)) out.push('use');
+  if (d.kind === 'repair' && G?.wear && condOf(g[2]) < 100) out.push('use');
+  if (d.id === 'suppressor' && G?.suppressible && !g[2]?.sup) out.push('attach');
+  if (d.id === 'ext_mag' && d.fits.includes(G?.id) && !g[2]?.ext) out.push('attach');
   if (['weapon', 'melee', 'tool', 'throw'].includes(d.kind) && i < 6) out.push('hold');
   if (i >= 6 && !['ammo', 'material'].includes(d.kind)) out.push('belt');
   if (s[1] > 1 && inv.includes(null)) out.push('split');
   out.push('drop'); return out;
 }
-export function recipeState(r, inv, nearBench) {
-  const need = Object.entries(r.in).map(([id, n]) => { const have = inv.reduce((a, s) => a + (s && s[0] === id ? s[1] : 0), 0); return { id, n, have, ok: have >= n }; });
-  return { need, bench: !!r.bench && !nearBench, ok: need.every(q => q.ok) && (!r.bench || nearBench) };
+/** known = recipe ids learned from schematics; a locked recipe shows, but cannot be made */
+export function recipeState(r, inv, nearBench, known = []) {
+  const need = Object.entries(r.in).map(([id, n]) => { const have = inv.reduce((a, s) => a + (s && s[0] === id ? s[1] : 0), 0); return { id, n, have, ok: have >= n }; }), locked = !!r.learn && !known.includes(r.id);
+  return { need, bench: !!r.bench && !nearBench, locked, ok: !locked && need.every(q => q.ok) && (!r.bench || nearBench) };
 }
-export const sortedRecipes = (inv, bench) => RECIPES.map(r => ({ r, s: recipeState(r, inv, bench) })).sort((a, b) => b.s.ok - a.s.ok);
-export function itemFacts(id, meta) {
+export const sortedRecipes = (inv, bench, known = []) => RECIPES.map(r => ({ r, s: recipeState(r, inv, bench, known) })).sort((a, b) => b.s.ok - a.s.ok || a.s.locked - b.s.locked);
+/** the held item's name with what matters about it now */
+export function heldLabel(id, meta) {
+  const d = ITEMS[id]; if (!d) return 'Bare hands'; const c = d.wear ? condOf(meta) : 100, bits = [];
+  if (meta?.sup) bits.push('suppressed'); if (meta?.ext) bits.push('long magazine'); if (c <= 0) bits.push(d.kind === 'weapon' ? 'jammed' : 'broken'); else if (c < 25) bits.push('falling apart');
+  return d.name + (bits.length ? ', ' + bits.join(', ') : '');
+}
+export function itemFacts(id, meta, known = []) {
   const d = ITEMS[id]; if (!d) return [];
-  const f = [];
-  if (d.kind === 'weapon') { f.push(['Damage', d.pellets ? `${d.dmg} x ${d.pellets}` : d.dmg], ['Range', `${d.range} m`], ['Magazine', meta?.mag !== undefined ? `${meta.mag} of ${d.mag}` : d.mag], ['Takes', ITEMS[d.ammo]?.name || d.ammo]); }
+  const f = [], m = magOf(id, meta); if (tierOf(id)) f.push(['Rarity', RARITY[tierOf(id)]]);
+  if (d.wear) { const c = condOf(meta); f.push(['Condition', `${Math.round(c)}%, ${condWord(c).toLowerCase()}`]); }
+  if (d.kind === 'weapon') { f.push(['Damage', d.pellets ? `${d.dmg} x ${d.pellets}` : d.dmg], ['Range', `${d.range} m`], ['Magazine', meta?.mag !== undefined ? `${meta.mag} of ${m}` : m], ['Takes', ITEMS[d.ammo]?.name || d.ammo]); if (meta?.ext) f.push(['Fitted', 'Long magazine']); }
+  if (d.fits) f.push(['Fits', d.fits.map(k => ITEMS[k].name).join(', ')], ['Holds', `${Math.round((d.magX - 1) * 100)}% more rounds`]);
+  if (d.repair) f.push(['Mends', `+${d.repair}% to the weapon in your hand`]);
+  if (id === 'schematic') { const r = RECIPES.find(q => q.id === meta?.r); f.push(r ? ['Teaches', `${ITEMS[r.out[0]].name}${known.includes(r.id) ? ' (you know it)' : ''}`] : ['Teaches', 'Nothing, the pages are ruined']); }
   if (d.kind === 'melee') f.push(['Damage', d.dmg], ['Swing', `${d.rate} s`], ['Effort', d.stamina]);
   if (d.food) f.push(['Food', `+${d.food}`]); if (d.water) f.push(['Water', `+${d.water}`]); if (d.heal) f.push(['Health', `+${d.heal}`]);
   if (d.stopsBleed) f.push(['Bleeding', 'Stops it']); if (d.cures) f.push(['Infection', 'Clears it']);
@@ -75,3 +91,12 @@ export function vitals({ hp = 100, food = 100, water = 100, infection = 0, bleed
   return out.sort((a, b) => b.sev - a.sev);
 }
 export const SOUND_LABEL = { pistol: 'Gunshot', rifle: 'Gunshot', shotgun: 'Gunshot', pistol_suppressed: 'Muffled shot', rifle_suppressed: 'Muffled shot', explosion: 'Explosion', car_alarm: 'Car alarm', scream: 'Scream', glass: 'Glass', door_bash: 'Door being beaten', generator: 'Generator', sawmill: 'Sawmill', radio: 'Radio', noisemaker: 'Alarm clock', tin_alarm: 'Tin cans', chop: 'Chopping', tree_fall: 'Falling tree', hammer: 'Hammering', moan: 'Moaning' };
+
+// ---- the road and the skills: everything the journal's road page shows. prog = {known, skills, record} from the server.
+export function roadView(prog) {
+  const r = prog?.record || { done: [] }, done = r.done || [], rank = rankOf(done);
+  return { rank, name: STAGES[rank].rank, stages: STAGES.map((st, i) => ({ rank: st.rank, about: st.about, kit: st.kit, reached: i <= rank, next: i === rank + 1,
+    milestones: st.milestones.map(m => ({ id: m.id, text: m.text, done: done.includes(m.id), have: done.includes(m.id) ? m.goal : Math.min(m.goal, Math.floor((COUNTS[m.id] && r[COUNTS[m.id]]) || 0)), goal: m.goal })) })) };
+}
+export const skillView = prog => Object.entries(SKILLS).map(([k, S]) => { const xp = prog?.skills?.[k] || 0; return { id: k, name: S.name, does: S.does, level: levelOf(xp), v: toNext(xp) }; });
+export const rankName = i => STAGES[i]?.rank || STAGES[0].rank;
