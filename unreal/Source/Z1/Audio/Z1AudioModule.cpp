@@ -98,6 +98,15 @@ void AZ1AudioModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonOb
 void AZ1AudioModule::HandleLocalSound(const FString& Name, const FVector& GamePos)
 {
 	const std::string Id = TCHAR_TO_UTF8(*Name);
+	if (Id == "loop:heli")
+	{
+		z1::audio::ServerSound S;
+		S.Kind = "helicopter";
+		S.At = {static_cast<float>(GamePos.X), static_cast<float>(GamePos.Y), static_cast<float>(GamePos.Z)};
+		S.Radius = 170.f * 1.6f;
+		Mixer.Sound(S);
+		return;
+	}
 	for (const char* Gun : {"pistol", "rifle", "shotgun", "pistol_suppressed", "rifle_suppressed", "bow"})
 	{
 		if (Id == Gun) { Mixer.Shot(Id); return; }
