@@ -21,7 +21,7 @@ func _ready() -> void:
 		_real_trees(); _real_rocks(); _real_props()
 	else:
 		_trees(); _rocks()
-	_buildings()
+	var wb := WorldBuildings.new(); wb.name = "Buildings"; add_child(wb)
 	for t in World.trees:
 		if t.felled: _hide_tree(t.id)
 	Net.message.connect(_on_message)
@@ -220,20 +220,6 @@ func _trees() -> void:
 			var v := 0.82 + fmod(o * 0.3819, 0.36)
 			mm.set_instance_color(i, Color(v, v * (0.96 + fmod(o * 0.17, 0.08)), v * 0.92))
 		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; add_child(mmi); tree_mm.append(mm)
-
-
-func _buildings() -> void:
-	var box := BoxMesh.new()
-	var mat := ShaderMaterial.new(); mat.shader = load("res://world/building.gdshader"); box.material = mat
-	var bl: Array = World.buildings
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = box; mm.instance_count = bl.size()
-	var tint := {"apartment": Color(0.62, 0.55, 0.48), "office": Color(0.55, 0.58, 0.62), "hospital": Color(0.80, 0.80, 0.78), "house": Color(0.70, 0.64, 0.55), "shop": Color(0.66, 0.60, 0.52)}
-	for i in bl.size():
-		var b: Dictionary = bl[i]; var h := float(b.floors) * World.FLOOR_H + 0.6
-		var y := float(b.y) - 1.0; h += 1.0  # sink the base so slopes never show under it
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(b.w, h, b.d)), Vector3(float(b.x) + b.w * 0.5, y + h * 0.5, float(b.z) + b.d * 0.5)))
-		mm.set_instance_color(i, tint.get(b.type, Color(0.6, 0.58, 0.55)))
-	var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; add_child(mmi)
 
 
 func _rocks() -> void:

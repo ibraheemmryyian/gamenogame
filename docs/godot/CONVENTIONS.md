@@ -16,7 +16,7 @@ The Godot client lives in `godot/`, beside the web client in `client/`. **Never 
 | `godot/player/` | player task | the local player: movement and prediction, cameras, first person and view model, combat input, the logic that moves other people (`remote_actors.gd`) |
 | `godot/characters/` | characters task | human and zombie models, skinning and animation used by player/, and drawing the horde from `Net.zombies` |
 | `godot/vehicles/` | vehicles and building task | every car, parked or driven |
-| `godot/building/` | vehicles and building task | structures, blueprints and ghosts, timber pieces (`World.timber`), loot on the ground, door and window visuals when edges change |
+| `godot/building/` | vehicles and building task | structures, blueprints and ghosts, timber pieces (`World.timber`), loot on the ground (doors and windows in the map's own buildings are drawn by world/, which rebuilds them on `edge`) |
 | `godot/ui/` | HUD task | HUD, menus, pack and crafting, dialogue and trade, chat, map, journal, settings screen, death screen, and all audio |
 | `godot/platform/`, `godot/export_presets.cfg`, CI for the Godot build | Windows task | saved settings, controller support, performance overlay and benchmark, Windows export |
 
