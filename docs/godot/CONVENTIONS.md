@@ -10,18 +10,21 @@ The Godot client lives in `godot/`, beside the web client in `client/`. **Never 
 
 | Folder | Owner | Scope |
 |---|---|---|
-| `godot/core/`, `godot/main.*`, `godot/project.godot`, `godot/data/`, `godot/tests/run_tests.gd`, `tools/export-world.mjs`, `tools/godot-fixtures.mjs` | lead | autoloads, protocol, world data, input actions, module loading |
-| `godot/world/` | lead | sky, sun, weather, fog, terrain, water, trees, rocks, static buildings and interiors, downtown skyline |
-| `godot/player/` | player task | local player (movement, prediction, camera, first person, combat input), other players, NPCs, zombies, all character models and animation |
+| `godot/core/`, `godot/main.*`, `godot/project.godot`, `godot/data/`, `godot/tests/run_tests.gd`, `tools/export-world.mjs`, `tools/godot-fixtures.mjs` | lead | autoloads, protocol, world data, web asset reader, input actions, module loading and wiring |
+| `godot/world/` | lead | terrain, water, trees, rocks, street props, static buildings and interiors, the downtown skyline |
+| `godot/graphics/` | graphics task | WorldEnvironment, sun and moon, sky, day and night from `Game.hour`, weather, post-processing, shared materials, quality presets |
+| `godot/player/` | player task | the local player: movement and prediction, cameras, first person and view model, combat input, the logic that moves other people (`remote_actors.gd`) |
+| `godot/characters/` | characters task | human and zombie models, skinning and animation used by player/, and drawing the horde from `Net.zombies` |
 | `godot/vehicles/` | vehicles and building task | every car, parked or driven |
-| `godot/building/` | vehicles and building task | structures, blueprints and ghosts, timber pieces, loot on the ground, door and window visuals when edges change |
-| `godot/ui/` | HUD task | HUD, menus, pack and crafting, dialogue and trade, chat, map, journal, settings, death screen, and all audio |
+| `godot/building/` | vehicles and building task | structures, blueprints and ghosts, timber pieces (`World.timber`), loot on the ground, door and window visuals when edges change |
+| `godot/ui/` | HUD task | HUD, menus, pack and crafting, dialogue and trade, chat, map, journal, settings screen, death screen, and all audio |
+| `godot/platform/`, `godot/export_presets.cfg`, CI for the Godot build | Windows task | saved settings, controller support, performance overlay and benchmark, Windows export |
 
 Only edit your own folder. If you need something in `core/` (a new input action, a protocol helper, a World query), write it in your branch's report as a request, or keep a local helper in your folder until the lead adds it. Don't edit `shared/` or `server/`: the server is the authority and stays as it is.
 
 ## Structure
 
-- `godot/main.gd` loads each module's root scene if it exists, in this order: `world/world.tscn`, `building/building.tscn`, `vehicles/vehicles.tscn`, `player/player.tscn`, `ui/ui.tscn`. Keep those file names and root node types (`ui.tscn` is a CanvasLayer, the others Node3D). If no camera is current after loading, a free-flying dev camera is added.
+- `godot/main.gd` loads each module's root scene if it exists, in this order: `platform`, `graphics`, `world`, `building`, `vehicles`, `characters`, `player`, `ui` (each `godot/<m>/<m>.tscn`). Keep those file names and root node types (`ui` is a CanvasLayer, `platform` a Node, the others Node3D). `main.gd` gives the player scene `world` (a `CorePlayerWorld` over `World`) and `net` (`Net`), and feeds `player/remote_actors.gd` from `Net.actors`. If no camera is current after loading, a free-flying dev camera is added.
 - Put everything else inside your folder: scenes, scripts, shaders, assets (`godot/<module>/assets/`). Assets must be CC0 or made by us; note the source in `CREDITS.md` through your report.
 - Modules don't call each other directly. They share state through the autoloads below and find each other only through `Game` (for example `Game.local_player`).
 
@@ -30,6 +33,8 @@ Only edit your own folder. If you need something in `core/` (a new input action,
 - **`World`**: the map and its walkable grid. An exact port of `shared/world.js`, checked against it by the tests: `height_at(x, z)`, `node_at(x, z, y)`, `node_y(n, x, z)`, `ground_at`, `neighbor`, `edge`, `can_pass`, `move(e, dx, dz, r)` for sliding collision, `raycast(...)` for sight, `set_edge`, `fell_tree`, plus `trees`, `buildings`, `meta` (cars, rocks, sites, lake) and the constants `EDGE`, `NF`, `FLOOR_H` and so on. `World.timber` is the hook the building task fills in (methods `surface`, `push`, `owns`, `hit`, as in `shared/timber.js`).
 - **`Net`**: the WebSocket client. `Net.send(type, body)`; signals `message(type, msg)` for JSON, `zombies(snap)` and `actors(snap)` for the binary snapshots, `status(state, info)` for connecting, joined and lost.
 - **`Game`**: session state. `my_id`, `welcome`, `you` (hp, inventory and so on), `hour`, `day`, `cards` (actor id to name and look), `local_player`. Signals `joined(welcome)`, `you_changed(you)`, `time_changed(hour, day)`. `Game` applies `edge`, `felled` and the doors and felled trees in `welcome` to `World` before anyone else hears them.
+- **`WebAssets`** (class): reads the models, textures and skies the web build made with `npm run assets` (`client/public/assets/`, or the `HUSH_ASSETS` folder): `prop(name)` gives `{lods: [{mesh, dist}], size}` as Godot meshes and materials, `hdri(name)` a sky picture, `texture(url)`. `ok` is false when the folder isn't there; fall back to stand-in shapes then. The cloud workspaces can't download the asset sources, so test with `godot/tests/fixtures/assets` and say what you couldn't see.
+- **`Rng`** (class): `Rng.hash32(a, b, c)`, the same hash as `shared/rng.js`, for picking the same variants as the web build.
 - **`Protocol`** (class, not autoload): byte layouts and enums from `shared/protocol.js` and `shared/constants.js` (`ANIM`, `AF`, `ZS`, `ZT`, `MV`).
 - **`Keys`**: input actions with the web build's keys: `forward back left right sprint crouch jump interact reload light mode hands shoulder view pack build map journal drop chat demolish pause debug`, mouse `fire aim slot_prev slot_next`, and `slot_1` to `slot_9`.
 

@@ -3,7 +3,8 @@ extends Node3D
 ## Command line, after `--`:  server=ws://host:3000/ws  name=Ana  offline  fly  shot=out.png pos=x,y,z look=x,y,z
 ## Only the lead edits this file.
 
-const MODULES := ["res://world/world.tscn", "res://building/building.tscn", "res://vehicles/vehicles.tscn", "res://player/player.tscn", "res://ui/ui.tscn"]
+const MODULES := ["res://platform/platform.tscn", "res://graphics/graphics.tscn", "res://world/world.tscn", "res://building/building.tscn", "res://vehicles/vehicles.tscn",
+	"res://characters/characters.tscn", "res://player/player.tscn", "res://ui/ui.tscn"]
 var remote: Node3D = null
 
 

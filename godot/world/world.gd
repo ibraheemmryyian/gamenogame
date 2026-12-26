@@ -1,20 +1,27 @@
 extends Node3D
 ## World and rendering (owned by the lead): sky, sun, fog, terrain, water, trees, buildings, rocks,
 ## drawn for the whole map with no tree cap or distance cut-off. Reads the shared World autoload.
-## Placeholder shapes for now; real models and the downtown skyline come next.
+## With the web build's assets on disk (npm run assets) it draws the same tree, rock and street models as the web game,
+## each model's own detail levels chosen per 128 m cell; without them it falls back to simple stand-in shapes.
 
 const KINDS := ["pine", "fir", "broadleaf", "dead"]
+const CELL := 128.0     # trees, rocks and props are grouped in square cells so each cell picks its own detail level
+const LOD_SCALE := 2.5  # the web build's switch distances, pushed out for a desktop GPU
+var assets: WebAssets
 var tree_mm: Array[MultiMesh] = []
-var tree_slot := {}   # tree id -> [kind, instance index], so a felled tree can be hidden
+var tree_slot := {}   # tree id -> [[multimesh index, instance index], ...], so a felled tree can be hidden
 
 
 func _ready() -> void:
-	_environment()
+	assets = WebAssets.new()
+	if not assets.ok: push_warning("No web build models found at %s: drawing stand-in shapes. Run  npm run assets  in the repository for the real ones." % assets.root)
 	_terrain()
 	_water()
-	_trees()
+	if assets.ok:
+		_real_trees(); _real_rocks(); _real_props()
+	else:
+		_trees(); _rocks()
 	_buildings()
-	_rocks()
 	for t in World.trees:
 		if t.felled: _hide_tree(t.id)
 	Net.message.connect(_on_message)
@@ -27,34 +34,81 @@ func _on_message(t: String, m: Dictionary) -> void:
 
 
 func _hide_tree(id: int) -> void:
-	var s = tree_slot.get(id)
-	if s != null: tree_mm[s[0]].set_instance_transform(s[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+	for s in tree_slot.get(id, []): tree_mm[s[0]].set_instance_transform(s[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
 
 
-func _environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.32, 0.47, 0.68)
-	sky_mat.sky_horizon_color = Color(0.70, 0.74, 0.78)
-	sky_mat.ground_horizon_color = Color(0.62, 0.64, 0.66)
-	sky_mat.ground_bottom_color = Color(0.25, 0.25, 0.24)
-	var sky := Sky.new(); sky.sky_material = sky_mat
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.9
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.05
-	# a light haze for depth: about a third at the far side of the map, so it still reads clearly
-	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_density = 0.00028; env.fog_light_color = Color(0.66, 0.70, 0.75)
-	env.fog_aerial_perspective = 0.6; env.fog_sky_affect = 0.25
-	env.ssao_enabled = true; env.ssao_radius = 1.5
-	env.glow_enabled = true; env.glow_intensity = 0.25
-	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-38, -35, 0); sun.light_energy = 1.25; sun.light_color = Color(1.0, 0.95, 0.87)
-	sun.shadow_enabled = true; sun.directional_shadow_max_distance = 350.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	add_child(sun)
+## places instances of one model, cell by cell, one MultiMesh per detail level with distance ranges that hand over with a fade.
+## items: [{t: Transform3D, id: int (or -1)}]. Returns nothing; tree ids are recorded for felling.
+func _place(name: String, items: Array, shadows := true) -> void:
+	var p := assets.prop(name)
+	if p.is_empty() or items.is_empty(): return
+	var cells := {}
+	for it in items:
+		var o: Vector3 = it.t.origin; var k := Vector2i(floori(o.x / CELL), floori(o.z / CELL))
+		if not cells.has(k): cells[k] = []
+		cells[k].append(it)
+	var lods: Array = p.lods; var reach := CELL * 0.75  # cell centre to its far corner
+	for k in cells:
+		var list: Array = cells[k]
+		for li in lods.size():
+			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = lods[li].mesh; mm.instance_count = list.size()
+			for i in list.size():
+				mm.set_instance_transform(i, list[i].t)
+				if list[i].id >= 0:
+					if not tree_slot.has(list[i].id): tree_slot[list[i].id] = []
+					tree_slot[list[i].id].append([tree_mm.size(), i])
+			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm
+			var a: float = 0.0 if li == 0 else float(lods[li].dist) * LOD_SCALE + reach
+			var b: float = 0.0 if li == lods.size() - 1 else float(lods[li + 1].dist) * LOD_SCALE + reach
+			mi.visibility_range_begin = a; mi.visibility_range_end = b
+			mi.visibility_range_begin_margin = 6.0 if li > 0 else 0.0; mi.visibility_range_end_margin = 6.0 if b > 0.0 else 0.0
+			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and li < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi); tree_mm.append(mm)
+
+
+## the web build's choice of model per tree (client/src/render/foliage.js): tree_<kind><variant>, picked by hash32(id, 5)
+func _real_trees() -> void:
+	var names := {}; var any := []
+	for k in KINDS:
+		var vs := []
+		for v in ["", "1", "2", "3", "4"]:
+			if assets.has_prop("tree_" + k + v): vs.append("tree_" + k + v)
+		names[k] = vs; if any.is_empty() and not vs.is_empty(): any = vs
+	if any.is_empty():
+		push_warning("The web build has no tree models: drawing stand-in trees."); _trees(); return
+	var by := {}
+	for t in World.trees:
+		var vs: Array = names[t.kind] if not names[t.kind].is_empty() else any
+		var n: String = vs[Rng.hash32(t.id, 5) % vs.size()]
+		if not by.has(n): by[n] = []
+		by[n].append({t = Transform3D(Basis(Vector3.UP, t.rot).scaled(Vector3.ONE * t.s), Vector3(t.x, t.y - 0.06, t.z)), id = t.id})
+	for n in by: _place(n, by[n])
+	for t in World.trees:
+		if t.felled: _hide_tree(t.id)
+
+
+## boulders, with the web build's pick of model (client/src/render/foliage.js _rock), sunk a little into the slope
+func _real_rocks() -> void:
+	var names := ["rock2", "rock3", "rock"]; var by := {}
+	for r in World.meta.rocks:
+		var n: String = names[Rng.hash32(int(float(r.x) * 8), int(float(r.z) * 8)) % 3]
+		if not assets.has_prop(n): n = "rock2"
+		if not assets.has_prop(n): continue
+		var s := float(r.s) * 0.85
+		if not by.has(n): by[n] = []
+		by[n].append({t = Transform3D(Basis(Vector3.UP, float(r.rot)).scaled(Vector3.ONE * s), Vector3(r.x, World.height_at(r.x, r.z) - 0.25 * s, r.z)), id = -1})
+	for n in by: _place(n, by[n])
+
+
+## street lamps, signs, benches and the like from the world generator
+func _real_props() -> void:
+	var by := {}
+	for o in World.meta.get("props", []):
+		if not assets.has_prop(o.model): continue
+		if not by.has(o.model): by[o.model] = []
+		by[o.model].append({t = Transform3D(Basis(Vector3.UP, float(o.rot)).scaled(Vector3.ONE * float(o.s)), Vector3(o.x, o.y, o.z)), id = -1})
+	for n in by: _place(n, by[n])
 
 
 func _terrain() -> void:
@@ -162,7 +216,7 @@ func _trees() -> void:
 		for i in list.size():
 			var t: Dictionary = list[i]; var o: int = t.id * 6; var s: float = t.s
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, t.rot).scaled(Vector3(s, s * (0.9 + fmod(o * 0.618, 0.25)), s)), Vector3(t.x, t.y - 0.15, t.z)))
-			tree_slot[t.id] = [kind, i]
+			tree_slot[t.id] = [[tree_mm.size(), i]]
 			var v := 0.82 + fmod(o * 0.3819, 0.36)
 			mm.set_instance_color(i, Color(v, v * (0.96 + fmod(o * 0.17, 0.08)), v * 0.92))
 		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; add_child(mmi); tree_mm.append(mm)

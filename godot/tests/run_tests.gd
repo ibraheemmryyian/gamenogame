@@ -23,7 +23,10 @@ func _init() -> void:
 	_protocol(ex)
 	_world(ex)
 	for f in DirAccess.get_files_at("res://tests"):
-		if f.begins_with("test_") and f.ends_with(".gd"): load("res://tests/" + f).run(self)
+		if f.begins_with("test_") and f.ends_with(".gd"):
+			var s = load("res://tests/" + f)
+			check(s != null and s.can_instantiate(), f + " loads")
+			if s != null and s.can_instantiate(): s.run(self)
 	print("%d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 

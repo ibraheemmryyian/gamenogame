@@ -37,6 +37,7 @@ export function exportWorld(seed = WORLD_SEED) {
     treeKinds: TREE_KINDS, treeCount: g.trees.length,
     buildings: g.buildings.map(b => ({ id: b.id, type: b.type, x: r2(b.x - HALF), z: r2(b.z - HALF), cx: b.x, cz: b.z, w: b.w, d: b.d, floors: b.floors, face: b.face, site: b.site, seed: b.seed, y: b.baseY, nodeBase: b.nodeBase })),
     cars: g.cars.map(c => ({ model: c.model, x: r2(c.x), y: r2(c.y), z: r2(c.z), rot: r2(c.rot) })),
+    props: g.props.map(o => ({ model: o.model, x: r2(o.x), y: r2(o.y), z: r2(o.z), rot: r2(o.rot), s: o.s ?? 1 })),
     rocks: g.rocks.map(r => ({ x: r2(r.x), y: r2(r.y), z: r2(r.z), s: r2(r.s), rot: r2(r.rot) })),
     sites: g.sites.map(s => ({ id: s.id, name: s.name, kind: s.kind, x: r2(s.x - HALF), z: r2(s.z - HALF), y: r2(s.y), r: s.r })),
     lake: { x: g.lake.x - HALF, z: g.lake.z - HALF, r: g.lake.r },
