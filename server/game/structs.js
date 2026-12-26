@@ -59,7 +59,7 @@ export class Structs {
       }
       if (def.blocks) { const o = this.occupied(g.cells); if (o) return o; }
     } else for (const [n, d] of g.edges) {
-      const k = w.edge(n, d); if (this.edgeOf.has(sim.ekey(n, d))) return 'Another structure is there';
+      const k = w.edge(n, d); if (this.edgeOf.has(sim.ekey(n, d))) return 'Another structure is there'; if (this._logs(n, d)) return 'A log wall stands there';
       if (def.place === 'open') { if (!OPENINGS.has(k)) return 'Boards need a door or window'; continue; }
       if (k !== EDGE.OPEN) return 'A wall is there already';
       const m = w.neighbor(n, d); if (m < 0) return 'Out of bounds'; if (w.links.has(n * 4 + d)) return 'Not on stairs';
@@ -68,6 +68,8 @@ export class Structs {
     }
     return null;
   }
+  /** freeform timber holds this edge: a structure may neither claim it nor turn it into its own wall or gate */
+  _logs(n, d) { return !!this.sim.timber?.T.owns(n, d); }
   _onEdge(n, d) {
     const p = this.sim.edgePos(n, d), ax = d & 1 ? 0.3 : 0.6, az = d & 1 ? 0.6 : 0.3;
     for (const a of this.sim.actors.values()) if (a.alive && Math.abs(a.x - p.x) < ax && Math.abs(a.z - p.z) < az && Math.abs(a.y + 1 - p.y) < 2) return a; return null;
@@ -120,7 +122,7 @@ export class Structs {
       if (!mat) return 'Missing ' + Object.keys(def.cost).filter(m => (s.got[m] || 0) < def.cost[m]).map(m => `${def.cost[m] - (s.got[m] || 0)} ${ITEMS[m].name}`).join(', ');
       if (s.done + 1 === s.need) { // about to become solid
         if (def.blocks) { const o = this.occupied(s.cells); if (o) return o; }
-        for (const [n, d] of s.edges) if (this._onEdge(n, d)) return 'Someone is standing there';
+        for (const [n, d] of s.edges) { if (this._onEdge(n, d)) return 'Someone is standing there'; if (this._logs(n, d)) return 'A log wall stands in the way'; } // logs laid across the blueprint since it was placed keep the edge
         s.under = s.edges.map(([n, d]) => this.sim.world.edge(n, d));
       }
       Inv.take(a.inv, mat, 1); s.got[mat] = (s.got[mat] || 0) + 1; s.done++; s.hp = Math.min(def.hp, s.hp + def.hp / s.need); if (s.done === s.need) this._finish(s);
