@@ -1,21 +1,26 @@
 // Freeform timber: geometry, contacts and support, nav rasterisation, collision, rays, snapping and cutting.
 // Pure and shared: the client's ghost and the server's checks run exactly this code. See docs/plans/2026-12-26-timber-building.md
 import { N, HALF, EDGE, NF, DX, DZ } from './constants.js';
+import { solid, floorBelow, buildingsNear, faceAt, openingsOn, openingThrough, bands, isOpening, T2 } from './timber-world.js';
 
 export const R = .175, D = R * 2, QL = .8, SINK = .4, PW = .3, PT = .06; // log radius, course height, a quarter of a log, how deep a post stands, plank width and thickness
 export const CARRY = { log: 2, plank: 8 }, REACH = 5.6, STEP = .46, SPAN = QL * 4 - .4; // SPAN: posts this far apart take one full log with .2 over each end
 export const HP = { log: 480, plank: 90, door: 460 }, BLOWS = { cross: 3, split: 3, spike: 3, open: 2 };
 const TOL = .07, GTOL = .26, EXT = .2, B = 2, BN = N / B, NOTCH = .2;
+/** how shut an edge is: timber may only make the map's edges more shut, never less */
+const RANK = { [EDGE.OPEN]: 0, [EDGE.DOORWAY]: 0, [EDGE.DOOR_OPEN]: 0, [EDGE.WINDOW_BROKEN]: 1, [EDGE.DOOR]: 2, [EDGE.WINDOW]: 2, [EDGE.STRUCT]: 3 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, r3 = v => Math.round(v * 1000) / 1000, H = Math.hypot;
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm = a => { const l = H(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /** wood in a piece, in sixteenths of a log. Doors are four full planks. */
 export const mass = p => p.k === 'log' ? p.q * 4 : p.k === 'plank' ? p.q : p.k === 'door' ? 16 : NaN;
+/** what wood on the shoulder costs you: the share of walking speed lost, the most the server lets you move, and how much louder every step is. Runs are out of the question */
+export function load(c) { if (!c || !c.length) return { slow: 0, max: Infinity, step: 1 }; let m = 0; for (const q of c) m += mass(q); const k = Math.min(2, m / 16), slow = Math.round((.08 + k * .14) * 100) / 100; return { slow, max: 3 * (1 - slow) * 1.25, step: 1 + k * .35 }; }
 export const lengthOf = p => p.k === 'door' ? H(p.b[0] - p.a[0], p.b[2] - p.a[2]) : p.q * QL;
 export const sizeWord = p => p.k === 'plank' ? (p.q === 4 ? 'plank' : 'short plank') : ['', 'quarter log', 'half log', 'long log', 'log'][p.q];
 /** the fields that travel and are saved */
-export const view = p => { const v = { id: p.id, k: p.k, q: p.q, a: p.a, b: p.b, hp: Math.round(p.hp) }; if (p.u) v.u = p.u; if (p.sp) v.sp = 1; if (p.k === 'door') { v.h = p.h; v.open = !!p.open; } if (p.own) v.own = p.own; return v; };
+export const view = p => { const v = { id: p.id, k: p.k, q: p.q, a: p.a, b: p.b, hp: Math.round(p.hp) }; if (p.u) v.u = p.u; if (p.sp) v.sp = 1; if (p.k === 'door') { v.h = p.h; v.open = !!p.open; } if (p.own) v.own = p.own; if (p.cr) v.cr = p.cr; return v; };
 export const viewLoose = l => { const v = { id: l.id, k: l.k, q: l.q, x: r3(l.x), y: r3(l.y), z: r3(l.z), yaw: r3(l.yaw), pit: r3(l.pit || 0) }; if (l.sp) v.sp = 1; return v; };
 
 /** closest approach of two segments: distance and parameters */
@@ -35,7 +40,7 @@ function surf(S, x) {
 
 export class Timber {
   constructor(world) { this.world = world; this.pieces = new Map(); this.grid = new Map(); this.owned = new Map(); this.low = new Map(); this.stamp = 0; this.box = null; world.timber = this; }
-  clear() { for (const [k, o] of this.owned) if (o.main) this.world.setEdge(k >> 2, k & 3, EDGE.OPEN); this.pieces.clear(); this.grid.clear(); this.owned.clear(); this.low.clear(); this.box = null; }
+  clear() { for (const [k, o] of this.owned) if (o.main) this.world.setEdge(k >> 2, k & 3, o.orig ?? EDGE.OPEN); this.pieces.clear(); this.grid.clear(); this.owned.clear(); this.low.clear(); this.box = null; }
 
   // --- index
   _cells(p, pad, cb) { const x0 = Math.min(p.a[0], p.b[0]) - pad + HALF, x1 = Math.max(p.a[0], p.b[0]) + pad + HALF, z0 = Math.min(p.a[2], p.b[2]) - pad + HALF, z1 = Math.max(p.a[2], p.b[2]) + pad + HALF; for (let j = Math.floor(z0 / B); j <= Math.floor(z1 / B); j++) for (let i = Math.floor(x0 / B); i <= Math.floor(x1 / B); i++) cb(j * BN + i); }
@@ -59,8 +64,19 @@ export class Timber {
   ground(x, z) { return this.world.heightAt(x, z); }
   /** where a piece touches the soil: true = planted, otherwise [s0,s1] or null */
   _earth(p) {
-    if (p.up) return p.a[1] < this.ground(p.a[0], p.a[2]) - .12 ? true : null; if (p.k === 'door') return null;
-    let lo = 2, hi = -1; const n = Math.max(2, Math.ceil(p.len / .4)); for (let i = 0; i <= n; i++) { const s = i / n, q = mix(p.a, p.b, s); if (q[1] - p.r - this.ground(q[0], q[2]) < (i === 0 || i === n || p.flat ? GTOL : .05)) { lo = Math.min(lo, s); hi = Math.max(hi, s); } } return hi < 0 ? null : [lo, hi];
+    const w = this.world; p.peg = false;
+    const touch = s => { const q = mix(p.a, p.b, s); return solid(w, q[0], q[1], q[2], (p.k === 'log' ? R : .02) + TOL); }, ins = p.k === 'log' ? Math.min(.3, R / p.len) : 0, walls = () => { const m = mix(p.a, p.b, .5); return buildingsNear(w, m[0], m[2], p.len / 2 + .5).length > 0; };
+    if (p.up) { // a post stands sunk in soil, or on a floor or a flat roof; a board stands nailed over an opening, its foot on the sill or the ground
+      const f = floorBelow(w, p.a[0], p.a[1] + .3, p.a[2]), on = f.kind !== 'slope' && Math.abs(p.a[1] - f.y) < .1; if (f.kind === 'soil' ? p.a[1] < f.y - .12 : on) return true;
+      if (walls() && touch(1 - ins) && (on || touch(ins))) { p.peg = true; return true; } return null; }
+    if (p.k === 'door') return null;
+    let lo = 2, hi = -1; const n = Math.max(2, Math.ceil(p.len / .4)), low = p.a[1] <= p.b[1] ? 0 : 1;
+    for (let i = 0; i <= n; i++) { const s = i / n, q = mix(p.a, p.b, s), f = floorBelow(w, q[0], q[1], q[2]); if (f.kind === 'slope') continue; if (q[1] - p.r - f.y < (i === 0 || i === n || p.flat ? GTOL : .05)) { lo = Math.min(lo, s); hi = Math.max(hi, s); } }
+    if (!p.flat && p.k === 'log') { const e = low ? p.b : p.a, f = floorBelow(w, e[0], e[1] + .5, e[2]); if (f.kind === 'soil' && e[1] < f.y - .25) return true; } // a stake: its foot driven into the soil
+    if (!walls()) return hi < 0 ? null : [lo, hi];
+    if (p.flat && touch(ins) && touch(1 - ins)) { p.peg = true; return [0, 1]; } // spiked or nailed to the walls at both ends: barring a door, boarding a window, a shelf
+    if (!p.flat && hi >= 0 && touch(low ? ins : 1 - ins)) { const s = low ? 0 : 1; lo = Math.min(lo, s); hi = Math.max(hi, s); } // foot on the floor, top leaning on a wall
+    return hi < 0 ? null : [lo, hi];
   }
   /** does P rest on or hang from S? -> [s0,s1] along P, 'peg' marks a slanted piece pegged into an upright */
   contact(P, S) {
@@ -102,9 +118,11 @@ export class Timber {
     const w = this.world, pad = 1.6, x0 = Math.floor(Math.min(p.a[0], p.b[0]) - pad + HALF), x1 = Math.floor(Math.max(p.a[0], p.b[0]) + pad + HALF), z0 = Math.floor(Math.min(p.a[2], p.b[2]) - pad + HALF), z1 = Math.floor(Math.max(p.a[2], p.b[2]) + pad + HALF), list = []; this.near(x0 - HALF, z0 - HALF, x1 + 1 - HALF, z1 + 1 - HALF, q => list.push(q)); const changed = [];
     const lines = this._lines(list); for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) this._lowFloor(z * N + x, list);
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) for (const d of [1, 2]) {
-      const n = z * N + x, m = n + (d === 1 ? 1 : N); if (x < 1 || z < 1 || x >= N - 2 || z >= N - 2 || w.bOf[n] >= 0 || w.bOf[m] >= 0) continue; const k = n * 4 + d, was = this.owned.get(k); if (!was && w.edges[k] !== EDGE.OPEN) continue;
-      const e = this._edge(n, d, lines), kind = e ? e.kind : EDGE.OPEN; if (e) { e.main = true; this.owned.set(k, e); this.owned.set(m * 4 + (d + 2) % 4, { ...e, main: false }); } else if (was) { this.owned.delete(k); this.owned.delete(m * 4 + (d + 2) % 4); }
-      if ((was ? was.kind : EDGE.OPEN) !== kind) { w.setEdge(n, d, kind); changed.push(n); }
+      const n = z * N + x, m = n + (d === 1 ? 1 : N); if (x < 1 || z < 1 || x >= N - 2 || z >= N - 2) continue; const k = n * 4 + d, was = this.owned.get(k), orig = was ? was.orig : w.edges[k], bld = w.bOf[n] >= 0 || w.bOf[m] >= 0;
+      if (!was && orig !== EDGE.OPEN && !(bld && isOpening(orig))) continue; // open ground, a room's open floor, or a door or window of the map's buildings: never a wall
+      let e = this._edge(n, d, lines, bld ? orig : EDGE.OPEN); if (e && RANK[e.kind] <= RANK[orig]) e = null; // timber never opens what the map had shut
+      if (e) { e.main = true; e.orig = orig; this.owned.set(k, e); this.owned.set(m * 4 + (d + 2) % 4, { ...e, main: false }); } else if (was) { this.owned.delete(k); this.owned.delete(m * 4 + (d + 2) % 4); }
+      const kind = e ? e.kind : orig; if ((was ? was.kind : orig) !== kind) { w.setEdge(n, d, kind); changed.push(n); }
     }
     return changed;
   }
@@ -114,16 +132,18 @@ export class Timber {
     for (let i = 0; i < ups.length; i++) for (let j = i + 1; j < ups.length; j++) { const a = ups[i], b = ups[j], d = H(a.a[0] - b.a[0], a.a[2] - b.a[2]); if (d < .05 || d > .78 || Math.min(a.b[1], b.b[1]) < Math.max(a.a[1], b.a[1])) continue; const lo = Math.max(a.a[1], b.a[1]), hi = Math.min(a.b[1], b.b[1]); out.push({ ax: a.a[0], az: a.a[2], bx: b.a[0], bz: b.a[2], ay: lo, by: lo, lo: 0, hi: hi - lo, ids: [a.id, b.id], ext: EXT, up: true }); }
     return out;
   }
-  _edge(n, d, lines) {
+  _edge(n, d, lines, orig = EDGE.OPEN) {
     const w = this.world, x0 = w.worldX(n), z0 = w.worldZ(n), x1 = x0 + DX[d], z1 = z0 + DZ[d], iv = []; // from cell centre to cell centre
     for (const l of lines) {
       const ux = l.bx - l.ax, uz = l.bz - l.az, L = H(ux, uz); if (L < .05) continue; const s0 = (ux * (z0 - l.az) - uz * (x0 - l.ax)) / L, s1 = (ux * (z1 - l.az) - uz * (x1 - l.ax)) / L; if ((s0 >= 0) === (s1 >= 0)) continue; // one rule for a centre exactly on the line
       const k = s0 / (s0 - s1), px = x0 + (x1 - x0) * k, pz = z0 + (z1 - z0) * k, t = ((px - l.ax) * ux + (pz - l.az) * uz) / (L * L); if (t < -l.ext / L || t > 1 + l.ext / L) continue; const y = l.ay + (l.by - l.ay) * clamp(t, 0, 1); iv.push({ lo: y + l.lo, hi: y + l.hi, l, px, pz });
     }
-    if (!iv.length) return null; iv.sort((a, b) => a.lo - b.lo); const g = Math.max(this.ground(iv[0].px, iv[0].pz), Math.min(this.low.get(n) ?? -1e9, this.low.get(n + (d === 1 ? 1 : N)) ?? -1e9)); let at = g, best = EDGE.STRUCT, top = g; const wall = [];
+    if (!iv.length) return null; const m = n + (d === 1 ? 1 : N), fl = c => w.bOf[c] >= 0 ? w.buildings[w.bOf[c]].baseY : this.ground(iv[0].px, iv[0].pz);
+    if (orig !== EDGE.OPEN) { const y0 = Math.max(fl(n), fl(m)), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; for (const [a, b] of bands(orig)) iv.push({ lo: y0 + a, hi: y0 + b, l: { ids: [] }, px: mx, pz: mz }); } // the jambs, sill and lintel the map already has
+    iv.sort((a, b) => a.lo - b.lo); const g = Math.max(fl(n), fl(m), Math.min(this.low.get(n) ?? -1e9, this.low.get(m) ?? -1e9)); let at = g, best = EDGE.STRUCT, top = g; const wall = [];
     const gap = (lo, hi) => { const h = hi - lo, b = lo - g; if (b <= .55 && h >= 1.35) best = EDGE.OPEN; else if (b <= 1.25 && h >= .65 && best !== EDGE.OPEN) best = EDGE.WINDOW_BROKEN; };
     for (const q of iv) { if (q.hi <= at) { if (q.hi > g + .1) wall.push(q); continue; } if (q.lo > at) { gap(at, q.lo); if (q.lo - at > .65 && at > g) break; } wall.push(q); at = q.hi; top = at; if (at > g + 6) break; } gap(at, at + 9); if (best === EDGE.OPEN) return null;
-    return { kind: best, g, h: Math.max(.6, top - g), wall: wall.map(q => ({ y0: q.lo - g, y1: q.hi - g, ids: q.l.ids })), segs: wall.filter(q => q.lo - g < 1.7).slice(0, 4).map(q => [q.l.ax, q.l.az, q.l.bx, q.l.bz]), px: iv[0].px, pz: iv[0].pz };
+    return { kind: best, g, h: Math.max(.6, top - g), wall: wall.map(q => ({ y0: q.lo - g, y1: q.hi - g, ids: q.l.ids })), segs: wall.filter(q => q.lo - g < 1.7 && q.l.ids.length).slice(0, 4).map(q => [q.l.ax, q.l.az, q.l.bx, q.l.bz]), px: iv[0].px, pz: iv[0].pz };
   }
   /** a floor low enough for the dead to walk on lifts them */
   _lowFloor(n, list) { const w = this.world; if (n < 0 || n >= N * N) return; const x = w.worldX(n), z = w.worldZ(n), g = this.ground(x, z); let y = -1e9; for (const p of list) if (p.flat) { const t = this._top(p, x, z, 0); if (t !== null && t < g + .75 && t > g + .12) y = Math.max(y, t); } if (y > g) this.low.set(n, y); else this.low.delete(n); }
@@ -195,13 +215,17 @@ export class Timber {
   check(P) {
     const w = this.world; if (!P || !['log', 'plank', 'door'].includes(P.k)) return 'Unknown piece'; for (const e of [P.a, P.b]) if (!Array.isArray(e) || e.length !== 3 || !e.every(Number.isFinite) || Math.abs(e[0]) > HALF - 6 || Math.abs(e[2]) > HALF - 6) return 'Out of bounds';
     if (P.k === 'door') { const l = lengthOf(P); if (!(l > .7 && l < 2.3 && P.h > 1.3 && P.h <= 2.3) || Math.abs(P.a[1] - P.b[1]) > .3) return 'That opening does not take a door'; } else if (!Number.isInteger(P.q) || P.q < 1 || P.q > 4 || Math.abs(H(...sub(P.b, P.a)) - P.q * QL) > .02) return 'Wrong length'; if (P.k === 'plank' && (!Array.isArray(P.u) || P.u.length !== 3 || !P.u.every(Number.isFinite) || Math.abs(H(...P.u) - 1) > .02 || Math.abs(dot(P.u, norm(sub(P.b, P.a)))) > .03)) return 'A plank needs a flat side'; shape(P);
-    if (!P.up && !P.flat && P.k !== 'door' && P.dir[1] ** 2 > .75 && P.k === 'plank') return 'Too steep'; const haven = w.sites.find(s => s.id === 'haven'), n = Math.ceil(P.len / .4);
+    if (!P.up && !P.flat && P.k !== 'door' && P.dir[1] ** 2 > .75 && P.k === 'plank') return 'Too steep'; const haven = w.sites.find(s => s.id === 'haven'), n = Math.ceil(P.len / .4), mid = mix(P.a, P.b, .5);
+    if (buildingsNear(w, mid[0], mid[2], P.len / 2 + .6).length) { // the map's walls, floors and roofs: lean on them, never through them
+      const r = P.k === 'log' ? R * .92 : .025, k = Math.ceil(P.len / .14), ins = P.k === 'log' ? R / P.len : 0, ys = P.k === 'door' ? [.12, P.h / 2, P.h - .12] : [0];
+      for (let i = 0; i <= k; i++) { const q = mix(P.a, P.b, ins + (1 - 2 * ins) * i / k); for (const dy of ys) if (solid(w, q[0], q[1] + dy, q[2], r)) return 'A wall is in the way'; }
+    }
     for (let i = 0; i <= n; i++) {
-      const [x, y, z] = mix(P.a, P.b, i / n), c = w.groundCell(x, z), g = this.ground(x, z); if (w.bOf[c] >= 0) return 'Not inside a building'; if (haven && Math.abs(c % N - haven.x) < haven.r + 3 && Math.abs((c / N | 0) - haven.z) < haven.r + 3) return 'Haven keeps this ground clear';
-      if (y - g < 1.4) { if (w.flags[c] & NF.WATER) return 'Too wet to build'; if ((w.flags[c] & NF.BLOCKED) && !w.treeAt.has(c)) return 'Something is in the way'; } if (!P.up && P.k !== 'door' && y + P.r < g + .03) return 'It would be buried';
+      const [x, y, z] = mix(P.a, P.b, i / n), c = w.groundCell(x, z), fb = floorBelow(w, x, y, z), g = fb.y, nd = w.bOf[c] >= 0 ? w.nodeAt(x, z, y) : c; if (haven && Math.abs(c % N - haven.x) < haven.r + 3 && Math.abs((c / N | 0) - haven.z) < haven.r + 3) return 'Haven keeps this ground clear';
+      if (y - g < 1.4) { if (w.flags[nd] & NF.WATER) return 'Too wet to build'; if ((w.flags[nd] & NF.BLOCKED) && !w.treeAt.has(c)) return 'Something is in the way'; } if (!P.up && P.k !== 'door' && y + P.r < g + .03 && !(P.sp && fb.kind === 'soil' && Math.min(H(x - P.a[0], z - P.a[2]), H(x - P.b[0], z - P.b[2])) < .5)) return 'It would be buried';
       if (y - g < 9) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const t = w.treeAt.get(c + j * N + k); if (t === undefined) continue; const T = w.trees[t]; if (H(T.x - x, T.z - z) < .24 * T.s + P.r) return 'A tree is in the way'; }
     }
-    if (P.up) { const f = P.a, g = this.ground(f[0], f[2]); if (f[1] < g - SINK - .25) return 'Too deep'; }
+    if (P.up) { const f = P.a, g = floorBelow(w, f[0], f[1] + .5, f[2]).y; if (f[1] < g - SINK - .25) return 'Too deep'; }
     if (P.k === 'door') for (const S of this.pieces.values()) if (S.k === 'door' && H(S.a[0] - P.a[0], S.a[2] - P.a[2], S.a[1] - P.a[1]) < .8 && H(S.b[0] - P.b[0], S.b[2] - P.b[2]) < .8) return 'A door hangs there already';
     for (const S of this.around(P)) if (this.overlap(P, S)) return 'Another piece is there'; return this.wouldStand(P) ? null : 'Nothing holds it up there';
   }
@@ -209,20 +233,22 @@ export class Timber {
   // --- what would the held piece do here
   /** held {k,q,n}, mode 'lay'|'stand', o eye, d unit view direction, yaw, turn (radians added by the player) -> {piece,label,why,ends} */
   propose({ held, mode, o, d, yaw, turn = 0, feet = null }) {
-    const w = this.world, far = 7, hit = this.hit(...o, ...add(o, d, far)); let f = w._raycast(...o, ...add(o, d, far)); if (f < .999) f = this._soil(o, d, far, f); if (hit) f = Math.min(f, hit.f); let A = add(o, d, far * f), open = f >= .999; const px = o[0], pz = o[2]; { const dx = A[0] - px, dz = A[2] - pz, l = H(dx, dz); if (l > 4.4 || open) { const k = Math.min(l, 4.4) / (l || 1); A = [px + dx * k, 0, pz + dz * k]; A[1] = this.ground(A[0], A[2]); } }
-    const ray = [o, add(o, d, 6.2)], cands = [], len = held.q * QL, rp = held.k === 'log' ? R : PT / 2, fw = [Math.sin(yaw + turn), Math.cos(yaw + turn)], want = [-fw[1], fw[0]], pool = []; this.near(A[0] - 3.6, A[2] - 3.6, A[0] + 3.6, A[2] + 3.6, p => { if (p.ok) pool.push(p); }); const on = hit && hit.f <= f + 1e-6 ? hit : null;
+    const w = this.world, far = 7, hit = this.hit(...o, ...add(o, d, far)); let f = w._raycast(...o, ...add(o, d, far)); if (f < .999) f = this._soil(o, d, far, f); if (hit) f = Math.min(f, hit.f); let A = add(o, d, far * f), open = f >= .999; const px = o[0], pz = o[2], rp = held.k === 'log' ? R : PT / 2; { const dx = A[0] - px, dz = A[2] - pz, l = H(dx, dz); if (l > 4.4 || open) { const k = Math.min(l, 4.4) / (l || 1); A = [px + dx * k, 0, pz + dz * k]; A[1] = floorBelow(w, A[0], o[1] - 1, A[2]).y; } }
+    const onPeg = hit && hit.f <= f + 1e-6 && hit.p.peg; let face = !open && (!(hit && hit.f <= f + 1e-6) || onPeg) ? faceAt(w, A, o) : null; if (!face || !isOpening(face.k)) { const t = openingThrough(w, o, d, Math.min(4.6, far * f)); if (t && !(hit && hit.f * far < H(...sub(t.p, o)))) { face = t.F; A = t.p; } } let fw = [Math.sin(yaw + turn), Math.cos(yaw + turn)], want = [-fw[1], fw[0]];
+    if (face) { const off = T2 + rp + .015; if (face.d === 1 || face.d === 3) A[0] = face.line + face.nx * off; else A[2] = face.line + face.nz * off; if (!turn) want = [face.ux, face.uz]; } // a wall of the map: work along its face
+    const ray = [o, add(o, d, 6.2)], cands = [], len = held.q * QL, pool = [], refY = A[1] + .25; this.near(A[0] - 3.6, A[2] - 3.6, A[0] + 3.6, A[2] + 3.6, p => { if (p.ok) pool.push(p); }); const on = hit && hit.f <= f + 1e-6 ? hit : null;
     const put = (a, b, label, cost, { lo = .25, hi = .75, extra = {}, aim = null, turnK = 0, verb = 0 } = {}) => { const s = aim ? { d: H(aim[0] - A[0], (aim[1] - A[1]) * .5, aim[2] - A[2]) } : segSeg(mix(a, b, lo), mix(a, b, hi), ray[0], ray[1]); let c = cost + s.d + (s.t || 0) * .12; if (turnK) { const l = H(b[0] - a[0], b[2] - a[2]) || 1; c += turnK * (1 - Math.abs((b[0] - a[0]) * want[0] + (b[2] - a[2]) * want[1]) / l); } cands.push({ c, label, p: { k: held.k, q: held.q, a: a.map(r3), b: b.map(r3), ...extra } }); };
-    const gy = (x, z, up) => this.ground(x, z) + up, flats = pool.filter(p => p.flat), logs = flats.filter(p => p.k === 'log'), ups = pool.filter(p => p.up && p.k === 'log');
+    const gy = (x, z, up) => floorBelow(w, x, refY, z).y + up, sinkY = (x, z) => { const f = floorBelow(w, x, refY, z); return f.kind === 'soil' ? f.y - SINK : f.y; }, flats = pool.filter(p => p.flat), logs = flats.filter(p => p.k === 'log'), ups = pool.filter(p => p.up && p.k === 'log');
     /** a piece from start point along a horizontal direction, its far end following the ground */
     const follow = (s, ux, uz, up) => { let e = null, y = gy(s[0] + ux * len, s[2] + uz * len, up); for (let i = 0; i < 4; i++) { const dy = clamp(y - s[1], -len * .6, len * .6), h = Math.sqrt(len * len - dy * dy); e = [s[0] + ux * h, s[1] + dy, s[2] + uz * h]; y = gy(e[0], e[2], up); } return e; };
     const fix = (a, b) => { const v = norm(sub(b, a)); return add(a, v, len); }; // exact length
     if (mode === 'stand' && held.k === 'log') {
       const post = (x, z, y, label, cost) => { const a = [x, y, z], b = [x, y + len, z]; put(a, b, label, cost, { aim: [x, A[1], z] }); };
-      if (!on || on.p.up) post(A[0], A[2], gy(A[0], A[2], -SINK), 'Stand it in the ground', .42);
+      if (!on || on.p.up) post(A[0], A[2], sinkY(A[0], A[2]), floorBelow(w, A[0], refY, A[2]).kind === 'soil' ? 'Stand it in the ground' : 'Stand it on the floor', .42);
       for (const S of ups) {
         const dx = A[0] - S.a[0], dz = A[2] - S.a[2], l = H(dx, dz) || 1; let ux = dx / l, uz = dz / l; const row = ups.find(q => q !== S && H(q.a[0] - S.a[0], q.a[2] - S.a[2]) < .5);
-        if (S.earth === true && l < .95) { if (row) { const rx = S.a[0] - row.a[0], rz = S.a[2] - row.a[2], q = H(rx, rz); if (Math.abs(ux * rx + uz * rz) / q > .75) { const g = Math.sign(ux * rx + uz * rz); ux = rx / q * g; uz = rz / q * g; } } post(S.a[0] + ux * D * .985, S.a[2] + uz * D * .985, gy(S.a[0] + ux * D, S.a[2] + uz * D, -SINK), 'Stand it tight beside the last', -.15); }
-        if (S.earth === true && Math.abs(l - SPAN) < .6) { let ang = null; for (const q of pool) { const v = q.up ? (q !== S && q.earth === true && H(q.a[0] - S.a[0], q.a[2] - S.a[2]) > 1 ? [q.a[0] - S.a[0], q.a[2] - S.a[2]] : null) : q.flat ? [q.dir[0], q.dir[2]] : null; if (!v) continue; const b = Math.atan2(v[0], v[1]), t = Math.atan2(ux, uz); for (let k = 0; k < 4; k++) { let e = t - b - k * Math.PI / 2; e = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(e) < .3 && (ang === null || Math.abs(e) < Math.abs(ang.e))) ang = { e, v: t - e }; } } if (ang) { ux = Math.sin(ang.v); uz = Math.cos(ang.v); } const x = S.a[0] + ux * SPAN, z = S.a[2] + uz * SPAN; post(x, z, gy(x, z, -SINK), 'Stand it one log away', -.1); }
+        if (S.earth === true && l < .95) { if (row) { const rx = S.a[0] - row.a[0], rz = S.a[2] - row.a[2], q = H(rx, rz); if (Math.abs(ux * rx + uz * rz) / q > .75) { const g = Math.sign(ux * rx + uz * rz); ux = rx / q * g; uz = rz / q * g; } } post(S.a[0] + ux * D * .985, S.a[2] + uz * D * .985, sinkY(S.a[0] + ux * D, S.a[2] + uz * D), 'Stand it tight beside the last', -.15); }
+        if (S.earth === true && Math.abs(l - SPAN) < .6) { let ang = null; for (const q of pool) { const v = q.up ? (q !== S && q.earth === true && H(q.a[0] - S.a[0], q.a[2] - S.a[2]) > 1 ? [q.a[0] - S.a[0], q.a[2] - S.a[2]] : null) : q.flat ? [q.dir[0], q.dir[2]] : null; if (!v) continue; const b = Math.atan2(v[0], v[1]), t = Math.atan2(ux, uz); for (let k = 0; k < 4; k++) { let e = t - b - k * Math.PI / 2; e = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(e) < .3 && (ang === null || Math.abs(e) < Math.abs(ang.e))) ang = { e, v: t - e }; } } if (ang) { ux = Math.sin(ang.v); uz = Math.cos(ang.v); } const x = S.a[0] + ux * SPAN, z = S.a[2] + uz * SPAN; post(x, z, sinkY(x, z), 'Stand it one log away', -.1); }
         if (!S.sp && S.b[1] > A[1] - .3) put([...S.b], add(S.b, [0, len, 0]), 'Stand it on the post', .1, { aim: on && on.p === S && on.s > S.len - .5 ? A : [S.b[0], S.b[1] + .4, S.b[2]] });
       }
       if (on && !on.p.up && on.p.k !== 'door') { const S = on.p, y = q => S.a[1] + S.dir[1] * q + (S.k === 'plank' ? PT / 2 : R), spots = S.k === 'plank' ? [] : [NOTCH, S.len / 2, S.len - NOTCH]; let s = clamp(on.s, .1, S.len - .1), bd = .42; if (S.k === 'log') for (const id of S.on.keys()) { const q = this.pieces.get(id); if (q?.up) spots.push(dot(sub(q.b, S.a), S.dir)); } for (const q of spots) if (Math.abs(q - on.s) < bd) { bd = Math.abs(q - on.s); s = q; } const c = add(S.a, S.dir, s); put([c[0], y(s), c[2]], [c[0], y(s) + len, c[2]], S.k === 'plank' ? 'Stand it on the floor' : 'Stand it on the log', 0, { aim: A }); }
@@ -268,6 +294,18 @@ export class Timber {
         if (!S.flat) continue; const c = segSeg(S.a, S.b, ...ray), top = c.x, sx = -S.dir[2], sz = S.dir[0], g = Math.sign((px - top[0]) * sx + (pz - top[2]) * sz) || 1, rise = top[1] + R + rp - gy(top[0] + sx * g * 1.5, top[2] + sz * g * 1.5, 0); if (rise < .75 || rise > len * .95) continue;
         const run = Math.sqrt(Math.max(.01, len * len - rise * rise)), b = [top[0] - sx * g * .12, top[1] + R + rp, top[2] - sz * g * .12], q = [b[0] + sx * g * run, 0, b[2] + sz * g * run]; q[1] = gy(q[0], q[2], rp * .4); const a = fix(b, q), v = norm(sub(b, a)); put(a, b, held.k === 'plank' ? 'Lean it as a ramp' : rise / run > 1 ? 'Lean it as a climbing log' : 'Lean it as a ramp', .3, { lo: .05, hi: .6, turnK: -.12, extra: held.k === 'plank' ? { u: norm(cross(cross(v, [0, 1, 0]), v)).map(r3) } : {} });
       }
+      if (face && (!on || onPeg)) for (const O of openingsOn(w, face)) { // bar a doorway or board up a window of the map's own buildings, from either side
+        const W = O.len, cx = (O.a[0] + O.b[0]) / 2, cz = (O.a[1] + O.b[1]) / 2; const off = T2 + rp + .015, ox = cx + face.nx * off, oz = cz + face.nz * off, h = len / 2, vh = held.k === 'log' ? R : PW / 2, step = held.k === 'log' ? D : PW + .08, top = O.y0 + O.hi + .05;
+        const y0 = O.kind === 'door' ? Math.max(floorBelow(w, ox, O.y0 + .5, oz).y, O.y0 - .6) + vh : O.y0 + O.lo - .04 + vh, extra = held.k === 'plank' ? { u: [face.nx, 0, face.nz] } : {};
+        if (len >= W + .2 && len <= W + 2.5) for (let y = y0; y - vh < top; y += step) { const a = [ox - face.ux * h, y, oz - face.uz * h], b = [ox + face.ux * h, y, oz + face.uz * h], S = shape({ k: held.k, q: held.q, a, b, ...extra }); if (pool.some(q => this.overlap(S, q))) continue;
+          put(a, b, held.k === 'log' ? (O.kind === 'door' ? 'Bar the doorway' : 'Bar the window') : O.kind === 'door' ? 'Board up the doorway' : 'Board up the window', -.35, { lo: .1, hi: .9, extra }); break; }
+        if (held.k === 'plank') { // boards stood side by side over the gap: any width, foot on the sill or the ground, top nailed above the opening
+          const ax = O.a[0] + face.nx * off, az = O.a[1] + face.nz * off, vx = (O.b[0] - O.a[0]) / W, vz = (O.b[1] - O.a[1]) / W, foot = O.kind === 'door' ? floorBelow(w, ox, O.y0 + .5, oz).y : O.y0 + O.lo - .1, need = O.y0 + O.hi + .1 - foot; if (len < need - .03 || len > need + 1.6) continue;
+          const sa = clamp((A[0] - ax) * vx + (A[2] - az) * vz, 0, W), order = Array.from({ length: Math.floor((W + .01) / PW) }, (_, i) => (i + .5) * PW + (W - Math.floor((W + .01) / PW) * PW) / 2).sort((p, q) => Math.abs(p - sa) - Math.abs(q - sa));
+          for (const s of order) { const a = [ax + vx * s, foot, az + vz * s], b = [a[0], foot + len, a[2]], ex = { u: [face.nx, 0, face.nz] }, S = shape({ k: 'plank', q: held.q, a, b, ...ex }); if (pool.some(q => this.overlap(S, q))) continue; put(a, b, O.kind === 'door' ? 'Board up the doorway' : 'Board up the window', -.3, { aim: [a[0], A[1], a[2]], extra: ex }); break; }
+        }
+      }
+      if (held.k === 'log' && held.sp && held.q <= 2 && !on) { const fb = floorBelow(w, A[0], refY, A[2]); if (fb.kind === 'soil') { const t = .68, a = [A[0] - fw[0] * .2, fb.y - .38, A[2] - fw[1] * .2], v = [fw[0] * Math.sin(t), Math.cos(t), fw[1] * Math.sin(t)]; put(a, add(a, v, len), 'Drive it in as a stake', -.12, { aim: A, extra: { sp: 1 } }); } } // leaning away from you, towards whatever comes
       if (held.k === 'plank' && held.q === 4 && held.n >= 4) for (const p of this.openings(A)) cands.push({ c: segSeg(add(mix(p.a, p.b, .5), [0, .3, 0]), add(mix(p.a, p.b, .5), [0, p.h - .3, 0]), ...ray).d - .3, label: 'Hang a door here', p });
     }
     cands.sort((a, b) => a.c - b.c); this.lastCands = cands; let first = null; for (const c of cands.slice(0, 24)) { if (c.c > 1.05 && first) break; const e = feet && this.blocksBody(c.p, feet) ? 'You are standing there' : this.check(c.p); if (!e) return { piece: c.p, label: c.label, why: null, cost: c.c }; if (!first) first = { piece: c.p, label: c.label, why: e, cost: c.c }; } return first;

@@ -3,6 +3,7 @@
 import { N, HALF, FLOOR_H, STAIR_LEN, EDGE, NF, DX, DZ, WALL_T, SILL_H, WIN_TOP, DOOR_H, WATER_Y } from './constants.js';
 import { generateWorld } from './worldgen.js';
 import { layoutBuilding } from './building.js';
+import { baseKind } from './timber-world.js';
 
 const PASS = new Uint8Array(16); for (const k of [EDGE.OPEN, EDGE.DOORWAY, EDGE.DOOR_OPEN, EDGE.WINDOW_BROKEN]) PASS[k] = 1;
 export const passable = kind => PASS[kind] === 1;
@@ -150,7 +151,7 @@ export class World {
     }
   }
   _open(n, dir) {
-    if (n < 0 || !(PASS[this.edges[n * 4 + dir]] || (this.timber !== null && this.timber.owns(n, dir)))) return false; // timber stops bodies by its real shape, not by cells
+    if (n < 0) return false; if (this.timber !== null && this.timber.owns(n, dir)) { if (!PASS[baseKind(this, n, dir)]) return false; } else if (!PASS[this.edges[n * 4 + dir]]) return false; // timber stops bodies by its real shape, not by cells; a shut door behind it is still shut
     const m = this.neighbor(n, dir); if (m < 0) return false;
     return !(this.flags[m] & NF.BLOCKED) || (m < N * N && this.treeAt.has(m)); // trees use round collision
   }
@@ -162,8 +163,8 @@ export class World {
     return f >= b.floors ? -1 : this.bnode(b, Math.max(0, f), cx - b.x, cz - b.z);
   }
   _seeEdge(n, dir, y) {
-    const k = this.edges[n * 4 + dir];
-    if (k === EDGE.OPEN || k === EDGE.RAIL || (this.timber !== null && this.timber.owns(n, dir))) return true;
+    const k = baseKind(this, n, dir); // timber is seen by its real shape (raycast), what the map has behind it by its own
+    if (k === EDGE.OPEN || k === EDGE.RAIL) return true;
     const h = y - (this.bOf[n] < 0 ? this.heightAt(this.worldX(n), this.worldZ(n)) : this.buildings[this.bOf[n]].baseY + this.floorOf(n) * FLOOR_H);
     if (k === EDGE.WINDOW || k === EDGE.WINDOW_BROKEN) return h > SILL_H && h < WIN_TOP;
     if (k === EDGE.DOORWAY || k === EDGE.DOOR_OPEN) return h < DOOR_H;

@@ -8,15 +8,37 @@ import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
 import { clamp, hyp, isCount } from './util.js';
 import { held } from './combat.js';
+import { load } from '../../shared/timber.js';
 
 const COAST = [60, 735], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
-const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt', 'carry'];
+const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt', 'carry', 'crew'];
 
 export class Players {
-  constructor(sim) { this.sim = sim; this.all = new Map(); this.byToken = new Map(); this.tNeeds = 0; }
+  constructor(sim) { this.sim = sim; this.all = new Map(); this.byToken = new Map(); this.tNeeds = 0; this.crews = new Map(); this.nextCrew = 1; }
   *online() { for (const p of this.all.values()) if (p.connected && p.alive) yield p; }
   onlineCount() { let n = 0; for (const p of this.all.values()) if (p.connected) n++; return n; }
-  allied(a, b) { return a === b || !!(this.all.get(a)?.allies.includes(b) && this.all.get(b)?.allies.includes(a)); }
+  allied(a, b) { if (a === b) return true; const p = this.all.get(a), q = this.all.get(b); return !!(p && q && ((p.allies.includes(b) && q.allies.includes(a)) || (p.crew && p.crew === q.crew))); }
+  /** may this person work on wood built for a crew? Only its members, for as long as they are members */
+  inCrew(p, cr) { return !!cr && this.crews.has(cr) && p.crew === cr; }
+  crewOf(p) { return p.crew ? this.crews.get(p.crew) || null : null; }
+
+  // --- crews: a community base. Everything a member builds belongs to the crew; members share timber, doors, crates and beds
+  crewCmd(p, args) {
+    const [verb = '', ...rest] = args.trim().split(/\s+/), arg = rest.join(' ').trim(), c = this.crewOf(p), who = () => [...this.all.values()].find(o => o !== p && o.name.toLowerCase() === arg.toLowerCase()), tell = (c, text) => { for (const id of c.members) if (id !== p.id) this.sim.out.to(id, { t: 'toast', text, tone: 'good' }); };
+    switch (verb.toLowerCase()) {
+      case '': return c ? `${c.name}: ${c.members.map(id => this.all.get(id)?.name || '?').join(', ')}` : 'You are in no crew. /crew new NAME starts one';
+      case 'new': { if (c) return `You are already in ${c.name}`; const name = this.cleanName(arg).slice(0, 24); if (!arg) return 'Give the crew a name'; if ([...this.crews.values()].some(q => q.name.toLowerCase() === name.toLowerCase())) return 'That name is taken'; const id = this.nextCrew++; this.crews.set(id, { id, name, boss: p.id, members: [p.id], asked: [] }); p.crew = id; this.sendCrew(p); return `You founded ${name}. /crew invite NAME brings people in`; }
+      case 'invite': { if (!c) return 'Start a crew first: /crew new NAME'; const q = who(); if (!q) return 'Nobody by that name'; if (q.crew === c.id) return `${q.name} is already one of you`; if (!c.asked.includes(q.id)) c.asked.push(q.id); this.sim.out.to(q.id, { t: 'toast', text: `${p.name} asks you into ${c.name}. Type /crew join ${c.name}`, tone: 'good' }); return `Asked ${q.name} in`; }
+      case 'join': { const k = [...this.crews.values()].find(q => q.name.toLowerCase() === arg.toLowerCase()); if (!k || !k.asked.includes(p.id)) return 'Nobody asked you into that crew'; if (c) this.leaveCrew(p); k.asked = k.asked.filter(i => i !== p.id); k.members.push(p.id); p.crew = k.id; tell(k, `${p.name} joined ${k.name}`); for (const id of k.members) { const m = this.all.get(id); if (m) this.sendCrew(m); } return `You joined ${k.name}. Its walls are yours to build and mend`; }
+      case 'leave': { if (!c) return 'You are in no crew'; this.leaveCrew(p); return `You left ${c.name}. What you built for it stays theirs`; }
+      case 'kick': { if (!c || c.boss !== p.id) return 'Only whoever founded the crew can do that'; const q = who(); if (!q || q.crew !== c.id) return 'Not one of yours'; this.leaveCrew(q); this.sim.out.to(q.id, { t: 'toast', text: `You are out of ${c.name}`, tone: 'bad' }); return `${q.name} is out`; }
+    } return 'Crew: /crew, /crew new NAME, /crew invite NAME, /crew join CREW, /crew leave, /crew kick NAME';
+  }
+  leaveCrew(p) { const c = this.crewOf(p); p.crew = 0; this.sendCrew(p); if (!c) return; c.members = c.members.filter(i => i !== p.id); if (!c.members.length) { this.crews.delete(c.id); return; } if (c.boss === p.id) c.boss = c.members[0]; for (const id of c.members) { const m = this.all.get(id); if (m) { this.sim.out.to(id, { t: 'toast', text: `${p.name} left ${c.name}`, tone: 'bad' }); this.sendCrew(m); } } }
+  crewView(p) { const c = this.crewOf(p); return c ? { id: c.id, name: c.name, boss: c.boss, members: c.members.map(id => ({ id, name: this.all.get(id)?.name || '?' })) } : null; }
+  sendCrew(p) { if (this.sim.ready) this.sim.out.to(p.id, { t: 'crew', crew: this.crewView(p) }); }
+  serializeCrews() { return { next: this.nextCrew, list: [...this.crews.values()] }; }
+  restoreCrews(d) { if (!d) return; this.nextCrew = d.next; for (const c of d.list) this.crews.set(c.id, c); for (const p of this.all.values()) if (p.crew && !this.crews.has(p.crew)) p.crew = 0; }
   cleanName(s) { const n = String(s).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 20); return n || 'Survivor'; }
 
   /** connect with a token; unknown or missing tokens make a new person */
@@ -73,7 +95,7 @@ export class Players {
     const f = p.fall, y0 = p.y; f.v += G * dt; p.y -= f.v * dt; const g = this.sim.world.groundAt(p.node, p.x, p.z, y0 - .4); if (p.y > g) return; p.y = p.gy = g; p.fall = null; const drop = f.top - g; this.sim.noise(p.x, p.y, p.z, 'land', { by: p.id, node: p.node });
     if (drop > SAFE_FALL) { this.sim.combat.hurt(p, (drop - SAFE_FALL) * 13 + 6, { kind: 'fall' }); if (p.alive && drop > 6) p.bleed = Math.min(3, p.bleed + 1); }
   }
-  maxSpeed(p) { return p.carry?.length ? this.sim.timber.maxSpeed() : p.crouch ? SPEED.sneak * 1.5 : p.stamina <= 0 ? 4.3 : SPEED.run * 1.12; }
+  maxSpeed(p) { return p.carry?.length ? this.sim.timber.maxSpeed(p) : p.crouch ? SPEED.sneak * 1.5 : p.stamina <= 0 ? 4.3 : SPEED.run * 1.12; }
 
   tick(dt) {
     const t = this.sim.time, needs = (this.tNeeds -= dt) <= 0; if (needs) this.tNeeds = 1;
@@ -82,7 +104,7 @@ export class Players {
       p.budget = Math.min(this.maxSpeed(p) * 0.7, p.budget + this.maxSpeed(p) * dt); p.air = !p.perch && !p.fall && (p.jump || 0) > .25 ? p.air + dt : Math.max(0, p.air - dt); if (p.air > AIR_S) p.sunk = true; else if (!p.air) p.sunk = false; if (p.fall) this._fall(p, dt); if (!p.alive) continue;
       const tr = p.trail; if (t - tr.t >= 0.2) { const v = hyp(p.x, p.z, tr.x, tr.z) / (t - tr.t); p.speed = p.speed * .3 + v * .7; if (p.speed < .05) p.speed = 0; tr.x = p.x; tr.z = p.z; tr.t = t; }
       const run = p.speed > 4, walk = p.speed > 2.1; p.stamina = clamp(p.stamina + (run ? -7 : p.speed > .3 ? 7 : 12) * dt * (p.food < 5 || p.water < 5 ? .5 : 1), 0, 100);
-      const kind = run ? 'run' : walk ? 'walk' : p.speed > .3 ? 'sneak' : null; const soft = !(this.sim.world.flags[p.node] & (NF.ROAD | NF.INDOOR)), scale = this.sim.world.flags[p.node] & NF.WATER ? 1.5 : soft ? .8 : 1; p.loud = kind ? Math.round(NOISE[kind] * scale) : 0;
+      const kind = run ? 'run' : walk ? 'walk' : p.speed > .3 ? 'sneak' : null; const soft = !(this.sim.world.flags[p.node] & (NF.ROAD | NF.INDOOR)), scale = (this.sim.world.flags[p.node] & NF.WATER ? 1.5 : soft ? .8 : 1) * load(p.carry).step; p.loud = kind ? Math.round(NOISE[kind] * scale) : 0;
       if (kind && !p.fall && t >= p.stepAt) { p.stepAt = t + (run ? .32 : walk ? .5 : .8); this.sim.noise(p.x, p.y, p.z, kind, { by: p.id, node: p.node, scale }); }
       if (p.busy && t >= p.busy.until) { const b = p.busy; p.busy = null; const e = b.done(); if (e) this.sim.out.to(p.id, { t: 'toast', text: e, tone: 'bad' }); }
       if (needs) this._needs(p);
@@ -118,14 +140,14 @@ export class Players {
     this.sim.combat.anim(p, ANIM.WORK, r.time); p.busy = { until: this.sim.time + r.time, done: () => { if (!Inv.craft(p.inv, r)) return 'No room, or materials are gone'; p.invDirty = true; this.sim.out.to(p.id, { t: 'toast', text: `Made ${r.out[1]} ${ITEMS[r.out[0]].name}`, tone: 'good' }); return null; } }; if (r.noise) this.sim.noise(p.x, p.y + 1, p.z, r.noise, { by: p.id, node: p.node }); return null;
   }
   chat(p, text) {
-    text = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200); if (!text) return null; const m = /^\/(ally|unally)\s+(.+)$/i.exec(text); if (!m) { if (text[0] === '/') return 'Commands: /ally NAME, /unally NAME'; this.sim.out.all({ t: 'chat', from: p.name, text }); return null; }
+    text = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200); if (!text) return null; const cm = /^\/crew\b(.*)$/i.exec(text); if (cm) return this.crewCmd(p, cm[1]); const m = /^\/(ally|unally)\s+(.+)$/i.exec(text); if (!m) { if (text[0] === '/') return 'Commands: /ally NAME, /unally NAME, /crew'; this.sim.out.all({ t: 'chat', from: p.name, text }); return null; }
     const q = [...this.all.values()].find(o => o !== p && o.name.toLowerCase() === m[2].trim().toLowerCase()); if (!q) return 'Nobody by that name';
     if (m[1].toLowerCase() === 'unally') { p.allies = p.allies.filter(i => i !== q.id); return `You no longer share with ${q.name}`; } if (!p.allies.includes(q.id)) p.allies.push(q.id); const both = q.allies.includes(p.id);
     this.sim.out.to(q.id, { t: 'toast', text: both ? `${p.name} is now your ally` : `${p.name} offers an alliance. Type /ally ${p.name}`, tone: 'good' }); return both ? `${q.name} is now your ally` : `Offer sent to ${q.name}`;
   }
   you(p, full = false) {
     const g = held(p), W = g && ITEMS[g[0]].kind === 'weapon' ? ITEMS[g[0]] : null; const y = { hp: Math.ceil(p.hp), stamina: Math.round(p.stamina), food: Math.round(p.food), water: Math.round(p.water), infection: Math.round(p.infection), bleed: p.bleed, inv: p.inv, slot: p.slot, ammo: W ? g[2]?.mag || 0 : 0, reserve: W ? Inv.count(p.inv, W.ammo) : 0, weight: Inv.weight(p.inv), loudness: p.loud || 0 };
-    if (full) Object.assign(y, { id: p.id, name: p.name, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), yaw: +p.yaw.toFixed(3), alive: p.alive, allies: p.allies, look: p.look }); return y;
+    if (full) Object.assign(y, { id: p.id, name: p.name, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), yaw: +p.yaw.toFixed(3), alive: p.alive, allies: p.allies, crew: this.crewView(p), look: p.look }); return y;
   }
   serialize() { return [...this.all.values()].map(p => Object.fromEntries(SAVE.map(k => [k, p[k]]))); }
   restore(list) { for (const d of list) { Inv.check(d.inv, `player ${d.id}`); const p = { kind: 'player', faction: null, role: 'player', ...d }; p.node = this.sim.world.nodeAt(p.x, p.z, p.y); p.gy = this.sim.world.nodeY(p.node, p.x, p.z); this._transient(p); if (this.sim.world.flags[p.node] & NF.BLOCKED && !p.perch) this._place(p, this.sim.nav.free(p.node)); this.all.set(p.id, p); this.byToken.set(p.token, p); } }

@@ -26,7 +26,7 @@ export class Sim {
     this.horde = data ? Horde.restore(this.world, data.horde, opts) : new Horde(this.world, opts);
     this.horde.setStructProvider(this.timber.provider(this.structs.provider()));
     this.nav.now = () => this.time; this.nav.dangerAt = (x, z) => { let n = 0; this.horde.queryRadius(x, z, 32, i => { const s = this.horde.state[i]; if (s !== ZS.DORMANT && s !== ZS.DEAD) n++; }); return n; };
-    if (data) { this.society.restore(data.society); this.loot.restore(data.loot); this.players.restore(data.players); this.people.restore(data.people); } else if (npcs) this.people.populate();
+    if (data) { this.society.restore(data.society); this.loot.restore(data.loot); this.players.restore(data.players); this.players.restoreCrews(data.crews); this.people.restore(data.people); } else if (npcs) this.people.populate();
     this.ready = true;
   }
   get hour() { return (START_HOUR + this.time / DAY_SECONDS * 24) % 24; }
@@ -90,6 +90,6 @@ export class Sim {
   serialize() {
     return { version: SAVE_VERSION, seed: this.seed, time: this.time, rng: this.rng.s, nextId: this.nextId, nextActor: this.nextActor,
       felled: this.world.trees.filter(t => t.felled).map(t => t.id), edges: [...this.edgeDelta.values()], structs: this.structs.serialize(), timber: this.timber.serialize(), horde: this.horde.serialize(),
-      society: this.society.serialize(), loot: this.loot.serialize(), players: this.players.serialize(), people: this.people.serialize() };
+      society: this.society.serialize(), loot: this.loot.serialize(), players: this.players.serialize(), crews: this.players.serializeCrews(), people: this.people.serialize() };
   }
 }
