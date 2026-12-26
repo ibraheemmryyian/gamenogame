@@ -1,0 +1,26 @@
+// What the rest of the game may ask of the local player. The player folder derives the real pawn from this;
+// AZ1GameMode uses the first concrete subclass as the player, and a free-flying camera when there is none.
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "Z1PlayerPawnBase.generated.h"
+
+UCLASS(Abstract)
+class Z1_API AZ1PlayerPawnBase : public APawn
+{
+	GENERATED_BODY()
+public:
+	virtual void BeginPlay() override;
+
+	/** feet, in game space (metres, x / y up / z) */
+	virtual FVector GetGamePos() const;
+	/** put the player there (first spawn) */
+	virtual void SetGamePos(const FVector& GamePos);
+	virtual double GetGameYaw() const;
+	virtual double GetGamePitch() const;
+	virtual FString GetHeldItem() const { return FString(); }
+	virtual bool IsAiming() const { return false; }
+	virtual int32 GetAmmo() const { return 0; }
+	/** where the player is looking from and to, in game space; false before there is a camera */
+	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const;
+};

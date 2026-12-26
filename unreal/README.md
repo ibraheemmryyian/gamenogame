@@ -1,0 +1,46 @@
+# z1 in Unreal Engine 5.8 (C++)
+
+The Unreal client, being ported from the Godot client on `claude/z1-godot-main`. It talks to the same Node server as the web game, with the same messages and the same rules. **`server/` and `shared/` are the truth and are not changed from here.** The web client stays untouched.
+
+**State: not yet compiled.** The cloud workspaces have no Unreal. Only the plain C++ rules are built and tested there (`sh unreal/Tests/run.sh`).
+
+## Open and build it on Windows
+
+1. Install **Visual Studio 2022 17.14 or newer** (or Visual Studio 2026), with the workloads **Desktop development with C++**, **Game development with C++** and **.NET desktop development**, plus a **Windows 10 or 11 SDK** (10.0.22621 or newer). The compiler must be MSVC 14.44 or newer; **14.51 does not work with Unreal 5.8**, 14.50 is the recommended one.
+2. Get the code: `git fetch` then `git checkout claude/z1-unreal-main` and `git pull`.
+3. Start the server in the repository folder: `npm install` (first time) then `npm start`.
+4. Double-click `unreal/Z1.uproject`. Say **Yes** when it offers to rebuild the `Z1` module. The first build takes a while.
+5. If it only says the module could not be compiled: right-click `Z1.uproject`, choose **Generate Visual Studio project files**, open the `.sln`, build **Development Editor / Win64**, and send the first error from the Output window.
+6. In the editor press **Play**. The map is empty until then: everything is spawned from C++.
+
+To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server.
+
+## Who owns what
+
+Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `claude/z1-unreal-<name>`; the lead merges. Never merge into `main`.
+
+| Path | Owner | Scope |
+|---|---|---|
+| `Source/Z1/Core`, `Net`, `World`, `Config/`, `Z1.Build.cs`, `Z1.uproject`, `tools/unreal-export.mjs`, `tools/export-world.mjs`, `Content/Data/` (top level and `world/`) | lead | session state, server link, map rules, terrain, trees, buildings, sky |
+| `Source/Z1/Player` | player task | the local pawn (movement and prediction, cameras, first person), combat and weapons, **other players and NPCs** (`Net.OnActors`) |
+| `Source/Z1/Building`, `Vehicles`, `Loot` | building task | blueprints and structures, timber (`z1::TimberHook`), cars, loot on the ground, corpses |
+| `Source/Z1/Zombies`, `UI`, `Audio` | zombies task | the horde (`Net.OnZombies`, `OnSwarm`), HUD, menus, map, chat, all sound |
+
+## How the folders meet
+
+Folders do not include each other. Each has one (or more) `AZ1ModuleActor` subclass (`Core/Z1ModuleActor.h`): the game mode finds and spawns every one by itself, so nothing shared needs editing. Order: World 10, Building 20, Vehicles 30, Loot 40, Zombies 50, Player 60, UI 80, Audio 90.
+
+- `UZ1GameSubsystem` (`Core/Z1GameSubsystem.h`): the map rules (`Rules()`), map data (`Data()`), server state (`You`, `Hour`, `Cards`), shared tables (`Tables`, `Item()`, `HeldItem()`), and events (`OnMessage`, `OnEdgeChanged`, `OnYouChanged`, `OnToast`, `OnLocalSound`...). Bind in `InitModule`.
+- `Send(type, body)` sends to the server. `Interact`, `Melee` and `Prompt` ask the folders in order, so the player can use E and the axe without knowing about doors or timber, and the HUD can show the prompt.
+- `UZ1NetSubsystem` (`Net/Z1NetSubsystem.h`): binary snapshots (`OnZombies`, `OnActors`, `OnSwarm`) and `OnStatus`.
+- `AZ1PlayerPawnBase` (`Core/Z1PlayerPawnBase.h`): the player folder derives its pawn from it. Others read `Game.LocalPlayer` (position, yaw, view ray, held item). With none, you fly a free camera.
+- `Core/Z1Art.h`: placeholder shapes and flat colours. `Core/Z1Coords.h`: **use it for every conversion** between game space (metres, +y up) and Unreal (cm, +z up).
+- Keys are plain action mappings in `Config/DefaultInput.ini` (`Interact`, `Fire`, `Slot1`...; axes `MoveForward`, `MoveRight`, `Turn`, `LookUp`). Bind them in `SetupPlayerInputComponent` or on the player controller's `InputComponent`. Ask the lead for new ones.
+
+## Code rules
+
+- **Game rules are plain C++**, with no Unreal types, in a folder called `Rules` (`Core/Rules`, `Player/Rules`...), namespace `z1`, tested against the JavaScript: add `unreal/Tests/<name>_test.cpp` and, for fixtures, extend it from your own `tools/unreal-fixtures-<name>.mjs`. `sh unreal/Tests/run.sh` must pass.
+- Unreal code cannot be compiled in the cloud, so keep to long-standing engine APIs and include what you use. Say in your report that it is uncompiled.
+- 5.8: `FJsonObject::Values` keys are no longer `FString` (write `FString(*Pair.Key)`); `UE_LOG` argument counts are checked; a local that hides a member or outer name is an error. Each `.cpp` compiles on its own (no unity build).
+- Placeholder art only (engine shapes, or files we made or CC0, noted in `CREDITS.md`). Never anything from another game.
+- Data your folder needs from `shared/` is already in `Content/Data/shared.json`. Anything else: your own `tools/unreal-export-<name>.mjs` writing `Content/Data/<name>/`.
