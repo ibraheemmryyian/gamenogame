@@ -41,10 +41,10 @@ Without a building type's own `M_wall_<type>`, four stand-ins are tried by colou
 
 ## For the lead, when merging
 
-- Add only; no shared file is edited. `Plugins/Z1Graphics` turns on the editor's Python plugin for this project.
+- `Plugins/Z1Graphics` turns on the editor's Python plugin for this project, with no change to `Z1.uproject`.
 - For a packaged build add to `Config/DefaultGame.ini`: `+DirectoriesToAlwaysCook=(Path="/Game/Z1")`,
   `+DirectoriesToAlwaysCook=(Path="/Z1Graphics/Materials")` and
   `+DirectoriesToAlwaysCook=(Path="/Engine/EngineSky/VolumetricClouds")`.
-- The graphics actors change the world actor from outside (materials, tree and rock visibility, sun and fog, and they
-  unbind its `UpdateSun`). If `World` gains its own hooks, that can move there.
+- The sky, sun, fog and trees moved out of `World/Z1WorldActor` into this folder (the lead's table gives them to
+  graphics). Materials and pack rocks are still swapped on the world actor from outside.
 - The menu's own shadow, resolution, anti-aliasing and view distance settings are left alone.

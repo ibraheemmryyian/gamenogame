@@ -12,6 +12,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
+#include "SceneTypes.h"
+#include "UObject/UnrealType.h"
 
 using z1::look::Surface;
 
@@ -99,8 +101,7 @@ void AZ1DressingModule::InitModule(UZ1GameSubsystem& Game)
 		bCanPaint = Z1Graphics::SlotMaterial(UTF8_TO_TCHAR(z1::look::SlotCategory(What)), UTF8_TO_TCHAR(z1::look::SlotName(What))) != nullptr;
 	}
 
-	// trees first: it reads the flat colours the repaint replaces
-	TakeOverTrees();
+	BuildTrees();
 	TakeOverRocks();
 	Repaint();
 
@@ -223,26 +224,19 @@ UInstancedStaticMeshComponent* AZ1DressingModule::NewInstances(UStaticMesh* Mesh
 	Component->SetStaticMesh(Mesh);
 	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Component->SetCastShadow(bShadows);
+	// swaying leaves would otherwise redraw every shadow every frame. The property is protected, so set it by name.
+	if (const FEnumProperty* Caching = FindFProperty<FEnumProperty>(UPrimitiveComponent::StaticClass(), TEXT("ShadowCacheInvalidationBehavior")))
+	{
+		Caching->GetUnderlyingProperty()->SetIntPropertyValue(Caching->ContainerPtrToValuePtr<void>(Component),
+			static_cast<int64>(EShadowCacheInvalidationBehavior::Rigid));
+	}
 	Component->SetupAttachment(RootComponent);
 	Component->RegisterComponent();
 	return Component;
 }
 
-void AZ1DressingModule::TakeOverTrees()
+void AZ1DressingModule::BuildTrees()
 {
-	const bool bArt = TreeArt[0].Meshes.Num() + TreeArt[1].Meshes.Num() + TreeArt[2].Meshes.Num() + TreeArt[3].Meshes.Num() > 0;
-	if (!bArt && !Z1Graphics::Generated(TEXT("M_Z1_Canopy"))) return;  // nothing better: leave the world's trees
-
-	// hide the world folder's trunks and crowns
-	TInlineComponentArray<UStaticMeshComponent*> Found(Map.Get());
-	for (UStaticMeshComponent* Component : Found)
-	{
-		UMaterialInstanceDynamic* Flat = Cast<UMaterialInstanceDynamic>(Component->GetMaterial(0));
-		if (!Flat || Flat->Parent != FlatMaterial) continue;
-		const Surface What = SurfaceOf(Component, Flat->K2_GetVectorParameterValue(TEXT("Color")));
-		if (What == Surface::Bark || What == Surface::Needles || What == Surface::Leaves) Component->SetVisibility(false);
-	}
-
 	const z1::World& Rules = GameState()->Rules();
 	const FLinearColor Bark(0.07f, 0.04f, 0.02f), Pine(0.018f, 0.06f, 0.028f), Fir(0.012f, 0.042f, 0.024f), Leaf(0.055f, 0.115f, 0.022f);
 

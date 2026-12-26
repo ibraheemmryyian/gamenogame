@@ -8,6 +8,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PostProcessComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/World.h"
@@ -39,8 +40,28 @@ namespace
 
 AZ1SkyModule::AZ1SkyModule()
 {
-	// after the world actor has had its say each frame
+	// after the camera has moved
 	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
+
+	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
+	Sun->SetupAttachment(RootComponent);
+	Sun->SetMobility(EComponentMobility::Movable);
+	Sun->SetAtmosphereSunLight(true);
+	Sun->Intensity = 8.0f;
+
+	Atmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Atmosphere"));
+	Atmosphere->SetupAttachment(RootComponent);
+
+	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
+	SkyLight->SetupAttachment(RootComponent);
+	SkyLight->SetMobility(EComponentMobility::Movable);
+	SkyLight->bRealTimeCapture = true;
+
+	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
+	Fog->SetupAttachment(RootComponent);
+	Fog->FogDensity = 0.006f;
+	Fog->FogHeightFalloff = 0.1f;
+
 	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> CloudMaterial(
 		TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
 	EngineCloud = CloudMaterial.Get();
@@ -48,15 +69,6 @@ AZ1SkyModule::AZ1SkyModule()
 
 void AZ1SkyModule::InitModule(UZ1GameSubsystem& Game)
 {
-	if (AActor* Map = Z1Graphics::WorldActor(this))
-	{
-		Sun = Map->FindComponentByClass<UDirectionalLightComponent>();
-		SkyLight = Map->FindComponentByClass<USkyLightComponent>();
-		Fog = Map->FindComponentByClass<UExponentialHeightFogComponent>();
-		// the world folder's own simple sun would fight this one
-		Game.OnTimeChanged.RemoveAll(Map);
-	}
-
 	Post = NewObject<UPostProcessComponent>(this);
 	Post->bUnbound = true;
 	Post->Priority = 1.0f;

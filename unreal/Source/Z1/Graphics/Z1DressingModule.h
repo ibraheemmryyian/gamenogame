@@ -1,5 +1,5 @@
-// What the world looks like up close: real materials in place of the flat colours, trees and rocks from asset
-// packs (or fuller placeholders), and grass, ferns, bushes, pebbles and dead wood around the viewer.
+// What the world looks like up close: real materials in place of the flat colours, the trees (from asset packs or
+// placeholders), pack rocks, and grass, ferns, bushes, pebbles and dead wood around the viewer.
 // Every art slot is optional; an empty one falls back to a placeholder. Looks only: the rules still collide.
 #pragma once
 #include "CoreMinimal.h"
@@ -43,7 +43,7 @@ private:
 	FString BuildingAt(const UMeshComponent* Component) const;
 
 	// trees and rocks
-	void TakeOverTrees();
+	void BuildTrees();
 	void TakeOverRocks();
 	void HandleTree(int32 TreeId);
 	void HandleReset();

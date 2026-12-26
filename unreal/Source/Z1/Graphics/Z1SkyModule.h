@@ -1,5 +1,5 @@
-// Sun and moon, sky light, fog, clouds, rain, colour grade and quality presets. It takes over the sun and fog the
-// world folder made, and turns them by the server's clock and a weather every client works out the same way.
+// Sun and moon, sky, fog, clouds, rain, colour grade and quality presets, turned by the server's clock and a weather
+// every client works out the same way.
 // Console: z1.Weather <auto|clear|cloudy|overcast|fog|rain|storm>, z1.Hour <0..24, -1 = server>, z1.Quality.
 #pragma once
 #include "CoreMinimal.h"
@@ -13,6 +13,7 @@ class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UMaterialParameterCollection;
 class UPostProcessComponent;
+class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UVolumetricCloudComponent;
 
@@ -33,6 +34,7 @@ private:
 	double FloorUnder(double X, double Y) const;
 
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
+	UPROPERTY() TObjectPtr<USkyAtmosphereComponent> Atmosphere;
 	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
 	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Fog;
 	UPROPERTY() TObjectPtr<UPostProcessComponent> Post;
