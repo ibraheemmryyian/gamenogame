@@ -155,7 +155,7 @@ diffuseColor.rgb = col * (1.0 - 0.25 * uWet) * (1.0 - 0.45 * hPud);`,
       const d = Math.hypot(Math.max(0, Math.abs(cam.x - c.cx) - CH / 2), Math.max(0, Math.abs(cam.z - c.cz) - CH / 2));
       const want = d < 70 ? 0 : d < 260 ? 1 : 2;
       if (c.lod === want) continue; if (c.lod >= 0 && (want < c.lod ? false : d < [70, 260][c.lod] + 16)) continue;
-      if (!c.meshes[want]) { if (budget <= 0 && c.lod >= 0) continue; budget--; const m = c.meshes[want] = new THREE.Mesh(this._chunkGeo(c, [1, 4, 16][want]), this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); }
+      if (!c.meshes[want]) { if (budget <= 0 && c.lod >= 0) continue; budget -= want === 0 ? 2 : 1; /* a full-detail chunk costs a few ms: at most one per frame */ const m = c.meshes[want] = new THREE.Mesh(this._chunkGeo(c, [1, 4, 16][want]), this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 2; this.group.add(m); }
       c.meshes.forEach((m, k) => { if (m) m.visible = k === want; }); c.lod = want;
     }
     for (const b of this.blocks) {

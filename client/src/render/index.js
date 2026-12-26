@@ -17,10 +17,29 @@ import { Structures } from './structures.js';
 import { FX } from './fx.js';
 
 export const QUALITY = {
-  low: { shadow: 1024, shadowFar: 70, msaa: 0, ao: 5, aoScale: .4, tex: 512, lodScale: 1.6, zShadow: 22, corpses: 150, grass: .4, scale: .8, trees: .7, lights: 3, zTris: 8e5 },
-  medium: { shadow: 2048, shadowFar: 95, msaa: 2, ao: 7, aoScale: .5, tex: 1024, lodScale: 1.2, zShadow: 34, corpses: 280, grass: .75, scale: 1, trees: .9, lights: 4, zTris: 1.3e6 },
-  high: { shadow: 2048, shadowFar: 120, msaa: 4, ao: 9, aoScale: .5, tex: 1024, lodScale: 1, zShadow: 45, corpses: 400, grass: 1, scale: 1, trees: 1, lights: 6, zTris: 2e6 },
+  low: { shadow: 1024, shadowFar: 70, msaa: 0, ao: 5, aoScale: .4, tex: 512, lodScale: 1.6, zShadow: 22, corpses: 150, grass: .4, scale: .8, trees: .7, lights: 3, zTris: 8e5, minScale: .55, treeFar: 620, underFar: 70 },
+  medium: { shadow: 2048, shadowFar: 95, msaa: 2, ao: 7, aoScale: .5, tex: 1024, lodScale: 1.2, zShadow: 34, corpses: 280, grass: .75, scale: 1, trees: .9, lights: 4, zTris: 1.3e6, minScale: .6, treeFar: 820, underFar: 95 },
+  high: { shadow: 2048, shadowFar: 120, msaa: 4, ao: 9, aoScale: .5, tex: 1024, lodScale: 1, zShadow: 45, corpses: 400, grass: 1, scale: 1, trees: 1, lights: 6, zTris: 2e6, minScale: .6, treeFar: 1000, underFar: 105 },
 };
+
+/** Holds the frame rate by drawing the 3D picture at a lower resolution when the graphics card, not the game code, is the limit.
+ *  Fed one frame at a time; every second it looks at the median frame and the median CPU time and answers a new scale or null. */
+export class DynRes {
+  constructor({ min = .6, max = 1, slow = 20, fast = 15.5 } = {}) { this.min = min; this.max = max; this.s = max; this.slow = slow; this.fast = fast; this.f = []; this.c = []; this.g = []; this.t = 0; this.good = 0; this.lock = 0; this.raisedAt = -1e9; }
+  /** time the graphics card spent on a frame, when the browser can measure it */
+  gpu(ms) { if (ms > 0 && ms < 250) this.g.push(ms); }
+  frame(ms, cpu, now) {
+    if (!(ms > 0) || ms > 250) return null; this.f.push(ms); this.c.push(cpu); this.t += ms; if (this.t < 1000) return null;
+    const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1], f = med(this.f), c = med(this.c), g = this.g.length >= 5 ? med(this.g) : null; this.f.length = this.c.length = this.g.length = 0; this.t = 0; let s = this.s;
+    const card = g !== null ? g > this.slow * .8 : c < f * .8; // the card, not the game code, holds the frame back
+    if (f > this.slow && card) { s = Math.max(this.min, s - (f > this.slow * 1.6 ? .15 : .08)); this.good = 0; if (now - this.raisedAt < 12) this.lock = now + 60; }
+    // room to climb: the card has clear headroom, or (with no timer, and vsync hiding headroom) the display rate has held for a while; a
+    // climb that has to be undone within 12 s locks climbing for a minute, so it never see-saws
+    else if (s < this.max && now > this.lock && (g !== null ? g < this.slow * .6 && f < this.slow : f < this.fast || f < 17.4)) { if (++this.good >= (g !== null || f < this.fast ? 4 : 8)) { s = Math.min(this.max, s + .05); this.good = 0; this.raisedAt = now; } }
+    else this.good = 0;
+    s = Math.round(s * 100) / 100; if (s === this.s) return null; this.s = s; return s;
+  }
+}
 
 export class GameRenderer {
   constructor(canvas, world, assets, { quality = 'high' } = {}) {
@@ -32,18 +51,18 @@ export class GameRenderer {
     this.sky = new SkyGrid(world); this.env = new Env(r, this.scene, assets, q); this.env.sun.shadow.camera.layers.enable(CASTER); this.env.sun.shadow.camera.layers.enable(SUN_ONLY); this.camera.layers.enable(DETAIL);
     this.ground = new Ground(world, this.arr, this.surf); this.scene.add(this.ground.group);
     this.furn = new PropField(assets, { key: 'furn', shadowDist: 0, minPx: .0055, max: 60 }); this.scene.add(this.furn.group);
-    this.outdoor = new PropField(assets, { key: 'out', patchOpts: m => m.userData?.paint ? { key: 'paint' } : m.userData?.rock ? { key: 'rock', fragColor: '{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); vec3 mo = texture2D(uNoise, vWP.xz * 0.23 + vWP.y * 0.31).rgb; diffuseColor.rgb = mix(vec3(l) * vec3(1.75, 1.7, 1.6), diffuseColor.rgb, 0.16) * (0.72 + 0.56 * mo.g); }', fragRough: 'roughnessFactor = max(roughnessFactor, 0.7);' } : { key: 'plainv', vertexPos: '\n#ifdef USE_INSTANCING_COLOR\n vColor.rgb = vec3(1.0);\n#ifdef USE_COLOR\n vColor.rgb = color.rgb;\n#endif\n#endif\n' }, shadowDist: 38, minPx: .004, max: 380 }); this.scene.add(this.outdoor.group);
+    this.outdoor = new PropField(assets, { key: 'out', patchOpts: m => m.userData?.paint ? { key: 'paint' } : m.userData?.rock ? { key: 'rock', fragColor: '{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); vec3 mo = texture2D(uNoise, vWP.xz * 0.23 + vWP.y * 0.31).rgb; diffuseColor.rgb = mix(vec3(l) * vec3(1.75, 1.7, 1.6), diffuseColor.rgb, 0.16) * (0.72 + 0.56 * mo.g); }', fragRough: 'roughnessFactor = max(roughnessFactor, 0.7);' } : { key: 'plainv', vertexPos: '\n#ifdef USE_INSTANCING_COLOR\n vColor.rgb = vec3(1.0);\n#ifdef USE_COLOR\n vColor.rgb = color.rgb;\n#endif\n#endif\n' }, shadowDist: 38, minPx: .0028, max: 700 }); this.scene.add(this.outdoor.group);
     this.fx = new FX(this); this.scenery = new Scenery(this); this.foliage = new Foliage(this); this.structs = new Structures(this);
     this.buildings = new Buildings(world, assets, this.arr, this.surf, this.sky, this.furn, q); this.scene.add(this.buildings.group);
     this.horde = new Horde(world, assets, this.sky, this.ground, q); this.scene.add(this.horde.group); this.actors = new Actors(this);
-    this.post = new Post(r, q); U.uMsaa.value = q.msaa ? 1 : 0; this.local = null; this.time = 0; this._broken = new Set(); this.exposure = 1; this.frustum = new THREE.Frustum(); this._pv = new THREE.Matrix4(); this.fpsAvg = 16; this.view = { x: 0, y: 30, z: 0, sky: 1 }; this.freeCam = null;
+    this.post = new Post(r, q); this.dyn = new DynRes({ min: q.minScale ?? .6 }); this.dynOn = !/[?&]dynres=0/.test(globalThis.location?.search || ''); this._gl = r.getContext(); this._tq = this._gl.getExtension?.('EXT_disjoint_timer_query_webgl2'); this._qs = []; U.uMsaa.value = q.msaa ? 1 : 0; this.local = null; this.time = 0; this._broken = new Set(); this.exposure = 1; this.frustum = new THREE.Frustum(); this._pv = new THREE.Matrix4(); this.fpsAvg = 16; this.view = { x: 0, y: 30, z: 0, sky: 1 }; this.freeCam = null;
     const s = canvas.getBoundingClientRect?.() || {}; this.resize(s.width || 1280, s.height || 720); this.last = null;
   }
   setTime(h) { this.env.setTime(h); } setWeather(x) { this.env.setWeather(x); }
   /** apply a picture setting without a reload */
   setQuality(name) {
     const n = QUALITY[name]; if (!n || name === this.quality) return; const was = { ...this.q }; this.quality = name; Object.assign(this.q, n);
-    this.post.dispose(); this.post = new Post(this.r, this.q); U.uMsaa.value = n.msaa ? 1 : 0; this.resize(this._w, this._h);
+    this.post.dispose(); this.post = new Post(this.r, this.q); this.dyn = new DynRes({ min: n.minScale ?? .6 }); U.uMsaa.value = n.msaa ? 1 : 0; this.resize(this._w, this._h);
     if (was.tex !== n.tex) { const a = buildArrays(this.r, this.assets, n.tex); this.arr.dispose(); this.arr.un.uAlb.value = a.alb; this.arr.un.uNrm.value = a.nrm; Object.assign(this.arr, { alb: a.alb, nrm: a.nrm, dispose: a.dispose }); }
     const s = this.env.sun.shadow; s.mapSize.set(n.shadow, n.shadow); s.camera.far = n.shadowFar; s.map?.dispose(); s.map = null; s.needsUpdate = true; this.foliage.setQuality(this.q); this.fx.setLamps(n.lights); this.horde.ls = n.lodScale;
   }
@@ -74,7 +93,7 @@ export class GameRenderer {
   _chest(m, c, yaw = 0) { const [x, z] = c?.lie || [0, 0], s = Math.sin(yaw), k = Math.cos(yaw); return { x: m.x + x * k + z * s, y: m.y, z: m.z - x * s + z * k }; }
   setFlashlight(on) { this.fx.flashOn = !!on; }
   muzzleWorld() { return this.actors.muzzle(); }
-  resize(w, h) { w = this._w = Math.max(2, Math.floor(w)); h = this._h = Math.max(2, Math.floor(h)); this.r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.post.resize(Math.floor(w * this.q.scale), Math.floor(h * this.q.scale)); }
+  resize(w, h) { w = this._w = Math.max(2, Math.floor(w)); h = this._h = Math.max(2, Math.floor(h)); this.r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); const k = this.q.scale * (this.dyn?.s ?? 1); this.post.resize(Math.floor(w * k), Math.floor(h * k)); }
   /** zombies on fire: flames on the body, light from the nearest few */
   _burn(dt) { const b = this.horde.burning; if (!b?.length) return; b.sort((p, q) => p.d - q.d); const k = Math.min(1, 14 / b.length); b.forEach((o, i) => { if (o.d < 60) this.fx.flame(o.x, o.y + (o.ty === 2 ? .1 : .55), o.z, .3, dt, 1.5 * k); if (i < 3) this.fx.request({ x: o.x, y: o.y + 1.2, z: o.z, color: 0xff7a30, p: 12, d: 9, flicker: 1 }); }); }
   _camera(dt) {
@@ -93,13 +112,18 @@ export class GameRenderer {
   }
   _skyAt(x, y, z) { const w = this.world, n = w.nodeAt(x, z, y); return w.bOf[n] >= 0 && y < w.buildings[w.bOf[n]].topY ? this.sky.at(n) : 1; }
   render(dt = .016) {
-    const now = this._now(); if (this.last !== null) this.fpsAvg = lerp(this.fpsAvg, (now - this.last) * 1000, .06); this.last = now; dt = clamp(dt, 0, .1); this.time += dt; U.uTime.value = this.time; const r = this.r, c = this.camera; r.info.reset();
+    const now = this._now(), cpu0 = performance.now(); let frameMs = 0; if (this.last !== null) { frameMs = (now - this.last) * 1000; this.fpsAvg = lerp(this.fpsAvg, frameMs, .06); } this.last = now; dt = clamp(dt, 0, .1); this.time += dt; U.uTime.value = this.time; const r = this.r, c = this.camera; r.info.reset();
     this._camera(dt); { const l = this.local; if (l && !l.firstPerson) U.uPlayer.value.set(l.x, l.y + (l.crouch ? .8 : 1.15) + this.ground.offset(l.x, l.z), l.z, 1); else U.uPlayer.value.w = 0; } c.updateMatrixWorld(); this._pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this._pv); const p = c.position, tan = Math.tan(c.fov * Math.PI / 360);
     const first = !this._warm; this._warm = true; this.ground.update(p, first ? 1e9 : 2); this.buildings.update(p, dt, this.time, first ? 1e9 : 1);
     this.horde.update(dt, now, p, this.frustum); this.actors.update(dt, now, p, this.frustum); this.timber?.update(dt); this.foliage.update(dt, c, this.frustum, tan); this.structs.update(dt); this._burn(dt); this.fx.update(dt); this.furn.cull(p, this.frustum, tan); this.outdoor.cull(p, this.frustum, tan);
     // eyes adapt: interiors open up, but never to daylight
     const ex = this.env.targetExposure * lerp(lerp(3.4, 1.5, this.env.night), 1, Math.pow(clamp(this.view.sky, 0, 1), .6)); this.exposure = first ? ex : lerp(this.exposure, ex, Math.min(1, dt * 1.6));
-    r.setRenderTarget(this.post.scene); r.render(this.scene, c); r.setRenderTarget(null); this.post.render(c, { exposure: this.exposure, time: this.time, night: this.env.night, hurt: this.fx.hurt || 0 });
+    const gq = this._gpuBegin(); r.setRenderTarget(this.post.scene); r.render(this.scene, c); r.setRenderTarget(null); this.post.render(c, { exposure: this.exposure, time: this.time, night: this.env.night, hurt: this.fx.hurt || 0 }); this._gpuEnd(gq);
+    if (this.dynOn && !first) { const s = this.dyn.frame(frameMs, performance.now() - cpu0, now); if (s !== null) this.resize(this._w, this._h); }
   }
-  stats() { const i = this.r.info; return { fps: Math.round(1000 / this.fpsAvg), calls: i.render.calls, tris: i.render.triangles, zombies: this.horde.shown, zombiesLive: this.horde.live.size, corpses: this.horde.corpses.size, textures: i.memory.textures, geometries: i.memory.geometries, programs: i.programs?.length }; }
+  /** GPU time of a frame, read a few frames later; skipped when someone else (the bench harness) is already timing */
+  _gpuBegin() { const gl = this._gl, tq = this._tq; if (!tq || !this.dynOn || this._qs.length > 3 || gl.getQuery(tq.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) return null; const q = gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT, q); return q; }
+  _gpuEnd(q) { const gl = this._gl, tq = this._tq; if (q) { gl.endQuery(tq.TIME_ELAPSED_EXT); this._qs.push(q); } if (!this._qs.length) return; const dis = gl.getParameter(tq.GPU_DISJOINT_EXT);
+    while (this._qs.length && gl.getQueryParameter(this._qs[0], gl.QUERY_RESULT_AVAILABLE)) { const z = this._qs.shift(); if (!dis) this.dyn.gpu(gl.getQueryParameter(z, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(z); } }
+  stats() { const i = this.r.info; return { fps: Math.round(1000 / this.fpsAvg), calls: i.render.calls, tris: i.render.triangles, zombies: this.horde.shown, zombiesLive: this.horde.live.size, corpses: this.horde.corpses.size, textures: i.memory.textures, geometries: i.memory.geometries, programs: i.programs?.length, scale: this.q.scale * (this.dyn?.s ?? 1) }; }
 }

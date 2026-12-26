@@ -224,5 +224,14 @@ export function generateWorld(seed) {
       trees.push({ id: trees.length, kind, x: x - HALF, y, z: z - HALF, s: 0.8 + (h >>> 20 & 63) / 63 * 0.5, rot: (h >>> 4 & 63) / 10 });
     } else if (r > 0.985 && !inCity(x, z) && !openSite(x, z)) rocks.push({ x: x - HALF, y, z: z - HALF, s: 0.7 + (h >>> 20 & 63) / 63 * 1.4, rot: (h & 63) / 10 });
   }
+  // a car never parks across a bank: one whose wheels would stand more than a metre apart in height slides along its own axis
+  // (along the road) to the nearest spot that is flat enough. Uses no random numbers, so nothing else in the world moves.
+  { const span = (x, z, rot) => { // how badly the ground under the car fails to be one plane: height spread over the wheels, twist, or a hump/dip under the body
+      const s = Math.sin(rot), k = Math.cos(rot), at = (u, v) => cellHeight(x + k * u + s * v, z - s * u + k * v), h = [at(-.75, 1.45), at(.75, 1.45), at(-.75, -1.45), at(.75, -1.45)], mid = (h[0] + h[1] + h[2] + h[3]) / 4, sv = (h[0] + h[1] - h[2] - h[3]) / 5.8;
+      const res = Math.max(...[[0, 0], [0, 2.2], [0, -2.2]].map(([u, v]) => Math.abs(at(u, v) - mid - sv * v)));
+      return Math.max(Math.max(...h) - Math.min(...h), 2.5 * Math.abs(h[0] - h[1] - h[2] + h[3]), res * 3.3); };
+    const free = (x, z) => x > 3 && z > 3 && x < N - 3 && z < N - 3 && cellHeight(x, z) > WATER_Y + .3 && !buildings.some(b => x > b.x - 2.5 && x < b.x + b.w + 2.5 && z > b.z - 2.5 && z < b.z + b.d + 2.5);
+    for (const c of cars) { const x0 = c.x + HALF, z0 = c.z + HALF; if (span(x0, z0, c.rot) <= 1) continue; const fx = Math.sin(c.rot), fz = Math.cos(c.rot);
+      o: for (let d = 2; d <= 70; d += 2) for (const sg of [1, -1]) { const x = x0 + fx * d * sg, z = z0 + fz * d * sg; if (free(x, z) && span(x, z, c.rot) <= 1) { Object.assign(c, W(x, z)); break o; } } } }
   return { seed, H, cellHeight, buildings, roads, surface, sites: SITES, suburbs, parks, lots, cars, props: streetProps, fences, trees, rocks, lake: LAKE, city: C, cityMid };
 }
