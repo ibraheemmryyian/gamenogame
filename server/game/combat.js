@@ -1,14 +1,15 @@
 // Shooting, stabbing, throwing, bleeding and dying. Players and NPCs go through exactly the same code.
 import { HALF, EDGE, DX, DZ, NF, ZS, ZT, PLAYER_R } from '../../shared/constants.js';
-import { ITEMS, magOf } from '../../shared/items.js';
+import { ITEMS } from '../../shared/items.js';
 import { condOf } from '../../shared/loot.js';
+import { stats, falloff, reloadTime, loadedAfter, nextRound } from '../../shared/weapons.js';
 import { RNG, hash32 } from '../../shared/rng.js';
 import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
 import { clamp, hyp, angDiff } from './util.js';
 
 export const REWIND = 0.12, EYE = 1.62, EYE_CROUCH = 1.1;
-const FISTS = { dmg: 9, reach: 1.4, rate: .6, stamina: 4, arc: .8 };
+const FISTS = { dmg: 9, reach: 1.4, rate: .6, stamina: 4, arc: .8, noise: 'melee' };
 const INNER = new Set(['bleed', 'hunger', 'thirst', 'infection']); // slow harm must not stop you from treating it
 const v3 = (x, y, z) => [+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)];
 export const eyeY = a => a.y + (a.crouch ? EYE_CROUCH : EYE);
@@ -59,25 +60,31 @@ export class Combat {
     for (const q of [d, 0, 1, 2, 3]) if (w.edge(n, q) === EDGE.STRUCT) return this.sim.structs.edgeOf.get(this.sim.ekey(n, q)); return null;
   }
 
-  /** Fire a weapon from a point along a unit vector. spread in radians. */
-  shoot(a, id, sup, o, d, { spread, seed = 0, back = 0, scale = 1 } = {}) {
-    const W = ITEMS[id], sim = this.sim, rng = new RNG(hash32(seed | 0, a.id, 77)), hits = []; this.stats.shots++; let first = null, mark = null; const sp = spread ?? W.spread;
-    for (let k = 0; k < (W.pellets || 1); k++) {
+  /** Fire a weapon from a point along a unit vector. spread in radians. meta = the gun's state (rounds, attachments); without it `sup` alone */
+  shoot(a, id, sup, o, d, { spread, seed = 0, back = 0, scale = 1, meta } = {}) {
+    const S = stats(ITEMS[id], meta || (sup ? { sup: 1 } : null)), sim = this.sim, rng = new RNG(hash32(seed | 0, a.id, 77)), hits = []; this.stats.shots++; let first = null, mark = null; const sp = spread ?? S.spread;
+    for (let k = 0; k < (S.pellets || 1); k++) {
       const yaw = Math.atan2(d[0], d[2]) + (rng.next() + rng.next() - 1) * sp, pit = Math.asin(clamp(d[1], -1, 1)) + (rng.next() + rng.next() - 1) * sp, c = Math.cos(pit), dx = Math.sin(yaw) * c, dy = Math.sin(pit), dz = Math.cos(yaw) * c;
-      let dist = W.range * sim.world.raycast(o[0], o[1], o[2], o[0] + dx * W.range, o[1] + dy * W.range, o[2] + dz * W.range), what = dist < W.range * .999 ? 'wall' : 'none';
+      let dist = S.range * sim.world.raycast(o[0], o[1], o[2], o[0] + dx * S.range, o[1] + dy * S.range, o[2] + dz * S.range), what = dist < S.range * .999 ? 'wall' : 'none';
       const ob = this._walk(o[0], o[1], o[2], dx, dy, dz, dist); if (ob.dist < dist) { dist = ob.dist; what = 'wall'; }
-      const z = sim.horde.hitscan(o[0], o[1], o[2], dx, dy, dz, dist, back), ac = this.firstActor(o[0], o[1], o[2], dx, dy, dz, z ? z.dist : dist, a.id, back);
-      const end = ac ? ac.dist : z ? z.dist : dist; if (ac) what = 'actor'; else if (z) what = 'zombie';
-      const hx = o[0] + dx * end, hy = o[1] + dy * end, hz = o[2] + dz * end, dmg = W.dmg * scale * (1 - 0.5 * clamp((end / W.range - 0.5) * 2, 0, 1));
+      // the round goes on through a body while it has penetration left, weaker each time
+      let from = 0, end = dist, left = S.pen, keep = 1, body = null;
+      for (;;) {
+        const ox = o[0] + dx * from, oy = o[1] + dy * from, oz = o[2] + dz * from, rest = dist - from; if (rest <= 0) break;
+        const z = sim.horde.hitscan(ox, oy, oz, dx, dy, dz, rest, back), ac = this.firstActor(ox, oy, oz, dx, dy, dz, z ? z.dist : rest, a.id, back); if (!z && !ac) break;
+        const t = from + (ac ? ac.dist : z.dist), hx = o[0] + dx * t, hy = o[1] + dy * t, hz = o[2] + dz * t, dmg = S.dmg * scale * falloff(S, t) * keep; body ||= ac ? 'actor' : 'zombie';
+        if (ac) { this.hurt(ac.a, dmg * (ac.head ? 2.2 : 1), { by: a.id, kind: 'bullet', dx, dz, head: ac.head }); this._blood(hx, hy, hz, dx, dz, ac.head); mark = { head: !!(mark?.head || ac.head), kill: !!(mark?.kill || !ac.a.alive) }; }
+        else { const r = sim.horde.damage(z.id, z.head ? dmg * 4 : dmg, { from: a.id, head: !!z.head, knock: S.pellets ? 0.4 : 0, dirX: dx, dirZ: dz }); this._blood(hx, hy, hz, dx, dz, z.head); if (r && r.killed) this.killedZombie(a, hx, hz); mark = { head: !!(mark?.head || z.head), kill: !!(mark?.kill || r?.killed) }; }
+        if (left-- <= 0) { end = t; break; } from = t + .5; keep *= .65;
+      }
+      if (body) what = body; const hx = o[0] + dx * end, hy = o[1] + dy * end, hz = o[2] + dz * end, reached = end >= dist - 1e-6;
       for (const [t, n, q] of ob.glass) if (t <= end) sim.loot.breakGlass(n, q, a.id);
-      if (ac) { this.hurt(ac.a, dmg * (ac.head ? 2.2 : 1), { by: a.id, kind: 'bullet', dx, dz, head: ac.head }); this._blood(hx, hy, hz, dx, dz, ac.head); mark = { head: !!(mark?.head || ac.head), kill: !!(mark?.kill || !ac.a.alive) }; }
-      else if (z) { const r = sim.horde.damage(z.id, z.head ? dmg * 4 : dmg, { from: a.id, head: !!z.head, knock: W.pellets ? 0.4 : 0, dirX: dx, dirZ: dz }); this._blood(hx, hy, hz, dx, dz, z.head); if (r && r.killed) this.killedZombie(a, hx, hz); mark = { head: !!(mark?.head || z.head), kill: !!(mark?.kill || r?.killed) }; }
-      else if (ob.car !== undefined) sim.loot.alarm(ob.car, a.id); else if (what === 'wall') { const s = ob.struct || this._structAt(hx, hy, hz, dx, dz); if (s) sim.structs.damage(s, dmg * 0.18, a.id); }
-      if (id === 'bow' && what !== 'none' && rng.chance(.6)) sim.loot.drop('arrow', 1, null, hx - dx * .4, hy, hz - dz * .4);
-      hits.push(v3(hx, hy, hz)); if (!first || what === 'actor' || what === 'zombie') first = { hit: v3(hx, hy, hz), what };
+      if (reached) { if (ob.car !== undefined) sim.loot.alarm(ob.car, a.id); else if (dist < S.range * .999) { const s = ob.struct || this._structAt(hx, hy, hz, dx, dz); if (s) sim.structs.damage(s, S.dmg * scale * keep * falloff(S, end) * 0.18, a.id); } }
+      if (S.recover && what !== 'none' && rng.chance(S.recover)) sim.loot.drop(S.am, 1, null, hx - dx * .4, hy, hz - dz * .4);
+      hits.push(v3(hx, hy, hz)); if (!first || body) first = { hit: v3(hx, hy, hz), what };
     }
-    if (mark) this._mark(a, mark); this.anim(a, ANIM.FIRE, 0.15); const m = { t: 'shot', id: a.id, o: v3(...o), d: d.map(q => +q.toFixed(4)), hit: first.hit, what: first.what, item: id, sup: !!sup }; if (hits.length > 1) m.hits = hits;
-    sim.out.near(o[0], o[2], 450, m); sim.noise(o[0], o[1], o[2], sup && W.suppressible ? W.noise + '_suppressed' : W.noise, { by: a.id, node: a.node }); a.lastShot = sim.time; return first;
+    if (mark) this._mark(a, mark); this.anim(a, ANIM.FIRE, 0.15); const m = { t: 'shot', id: a.id, o: v3(...o), d: d.map(q => +q.toFixed(4)), hit: first.hit, what: first.what, item: id, sup: S.sup }; if (hits.length > 1) m.hits = hits;
+    sim.out.near(o[0], o[2], 450, m); sim.noise(o[0], o[1], o[2], S.noise, { by: a.id, node: a.node, scale: S.quiet }); a.lastShot = sim.time; return first;
   }
   /** tell a player their shot or blow landed: the client draws a hit marker */
   _mark(a, m) { if (a.kind === 'player') this.sim.out.to(a.id, { t: 'hitmark', head: !!m.head, kill: !!m.kill, melee: !!m.melee }); }
@@ -86,19 +93,33 @@ export class Combat {
 
   // --- player requests: return an error text, or null
   fire(p, m) {
-    const it = held(p), W = it && ITEMS[it[0]], now = this.sim.clock(); if (!W || W.kind !== 'weapon') return 'Nothing to fire';
-    if (p.reload) { if (W.mag > 1 && it[2]?.mag > 0 && W.id === 'shotgun') p.reload = null; else return null; } const gap = 60 / W.rpm;
-    if (now < (p.nextFire || 0) - Math.min(0.045, gap * 0.4)) { p.early = (p.early || 0) + 1; return null; } if (p.busy) return null; const meta = it[2] || (it[2] = { mag: 0 }); if (condOf(meta) <= 0) return `Your ${W.name} is jammed. Mend it with a repair kit`;
+    const it = held(p), W = it && ITEMS[it[0]], now = this.sim.clock(); if (!W || W.kind !== 'weapon') return 'Nothing to fire'; const meta = it[2] || (it[2] = { mag: 0 }), S = stats(W, meta);
+    if (p.reload) { if (S.load === 'single' && (meta.mag > 0 || loadedAfter(S, this.sim.time - p.reload.start) > 0)) this._finishReload(p, true); else return null; } const gap = 60 / S.rpm; // a shot stops a shell-by-shell reload
+    if (now < (p.nextFire || 0) - Math.min(0.045, gap * 0.4)) { p.early = (p.early || 0) + 1; return null; } if (p.busy) return null; if (condOf(meta) <= 0) return `Your ${W.name} is jammed. Mend it with a repair kit`;
     if (!(meta.mag > 0)) { this.reload(p); return null; } const len = Math.hypot(...m.d); if (len < 1e-3) return 'Bad direction'; const d = m.d.map(q => q / len);
     let o = m.o; const ey = eyeY(p); if (Math.hypot(o[0] - p.x, o[1] - ey, o[2] - p.z) > 1.3 || !this.sim.sees(p.x, ey, p.z, o[0], o[1], o[2])) o = [p.x, ey, p.z];
-    p.nextFire = Math.max(now, p.nextFire || 0) + gap; meta.mag--; p.invDirty = true; p.yaw = Math.atan2(d[0], d[2]);
-    const spread = W.spread * (p.aim ? 0.6 : 1.9) * (p.speed > 1 ? 1.7 : 1) * (p.crouch ? 0.8 : 1) * (p.stamina < 15 ? 1.4 : 1); this.shoot(p, it[0], meta.sup, o, d, { spread, seed: m.seed || 0, back: REWIND }); this.wear(p, it); return null;
+    p.nextFire = Math.max(now, p.nextFire || 0) + gap; meta.mag--; p.invDirty = true; this.wear(p, it); p.yaw = Math.atan2(d[0], d[2]);
+    // the cone: the stance, how long the sights have been up, and the kick of the last shots still settling
+    const t = this.sim.time, settle = clamp((t - (p.aimAt ?? -1e9)) / Math.max(.05, S.aimT || .2), 0, 1), aim = p.aim ? 1.2 + (S.aimMul - 1.2) * settle : 1.9; p.bloom = (p.bloom || 0) * Math.exp(-S.handling * Math.max(0, t - (p.bloomT ?? t)));
+    const spread = S.spread * aim * (p.speed > 1 ? 1.7 : 1) * (p.crouch ? 0.8 : 1) * (p.stamina < 15 ? 1.4 : 1) + p.bloom; p.bloom += S.recoil * .3; p.bloomT = t;
+    this.shoot(p, it[0], S.sup, o, d, { spread, seed: m.seed || 0, back: REWIND, meta }); return null;
   }
   reload(a) {
-    const it = held(a), W = it && ITEMS[it[0]]; if (!W || W.kind !== 'weapon' || a.reload || a.busy) return null; const meta = it[2] || (it[2] = { mag: 0 }); if (meta.mag >= magOf(W.id, meta)) return null;
-    if (!Inv.count(a.inv, W.ammo)) return 'No ammunition'; a.reload = { until: this.sim.time + W.reload, it }; this.anim(a, ANIM.RELOAD, W.reload); return null;
+    const it = held(a), W = it && ITEMS[it[0]]; if (!W || W.kind !== 'weapon' || a.reload || a.busy) return null; const meta = it[2] || (it[2] = { mag: 0 }), S = stats(W, meta);
+    if (meta.mag >= S.mag) return null; const have = Inv.count(a.inv, S.am); if (!have) return 'No ammunition'; const dt = reloadTime(S, meta.mag, have);
+    a.reload = { until: this.sim.time + dt, start: this.sim.time, it }; this.anim(a, ANIM.RELOAD, dt); return null;
   }
-  _finishReload(a) { const it = a.reload.it; a.reload = null; if (held(a) !== it) return; const W = ITEMS[it[0]], k = Math.min(magOf(W.id, it[2]) - it[2].mag, Inv.count(a.inv, W.ammo)); if (k > 0 && Inv.take(a.inv, W.ammo, k)) it[2].mag += k; a.invDirty = true; }
+  /** early: a shot cut a single-loading reload short, keep the rounds already in */
+  _finishReload(a, early = false) {
+    const R = a.reload, it = R.it; a.reload = null; if (held(a) !== it) return; const W = ITEMS[it[0]], S = stats(W, it[2]);
+    const k = Math.min(S.mag - it[2].mag, Inv.count(a.inv, S.am), early ? loadedAfter(S, this.sim.time - R.start) : Infinity); if (k > 0 && Inv.take(a.inv, S.am, k)) { it[2].mag += k; it[2].am = S.am; } a.invDirty = true;
+  }
+  /** pick the next kind of round for the held gun: the loaded ones go back into the pack and the new ones go in */
+  ammo(p) {
+    const it = held(p), W = it && ITEMS[it[0]]; if (!W || W.kind !== 'weapon') return 'Hold a gun'; const meta = it[2] || (it[2] = { mag: 0 }), next = nextRound(W, meta, id => Inv.count(p.inv, id)); if (!next) return 'You have no other rounds for it';
+    if (p.reload || p.busy) return null; const cur = stats(W, meta).am; if (meta.mag > 0) { const left = Inv.add(p.inv, cur, meta.mag); if (left) this.sim.loot.drop(cur, left, null, p.x, p.y, p.z, p.node); }
+    meta.mag = 0; meta.am = next; p.invDirty = true; this.reload(p); return null;
+  }
 
   /** swing whatever is in hand; used by players and NPCs */
   melee(a, yaw, pitch = 0, bonus = 1) {
@@ -107,10 +128,10 @@ export class Combat {
     const h = sim.horde, ey = eyeY(a) - .2, list = [], reach = W.reach + .35, cone = W.arc / 2 + .15, back = a.kind === 'player' ? REWIND : 0; // a player swung at what their screen showed, a moment ago
     h.queryRadius(a.x, a.z, reach + (back ? .8 : 0), i => { if (h.state[i] === ZS.DEAD || Math.abs(h.y[i] - a.y) > 1.6) return; const X = h.x[i] - (h.mx?.[i] || 0) * back, Z = h.z[i] - (h.mz?.[i] || 0) * back, d = hyp(X, Z, a.x, a.z), dir = Math.atan2(X - a.x, Z - a.z); if (d > reach || (d > .5 && Math.abs(angDiff(dir, yaw)) > cone)) return; if (sim.sees(a.x, ey, a.z, h.x[i], h.y[i] + 1.1, h.z[i])) list.push({ d, i, dir }); });
     for (const b of sim.actors.values()) { if (b === a || !b.alive || Math.abs(b.y - a.y) > 1.6 || (a.kind === 'npc' && !sim.people.hostile(a, b))) continue; const q = this._actorAt(b, back), d = hyp(q.x, q.z, a.x, a.z), dir = Math.atan2(q.x - a.x, q.z - a.z); if (d < reach && Math.abs(angDiff(dir, yaw)) < cone && sim.sees(a.x, ey, a.z, b.x, b.y + 1.1, b.z)) list.push({ d, b, dir }); }
-    list.sort((p, q) => p.d - q.d); const max = W.arc >= 1 ? 3 : 1; let loud = 'melee';
+    list.sort((p, q) => p.d - q.d); const max = W.pierce || (W.arc >= 1 ? 3 : 1); let loud = W.noise || 'melee'; // a thrust goes through `pierce` in a line
     list.slice(0, max).forEach((e, k) => {
       const dx = Math.sin(e.dir), dz = Math.cos(e.dir), dmg = W.dmg * bonus * (k ? .6 : 1);
-      if (e.b) { this.hurt(e.b, dmg * .8, { by: a.id, kind: 'melee', dx, dz }); if (k === 0) this._mark(a, { kill: !e.b.alive, melee: true }); return this._blood(e.b.x, e.b.y + 1.2, e.b.z, dx, dz, false); }
+      if (e.b) { this.hurt(e.b, dmg * .8, { by: a.id, kind: W.bleed ? 'blade' : 'melee', dx, dz }); if (k === 0) this._mark(a, { kill: !e.b.alive, melee: true }); return this._blood(e.b.x, e.b.y + 1.2, e.b.z, dx, dz, false); }
       const i = e.i, st = h.state[i], back = Math.abs(angDiff(h.yaw[i], e.dir)) < 1.2, stealth = W.stealthKill && k === 0 && (st === ZS.DORMANT || (st === ZS.WANDER && back)); if (stealth) { loud = 'sneak'; this.stats.stealth++; }
       // a player's blow finds the head when they aim at it; NPCs keep their luck
       const aimed = a.kind === 'player' ? Math.abs(pitch - Math.atan2(h.y[i] + (h.type[i] === ZT.CRAWLER ? .35 : 1.55) - eyeY(a), Math.max(.35, e.d))) < .24 : pitch > -.25 && sim.rng.chance(.3);
@@ -118,6 +139,7 @@ export class Combat {
     });
     if (list.length && W !== FISTS) this.wear(a, it); if (!list.length && this._hitWorld(a, W, yaw)) { if (W !== FISTS) this.wear(a, it); return null; } sim.noise(a.x, a.y + 1, a.z, loud, { by: a.id, node: a.node, quiet: loud === 'sneak' }); return null;
   }
+  /** a blow that hits no body: doors, windows, walls, trees and cars */
   _hitWorld(a, W, yaw) {
     const w = this.sim.world, sx = Math.sin(yaw), sz = Math.cos(yaw), L = this.sim.loot; let node = a.node, cx = w.cellX(node), cz = w.cellZ(node);
     for (let t = .1; t <= Math.min(1.7, W.reach); t += .1) {
@@ -166,7 +188,7 @@ export class Combat {
   hurt(a, dmg, { by = 0, kind = 'other', dx = 0, dz = 0 } = {}) {
     if (!a.alive || !(dmg > 0)) return; const src = by && by !== a.id ? this.sim.actors.get(by) : null; if (a.kind === 'npc') { if (src && src.kind === 'npc' && !this.sim.people.hostile(src, a) && ((src.faction === a.faction && a.faction !== 'survivors') || (src.boss && src.boss === a.boss))) return; dmg *= src ? .85 : kind === 'bite' ? (a.faction === 'dogs' ? .28 : .45) : 1; } if (a.kind === 'player' && src?.kind === 'player' && this.sim.events?.blocks(src, a)) return; // a radio ceasefire holds
     a.hp -= dmg; a.lastHurt = this.sim.time; if (!INNER.has(kind)) a.busy = null; a.lastBy = by; a.lastKind = kind;
-    if (a.kind === 'player') { this.sim.out.to(a.id, { t: 'hurt', dmg: Math.round(dmg), dx: +dx.toFixed(2), dz: +dz.toFixed(2), by }); const ch = { bullet: .5, bite: .28, melee: .3, blast: .4, spikes: .5 }[kind] || 0; if (this.sim.rng.chance(ch)) a.bleed = Math.min(3, a.bleed + 1); }
+    if (a.kind === 'player') { this.sim.out.to(a.id, { t: 'hurt', dmg: Math.round(dmg), dx: +dx.toFixed(2), dz: +dz.toFixed(2), by }); const ch = { bullet: .5, bite: .28, melee: .3, blade: .55, blast: .4, spikes: .5 }[kind] || 0; if (this.sim.rng.chance(ch)) a.bleed = Math.min(3, a.bleed + 1); }
     if (src) this.sim.society.assaulted(src, a, dmg, a.hp <= 0); if (a.kind === 'npc') this.sim.people.onHurt(a, src, kind); if (a.hp <= 0) this.kill(a, { by, kind });
   }
   kill(a, { by = 0, kind = 'other' } = {}) {

@@ -12,6 +12,10 @@ export const TIER = Object.fromEntries([
   ...T(1, ['ammo_12g', 'ammo_556', 'ammo_762', 'hammer', 'crowbar', 'machete', 'axe', 'electronics', 'fuel', 'noisemaker', 'antibiotics', 'molotov', 'duct_tape', 'poultice', 'repair_kit', 'bat_nailed', 'sheet_metal']),
   ...T(2, ['pistol', 'shotgun', 'bow', 'sledge', 'medkit', 'suppressor', 'ext_mag', 'grenade', 'schematic']),
   ...T(3, ['rifle', 'carbine']),
+  // the arsenal (shared/weapons.js): improvised clubs and blades are common, quiet or long guns are rare, military rifles prized
+  ...T(1, ['plinker', 'nail_gun', 'hatchet', 'fire_axe', 'coach_gun', 'ammo_357', 'ammo_12g_slug', 'ammo_9mm_sub', 'bolt', 'choke']),
+  ...T(2, ['revolver', 'lever_rifle', 'crossbow', 'machine_pistol', 'sabre', 'optic_dot', 'foregrip', 'ammo_556_ap']),
+  ...T(3, ['marksman', 'battle_rifle', 'optic_scope']),
 ]);
 export const tierOf = id => TIER[id] || 0;
 

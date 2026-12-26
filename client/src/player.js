@@ -1,8 +1,9 @@
 // Local player: predicted movement on the shared world, camera rig, weapon handling and what you are looking at.
 // No DOM and no three.js here: this file is unit tested in node.
 import { N, HALF, EDGE, NF, DX, DZ, SPEED, PLAYER_R, SILL_H } from '../../shared/constants.js';
-import { ITEMS, magOf } from '../../shared/items.js';
+import { ITEMS } from '../../shared/items.js';
 import { condOf } from '../../shared/loot.js';
+import { stats, reloadTime, loadedAfter } from '../../shared/weapons.js';
 import { BUILDABLES, footprint } from '../../shared/buildables.js';
 import { ANIM, AF } from '../../shared/protocol.js';
 import { NOISE } from '../../shared/noise.js';
@@ -199,23 +200,25 @@ export function aimPoint(world, cam, bodies, max = 300) {
 }
 export function dirTo(a, b) { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; }
 
-/** Held item: rate of fire, magazine, reload and use timers. The server decides hits; this keeps the feel immediate. */
+/** Held item: rate of fire, magazine, reload and use timers. The server decides hits; this keeps the feel immediate.
+ *  `st` is the gun as it is now (its rounds and attachments, shared/weapons.js) */
 export class Hands {
-  constructor() { this.slot = -1; this.item = null; this.meta = null; this.cool = 0; this.reloadT = 0; this.semi = {}; this.useT = 0; this.spread = 0; this.held = false; this.pendingMag = null; }
+  constructor() { this.slot = -1; this.item = null; this.meta = null; this.st = null; this.cool = 0; this.reloadT = 0; this.reloadDur = 0; this.semi = {}; this.useT = 0; this.spread = 0; this.held = false; this.pendingMag = null; }
   get def() { return this.item ? ITEMS[this.item] : null; }
-  equip(slot, inv) { this.slot = slot; this.sync(inv); this.reloadT = this.useT = 0; this.cool = Math.max(this.cool, .28); this.pendingMag = null; }
-  sync(inv) { const s = this.slot >= 0 ? inv[this.slot] : null, id = s ? s[0] : null; if (id !== this.item) { this.reloadT = this.useT = 0; } this.item = id; this.meta = s ? s[2] || null : null; }
+  equip(slot, inv) { this.slot = slot; this.sync(inv); this.reloadT = this.useT = 0; this.cool = Math.max(this.cool, this.def?.draw ?? .28); this.pendingMag = null; }
+  sync(inv) { const s = this.slot >= 0 ? inv[this.slot] : null, id = s ? s[0] : null; if (id !== this.item) { this.reloadT = this.useT = 0; } this.item = id; this.meta = s ? s[2] || null : null; this.st = stats(this.def, this.meta); }
   get auto() { return !!this.def?.auto && !this.semi[this.item]; }
   toggleMode() { if (!this.def?.auto) return null; this.semi[this.item] = !this.semi[this.item]; return this.auto ? 'Automatic' : 'Single shots'; }
-  /** returns what happened this frame: {k:'shot'|'dry'|'melee'|'throw'|'use'|'hammer'|'reload'}[] */
+  /** returns what happened this frame: {k:'shot'|'dry'|'jam'|'melee'|'throw'|'use'|'hammer'|'reload'|'reloaded'|'interrupt'}[] */
   update(dt, { fire, pressed, ammo, reserve, stamina, moving, aim, run }) {
-    const out = [], d = this.def, kind = d?.kind; this.cool = Math.max(0, this.cool - dt);
-    const rest = kind === 'weapon' ? d.spread * (aim ? 1 : 2.6) + (run ? .06 : moving ? .012 : 0) : 0; this.spread += (rest - this.spread) * (1 - Math.exp(-dt * 9));
+    const out = [], d = this.def, kind = d?.kind, S = this.st; this.cool = Math.max(0, this.cool - dt);
+    const rest = kind === 'weapon' ? S.spread * (aim ? S.aimMul / .6 : 2.6) + (run ? .06 : moving ? .012 : 0) : 0; this.spread += (rest - this.spread) * (1 - Math.exp(-dt * (S?.handling || 9) * 1.3));
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) { this.reloadT = 0; out.push({ k: 'reloaded' }); } }
     if (kind === 'weapon') {
+      if (pressed && this.reloadT > 0 && S.load === 'single') { const n = Math.min(loadedAfter(S, this.reloadDur - this.reloadT), reserve); if (ammo + n > 0) { this.reloadT = 0; out.push({ k: 'interrupt', n }); return out; } } // a shot stops a shell-by-shell reload
       if ((pressed || (fire && this.auto)) && this.cool <= 0 && !this.reloadT && !run) {
         if (condOf(this.meta) <= 0) { if (pressed) { this.cool = .25; out.push({ k: 'jam' }); } } // the server refuses a jammed gun; say so here instead
-        else if (ammo > 0) { this.cool = 60 / d.rpm; this.spread = Math.min(.16, this.spread + d.recoil * .7); out.push({ k: 'shot', def: d }); }
+        else if (ammo > 0) { this.cool = 60 / S.rpm; this.spread = Math.min(.16, this.spread + S.recoil * .7); out.push({ k: 'shot', def: S }); }
         else if (pressed) { this.cool = .25; out.push({ k: reserve > 0 ? 'reload' : 'dry' }); }
       }
     } else if (kind === 'throw') { if (pressed && this.cool <= 0) { this.cool = .8; out.push({ k: 'throw', def: d }); } }
@@ -223,13 +226,14 @@ export class Hands {
       if (fire && this.cool <= 0) { this.useT += dt; if (this.useT >= this.useTime) { this.useT = 0; this.cool = .4; out.push({ k: 'use', def: d }); } } else this.useT = 0;
     } else if (d?.build) { if (fire && this.cool <= 0) { this.cool = .45; out.push({ k: 'hammer', def: d }); } }
     else if (fire && this.cool <= 0) {
-      const m = kind === 'melee' ? d : { rate: .6, reach: 1.4, stamina: 4 };
+      const m = kind === 'melee' ? d : { rate: .6, reach: 1.4, stamina: 4, noise: 'melee' };
       if (stamina > m.stamina * .5) { this.cool = m.rate; out.push({ k: 'melee', def: m }); }
     }
     return out;
   }
   get useTime() { return this.def?.use || 1.2; }
-  reload(ammo, reserve) { const d = this.def; if (d?.kind !== 'weapon' || this.reloadT || reserve <= 0 || ammo >= magOf(this.item, this.meta)) return false; this.reloadT = d.reload; return true; }
+  /** start a reload. True when it started */
+  reload(ammo, reserve) { const d = this.def, S = this.st; if (d?.kind !== 'weapon' || this.reloadT || reserve <= 0 || ammo >= S.mag) return false; this.reloadT = this.reloadDur = reloadTime(S, ammo, reserve); return true; }
 }
 
 /** What the player can act on, best first. Returns {kind,id,verb,name,detail,hold,point} or null. */

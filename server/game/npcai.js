@@ -38,7 +38,7 @@ export const npcAi = {
     const sim = this.sim, i = this.armed(a), t = sim.time; if (i < 0) return false; a.slot = i; const it = a.inv[i], W = ITEMS[it[0]]; const meta = it[2] || (it[2] = { mag: 0 }); if (a.reload) return true; if (!(meta.mag > 0)) { sim.combat.reload(a); return true; }
     const oy = eyeY(a), l = Math.hypot(x - a.x, y - oy, z - a.z) || 1, D = [(x - a.x) / l, (y - oy) / l, (z - a.z) / l]; a.yaw = Math.atan2(D[0], D[2]); a.pitch = Math.asin(clamp(D[1], -1, 1)); a.lock = t + .4; a.aim = true; if (t < (a.nextFire || 0)) { if (a.animUntil < t) sim.combat.anim(a, ANIM.AIM, .4); return true; }
     const f = sim.combat.firstActor(a.x, oy, a.z, ...D, l - .4, a.id); if (f && !this.hostile(a, f.a)) return true; // a friend is in the way
-    meta.mag--; a.nextFire = t + 60 / W.rpm * (W.auto ? 1.4 : 1.2) + sim.rng.range(.25, person ? 1.3 : .8); sim.combat.shoot(a, it[0], meta.sup, [a.x, oy, a.z], D, { spread: W.spread + (person ? .035 : .022), seed: sim.rng.int(0, 1e9), scale: person ? .6 : 1 }); return true;
+    meta.mag--; a.nextFire = t + 60 / W.rpm * (W.auto ? 1.4 : 1.2) + sim.rng.range(.25, person ? 1.3 : .8); sim.combat.shoot(a, it[0], meta.sup, [a.x, oy, a.z], D, { spread: W.spread + (person ? .035 : .022), seed: sim.rng.int(0, 1e9), scale: person ? .6 : 1, meta }); return true;
   },
   swingAt(a, x, z) { const m = slotOf(a, 'melee'); if (m >= 0) a.slot = m; const y = Math.atan2(x - a.x, z - a.z); a.lock = this.sim.time + .3; a.yaw = y; this.sim.combat.melee(a, y); },
   /** Slip past a herd that is minding its own business: quietly, and by another road if it keeps being in the way. true while doing so */

@@ -1,21 +1,9 @@
 // kind: weapon|melee|ammo|food|drink|med|tool|material|attach|throw|repair|note|misc. model = asset manifest prop name.
 // wear = condition lost per shot or landed blow (condition runs 100..0, see shared/loot.js). New items go at the END: actor frames name the held item by its index.
+import { WEAPON_HEAD, WEAPON_TAIL, WEAPON_LOOT } from './weapons.js';
 const I = (id, name, kind, weight, stack, model, extra = {}) => ({ id, name, kind, weight, stack, model, ...extra });
 export const ITEMS = Object.fromEntries([
-  I('pistol', 'Service Pistol', 'weapon', 1, 1, 'pistol', { ammo: 'ammo_9mm', mag: 15, dmg: 38, rpm: 320, range: 90, spread: .014, noise: 'pistol', reload: 1.9, hands: 1, recoil: .022, suppressible: 1, wear: .25 }),
-  I('rifle', 'Bolt Rifle 7.62', 'weapon', 4, 1, 'rifle_bolt', { ammo: 'ammo_762', mag: 5, dmg: 130, rpm: 48, range: 320, spread: .002, noise: 'rifle', reload: 3.2, hands: 2, recoil: .06, suppressible: 1, wear: .5 }),
-  I('carbine', 'Patrol Carbine', 'weapon', 3.4, 1, 'carbine', { ammo: 'ammo_556', mag: 30, dmg: 46, rpm: 680, range: 220, spread: .009, noise: 'rifle', reload: 2.5, hands: 2, auto: 1, recoil: .016, suppressible: 1, wear: .12 }),
-  I('shotgun', 'Pump Shotgun', 'weapon', 3.6, 1, 'shotgun', { ammo: 'ammo_12g', mag: 6, dmg: 19, pellets: 9, rpm: 70, range: 38, spread: .055, noise: 'shotgun', reload: 3.4, hands: 2, recoil: .07, wear: .45 }),
-  I('bow', 'Hunting Bow', 'weapon', 1.5, 1, 'bow', { ammo: 'arrow', mag: 1, dmg: 75, rpm: 40, range: 70, spread: .006, noise: 'bow', reload: .9, hands: 2, recoil: 0, wear: .15 }),
-  I('knife', 'Survival Knife', 'melee', .4, 1, 'knife', { dmg: 26, reach: 1.7, rate: .5, stamina: 5, arc: .7, stealthKill: 1, wear: .5 }),
-  I('machete', 'Machete', 'melee', .8, 1, 'machete', { dmg: 48, reach: 2, rate: .65, stamina: 9, arc: 1.1, wear: .6 }),
-  I('bat', 'Baseball Bat', 'melee', 1, 1, 'baseball_bat', { dmg: 36, reach: 2.1, rate: .7, stamina: 9, arc: 1.2, knock: 1, wear: .7 }),
-  I('crowbar', 'Crowbar', 'melee', 1.8, 1, 'crowbar', { dmg: 38, reach: 1.9, rate: .75, stamina: 11, arc: 1, pry: 1, wear: .3 }),
-  I('axe', 'Felling Axe', 'melee', 2, 1, 'axe', { dmg: 62, reach: 2, rate: 1, stamina: 14, arc: 1, chop: 1, wear: .5 }),
-  I('sledge', 'Sledgehammer', 'melee', 4, 1, 'sledgehammer', { dmg: 95, reach: 2.1, rate: 1.35, stamina: 22, arc: 1.3, knock: 1, wear: .5 }),
-  I('ammo_9mm', '9mm Rounds', 'ammo', .012, 60, 'ammo_box'), I('ammo_762', '7.62 Rounds', 'ammo', .025, 40, 'ammo_box'),
-  I('ammo_556', '5.56 Rounds', 'ammo', .012, 90, 'ammo_box'), I('ammo_12g', '12ga Shells', 'ammo', .04, 30, 'ammo_box'), I('arrow', 'Arrow', 'ammo', .05, 20, 'arrow'),
-  I('suppressor', 'Suppressor', 'attach', .5, 1, 'suppressor'),
+  ...WEAPON_HEAD, // weapons, rounds and attachments live in shared/weapons.js
   I('beans', 'Canned Beans', 'food', .4, 6, 'can_food', { food: 35 }), I('jerky', 'Jerky', 'food', .1, 10, 'food_pack', { food: 18 }), I('apple', 'Apple', 'food', .15, 8, 'apple', { food: 10, water: 6 }), I('potato', 'Sweet Potato', 'food', .2, 10, 'potato', { food: 14 }),
   I('water', 'Water Bottle', 'drink', .5, 4, 'bottle', { water: 40 }), I('soda', 'Soda', 'drink', .35, 6, 'can_food', { water: 22, food: 5 }),
   I('bandage', 'Bandage', 'med', .05, 10, 'medical_tape', { heal: 12, stopsBleed: 1, use: 2.5 }), I('medkit', 'First Aid Kit', 'med', .8, 2, 'medical_box', { heal: 65, stopsBleed: 1, use: 5 }), I('antibiotics', 'Antibiotics', 'med', .05, 4, 'pill_bottle', { cures: 1, use: 2 }), I('painkillers', 'Painkillers', 'med', .05, 6, 'pill_bottle', { heal: 8, use: 1.5 }),
@@ -25,9 +13,10 @@ export const ITEMS = Object.fromEntries([
   I('duct_tape', 'Duct Tape', 'material', .15, 5, 'medical_tape'), I('herbs', 'Wild Herbs', 'material', .05, 20, 'food_pack'),
   I('poultice', 'Herb Poultice', 'med', .1, 6, 'medical_tape', { heal: 10, stopsBleed: 1, use: 3 }),
   I('repair_kit', 'Repair Kit', 'repair', .9, 3, 'nails', { repair: 55, use: 4 }),
-  I('ext_mag', 'Extended Magazine', 'attach', .3, 1, 'ammo_box', { fits: ['pistol', 'carbine'], magX: 1.6 }),
-  I('bat_nailed', 'Nailed Bat', 'melee', 1.2, 1, 'baseball_bat', { dmg: 46, reach: 2.1, rate: .72, stamina: 10, arc: 1.2, knock: 1, wear: .8 }),
+  I('ext_mag', 'Extended Magazine', 'attach', .3, 1, 'ammo_box', { fits: ['pistol', 'carbine', 'machine_pistol', 'marksman', 'battle_rifle'], magX: 1.6, slot: 'mag' }),
+  I('bat_nailed', 'Nailed Bat', 'melee', 1.2, 1, 'baseball_bat', { dmg: 46, reach: 2.1, rate: .72, stamina: 10, arc: 1.2, knock: 1, bleed: 1, noise: 'melee', wear: .8 }),
   I('sheet_metal', 'Sheet Metal', 'material', 2.5, 10, 'scrap'), I('schematic', 'Schematic', 'note', .05, 1, 'cloth', { use: 3 }),
+  ...WEAPON_TAIL, // the arsenal, after everything older: ACTORS send a held item as its place in this list
 ].map(i => [i.id, i]));
 // loot table: [item, weight, min, max]
 export const LOOT = {
@@ -45,6 +34,7 @@ export const LOOT = {
   cabin: [['bow', 2, 1, 1], ['arrow', 5, 3, 8], ['jerky', 5, 1, 3], ['axe', 3, 1, 1], ['rifle', .5, 1, 1], ['ammo_762', 1.5, 3, 8], ['cloth', 3, 1, 3], ['water', 4, 1, 1], ['herbs', 3, 1, 3]],
   farm: [['potato', 7, 2, 5], ['apple', 5, 1, 4], ['axe', 2, 1, 1], ['fuel', 2, 1, 1], ['plank', 4, 2, 6], ['shotgun', .8, 1, 1], ['ammo_12g', 2, 4, 10], ['nails', 4, 10, 30], ['herbs', 3, 1, 4]],
 };
+for (const [place, rows] of Object.entries(WEAPON_LOOT)) LOOT[place].push(...rows);
 export const RECIPES = [
   { id: 'bandage', out: ['bandage', 2], in: { cloth: 2 }, time: 2 }, { id: 'plank', out: ['plank', 4], in: { log: 1 }, time: 3, noise: 'chop' },
   { id: 'arrow', out: ['arrow', 4], in: { plank: 1, scrap: 1 }, time: 3 }, { id: 'noisemaker', out: ['noisemaker', 1], in: { electronics: 1, tin: 1 }, time: 3 },

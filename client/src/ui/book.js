@@ -2,6 +2,7 @@
 import { h, fill, setText, spatialNav } from './dom.js';
 import { icon } from './icons.js'; import { SlotGrids } from './slots.js'; import { PaperMap } from './map.js'; import { cap } from './hud.js';
 import { ITEMS, MAX_WEIGHT } from '../../../shared/items.js'; import { BUILDABLES } from '../../../shared/buildables.js'; import { NOISE } from '../../../shared/noise.js';
+import { stats } from '../../../shared/weapons.js';
 import { CATEGORIES, TIER_TEXT, costLines, buildNoise, isBuilt, structCentre } from '../build.js';
 import { weightOf, itemActions, itemFacts, sortedRecipes, split, clock, standingWord, plural, stripPos, roadView, skillView } from './logic.js';
 import { tierOf } from '../../../shared/loot.js'; import { levelOf, KEEP_ON_DEATH } from '../../../shared/progress.js';
@@ -43,7 +44,7 @@ export class Book {
   _about(it) {
     if (!it) return h('div.about', {}, h('p.empty', {}, 'Drag to move things. Right-click splits a stack, double-click uses it, and dropping it off the page leaves it on the ground.'));
     const st = this.app.state, d = ITEMS[it.s[0]], acts = it.group === 'box' ? ['take'] : [...(st.box ? ['store'] : []), ...itemActions(st.you.inv, it.i, st.you.slot)];
-    return h('div.about', {}, h('div.title', { class: `r${tierOf(d.id)}` }, d.name, it.s[1] > 1 ? ` x${it.s[1]}` : ''), h('div.facts', {}, itemFacts(d.id, it.s[2], st.prog?.known).map(([a, b]) => h('span', {}, a, ' ', h('b.num', {}, b)))), h('div.acts', {}, acts.map((a, i) => h('button.btn', { class: i ? 'quiet' : '', 'data-k': `act-${a}`, onclick: () => this.act(a, it) }, a === 'take' ? 'Take' : a === 'store' ? 'Put away' : a === 'use' && USE[d.kind] ? USE[d.kind] : VERB[a])), it.group === 'inv' && it.i === st.you.slot && it.s[2]?.sup && h('button.btn.quiet', { 'data-k': 'act-unsup', onclick: () => this.app.send('attach', { i: -1 }) }, 'Take off suppressor'), it.group === 'inv' && it.i === st.you.slot && it.s[2]?.ext && h('button.btn.quiet', { 'data-k': 'act-unext', onclick: () => this.app.send('attach', { i: -2 }) }, 'Take off long magazine')));
+    return h('div.about', {}, h('div.title', { class: `r${tierOf(d.id)}` }, d.name, it.s[1] > 1 ? ` x${it.s[1]}` : ''), h('div.facts', {}, itemFacts(d.id, it.s[2], st.prog?.known).map(([a, b]) => h('span', {}, a, ' ', h('b.num', {}, b)))), h('div.acts', {}, acts.map((a, i) => h('button.btn', { class: i ? 'quiet' : '', 'data-k': `act-${a}`, onclick: () => this.act(a, it) }, a === 'take' ? 'Take' : a === 'store' ? 'Put away' : a === 'use' && USE[d.kind] ? USE[d.kind] : VERB[a])), ...(it.group === 'inv' && it.i === st.you.slot && d.kind === 'weapon' ? Object.entries(stats(d, it.s[2]).att).map(([slot, a]) => h('button.btn.quiet', { 'data-k': `act-un-${slot}`, onclick: () => this.app.send('attach', { i: -1, s: slot }) }, `Take off ${ITEMS[a].name.toLowerCase()}`)) : [])));
   }
   act(a, it) {
     const app = this.app, inv = app.state.you.inv; if (a === 'use') app.useItem(it.i); else if (a === 'attach') app.send('attach', { i: it.i }); else if (a === 'hold') app.equip(it.i); else if (a === 'drop') app.send('drop', { i: it.i, n: it.s[1] });
