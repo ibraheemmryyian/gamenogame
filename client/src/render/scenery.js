@@ -6,6 +6,24 @@ import { Geo } from './geo.js';
 import { L } from './materials.js';
 import { patch } from './core.js';
 
+/** A parked car rests on its four wheels: it pitches and rolls with the ground under the axles (up to about 24 degrees),
+ *  and rises if the ground under a bumper would cut into the body. H(x, z) = rendered ground height. Returns a column-major
+ *  matrix for PropField.add, its basis (right, up, forward) and the ground height under the middle of the car. */
+export function carPose(H, x, z, rot, size) {
+  const [sx, , sz] = size, s = Math.sin(rot), k = Math.cos(rot), wx = sx * .4, lz = sz * .3, bz = sz * .47;
+  const at = (u, v) => H(x + k * u + s * v, z - s * u + k * v);
+  const fl = at(-wx, lz), fr = at(wx, lz), rl = at(-wx, -lz), rr = at(wx, -lz);
+  // forward and right along the ground, then up = forward x right
+  let F = [s * 2 * lz, (fl + fr - rl - rr) / 2, k * 2 * lz], R = [k * 2 * wx, (fr + rr - fl - rl) / 2, -s * 2 * wx];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm = a => { const l = Math.hypot(...a) || 1; return a.map(q => q / l); };
+  let up = norm(cross(F, R)); const MAX = Math.sin(24 * Math.PI / 180), h = Math.hypot(up[0], up[2]); if (h > MAX) { const q = MAX / h; up = [up[0] * q, Math.sqrt(1 - MAX * MAX), up[2] * q]; }
+  F = norm(F); const d = F[0] * up[0] + F[1] * up[1] + F[2] * up[2]; F = norm([F[0] - up[0] * d, F[1] - up[1] * d, F[2] - up[2] * d]); R = cross(up, F);
+  const mid = (fl + fr + rl + rr) / 4, plane = (u, v) => mid + R[1] * u + F[1] * v; // body plane height above a point in the car's own frame
+  let lift = 0; for (const [u, v] of [[-wx, bz], [wx, bz], [-wx, -bz], [wx, -bz], [0, bz], [0, -bz], [-wx, 0], [wx, 0]]) lift = Math.max(lift, at(u, v) - plane(u, v) - .1);
+  const y = mid + lift, matrix = [R[0], R[1], R[2], 0, up[0], up[1], up[2], 0, F[0], F[1], F[2], 0, x, y, z, 1];
+  return { matrix, basis: [...R, ...up, ...F], ground: H(x, z), y, tilt: Math.acos(Math.min(1, up[1])) };
+}
+
 const PAINT = [[.62, .63, .64], [.10, .11, .12], [.30, .06, .05], [.10, .15, .24], [.42, .41, .37], [.16, .20, .16], [.55, .52, .44], [.24, .25, .26]];
 export class Scenery {
   constructor(R) {
@@ -13,8 +31,10 @@ export class Scenery {
     // under a car almost no sky is visible, which neither the sun shadow nor screen space occlusion can show on an overcast day
     const quad = new THREE.PlaneGeometry(1, 1); quad.rotateX(-Math.PI / 2); O.define('car_shade', [{ geometry: quad, dist: 0, material: patch(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { key: 'shade', vertexPars: 'varying vec2 vQ;', vertexSetup: 'vQ = uv;', fragPars: 'varying vec2 vQ;', fragColor: 'vec2 e = smoothstep(vec2(0.0), vec2(0.34, 0.2), min(vQ, 1.0 - vQ)); diffuseColor = vec4(vec3(0.012), 0.86 * e.x * e.y);' }) }]);
     for (const c of w.cars) {
-      const y = c.y + off(c.x, c.z), it = O.add(c.model, c.x, y, c.z, c.rot, 1, 1, PAINT[c.tint % 8].map(v => .1 + v * 1.25)); if (!it) continue;
-      const [sx, , sz] = it.m.size, X = sx * 1.22, Z = sz * 1.08, k = Math.cos(c.rot), s = Math.sin(c.rot), H = (u, v) => { const x = c.x + k * u + s * v, z = c.z - s * u + k * v; return w.heightAt(x, z) + off(x, z); }, gx = (H(1, 0) - H(-1, 0)) / 2, gz = (H(0, 2) - H(0, -2)) / 4; O.add('car_shade', 0, 0, 0, 0, 1, 1, null, [k * X, gx * X, -s * X, 0, 0, 1, 0, 0, s * Z, gz * Z, k * Z, 0, c.x, H(0, 0) + .012, c.z, 1]);
+      const m = O._model(c.model); if (!m) continue; const P = carPose((x, z) => w.heightAt(x, z) + off(x, z), c.x, c.z, c.rot, m.size || [1.8, 1.5, 4.6]);
+      if (!O.add(c.model, 0, 0, 0, 0, 1, 1, PAINT[c.tint % 8].map(v => .1 + v * 1.25), P.matrix)) continue;
+      // the shade lies in the same tilted plane as the wheels, a touch above the ground
+      const [sx, , sz] = m.size || [1.8, 1.5, 4.6], X = sx * 1.22, Z = sz * 1.08, [ax, ay, az, ux, uy, uz, fx, fy, fz] = P.basis, gy = P.ground + .012; O.add('car_shade', 0, 0, 0, 0, 1, 1, null, [ax * X, ay * X, az * X, 0, ux, uy, uz, 0, fx * Z, fy * Z, fz * Z, 0, c.x, gy, c.z, 1]);
     }
     for (const p of w.props) O.add(p.model, p.x, p.y + off(p.x, p.z), p.z, p.rot, p.s, 1);
     this._fences(R);

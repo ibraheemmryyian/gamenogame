@@ -13,6 +13,20 @@ const IK = Object.keys(ITEMS), ROWS = 256, DELAY = .12, UP = /spine|chest|neck|h
 // how far head and neck turn from the clip towards where the person is looking; the rest is the clip's own movement
 const LOOK = { [ANIM.DEAD]: 0, [ANIM.DOWN]: 0, [ANIM.WORK]: 0, [ANIM.RELOAD]: .4, [ANIM.USE]: .5, [ANIM.SIT]: .6, [ANIM.MELEE]: .75 }, eu = new THREE.Euler();
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
+const q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion();
+const HOLD_ANIMS = new Set([ANIM.IDLE, ANIM.MOVE, ANIM.SNEAK, ANIM.AIM]);
+/** Carrying something in the right hand: the locomotion clips were captured empty-handed, with the hand open and the arm hanging, so
+ *  the item floated by the thigh. This layer closes the fingers round the grip and bends the elbow so the item is carried in front.
+ *  Bind frames are axis aligned, so a rotation about a bind-space axis applies in the bone's own frame. Character faces +z. */
+export function holdPose(idx, pos, n) {
+  const V = i => new THREE.Vector3(...pos[i]), need = ['armR', 'forearmR', 'handR', 'fingersR', 'fingertipsR', 'thumbR']; if (need.some(k => idx[k] === undefined)) return null;
+  const out = new Array(n).fill(null), u = V(idx.forearmR).sub(V(idx.armR)).normalize(); let hinge = u.clone().cross(new THREE.Vector3(0, 0, 1)); if (hinge.lengthSq() < 1e-4) hinge.set(1, 0, 0); hinge.normalize();
+  const hf = V(idx.fingersR).sub(V(idx.handR)).normalize(), th = V(idx.thumbR).sub(V(idx.handR)); th.addScaledVector(hf, -th.dot(hf)).normalize(); const palm = hf.clone().cross(th), ax = hf.clone().cross(palm).normalize();
+  out[idx.forearmR] = { mul: true, q: new THREE.Quaternion().setFromAxisAngle(hinge, 1), hinge }; // scaled at run time
+  out[idx.fingersR] = { q: new THREE.Quaternion().setFromAxisAngle(ax, 1.25) }; out[idx.fingertipsR] = { q: new THREE.Quaternion().setFromAxisAngle(ax, 1.1) };
+  out[idx.thumbR] = { q: new THREE.Quaternion().setFromAxisAngle(hf, .3).multiply(new THREE.Quaternion().setFromAxisAngle(ax, .3)) };
+  return out;
+}
 
 export class Actors {
   constructor(R) {
@@ -21,7 +35,7 @@ export class Actors {
     this.data = new Float32Array(ROWS * n * 3 * 4); const t = this.tex = new THREE.DataTexture(this.data, n * 3, ROWS, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; this.boneU = { value: t }; this.free = Array.from({ length: ROWS }, (_, i) => ROWS - 1 - i); this.cache = new Map(); this.depth = skinDepth(this.boneU); this.blank = new THREE.MeshBasicMaterial();
     this.vars = H.variants.filter(v => v.kind === 'survivor'); if (!this.vars.length) this.vars = H.variants.slice(); this.batches = new Map();
     const raw = H.clips, keys = new Set(Reflect.ownKeys(raw)); this.clip = k => keys.has(k) ? raw[k] : keys.has('s_idle') ? raw.s_idle : raw[[...keys][0]];
-    const id = new THREE.Matrix4(); this.grip = H.hand?.grip ? new THREE.Matrix4().fromArray(H.hand.grip) : id; this.gripM = H.hand?.gripMelee ? new THREE.Matrix4().fromArray(H.hand.gripMelee) : this.grip; this.hand = H.hand?.bone ?? this.idx.handR ?? 0; this.head = H.head?.bone ?? this.idx.head;
+    const id = new THREE.Matrix4(); this.grip = H.hand?.grip ? new THREE.Matrix4().fromArray(H.hand.grip) : id; this.gripM = H.hand?.gripMelee ? new THREE.Matrix4().fromArray(H.hand.gripMelee) : this.grip; this.hand = H.hand?.bone ?? this.idx.handR ?? 0; this.head = H.head?.bone ?? this.idx.head; this.hold = holdPose(this.idx, this.pos, n);
   }
   // local rotations + hips position of a baked frame, recovered from the skin matrices
   _pose(row) {
@@ -59,7 +73,7 @@ export class Actors {
     if (a !== ANIM.DEAD && a !== ANIM.DOWN) { if (a === ANIM.MELEE) up = 's_melee'; else if (a === ANIM.RELOAD) up = 's_reload'; else if (a === ANIM.USE) up = 's_use'; else if (gun && (aim || (item.hands === 2 && a !== ANIM.SIT && a !== ANIM.WORK))) { up = item.hands === 1 ? 's_aim_pistol' : 's_aim_idle'; ready = aim ? 0 : 1; } }
     const run = (t, name, dist) => { const c = C(name); if (t.n !== name) { t.fade = 1; t.pq = t.q ? t.q.slice() : null; if (!(t.c?.loop && c.loop && t.c.speed && c.speed)) t.f = 0; else t.f = t.f / t.c.frames * c.frames; t.n = name; t.c = c; } let r = c.fps; if (dist && c.speed > .05) r = c.fps * o.vsp * (o.back ? -1 : 1) / (c.speed * (o.v.scale || 1)); t.f += r * dt; t.f = c.loop ? ((t.f % c.frames) + c.frames) % c.frames : Math.min(t.f, c.frames - 1.001); };
     run(o.lo, lo, true); if (up) { if (a === ANIM.MELEE && (o.lastA !== a || o.again)) { o.up.f = 0; o.again = false; } run(o.up, up, false); if (a === ANIM.MELEE && o.up.f >= o.up.c.frames - 1.1 && !o.up.c.loop) { /* hold until the state changes */ } } else o.up.n = null;
-    o.lastA = a; o.upW = lerp(o.upW ?? 0, up ? 1 : 0, Math.min(1, dt * 9)); o.ready = lerp(o.ready ?? 0, ready, Math.min(1, dt * 9)); const full = a === ANIM.DEAD || a === ANIM.DOWN; o.pitchW = lerp(o.pitchW ?? 0, full ? 0 : aim ? 1 : .35, Math.min(1, dt * 9)); o.look = lerp(o.look ?? 0, LOOK[a] ?? .88, Math.min(1, dt * 9)); o.lookP = lerp(o.lookP ?? 0, clamp(o.pitch || 0, -1, 1) * (aim ? 1 : .7), Math.min(1, dt * 12));
+    o.lastA = a; o.upW = lerp(o.upW ?? 0, up ? 1 : 0, Math.min(1, dt * 9)); o.holdW = lerp(o.holdW ?? 0, item && !up && HOLD_ANIMS.has(a) && !crouch ? 1 : item && !up && crouch ? .6 : 0, Math.min(1, dt * 8)); o.flex = s > 3 ? .3 : .55; o.ready = lerp(o.ready ?? 0, ready, Math.min(1, dt * 9)); const full = a === ANIM.DEAD || a === ANIM.DOWN; o.pitchW = lerp(o.pitchW ?? 0, full ? 0 : aim ? 1 : .35, Math.min(1, dt * 9)); o.look = lerp(o.look ?? 0, LOOK[a] ?? .88, Math.min(1, dt * 9)); o.lookP = lerp(o.lookP ?? 0, clamp(o.pitch || 0, -1, 1) * (aim ? 1 : .7), Math.min(1, dt * 12));
   }
   _compose(o, dt) {
     const n = this.n, Q = o.q ||= new Float32Array(n * 4), first = !o.has; o.has = true; const S = (t) => { const c = t.c, f = Math.floor(t.f), g = c.loop ? (f + 1) % c.frames : Math.min(c.frames - 1, f + 1); return [this._pose(c.row + f), this._pose(c.row + g), t.f - f]; };
@@ -74,7 +88,8 @@ export class Actors {
     for (let i = 0; i < n; i++) {
       const j = i * 4; q1.fromArray(a.q, j).slerp(q2.fromArray(b.q, j), k); if (U && this.up[i]) { const uq = this._uq ||= new THREE.Quaternion(); uq.fromArray(U[0].q, j).slerp(q2.fromArray(U[1].q, j), U[2]); q1.slerp(uq, o.upW); }
       q2.fromArray(Q, j); if (first || q2.lengthSq() < .5) q2.copy(q1); else q2.slerp(q1, this.up[i] && o.anim === ANIM.MELEE ? Math.min(1, sm * 2) : sm); q2.toArray(Q, j);
-      const p = this.par[i]; if (p < 0) { G[i].copy(q2).premultiply(twR); P[i].set(hips[0], hips[1], hips[2]); } else { G[i].copy(G[p]); if (this.spine.includes(i)) { const ax = this._ax ||= new THREE.Quaternion(); ax.setFromAxisAngle(v1.set(1, 0, 0), -(pitch + (o.kick || 0) * .05) / this.spine.length); G[i].premultiply(twS).premultiply(ax); } P[i].set(...this.rest[i]).applyQuaternion(G[p]).add(P[p]); G[i].multiply(q2); if (o.look > .01 && (i === this.head || i === this.idx.neck)) G[i].slerp(q1.setFromEuler(eu.set(-o.lookP, 0, 0)), i === this.head ? o.look : o.look * .5); }
+      let lq = q2; const hd = this.hold?.[i], hw = (o.holdW || 0) * (1 - o.upW); if (hd && hw > .01) { lq = q3.copy(q2); if (hd.mul) lq.multiply(q4.setFromAxisAngle(hd.hinge, (o.flex || .55) * hw)); else lq.slerp(hd.q, hw); }
+      const p = this.par[i]; if (p < 0) { G[i].copy(lq).premultiply(twR); P[i].set(hips[0], hips[1], hips[2]); } else { G[i].copy(G[p]); if (this.spine.includes(i)) { const ax = this._ax ||= new THREE.Quaternion(); ax.setFromAxisAngle(v1.set(1, 0, 0), -(pitch + (o.kick || 0) * .05) / this.spine.length); G[i].premultiply(twS).premultiply(ax); } P[i].set(...this.rest[i]).applyQuaternion(G[p]).add(P[p]); G[i].multiply(lq); if (o.look > .01 && (i === this.head || i === this.idx.neck)) G[i].slerp(q1.setFromEuler(eu.set(-o.lookP, 0, 0)), i === this.head ? o.look : o.look * .5); }
     }
     // the premultiplied pitch turned the spine bone in model space; children inherit it through G
     this.R.timber?.pose(o, G, P, this); // logs on the shoulder
@@ -112,5 +127,5 @@ export class Actors {
   }
   localEye() { return this.me?.headP || null; }
   /** world position of the muzzle for an actor id (local player by default) */
-  muzzle(id) { const o = id === undefined ? this.me : this.list.get(id) || (this.R.local?.id === id ? this.me : null); if (o && o === this.me && this.R.view?.active) { const v = this.R.view.muzzle(); if (v) return v; } if (!o) return id === undefined ? this.R.camera.position.clone() : null; if (o.item) { return new THREE.Vector3(0, o.tipY * .5, o.tip).applyMatrix4(o.item.matrix); } return new THREE.Vector3(o.x + Math.sin(o.yaw) * .4, o.y + 1.35, o.z + Math.cos(o.yaw) * .4); }
+  muzzle(id) { const o = id === undefined ? this.me : this.list.get(id) || (this.R.local?.id === id ? this.me : null); if (o && o === this.me && this.R.vm?.active) { const v = this.R.vm.muzzle(); if (v) return v; } if (!o) return id === undefined ? this.R.camera.position.clone() : null; if (o.item) { return new THREE.Vector3(0, o.tipY * .5, o.tip).applyMatrix4(o.item.matrix); } return new THREE.Vector3(o.x + Math.sin(o.yaw) * .4, o.y + 1.35, o.z + Math.cos(o.yaw) * .4); }
 }

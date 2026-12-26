@@ -13,6 +13,7 @@ export class SkyGrid {
   bake(b, only = -1) {
     const w = this.w, W = b.w, D = b.d, n = W * D;
     for (let f = 0; f < b.floors; f++) {
+      if (f >= LF) break; // storeys above the texture's layers read the top layer, which a tower's floors all share
       if (only >= 0 && f !== only) continue; let v = new Float32Array(n);
       const src = new Float32Array(n);
       for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) for (let q = 0; q < 4; q++) { const nx = x + DX[q], nz = z + DZ[q]; if (nx >= 0 && nz >= 0 && nx < W && nz < D) continue; const s = SRC[w.edge(w.bnode(b, f, x, z), q)] || 0; src[z * W + x] = Math.max(src[z * W + x], s); }
@@ -34,6 +35,6 @@ export class SkyGrid {
     }
   }
   /** sky factor at a nav node, 1 outdoors */
-  at(node) { const w = this.w; if (node < 0) return 1; const bi = w.bOf[node]; if (bi < 0) return 1; return this.d[w.floorOf(node) * N * N + w.cellZ(node) * N + w.cellX(node)] / 255; }
-  refresh(b, f) { this.bake(b, f); this.t.addLayerUpdate(f); this.t.needsUpdate = true; }
+  at(node) { const w = this.w; if (node < 0) return 1; const bi = w.bOf[node]; if (bi < 0) return 1; return this.d[Math.min(LF - 1, w.floorOf(node)) * N * N + w.cellZ(node) * N + w.cellX(node)] / 255; }
+  refresh(b, f) { if (f >= LF) return; this.bake(b, f); this.t.addLayerUpdate(f); this.t.needsUpdate = true; }
 }

@@ -7,6 +7,9 @@ export const BTYPES = {
   hospital:  { plan: 'corridor', cw: 3, rooms: ['ward', 'ward', 'ward', 'icu', 'pharmacy', 'office', 'storage'], roomW: [5, 8], win: 0.72, density: 0.13, loot: 'medical' },
   apartment: { plan: 'corridor', cw: 2, rooms: ['bedroom', 'living', 'kitchen', 'bedroom'], roomW: [4, 6], win: 0.5, density: 0.045, loot: 'home' },
   office:    { plan: 'corridor', cw: 2, rooms: ['office', 'office', 'meeting', 'storage'], roomW: [4, 8], win: 0.75, density: 0.05, loot: 'office' },
+  // downtown towers: glass on every bay, a lobby at the foot, and upper storeys left half emptied (thin = share of rooms above the lobby floors with nothing in them)
+  tower:     { plan: 'corridor', cw: 2, rooms: ['office', 'office', 'meeting', 'storage', 'office'], roomW: [5, 9], win: 1, front: 0.85, density: 0.05, loot: 'office', thin: 0.7 },
+  highrise:  { plan: 'corridor', cw: 2, rooms: ['bedroom', 'living', 'kitchen', 'bedroom', 'bath'], roomW: [4, 7], win: 1, front: 0.7, density: 0.045, loot: 'home', thin: 0.65 },
   house:     { plan: 'corridor', cw: 2, rooms: ['living', 'kitchen', 'bedroom', 'bath'], roomW: [3, 6], win: 0.35, density: 0.02, loot: 'home' },
   store:     { plan: 'open', rooms: ['retail'], win: 0.3, front: 0.9, density: 0.04, loot: 'food' },
   hardware:  { plan: 'open', rooms: ['retail'], win: 0.2, front: 0.8, density: 0.04, loot: 'tools' },
@@ -186,6 +189,8 @@ export function layoutBuilding(spec) {
   const total = floors.map((F, f) => reach(F, w, d));
   for (const r of rooms) {
     if (r.kind === 'corridor' || r.kind === 'stairs') continue;
+    const bare = T.thin && r.f > 1 && rng.next() < T.thin; // a cleared-out room high in a tower: no furniture, no loot
+    if (bare) continue;
     const F = floors[r.f], area = r.w * r.d, want = Math.min(26, Math.ceil(area * (r.kind === 'retail' || r.kind === 'storage' ? 0.16 : 0.13)));
     const list = FURN[r.kind] || FURN.storage;
     for (let k = 0, tries = 0; k < want && tries < want * 5; tries++) {
@@ -206,7 +211,7 @@ export function layoutBuilding(spec) {
       k++;
     }
     const table = r.kind === 'pharmacy' || r.kind === 'icu' ? 'pharmacy' : r.kind === 'armory' ? T.loot + '_armory' : r.kind === 'kitchen' ? 'food' : T.loot;
-    for (let k = 0, n = Math.max(1, Math.round(area / 16)); k < n; k++) {
+    for (let k = 0, n = T.thin && r.f > 1 ? 1 : Math.max(1, Math.round(area / 16)); k < n; k++) { // a tower's upper rooms hold one find each
       for (let t = 0; t < 8; t++) {
         const x = r.x + rng.int(0, r.w - 1), z = r.z + rng.int(0, r.d - 1);
         if (F.flags[z * w + x] & NF.BLOCKED) continue;
