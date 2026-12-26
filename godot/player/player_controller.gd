@@ -309,7 +309,7 @@ func _act(dt: float, fire: bool, pressed: bool, bodies: Array) -> void:
 				send("use", {"i": int(you.slot)})
 				busy = {"t": 0.0, "dur": float(it.get("use", 1.2)), "anim": PlayerMath.ANIM.USE}
 			"hammer":
-				_anim_t.work = t + 0.5; _swing(0.45)
+				_anim_t.work = t + 0.5; _swing(0.45); swung.emit(hands.item)  # core/hookup.gd hands the blow to the building code
 
 
 func _shoot(d: Dictionary, bodies: Array) -> void:

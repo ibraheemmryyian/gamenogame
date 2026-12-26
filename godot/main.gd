@@ -6,6 +6,7 @@ extends Node3D
 const MODULES := ["res://graphics/graphics.tscn", "res://world/world.tscn", "res://building/building.tscn", "res://vehicles/vehicles.tscn",
 	"res://characters/characters.tscn", "res://player/player.tscn", "res://ui/ui.tscn"]
 var remote: Node3D = null
+var pnet = null
 
 
 func _ready() -> void:
@@ -19,6 +20,8 @@ func _ready() -> void:
 		var m: Node = load(p).instantiate()
 		if p == "res://player/player.tscn": _wire_player(m, args.has("fly") or shot)
 		add_child(m)
+	var hook: Node = load("res://core/hookup.gd").new(); hook.name = "Hookup"; add_child(hook)
+	if pnet != null: pnet.hookup = hook
 	await get_tree().process_frame
 	if get_viewport().get_camera_3d() == null or args.has("fly") or shot:
 		add_child(preload("res://core/dev_camera.gd").new())
@@ -28,7 +31,7 @@ func _ready() -> void:
 ## the player module talks to the server through Net and collides through World; other people come from ACTORS snapshots
 func _wire_player(m: Node, spectate: bool) -> void:
 	m.set("world", load("res://core/core_player_world.gd").new())
-	m.set("net", Net)
+	pnet = load("res://core/player_net.gd").new(); m.set("net", pnet)
 	if spectate: m.set("input_enabled", false)
 	Game.local_player = m as Node3D
 	var ra = load("res://player/remote_actors.gd")
