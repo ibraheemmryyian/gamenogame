@@ -1,0 +1,157 @@
+// Checks the graphics rules (sun, weather, surfaces, ground cover). Not part of the Unreal build.
+#include "Z1Sky.h"
+#include "Z1Surface.h"
+#include "Z1Scatter.h"
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+using namespace z1;
+
+static long Checks = 0, Failures = 0;
+static void Ok(bool Good, const char* What)
+{
+	++Checks;
+	if (!Good) { if (++Failures <= 20) std::printf("FAIL %s\n", What); }
+}
+
+static void Sky()
+{
+	Ok(sky::SunElevation(13.0) > 55.0, "noon is high");
+	Ok(sky::SunElevation(1.0) < -30.0, "night is low");
+	Ok(std::fabs(sky::SunElevation(sky::SUNRISE)) < 1e-6 && std::fabs(sky::SunElevation(sky::SUNSET)) < 1e-6, "horizon at rise and set");
+	const sky::Conditions Clear = sky::Preset(sky::Weather::Clear);
+	Ok(sky::Compose(13.0, Clear).LightIntensity > 6.0, "bright noon");
+	Ok(sky::Compose(1.0, Clear).Moon && sky::Compose(1.0, Clear).LightIntensity < 0.4, "moonlight");
+	Ok(sky::Compose(1.0, Clear).LightPitch < 0.0, "moon shines down");
+	// no jumps: walk a whole day in small steps in every weather
+	for (int W = 0; W < static_cast<int>(sky::Weather::Count); ++W)
+	{
+		const sky::Conditions C = sky::Preset(static_cast<sky::Weather>(W));
+		sky::Look Last = sky::Compose(0.0, C);
+		for (double H = 0.01; H < 24.0; H += 0.01)
+		{
+			const sky::Look L = sky::Compose(H, C);
+			Ok(std::fabs(L.LightIntensity - Last.LightIntensity) < 0.15, "light changes smoothly");
+			Ok(std::fabs(L.Night - Last.Night) < 0.05 && std::fabs(L.FogDensity - Last.FogDensity) < 0.002, "sky changes smoothly");
+			Ok(L.ExposureMin <= L.ExposureMax && L.FogDensity > 0.0 && L.LightIntensity >= 0.0, "values in range");
+			Last = L;
+		}
+		sky::Weather Back;
+		Ok(sky::Parse(sky::Name(static_cast<sky::Weather>(W)), Back) && static_cast<int>(Back) == W, "weather names");
+	}
+	// weather: repeatable, all kinds turn up, and it arrives gradually
+	int Seen[static_cast<int>(sky::Weather::Count)] = {};
+	for (int B = 0; B < 800; ++B)
+	{
+		Ok(sky::Pick(1337, B) == sky::Pick(1337, B), "weather repeats");
+		++Seen[static_cast<int>(sky::Pick(1337, B))];
+	}
+	for (const int N : Seen) Ok(N > 0, "every weather happens");
+	sky::Conditions Last = sky::At(1337, 1, 0.0);
+	for (double T = 0.005; T < 72.0; T += 0.005)
+	{
+		const sky::Conditions C = sky::At(1337, 1 + static_cast<int>(T / 24.0), std::fmod(T, 24.0));
+		Ok(std::fabs(C.Cloud - Last.Cloud) < 0.03 && std::fabs(C.Rain - Last.Rain) < 0.03 && std::fabs(C.Fog - Last.Fog) < 0.03, "weather blends");
+		Last = C;
+	}
+	sky::Clock Clock;
+	Clock.Observe(23.99);
+	Clock.Advance(10.0);
+	Ok(Clock.Hour() > 0.0 && Clock.Hour() < 0.3, "clock wraps at midnight");
+	Clock.Observe(Clock.Hour() + 0.2);
+	const double Before = Clock.Hour();
+	Clock.Advance(0.1);
+	Ok(Clock.Hour() > Before && Clock.Hour() < Before + 0.05, "clock eases towards the server");
+	Clock.Observe(12.0);
+	Ok(std::fabs(Clock.Hour() - 12.0) < 1e-9, "clock jumps when far off");
+}
+
+static void Surfaces()
+{
+	using look::Shape;
+	using look::Surface;
+	auto Is = [](Shape S, float R, float G, float B, Surface Want, const char* What) { Ok(look::Classify(S, R, G, B) == Want, What); };
+	// the colours in World/Z1Terrain.cpp, Z1WorldActor.cpp and Z1Buildings.cpp
+	Is(Shape::Ground, 0.055f, 0.095f, 0.025f, Surface::Grass, "grass");
+	Is(Shape::Ground, 0.13f, 0.12f, 0.105f, Surface::Rock, "rock");
+	Is(Shape::Ground, 0.24f, 0.19f, 0.11f, Surface::Sand, "sand");
+	Is(Shape::Ground, 0.025f, 0.025f, 0.028f, Surface::Asphalt, "asphalt");
+	Is(Shape::Ground, 0.11f, 0.07f, 0.035f, Surface::Dirt, "dirt");
+	Is(Shape::Ground, 0.16f, 0.16f, 0.155f, Surface::Pavement, "pavement");
+	Is(Shape::Plane, 0.01f, 0.05f, 0.09f, Surface::Water, "water");
+	Is(Shape::Cylinder, 0.07f, 0.04f, 0.02f, Surface::Bark, "bark");
+	Is(Shape::Cylinder, 0.09f, 0.095f, 0.1f, Surface::Metal, "pole");
+	Is(Shape::Cylinder, 0.25f, 0.02f, 0.01f, Surface::Paint, "hydrant");
+	Is(Shape::Cone, 0.015f, 0.055f, 0.025f, Surface::Needles, "pine");
+	Is(Shape::Cone, 0.012f, 0.04f, 0.022f, Surface::Needles, "fir");
+	Is(Shape::Sphere, 0.05f, 0.11f, 0.02f, Surface::Leaves, "leaves");
+	Is(Shape::Sphere, 0.16f, 0.15f, 0.14f, Surface::Stone, "stone");
+	Is(Shape::Sphere, 0.012f, 0.012f, 0.014f, Surface::Paint, "bin bag");
+	Is(Shape::Cube, 0.05f, 0.12f, 0.16f, Surface::Glass, "glass");
+	Is(Shape::Cube, 0.09f, 0.045f, 0.02f, Surface::Trim, "door");
+	// wall colours vary 0.85..1.15 by building
+	for (float K = 0.85f; K <= 1.15f; K += 0.01f)
+	{
+		Is(Shape::Cube, 0.14f * K, 0.075f * K, 0.035f * K, Surface::WallWood, "cabin wall");
+		Is(Shape::Cube, 0.3f * K, 0.14f * K, 0.09f * K, Surface::WallBrick, "apartment wall");
+		Is(Shape::Cube, 0.28f * K, 0.2f * K, 0.15f * K, Surface::WallBrick, "highrise wall");
+		Is(Shape::Cube, 0.32f * K, 0.27f * K, 0.2f * K, Surface::WallPlaster, "house wall");
+		Is(Shape::Cube, 0.45f * K, 0.47f * K, 0.45f * K, Surface::WallConcrete, "hospital wall");
+		Is(Shape::Cube, 0.1f * K, 0.13f * K, 0.17f * K, Surface::WallConcrete, "tower wall");
+		Is(Shape::Cube, 0.22f * K, 0.24f * K, 0.26f * K, Surface::WallConcrete, "office wall");
+		Is(Shape::Cube, 0.14f * K, 0.16f * K, 0.13f * K, Surface::WallConcrete, "warehouse wall");
+	}
+	Is(Shape::Cube, 0.12f, 0.11f, 0.1f, Surface::Floor, "floor");
+	Is(Shape::Cube, 0.14f, 0.09f, 0.05f, Surface::WallWood, "fence");
+}
+
+static void Ground(const std::string& Dir)
+{
+	World W;
+	W.Seed = 1337;
+	std::ifstream F(Dir + "/height.bin", std::ios::binary);
+	const std::vector<char> H((std::istreambuf_iterator<char>(F)), {});
+	W.Height.assign(reinterpret_cast<const float*>(H.data()), reinterpret_cast<const float*>(H.data() + H.size()));
+	Ok(W.Height.size() == static_cast<size_t>(TN) * TN, "height loads");
+	size_t Total = 0, Biggest = 0;
+	for (int32_t Tz = -20; Tz < 20; ++Tz)
+	{
+		for (int32_t Tx = -20; Tx < 20; ++Tx)
+		{
+			const auto A = scatter::Grow(W, nullptr, Tx, Tz, 1.0);
+			Total += A.size();
+			Biggest = A.size() > Biggest ? A.size() : Biggest;
+			for (const scatter::Item& I : A)
+			{
+				Ok(I.X >= Tx * scatter::TILE && I.X < (Tx + 1) * scatter::TILE && I.Z >= Tz * scatter::TILE && I.Z < (Tz + 1) * scatter::TILE, "stays in its tile");
+				Ok(I.Y >= WATER_Y + 0.6, "not under water");
+			}
+			if (Tx == 0 && Tz == 0)
+			{
+				const auto B = scatter::Grow(W, nullptr, Tx, Tz, 1.0);
+				Ok(A.size() == B.size(), "grows the same twice");
+				Ok(scatter::Grow(W, nullptr, Tx, Tz, 0.4).size() <= A.size(), "thins out");
+			}
+		}
+	}
+	Ok(Total > 10000, "something grows");
+	scatter::Mesh M;
+	scatter::Item Clump;
+	Clump.Variant = 7;
+	scatter::Blades(Clump, M);
+	Ok(M.Vertices() == 30 && M.Index.size() == 54 && M.UV.size() == 60 && M.Tint.size() == 30, "a clump's blades");
+	for (const int32_t I : M.Index) Ok(I >= 0 && I < M.Vertices(), "index in range");
+	std::printf("ground cover: %.1f items per tile, most %zu\n", Total / 1600.0, Biggest);
+}
+
+int main(int Argc, char** Argv)
+{
+	Sky();
+	Surfaces();
+	Ground(Argc > 1 ? Argv[1] : ".");
+	std::printf("graphics: %ld checks, %ld failed\n", Checks, Failures);
+	return Failures ? 1 : 0;
+}
