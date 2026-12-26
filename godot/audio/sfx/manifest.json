@@ -1,0 +1,1075 @@
+{
+ "rate": 32000,
+ "format": "ogg",
+ "source": "client/src/audio/synth.js",
+ "sounds": {
+  "step_grass": {
+   "files": [
+    "step_grass_0.ogg",
+    "step_grass_1.ogg",
+    "step_grass_2.ogg",
+    "step_grass_3.ogg",
+    "step_grass_4.ogg"
+   ],
+   "seconds": [
+    0.34,
+    0.34,
+    0.34,
+    0.34,
+    0.34
+   ],
+   "loop": false
+  },
+  "step_dirt": {
+   "files": [
+    "step_dirt_0.ogg",
+    "step_dirt_1.ogg",
+    "step_dirt_2.ogg",
+    "step_dirt_3.ogg",
+    "step_dirt_4.ogg"
+   ],
+   "seconds": [
+    0.34,
+    0.34,
+    0.34,
+    0.34,
+    0.34
+   ],
+   "loop": false
+  },
+  "step_asphalt": {
+   "files": [
+    "step_asphalt_0.ogg",
+    "step_asphalt_1.ogg",
+    "step_asphalt_2.ogg",
+    "step_asphalt_3.ogg",
+    "step_asphalt_4.ogg"
+   ],
+   "seconds": [
+    0.34,
+    0.34,
+    0.34,
+    0.34,
+    0.34
+   ],
+   "loop": false
+  },
+  "step_concrete": {
+   "files": [
+    "step_concrete_0.ogg",
+    "step_concrete_1.ogg",
+    "step_concrete_2.ogg",
+    "step_concrete_3.ogg",
+    "step_concrete_4.ogg"
+   ],
+   "seconds": [
+    0.34,
+    0.34,
+    0.34,
+    0.34,
+    0.34
+   ],
+   "loop": false
+  },
+  "step_wood": {
+   "files": [
+    "step_wood_0.ogg",
+    "step_wood_1.ogg",
+    "step_wood_2.ogg",
+    "step_wood_3.ogg",
+    "step_wood_4.ogg"
+   ],
+   "seconds": [
+    0.34,
+    0.34,
+    0.34,
+    0.34,
+    0.34
+   ],
+   "loop": false
+  },
+  "step_water": {
+   "files": [
+    "step_water_0.ogg",
+    "step_water_1.ogg",
+    "step_water_2.ogg",
+    "step_water_3.ogg",
+    "step_water_4.ogg"
+   ],
+   "seconds": [
+    0.34,
+    0.34,
+    0.34,
+    0.34,
+    0.34
+   ],
+   "loop": false
+  },
+  "pistol": {
+   "files": [
+    "pistol_0.ogg",
+    "pistol_1.ogg",
+    "pistol_2.ogg",
+    "pistol_3.ogg"
+   ],
+   "seconds": [
+    0.4,
+    0.4,
+    0.4,
+    0.4
+   ],
+   "loop": false
+  },
+  "rifle": {
+   "files": [
+    "rifle_0.ogg",
+    "rifle_1.ogg",
+    "rifle_2.ogg",
+    "rifle_3.ogg"
+   ],
+   "seconds": [
+    0.7,
+    0.7,
+    0.7,
+    0.7
+   ],
+   "loop": false
+  },
+  "shotgun": {
+   "files": [
+    "shotgun_0.ogg",
+    "shotgun_1.ogg",
+    "shotgun_2.ogg"
+   ],
+   "seconds": [
+    0.8,
+    0.8,
+    0.8
+   ],
+   "loop": false
+  },
+  "tail_small": {
+   "files": [
+    "tail_small_0.ogg"
+   ],
+   "seconds": [
+    2.2
+   ],
+   "loop": false
+  },
+  "tail_big": {
+   "files": [
+    "tail_big_0.ogg",
+    "tail_big_1.ogg"
+   ],
+   "seconds": [
+    3.4,
+    3.4
+   ],
+   "loop": false
+  },
+  "pistol_suppressed": {
+   "files": [
+    "pistol_suppressed_0.ogg",
+    "pistol_suppressed_1.ogg"
+   ],
+   "seconds": [
+    0.3,
+    0.3
+   ],
+   "loop": false
+  },
+  "rifle_suppressed": {
+   "files": [
+    "rifle_suppressed_0.ogg",
+    "rifle_suppressed_1.ogg"
+   ],
+   "seconds": [
+    0.3,
+    0.3
+   ],
+   "loop": false
+  },
+  "bow": {
+   "files": [
+    "bow_0.ogg",
+    "bow_1.ogg"
+   ],
+   "seconds": [
+    0.5,
+    0.5
+   ],
+   "loop": false
+  },
+  "explosion": {
+   "files": [
+    "explosion_0.ogg"
+   ],
+   "seconds": [
+    3.2
+   ],
+   "loop": false
+  },
+  "glass": {
+   "files": [
+    "glass_0.ogg",
+    "glass_1.ogg",
+    "glass_2.ogg"
+   ],
+   "seconds": [
+    1.5,
+    1.5,
+    1.5
+   ],
+   "loop": false
+  },
+  "door": {
+   "files": [
+    "door_0.ogg",
+    "door_1.ogg"
+   ],
+   "seconds": [
+    0.75,
+    0.75
+   ],
+   "loop": false
+  },
+  "door_bash": {
+   "files": [
+    "door_bash_0.ogg",
+    "door_bash_1.ogg",
+    "door_bash_2.ogg",
+    "door_bash_3.ogg"
+   ],
+   "seconds": [
+    0.7,
+    0.7,
+    0.7,
+    0.7
+   ],
+   "loop": false
+  },
+  "chop": {
+   "files": [
+    "chop_0.ogg",
+    "chop_1.ogg",
+    "chop_2.ogg",
+    "chop_3.ogg"
+   ],
+   "seconds": [
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ],
+   "loop": false
+  },
+  "tree_fall": {
+   "files": [
+    "tree_fall_0.ogg"
+   ],
+   "seconds": [
+    4.2
+   ],
+   "loop": false
+  },
+  "hammer": {
+   "files": [
+    "hammer_0.ogg",
+    "hammer_1.ogg",
+    "hammer_2.ogg",
+    "hammer_3.ogg"
+   ],
+   "seconds": [
+    0.4,
+    0.4,
+    0.4,
+    0.4
+   ],
+   "loop": false
+  },
+  "metal": {
+   "files": [
+    "metal_0.ogg",
+    "metal_1.ogg",
+    "metal_2.ogg"
+   ],
+   "seconds": [
+    1.1,
+    1.1,
+    1.1
+   ],
+   "loop": false
+  },
+  "tin_alarm": {
+   "files": [
+    "tin_alarm_0.ogg",
+    "tin_alarm_1.ogg"
+   ],
+   "seconds": [
+    1.6,
+    1.6
+   ],
+   "loop": false
+  },
+  "splinter": {
+   "files": [
+    "splinter_0.ogg",
+    "splinter_1.ogg"
+   ],
+   "seconds": [
+    0.7,
+    0.7
+   ],
+   "loop": false
+  },
+  "melee": {
+   "files": [
+    "melee_0.ogg",
+    "melee_1.ogg",
+    "melee_2.ogg"
+   ],
+   "seconds": [
+    0.26,
+    0.26,
+    0.26
+   ],
+   "loop": false
+  },
+  "hit": {
+   "files": [
+    "hit_0.ogg",
+    "hit_1.ogg",
+    "hit_2.ogg",
+    "hit_3.ogg"
+   ],
+   "seconds": [
+    0.4,
+    0.4,
+    0.4,
+    0.4
+   ],
+   "loop": false
+  },
+  "body_fall": {
+   "files": [
+    "body_fall_0.ogg",
+    "body_fall_1.ogg",
+    "body_fall_2.ogg"
+   ],
+   "seconds": [
+    0.7,
+    0.7,
+    0.7
+   ],
+   "loop": false
+  },
+  "loot": {
+   "files": [
+    "loot_0.ogg",
+    "loot_1.ogg",
+    "loot_2.ogg"
+   ],
+   "seconds": [
+    0.35,
+    0.35,
+    0.35
+   ],
+   "loop": false
+  },
+  "place": {
+   "files": [
+    "place_0.ogg",
+    "place_1.ogg"
+   ],
+   "seconds": [
+    0.7,
+    0.7
+   ],
+   "loop": false
+  },
+  "land": {
+   "files": [
+    "land_0.ogg",
+    "land_1.ogg"
+   ],
+   "seconds": [
+    0.34,
+    0.34
+   ],
+   "loop": false
+  },
+  "vault": {
+   "files": [
+    "vault_0.ogg",
+    "vault_1.ogg"
+   ],
+   "seconds": [
+    0.5,
+    0.5
+   ],
+   "loop": false
+  },
+  "reload": {
+   "files": [
+    "reload_0.ogg",
+    "reload_1.ogg"
+   ],
+   "seconds": [
+    0.9,
+    0.9
+   ],
+   "loop": false
+  },
+  "bolt": {
+   "files": [
+    "bolt_0.ogg",
+    "bolt_1.ogg"
+   ],
+   "seconds": [
+    0.6,
+    0.6
+   ],
+   "loop": false
+  },
+  "dry": {
+   "files": [
+    "dry_0.ogg",
+    "dry_1.ogg"
+   ],
+   "seconds": [
+    0.18,
+    0.18
+   ],
+   "loop": false
+  },
+  "pin": {
+   "files": [
+    "pin_0.ogg"
+   ],
+   "seconds": [
+    0.18
+   ],
+   "loop": false
+  },
+  "eat": {
+   "files": [
+    "eat_0.ogg",
+    "eat_1.ogg"
+   ],
+   "seconds": [
+    1,
+    1
+   ],
+   "loop": false
+  },
+  "drink": {
+   "files": [
+    "drink_0.ogg",
+    "drink_1.ogg"
+   ],
+   "seconds": [
+    1,
+    1
+   ],
+   "loop": false
+  },
+  "bandage": {
+   "files": [
+    "bandage_0.ogg"
+   ],
+   "seconds": [
+    1.1
+   ],
+   "loop": false
+  },
+  "light": {
+   "files": [
+    "light_0.ogg"
+   ],
+   "seconds": [
+    0.18
+   ],
+   "loop": false
+  },
+  "z_idle": {
+   "files": [
+    "z_idle_0.ogg",
+    "z_idle_1.ogg",
+    "z_idle_2.ogg",
+    "z_idle_3.ogg",
+    "z_idle_4.ogg",
+    "z_idle_5.ogg",
+    "z_idle_6.ogg",
+    "z_idle_7.ogg"
+   ],
+   "seconds": [
+    2.096,
+    2.365,
+    2.282,
+    2.458,
+    2.401,
+    1.673,
+    2.422,
+    2.57
+   ],
+   "loop": false
+  },
+  "z_alert": {
+   "files": [
+    "z_alert_0.ogg",
+    "z_alert_1.ogg",
+    "z_alert_2.ogg",
+    "z_alert_3.ogg",
+    "z_alert_4.ogg"
+   ],
+   "seconds": [
+    0.845,
+    0.951,
+    0.873,
+    0.822,
+    0.953
+   ],
+   "loop": false
+  },
+  "z_scream": {
+   "files": [
+    "z_scream_0.ogg",
+    "z_scream_1.ogg",
+    "z_scream_2.ogg",
+    "z_scream_3.ogg",
+    "z_scream_4.ogg"
+   ],
+   "seconds": [
+    1.587,
+    1.421,
+    1.668,
+    1.714,
+    1.454
+   ],
+   "loop": false
+  },
+  "z_attack": {
+   "files": [
+    "z_attack_0.ogg",
+    "z_attack_1.ogg",
+    "z_attack_2.ogg",
+    "z_attack_3.ogg",
+    "z_attack_4.ogg"
+   ],
+   "seconds": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ],
+   "loop": false
+  },
+  "z_die": {
+   "files": [
+    "z_die_0.ogg",
+    "z_die_1.ogg",
+    "z_die_2.ogg",
+    "z_die_3.ogg"
+   ],
+   "seconds": [
+    1.6,
+    1.6,
+    1.6,
+    1.6
+   ],
+   "loop": false
+  },
+  "breath_in": {
+   "files": [
+    "breath_in_0.ogg",
+    "breath_in_1.ogg"
+   ],
+   "seconds": [
+    0.8,
+    0.8
+   ],
+   "loop": false
+  },
+  "breath_out": {
+   "files": [
+    "breath_out_0.ogg",
+    "breath_out_1.ogg"
+   ],
+   "seconds": [
+    0.8,
+    0.8
+   ],
+   "loop": false
+  },
+  "heart": {
+   "files": [
+    "heart_0.ogg"
+   ],
+   "seconds": [
+    1
+   ],
+   "loop": false
+  },
+  "hurt": {
+   "files": [
+    "hurt_0.ogg",
+    "hurt_1.ogg",
+    "hurt_2.ogg"
+   ],
+   "seconds": [
+    0.38,
+    0.38,
+    0.38
+   ],
+   "loop": false
+  },
+  "swing_light": {
+   "files": [
+    "swing_light_0.ogg",
+    "swing_light_1.ogg",
+    "swing_light_2.ogg",
+    "swing_light_3.ogg"
+   ],
+   "seconds": [
+    0.17,
+    0.17,
+    0.17,
+    0.17
+   ],
+   "loop": false
+  },
+  "swing_heavy": {
+   "files": [
+    "swing_heavy_0.ogg",
+    "swing_heavy_1.ogg",
+    "swing_heavy_2.ogg",
+    "swing_heavy_3.ogg"
+   ],
+   "seconds": [
+    0.42,
+    0.42,
+    0.42,
+    0.42
+   ],
+   "loop": false
+  },
+  "swing_mid": {
+   "files": [
+    "swing_mid_0.ogg",
+    "swing_mid_1.ogg",
+    "swing_mid_2.ogg",
+    "swing_mid_3.ogg"
+   ],
+   "seconds": [
+    0.28,
+    0.28,
+    0.28,
+    0.28
+   ],
+   "loop": false
+  },
+  "impact_hard": {
+   "files": [
+    "impact_hard_0.ogg",
+    "impact_hard_1.ogg",
+    "impact_hard_2.ogg",
+    "impact_hard_3.ogg",
+    "impact_hard_4.ogg"
+   ],
+   "seconds": [
+    0.45,
+    0.45,
+    0.45,
+    0.45,
+    0.45
+   ],
+   "loop": false
+  },
+  "impact_wood": {
+   "files": [
+    "impact_wood_0.ogg",
+    "impact_wood_1.ogg",
+    "impact_wood_2.ogg",
+    "impact_wood_3.ogg"
+   ],
+   "seconds": [
+    0.4,
+    0.4,
+    0.4,
+    0.4
+   ],
+   "loop": false
+  },
+  "impact_metal": {
+   "files": [
+    "impact_metal_0.ogg",
+    "impact_metal_1.ogg",
+    "impact_metal_2.ogg",
+    "impact_metal_3.ogg"
+   ],
+   "seconds": [
+    0.9,
+    0.9,
+    0.9,
+    0.9
+   ],
+   "loop": false
+  },
+  "impact_dirt": {
+   "files": [
+    "impact_dirt_0.ogg",
+    "impact_dirt_1.ogg",
+    "impact_dirt_2.ogg",
+    "impact_dirt_3.ogg"
+   ],
+   "seconds": [
+    0.35,
+    0.35,
+    0.35,
+    0.35
+   ],
+   "loop": false
+  },
+  "ricochet": {
+   "files": [
+    "ricochet_0.ogg",
+    "ricochet_1.ogg",
+    "ricochet_2.ogg"
+   ],
+   "seconds": [
+    0.7,
+    0.7,
+    0.7
+   ],
+   "loop": false
+  },
+  "whizz": {
+   "files": [
+    "whizz_0.ogg",
+    "whizz_1.ogg",
+    "whizz_2.ogg",
+    "whizz_3.ogg"
+   ],
+   "seconds": [
+    0.32,
+    0.32,
+    0.32,
+    0.32
+   ],
+   "loop": false
+  },
+  "hit_tick": {
+   "files": [
+    "hit_tick_0.ogg",
+    "hit_tick_1.ogg"
+   ],
+   "seconds": [
+    0.12,
+    0.12
+   ],
+   "loop": false
+  },
+  "hit_kill": {
+   "files": [
+    "hit_kill_0.ogg"
+   ],
+   "seconds": [
+    0.35
+   ],
+   "loop": false
+  },
+  "smack": {
+   "files": [
+    "smack_0.ogg",
+    "smack_1.ogg",
+    "smack_2.ogg",
+    "smack_3.ogg"
+   ],
+   "seconds": [
+    0.45,
+    0.45,
+    0.45,
+    0.45
+   ],
+   "loop": false
+  },
+  "brass": {
+   "files": [
+    "brass_0.ogg",
+    "brass_1.ogg",
+    "brass_2.ogg",
+    "brass_3.ogg"
+   ],
+   "seconds": [
+    0.8,
+    0.8,
+    0.8,
+    0.8
+   ],
+   "loop": false
+  },
+  "shell_case": {
+   "files": [
+    "shell_case_0.ogg",
+    "shell_case_1.ogg"
+   ],
+   "seconds": [
+    0.6,
+    0.6
+   ],
+   "loop": false
+  },
+  "gear": {
+   "files": [
+    "gear_0.ogg",
+    "gear_1.ogg",
+    "gear_2.ogg",
+    "gear_3.ogg"
+   ],
+   "seconds": [
+    0.28,
+    0.28,
+    0.28,
+    0.28
+   ],
+   "loop": false
+  },
+  "pencil": {
+   "files": [
+    "pencil_0.ogg",
+    "pencil_1.ogg",
+    "pencil_2.ogg"
+   ],
+   "seconds": [
+    0.22,
+    0.22,
+    0.22
+   ],
+   "loop": false
+  },
+  "page": {
+   "files": [
+    "page_0.ogg",
+    "page_1.ogg",
+    "page_2.ogg"
+   ],
+   "seconds": [
+    0.32,
+    0.32,
+    0.32
+   ],
+   "loop": false
+  },
+  "chirp": {
+   "files": [
+    "chirp_0.ogg",
+    "chirp_1.ogg",
+    "chirp_2.ogg",
+    "chirp_3.ogg",
+    "chirp_4.ogg",
+    "chirp_5.ogg",
+    "chirp_6.ogg",
+    "chirp_7.ogg"
+   ],
+   "seconds": [
+    0.75,
+    0.607,
+    0.523,
+    0.532,
+    0.753,
+    0.548,
+    0.773,
+    0.562
+   ],
+   "loop": false
+  },
+  "crow": {
+   "files": [
+    "crow_0.ogg",
+    "crow_1.ogg"
+   ],
+   "seconds": [
+    1.2,
+    1.2
+   ],
+   "loop": false
+  },
+  "toll": {
+   "files": [
+    "toll_0.ogg",
+    "toll_1.ogg",
+    "toll_2.ogg"
+   ],
+   "seconds": [
+    5,
+    5,
+    5
+   ],
+   "loop": false
+  },
+  "loop:generator": {
+   "files": [
+    "loop_generator_0.ogg"
+   ],
+   "seconds": [
+    2.315
+   ],
+   "loop": true
+  },
+  "loop:sawmill": {
+   "files": [
+    "loop_sawmill_0.ogg"
+   ],
+   "seconds": [
+    2.5
+   ],
+   "loop": true
+  },
+  "loop:car_alarm": {
+   "files": [
+    "loop_car_alarm_0.ogg"
+   ],
+   "seconds": [
+    2.15
+   ],
+   "loop": true
+  },
+  "loop:noisemaker": {
+   "files": [
+    "loop_noisemaker_0.ogg"
+   ],
+   "seconds": [
+    1
+   ],
+   "loop": true
+  },
+  "loop:radio": {
+   "files": [
+    "loop_radio_0.ogg"
+   ],
+   "seconds": [
+    5.6
+   ],
+   "loop": true
+  },
+  "loop:fire": {
+   "files": [
+    "loop_fire_0.ogg"
+   ],
+   "seconds": [
+    3.5
+   ],
+   "loop": true
+  },
+  "loop:wind": {
+   "files": [
+    "loop_wind_0.ogg"
+   ],
+   "seconds": [
+    9
+   ],
+   "loop": true
+  },
+  "loop:rain": {
+   "files": [
+    "loop_rain_0.ogg"
+   ],
+   "seconds": [
+    4
+   ],
+   "loop": true
+  },
+  "loop:city": {
+   "files": [
+    "loop_city_0.ogg"
+   ],
+   "seconds": [
+    10
+   ],
+   "loop": true
+  },
+  "loop:forest": {
+   "files": [
+    "loop_forest_0.ogg"
+   ],
+   "seconds": [
+    7
+   ],
+   "loop": true
+  },
+  "loop:rumble": {
+   "files": [
+    "loop_rumble_0.ogg"
+   ],
+   "seconds": [
+    5.5
+   ],
+   "loop": true
+  },
+  "loop:trample": {
+   "files": [
+    "loop_trample_0.ogg"
+   ],
+   "seconds": [
+    5
+   ],
+   "loop": true
+  },
+  "loop:horde_far": {
+   "files": [
+    "loop_horde_far_0.ogg"
+   ],
+   "seconds": [
+    9
+   ],
+   "loop": true
+  },
+  "loop:horde_mid": {
+   "files": [
+    "loop_horde_mid_0.ogg"
+   ],
+   "seconds": [
+    8
+   ],
+   "loop": true
+  },
+  "loop:horde_near": {
+   "files": [
+    "loop_horde_near_0.ogg"
+   ],
+   "seconds": [
+    7
+   ],
+   "loop": true
+  },
+  "loop:dread0": {
+   "files": [
+    "loop_dread0_0.ogg"
+   ],
+   "seconds": [
+    16
+   ],
+   "loop": true
+  },
+  "loop:dread1": {
+   "files": [
+    "loop_dread1_0.ogg"
+   ],
+   "seconds": [
+    16
+   ],
+   "loop": true
+  },
+  "loop:dread2": {
+   "files": [
+    "loop_dread2_0.ogg"
+   ],
+   "seconds": [
+    16
+   ],
+   "loop": true
+  }
+ }
+}

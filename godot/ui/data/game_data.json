@@ -1,0 +1,624 @@
+{
+ "items": {
+  "pistol": {
+   "id": "pistol",
+   "name": "Service Pistol",
+   "kind": "weapon",
+   "weight": 1,
+   "stack": 1,
+   "model": "pistol",
+   "ammo": "ammo_9mm",
+   "mag": 15,
+   "dmg": 38,
+   "rpm": 320,
+   "range": 90,
+   "spread": 0.014,
+   "noise": "pistol",
+   "reload": 1.9,
+   "hands": 1,
+   "recoil": 0.022,
+   "suppressible": 1
+  },
+  "rifle": {
+   "id": "rifle",
+   "name": "Bolt Rifle 7.62",
+   "kind": "weapon",
+   "weight": 4,
+   "stack": 1,
+   "model": "rifle_bolt",
+   "ammo": "ammo_762",
+   "mag": 5,
+   "dmg": 130,
+   "rpm": 48,
+   "range": 320,
+   "spread": 0.002,
+   "noise": "rifle",
+   "reload": 3.2,
+   "hands": 2,
+   "recoil": 0.06,
+   "suppressible": 1
+  },
+  "carbine": {
+   "id": "carbine",
+   "name": "Patrol Carbine",
+   "kind": "weapon",
+   "weight": 3.4,
+   "stack": 1,
+   "model": "carbine",
+   "ammo": "ammo_556",
+   "mag": 30,
+   "dmg": 46,
+   "rpm": 680,
+   "range": 220,
+   "spread": 0.009,
+   "noise": "rifle",
+   "reload": 2.5,
+   "hands": 2,
+   "auto": 1,
+   "recoil": 0.016,
+   "suppressible": 1
+  },
+  "shotgun": {
+   "id": "shotgun",
+   "name": "Pump Shotgun",
+   "kind": "weapon",
+   "weight": 3.6,
+   "stack": 1,
+   "model": "shotgun",
+   "ammo": "ammo_12g",
+   "mag": 6,
+   "dmg": 19,
+   "pellets": 9,
+   "rpm": 70,
+   "range": 38,
+   "spread": 0.055,
+   "noise": "shotgun",
+   "reload": 3.4,
+   "hands": 2,
+   "recoil": 0.07
+  },
+  "bow": {
+   "id": "bow",
+   "name": "Hunting Bow",
+   "kind": "weapon",
+   "weight": 1.5,
+   "stack": 1,
+   "model": "bow",
+   "ammo": "arrow",
+   "mag": 1,
+   "dmg": 75,
+   "rpm": 40,
+   "range": 70,
+   "spread": 0.006,
+   "noise": "bow",
+   "reload": 0.9,
+   "hands": 2,
+   "recoil": 0
+  },
+  "knife": {
+   "id": "knife",
+   "name": "Survival Knife",
+   "kind": "melee",
+   "weight": 0.4,
+   "stack": 1,
+   "model": "knife",
+   "dmg": 26,
+   "reach": 1.7,
+   "rate": 0.5,
+   "stamina": 5,
+   "arc": 0.7,
+   "stealthKill": 1
+  },
+  "machete": {
+   "id": "machete",
+   "name": "Machete",
+   "kind": "melee",
+   "weight": 0.8,
+   "stack": 1,
+   "model": "machete",
+   "dmg": 48,
+   "reach": 2,
+   "rate": 0.65,
+   "stamina": 9,
+   "arc": 1.1
+  },
+  "bat": {
+   "id": "bat",
+   "name": "Baseball Bat",
+   "kind": "melee",
+   "weight": 1,
+   "stack": 1,
+   "model": "baseball_bat",
+   "dmg": 36,
+   "reach": 2.1,
+   "rate": 0.7,
+   "stamina": 9,
+   "arc": 1.2,
+   "knock": 1
+  },
+  "crowbar": {
+   "id": "crowbar",
+   "name": "Crowbar",
+   "kind": "melee",
+   "weight": 1.8,
+   "stack": 1,
+   "model": "crowbar",
+   "dmg": 38,
+   "reach": 1.9,
+   "rate": 0.75,
+   "stamina": 11,
+   "arc": 1,
+   "pry": 1
+  },
+  "axe": {
+   "id": "axe",
+   "name": "Felling Axe",
+   "kind": "melee",
+   "weight": 2,
+   "stack": 1,
+   "model": "axe",
+   "dmg": 62,
+   "reach": 2,
+   "rate": 1,
+   "stamina": 14,
+   "arc": 1,
+   "chop": 1
+  },
+  "sledge": {
+   "id": "sledge",
+   "name": "Sledgehammer",
+   "kind": "melee",
+   "weight": 4,
+   "stack": 1,
+   "model": "sledgehammer",
+   "dmg": 95,
+   "reach": 2.1,
+   "rate": 1.35,
+   "stamina": 22,
+   "arc": 1.3,
+   "knock": 1
+  },
+  "ammo_9mm": {
+   "id": "ammo_9mm",
+   "name": "9mm Rounds",
+   "kind": "ammo",
+   "weight": 0.012,
+   "stack": 60,
+   "model": "ammo_box"
+  },
+  "ammo_762": {
+   "id": "ammo_762",
+   "name": "7.62 Rounds",
+   "kind": "ammo",
+   "weight": 0.025,
+   "stack": 40,
+   "model": "ammo_box"
+  },
+  "ammo_556": {
+   "id": "ammo_556",
+   "name": "5.56 Rounds",
+   "kind": "ammo",
+   "weight": 0.012,
+   "stack": 90,
+   "model": "ammo_box"
+  },
+  "ammo_12g": {
+   "id": "ammo_12g",
+   "name": "12ga Shells",
+   "kind": "ammo",
+   "weight": 0.04,
+   "stack": 30,
+   "model": "ammo_box"
+  },
+  "arrow": {
+   "id": "arrow",
+   "name": "Arrow",
+   "kind": "ammo",
+   "weight": 0.05,
+   "stack": 20,
+   "model": "arrow"
+  },
+  "suppressor": {
+   "id": "suppressor",
+   "name": "Suppressor",
+   "kind": "attach",
+   "weight": 0.5,
+   "stack": 1,
+   "model": "suppressor"
+  },
+  "beans": {
+   "id": "beans",
+   "name": "Canned Beans",
+   "kind": "food",
+   "weight": 0.4,
+   "stack": 6,
+   "model": "can_food",
+   "food": 35
+  },
+  "jerky": {
+   "id": "jerky",
+   "name": "Jerky",
+   "kind": "food",
+   "weight": 0.1,
+   "stack": 10,
+   "model": "food_pack",
+   "food": 18
+  },
+  "apple": {
+   "id": "apple",
+   "name": "Apple",
+   "kind": "food",
+   "weight": 0.15,
+   "stack": 8,
+   "model": "apple",
+   "food": 10,
+   "water": 6
+  },
+  "potato": {
+   "id": "potato",
+   "name": "Sweet Potato",
+   "kind": "food",
+   "weight": 0.2,
+   "stack": 10,
+   "model": "potato",
+   "food": 14
+  },
+  "water": {
+   "id": "water",
+   "name": "Water Bottle",
+   "kind": "drink",
+   "weight": 0.5,
+   "stack": 4,
+   "model": "bottle",
+   "water": 40
+  },
+  "soda": {
+   "id": "soda",
+   "name": "Soda",
+   "kind": "drink",
+   "weight": 0.35,
+   "stack": 6,
+   "model": "can_food",
+   "water": 22,
+   "food": 5
+  },
+  "bandage": {
+   "id": "bandage",
+   "name": "Bandage",
+   "kind": "med",
+   "weight": 0.05,
+   "stack": 10,
+   "model": "medical_tape",
+   "heal": 12,
+   "stopsBleed": 1,
+   "use": 2.5
+  },
+  "medkit": {
+   "id": "medkit",
+   "name": "First Aid Kit",
+   "kind": "med",
+   "weight": 0.8,
+   "stack": 2,
+   "model": "medical_box",
+   "heal": 65,
+   "stopsBleed": 1,
+   "use": 5
+  },
+  "antibiotics": {
+   "id": "antibiotics",
+   "name": "Antibiotics",
+   "kind": "med",
+   "weight": 0.05,
+   "stack": 4,
+   "model": "pill_bottle",
+   "cures": 1,
+   "use": 2
+  },
+  "painkillers": {
+   "id": "painkillers",
+   "name": "Painkillers",
+   "kind": "med",
+   "weight": 0.05,
+   "stack": 6,
+   "model": "pill_bottle",
+   "heal": 8,
+   "use": 1.5
+  },
+  "hammer": {
+   "id": "hammer",
+   "name": "Hammer",
+   "kind": "tool",
+   "weight": 0.8,
+   "stack": 1,
+   "model": "hammer",
+   "build": 1
+  },
+  "flashlight": {
+   "id": "flashlight",
+   "name": "Flashlight",
+   "kind": "tool",
+   "weight": 0.4,
+   "stack": 1,
+   "model": "flashlight",
+   "light": 1
+  },
+  "noisemaker": {
+   "id": "noisemaker",
+   "name": "Rigged Alarm Clock",
+   "kind": "throw",
+   "weight": 0.3,
+   "stack": 4,
+   "model": "alarm_clock",
+   "noise": "noisemaker",
+   "fuse": 5,
+   "lasts": 12
+  },
+  "grenade": {
+   "id": "grenade",
+   "name": "Grenade",
+   "kind": "throw",
+   "weight": 0.6,
+   "stack": 3,
+   "model": "grenade",
+   "noise": "explosion",
+   "fuse": 3.2,
+   "dmg": 240,
+   "radius": 8
+  },
+  "molotov": {
+   "id": "molotov",
+   "name": "Molotov",
+   "kind": "throw",
+   "weight": 0.6,
+   "stack": 3,
+   "model": "bottle_molotov",
+   "noise": "glass",
+   "fuse": 0,
+   "burn": 12,
+   "radius": 4
+  },
+  "log": {
+   "id": "log",
+   "name": "Log",
+   "kind": "material",
+   "weight": 6,
+   "stack": 8,
+   "model": "log"
+  },
+  "plank": {
+   "id": "plank",
+   "name": "Plank",
+   "kind": "material",
+   "weight": 1.2,
+   "stack": 20,
+   "model": "plank"
+  },
+  "scrap": {
+   "id": "scrap",
+   "name": "Scrap Metal",
+   "kind": "material",
+   "weight": 0.8,
+   "stack": 20,
+   "model": "scrap"
+  },
+  "nails": {
+   "id": "nails",
+   "name": "Nails",
+   "kind": "material",
+   "weight": 0.01,
+   "stack": 100,
+   "model": "nails"
+  },
+  "cloth": {
+   "id": "cloth",
+   "name": "Cloth",
+   "kind": "material",
+   "weight": 0.08,
+   "stack": 20,
+   "model": "cloth"
+  },
+  "electronics": {
+   "id": "electronics",
+   "name": "Electronics",
+   "kind": "material",
+   "weight": 0.2,
+   "stack": 10,
+   "model": "electronics"
+  },
+  "fuel": {
+   "id": "fuel",
+   "name": "Fuel Can",
+   "kind": "material",
+   "weight": 4,
+   "stack": 3,
+   "model": "jerrycan",
+   "fuel": 300
+  },
+  "tin": {
+   "id": "tin",
+   "name": "Empty Tin",
+   "kind": "material",
+   "weight": 0.05,
+   "stack": 20,
+   "model": "can_rusted"
+  }
+ },
+ "maxWeight": 42,
+ "noise": {
+  "sneak": 2,
+  "walk": 7,
+  "run": 16,
+  "land": 12,
+  "loot": 5,
+  "door": 9,
+  "door_bash": 32,
+  "glass": 38,
+  "melee": 14,
+  "chop": 42,
+  "tree_fall": 75,
+  "hammer": 45,
+  "place": 12,
+  "pistol": 150,
+  "pistol_suppressed": 38,
+  "rifle": 260,
+  "rifle_suppressed": 70,
+  "shotgun": 220,
+  "bow": 9,
+  "explosion": 420,
+  "car_alarm": 230,
+  "generator": 85,
+  "sawmill": 130,
+  "radio": 95,
+  "noisemaker": 110,
+  "tin_alarm": 60,
+  "scream": 45,
+  "moan": 17,
+  "body_fall": 14
+ },
+ "soundLabel": {
+  "pistol": "Gunshot",
+  "rifle": "Gunshot",
+  "shotgun": "Gunshot",
+  "pistol_suppressed": "Muffled shot",
+  "rifle_suppressed": "Muffled shot",
+  "explosion": "Explosion",
+  "car_alarm": "Car alarm",
+  "scream": "Scream",
+  "glass": "Glass",
+  "door_bash": "Door being beaten",
+  "generator": "Generator",
+  "sawmill": "Sawmill",
+  "radio": "Radio",
+  "noisemaker": "Alarm clock",
+  "tin_alarm": "Tin cans",
+  "chop": "Chopping",
+  "tree_fall": "Falling tree",
+  "hammer": "Hammering",
+  "moan": "Moaning"
+ },
+ "keys": [
+  {
+   "action": "forward",
+   "code": "KeyW",
+   "label": "Move forward"
+  },
+  {
+   "action": "back",
+   "code": "KeyS",
+   "label": "Move back"
+  },
+  {
+   "action": "left",
+   "code": "KeyA",
+   "label": "Move left"
+  },
+  {
+   "action": "right",
+   "code": "KeyD",
+   "label": "Move right"
+  },
+  {
+   "action": "sprint",
+   "code": "ShiftLeft",
+   "label": "Sprint (hold)"
+  },
+  {
+   "action": "crouch",
+   "code": "KeyC",
+   "label": "Crouch and sneak"
+  },
+  {
+   "action": "jump",
+   "code": "Space",
+   "label": "Jump, or climb through a broken window"
+  },
+  {
+   "action": "interact",
+   "code": "KeyE",
+   "label": "Use, open, pick up, build (hold)"
+  },
+  {
+   "action": "reload",
+   "code": "KeyR",
+   "label": "Reload, or rotate a blueprint"
+  },
+  {
+   "action": "light",
+   "code": "KeyF",
+   "label": "Flashlight"
+  },
+  {
+   "action": "mode",
+   "code": "KeyV",
+   "label": "Fire mode"
+  },
+  {
+   "action": "hands",
+   "code": "KeyX",
+   "label": "Empty hands"
+  },
+  {
+   "action": "shoulder",
+   "code": "KeyQ",
+   "label": "Swap shoulder"
+  },
+  {
+   "action": "view",
+   "code": "KeyT",
+   "label": "First person or over the shoulder"
+  },
+  {
+   "action": "pack",
+   "code": "Tab",
+   "label": "Pack and crafting"
+  },
+  {
+   "action": "build",
+   "code": "KeyB",
+   "label": "Building plans"
+  },
+  {
+   "action": "map",
+   "code": "KeyM",
+   "label": "Map"
+  },
+  {
+   "action": "journal",
+   "code": "KeyJ",
+   "label": "Journal"
+  },
+  {
+   "action": "drop",
+   "code": "KeyG",
+   "label": "Put down what is on your shoulder, hold to throw it"
+  },
+  {
+   "action": "chat",
+   "code": "Enter",
+   "label": "Talk to other players"
+  },
+  {
+   "action": "demolish",
+   "code": "Delete",
+   "label": "Tear down what you are looking at"
+  }
+ ],
+ "mouseHelp": [
+  [
+   "Left mouse",
+   "Fire, strike, eat, throw, hammer, place"
+  ],
+  [
+   "Right mouse",
+   "Aim, or cancel a blueprint"
+  ],
+  [
+   "Mouse wheel, 1 to 6",
+   "Choose from your belt"
+  ],
+  [
+   "Escape",
+   "Pause"
+  ]
+ ]
+}
