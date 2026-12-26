@@ -18,9 +18,9 @@ import { FX } from './fx.js';
 import { ViewModel } from './viewmodel.js';
 
 export const QUALITY = {
-  low: { shadow: 1024, shadowFar: 70, msaa: 0, ao: 5, aoScale: .4, tex: 512, lodScale: 1.6, zShadow: 22, corpses: 150, grass: .4, scale: .8, trees: .7, lights: 3, zTris: 8e5, minScale: .55, treeFar: 620, underFar: 70 },
-  medium: { shadow: 2048, shadowFar: 95, msaa: 2, ao: 7, aoScale: .5, tex: 1024, lodScale: 1.2, zShadow: 34, corpses: 280, grass: .75, scale: 1, trees: .9, lights: 4, zTris: 1.3e6, minScale: .6, treeFar: 820, underFar: 95 },
-  high: { shadow: 2048, shadowFar: 120, msaa: 4, ao: 9, aoScale: .5, tex: 1024, lodScale: 1, zShadow: 45, corpses: 400, grass: 1, scale: 1, trees: 1, lights: 6, zTris: 2e6, minScale: .6, treeFar: 1000, underFar: 105 },
+  low: { shadow: 1024, shadowFar: 70, msaa: 0, ao: 5, aoScale: .4, tex: 512, lodScale: 1.6, zShadow: 22, corpses: 150, grass: .4, scale: .8, trees: .7, lights: 3, zTris: 8e5, minScale: .55, treeFar: 2400, underFar: 70 },
+  medium: { shadow: 2048, shadowFar: 95, msaa: 2, ao: 7, aoScale: .5, tex: 1024, lodScale: 1.2, zShadow: 34, corpses: 280, grass: .75, scale: 1, trees: .9, lights: 4, zTris: 1.3e6, minScale: .6, treeFar: 2400, underFar: 95 },
+  high: { shadow: 2048, shadowFar: 120, msaa: 4, ao: 9, aoScale: .5, tex: 1024, lodScale: 1, zShadow: 45, corpses: 400, grass: 1, scale: 1, trees: 1, lights: 6, zTris: 2e6, minScale: .6, treeFar: 2400, underFar: 105 },
 };
 
 /** Holds the frame rate by drawing the 3D picture at a lower resolution when the graphics card, not the game code, is the limit.
@@ -47,12 +47,12 @@ export class GameRenderer {
     const q = this.q = { ...(QUALITY[quality] || QUALITY.high) }; this.quality = quality; this.world = world; this.assets = assets;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.setPixelRatio(1);
-    this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.camera = new THREE.PerspectiveCamera(66, 1, .08, 1500); this.camera.position.set(0, 30, 0); this.scene.add(this.camera);
+    this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.camera = new THREE.PerspectiveCamera(66, 1, .08, 3200); /* far enough for the far corner of the map and the ranges beyond it */ this.camera.position.set(0, 30, 0); this.scene.add(this.camera);
     U.uNoise.value = makeNoiseTexture(); this.arr = buildArrays(r, assets, q.tex); this.surf = surfaceMaterial(this.arr); this.surfI = surfaceMaterial(this.arr, { key: 'inst' });
     this.sky = new SkyGrid(world); this.env = new Env(r, this.scene, assets, q); this.env.sun.shadow.camera.layers.enable(CASTER); this.env.sun.shadow.camera.layers.enable(SUN_ONLY); this.camera.layers.enable(DETAIL);
     this.ground = new Ground(world, this.arr, this.surf); this.scene.add(this.ground.group);
     this.furn = new PropField(assets, { key: 'furn', shadowDist: 0, minPx: .0055, max: 60 }); this.scene.add(this.furn.group);
-    this.outdoor = new PropField(assets, { key: 'out', patchOpts: m => m.userData?.paint ? { key: 'paint' } : m.userData?.rock ? { key: 'rock', fragColor: '{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); vec3 mo = texture2D(uNoise, vWP.xz * 0.23 + vWP.y * 0.31).rgb; diffuseColor.rgb = mix(vec3(l) * vec3(1.75, 1.7, 1.6), diffuseColor.rgb, 0.16) * (0.72 + 0.56 * mo.g); }', fragRough: 'roughnessFactor = max(roughnessFactor, 0.7);' } : { key: 'plainv', vertexPos: '\n#ifdef USE_INSTANCING_COLOR\n vColor.rgb = vec3(1.0);\n#ifdef USE_COLOR\n vColor.rgb = color.rgb;\n#endif\n#endif\n' }, shadowDist: 38, minPx: .0028, max: 700 }); this.scene.add(this.outdoor.group);
+    this.outdoor = new PropField(assets, { key: 'out', patchOpts: m => m.userData?.paint ? { key: 'paint' } : m.userData?.rock ? { key: 'rock', fragColor: '{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); vec3 mo = texture2D(uNoise, vWP.xz * 0.23 + vWP.y * 0.31).rgb; diffuseColor.rgb = mix(vec3(l) * vec3(1.75, 1.7, 1.6), diffuseColor.rgb, 0.16) * (0.72 + 0.56 * mo.g); }', fragRough: 'roughnessFactor = max(roughnessFactor, 0.7);' } : { key: 'plainv', vertexPos: '\n#ifdef USE_INSTANCING_COLOR\n vColor.rgb = vec3(1.0);\n#ifdef USE_COLOR\n vColor.rgb = color.rgb;\n#endif\n#endif\n' }, shadowDist: 38, minPx: .0028, max: 2400 }); this.scene.add(this.outdoor.group);
     this.fx = new FX(this); this.scenery = new Scenery(this); this.foliage = new Foliage(this); this.structs = new Structures(this);
     this.buildings = new Buildings(world, assets, this.arr, this.surf, this.sky, this.furn, q); this.scene.add(this.buildings.group);
     this.horde = new Horde(world, assets, this.sky, this.ground, q); this.scene.add(this.horde.group); this.actors = new Actors(this); this.vm = new ViewModel(this); this.viewState = null;

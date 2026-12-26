@@ -55,8 +55,13 @@ export class PropField {
   /** the cells within reach: by key when that is fewer than all of them */
   _near(m, x, z, reach) { const i0 = Math.floor((x - reach) / CELL), i1 = Math.floor((x + reach) / CELL), j0 = Math.floor((z - reach) / CELL), j1 = Math.floor((z + reach) / CELL); if (!((i1 - i0 + 1) * (j1 - j0 + 1) < m.cells.size)) return m.cells.values(); const out = this._cl ||= []; out.length = 0; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = m.cells.get(i * 4096 + j); if (c) out.push(c); } return out; }
   _fill(m, l) {
-    const n = l.pick.length; if (!n) { if (l.mesh) l.mesh.visible = false; return; } const im = this._mesh(m, l, n), M = im.instanceMatrix.array; for (let i = 0; i < n; i++) M.set(l.pick[i].mt, i * 16); const up = [im.instanceMatrix];
-    if (!l.shadowOnly) { const C = im.instanceColor.array, S = im.geometry.attributes.aSky.array; for (let i = 0; i < n; i++) { const it = l.pick[i], t = it.tint; S[i] = m.fade ? it.near : it.sky; if (t) { C[i * 3] = t[0]; C[i * 3 + 1] = t[1]; C[i * 3 + 2] = t[2]; } else C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = 1; } up.push(im.instanceColor, im.geometry.attributes.aSky); this.shown += n; }
+    const n = l.pick.length; if (!n) { if (l.mesh) l.mesh.visible = false; l.prev = null; return; } const cap = l.cap, im = this._mesh(m, l, n);
+    // with the whole map in view a field can draw ten thousand instances: when the camera holds still the picks repeat, so only
+    // what changed goes to the card (matrices are 64 bytes each; the fade share of the trees in their change-over band does change)
+    const P = l.prev, same = !this.dirty && P && P.length === n && cap === l.cap && P.every((q, i) => q === l.pick[i]); if (!same) l.prev = l.pick.slice();
+    const M = im.instanceMatrix.array, up = []; if (!same) { for (let i = 0; i < n; i++) M.set(l.pick[i].mt, i * 16); up.push(im.instanceMatrix); }
+    if (!l.shadowOnly) { const C = im.instanceColor.array, S = im.geometry.attributes.aSky.array; if (!same || m.fade) { for (let i = 0; i < n; i++) S[i] = m.fade ? l.pick[i].near : l.pick[i].sky; up.push(im.geometry.attributes.aSky); }
+      if (!same) { for (let i = 0; i < n; i++) { const t = l.pick[i].tint; if (t) { C[i * 3] = t[0]; C[i * 3 + 1] = t[1]; C[i * 3 + 2] = t[2]; } else C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = 1; } up.push(im.instanceColor); } this.shown += n; }
     for (const a of up) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } im.count = n; im.visible = true;
   }
   cull(cam, frustum, tanHalf) {
