@@ -1,0 +1,53 @@
+// Sun and moon, sky light, fog, clouds, rain, colour grade and quality presets. It takes over the sun and fog the
+// world folder made, and turns them by the server's clock and a weather every client works out the same way.
+// Console: z1.Weather <auto|clear|cloudy|overcast|fog|rain|storm>, z1.Hour <0..24, -1 = server>, z1.Quality.
+#pragma once
+#include "CoreMinimal.h"
+#include "Core/Z1ModuleActor.h"
+#include "Rules/Z1Sky.h"
+#include "Z1SkyModule.generated.h"
+
+class UDirectionalLightComponent;
+class UExponentialHeightFogComponent;
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UMaterialParameterCollection;
+class UPostProcessComponent;
+class USkyLightComponent;
+class UVolumetricCloudComponent;
+
+UCLASS()
+class Z1_API AZ1SkyModule : public AZ1ModuleActor
+{
+	GENERATED_BODY()
+public:
+	AZ1SkyModule();
+	virtual int32 GetModuleOrder() const override { return 15; }
+	virtual void InitModule(UZ1GameSubsystem& Game) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	void Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sky);
+	void ApplyQuality(int32 Level);
+	void UpdateRain(float DeltaSeconds, const z1::sky::Conditions& Sky, double Night);
+	double FloorUnder(double X, double Y) const;
+
+	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
+	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
+	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Fog;
+	UPROPERTY() TObjectPtr<UPostProcessComponent> Post;
+	UPROPERTY() TObjectPtr<UVolumetricCloudComponent> Clouds;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainDrops;
+	UPROPERTY() TObjectPtr<UMaterialParameterCollection> WeatherValues;
+	UPROPERTY() TObjectPtr<UMaterialInterface> EngineCloud;
+
+	z1::sky::Clock Clock;
+	TArray<FTransform> Drops;
+	TArray<double> DropFloor;
+	double SeenHour = -1.0;
+	float SinceApply = 1.0f, SinceQuality = 1.0f;
+	float FlashIn = 9.0f, FlashLeft = 0.0f;
+	float SetPitch = 0.0f, SetYaw = 0.0f;
+	int32 Level = -1;
+	bool bOwnClouds = false;
+};
