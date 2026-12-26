@@ -282,6 +282,9 @@ func _ours(m: Material) -> Material:
 	if m is ShaderMaterial and m.shader != null:
 		var p: String = m.shader.resource_path
 		if p.ends_with("world/terrain.gdshader"):
+			# the terrain task's own textured ground (it has a `tint` setting) stays as it is; only the old placeholder is replaced
+			for u in m.shader.get_shader_uniform_list():
+				if u.name == "tint": return null
 			role = "terrain"; out = _shader("terrain.gdshader")
 			for k in ["surf", "half_size", "map_size"]: out.set_shader_parameter(k, m.get_shader_parameter(k))
 			out.set_shader_parameter("noise", _noise)
