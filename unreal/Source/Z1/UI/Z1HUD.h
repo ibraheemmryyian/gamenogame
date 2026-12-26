@@ -1,0 +1,70 @@
+// The heads-up display, laid out and worded like the web build (godot/ui/hud.gd), drawn on the canvas so
+// it needs no widget assets. It also owns the menus. Whoever knows the game state fills in the fields.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "Fonts/SlateFontInfo.h"
+#include "Net/Z1NetSubsystem.h"
+#include "Rules/Z1HudModel.h"
+#include "Z1HUD.generated.h"
+
+class FJsonObject;
+class SZ1Menus;
+class UZ1GameSubsystem;
+
+UCLASS()
+class AZ1HUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void DrawHUD() override;
+
+	// refreshed every frame from the session (server state, the local player, the folders' prompts)
+	z1::hud::You You;
+	z1::hud::Inventory Inventory;
+	int32 Slot = -1;
+	std::string Item;                 // held item id, empty = bare hands
+	int32 Ammo = 0, Reserve = 0;
+	bool bSuppressed = false, bAim = false, bDrawCrosshair = true;
+	FString NetText;
+	float AwakeNear = 0.f, AwakeFar = 0.f;
+	FString PromptText;
+	float PromptHold = -1.f;
+
+	// events; positions in server metres
+	z1::hud::HudModel Model;
+	void Heard(const FString& Kind, float Radius, float X, float Z, float MeX, float MeZ, bool bMine);
+	void Toast(const FString& Value, const FString& Tone = TEXT(""));
+	void Say(const FString& From, const FString& Value);
+	void Hurt(float Dx, float Dz, float Damage);
+	void HitMark(bool bHead, bool bKill) { Model.HitMark(bHead, bKill); }
+
+	TSharedPtr<SZ1Menus> Menus;
+	void TogglePause();
+	void OpenChat();
+
+private:
+	UZ1GameSubsystem* Session() const;
+	void Pull();
+	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
+	void HandleToast(const FString& Value, const FString& Tone);
+	void HandleStatus(const FString& State, const FString& Detail);
+	void HandleZombies(const z1::ZombieSnapshot& Snapshot);
+	void HandleSwarm(const z1::SwarmFrame& Frame);
+	float NearAwake = 0.f, FarAwake = 0.f, SwarmAwake = 0.f;
+	float ServerYaw() const;
+	FSlateFontInfo Font(float Pixels, bool bStencil = false) const;
+	FVector2D Measure(const FString& Value, const FSlateFontInfo& Info) const;
+	void Text(const FString& Value, float X, float Y, float Pixels, const FLinearColor& Color, float Align = 0.f, bool bStencil = false);
+	void Rect(float X, float Y, float W, float H, const FLinearColor& Color) { DrawRect(Color, X, Y, W, H); }
+	void DrawCompass(float W, float U);
+	void DrawNoise(float W, float H, float U);
+	void DrawLeft(float H, float U);
+	void DrawBelt(float W, float H, float U);
+	void DrawCentre(float W, float H, float U);
+
+};
