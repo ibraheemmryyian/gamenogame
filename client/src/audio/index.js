@@ -17,7 +17,7 @@ const NAME = { moan: 'z_idle', scream: 'z_scream' };
 export class AudioEngine {
   constructor({ ctx = null, volume = .8, buffers = null } = {}) {
     this.ctx = ctx; this.volume = volume; this.buf = buffers || new Map(); this.ready = !!buffers; this.voices = new Set(); this.loops = new Map(); this.beds = {};
-    this.l = { x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, node: 0 }; this.world = null; this.indoor = 0; this.room = 'room'; this.timers = {}; this.tension = 0; this.lastState = new Map(); this.voiceT = new Map();
+    this.l = { x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, node: 0 }; this.world = null; this.indoor = 0; this.room = 'room'; this.timers = {}; this.tension = 0; this.lastState = new Map(); this.voiceT = new Map(); this.lunged = new Set();
     this.stats = { played: 0, dropped: 0 }; if (ctx) this._graph();
   }
   /** call from a user gesture */
@@ -125,13 +125,15 @@ export class AudioEngine {
     if (!B) { if (target < .003) return; const src = c.createBufferSource(); src.buffer = this.pick(name); src.loop = true; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 18000; const g = c.createGain(); g.gain.value = 0; src.connect(f).connect(g); let pan = null; if (pos) { pan = c.createPanner(); pan.panningModel = 'HRTF'; pan.rolloffFactor = 0; g.connect(pan).connect(this.bus[bus]); const wide = c.createGain(); wide.gain.value = .35; g.connect(wide).connect(this.bus[bus]); } else g.connect(this.bus[bus]); src.start(t, Math.random() * src.buffer.duration * .5); B = this.beds[name] = { src, f, g, pan, v: 0 }; }
     B.g.gain.setTargetAtTime(target, t, tau); B.v = target; if (pos) { for (const [p, v] of [[B.pan.positionX, pos.x], [B.pan.positionY, pos.y], [B.pan.positionZ, pos.z]]) p.setTargetAtTime(v, t, .25); B.f.frequency.setTargetAtTime(pos.cut, t, .3); }
   }
-  /** what the dead around you add up to. zeds: iterable of {x,y,z,state} */
-  static horde(zeds, l) {
+  /** what the dead around you add up to. zeds: iterable of {x,y,z,state}; far: optional [{x,z,awake}] cells of the awake horde beyond
+   *  the server's zombie radius, which only swell the distant bed: a migrating horde is heard long before it is seen */
+  static horde(zeds, l, far) {
     const h = { near: 0, mid: 0, far: 0, awake: 0, awakeNear: 0, x: 0, y: 0, z: 0, w: 0, nearest: 999 };
     for (const q of zeds) {
       const d = Math.hypot(q.x - l.x, q.y - l.y, q.z - l.z); if (q.state < ZS.ALERT || q.state === ZS.DEAD) continue; h.awake++; if (d < 60) h.awakeNear++; if (d < h.nearest) h.nearest = d;
       h.near += clamp(1 - d / 26, 0, 1); h.mid += clamp(1 - d / 80, 0, 1); h.far += clamp(1 - d / 240, 0, 1); const w = 1 / (4 + d); h.x += q.x * w; h.y += q.y * w; h.z += q.z * w; h.w += w;
     }
+    if (far) for (const c of far) { const d = Math.hypot(c.x - l.x, c.z - l.z), k = clamp(1 - d / 900, 0, 1) * 0.35; if (k <= 0) continue; h.far += c.awake * k; h.distant = (h.distant || 0) + c.awake; const w = c.awake * 0.25 / (4 + d); h.x += c.x * w; h.y += l.y * w; h.z += c.z * w; h.w += w; }
     if (h.w) { h.x /= h.w; h.y /= h.w; h.z /= h.w; } return h;
   }
   /** env: {zeds: Map id->z, horde, agit, hour, rain, hp, stamina, running, dead, tension} each frame; heavy parts are throttled */
@@ -166,13 +168,15 @@ export class AudioEngine {
     for (const [d, id, q] of list.slice(0, 60)) {
       if (!budget) break; const was = this.lastState.get(id); this.lastState.set(id, q.state); const v = this.voiceT.get(id) ?? now + Math.random() * 6; if (!this.voiceT.has(id)) this.voiceT.set(id, v);
       const say = (name, gain, r, next, node) => { if (this.play(name, { x: q.x, y: q.y + (q.type === ZT.CRAWLER ? .3 : 1.6), z: q.z, r, gain, rate: .88 + (id * 37 % 23) / 90, bus: 'horde', priority: gain * .2 })) budget--; this.voiceT.set(id, now + next); };
+      const lunge = (q.flags & 8) !== 0, lunged = this.lunged.has(id); if (lunge !== lunged) { if (lunge) this.lunged.add(id); else this.lunged.delete(id); }
+      if (lunge && !lunged && q.state !== ZS.DEAD) { say(q.type === ZT.RUNNER ? 'z_scream' : 'z_alert', 1, 30, 1.2); continue; } // it throws itself at you
       if (was !== undefined && was < ZS.ALERT && (q.state === ZS.ALERT || q.state === ZS.CHASE)) { say(q.type === ZT.RUNNER ? 'z_scream' : 'z_alert', .95, q.type === ZT.RUNNER ? 95 : 50, 2.5); continue; }
       if (was !== ZS.DEAD && q.state === ZS.DEAD) { say('z_die', .55, 26, 999); continue; }
       if (now < v || q.state === ZS.DEAD) continue;
       if (q.state === ZS.ATTACK) say('z_attack', .95, 34, .7 + Math.random() * .8); else if (q.state === ZS.CHASE) say(q.type === ZT.RUNNER && Math.random() < .5 ? 'z_scream' : Math.random() < .5 ? 'z_alert' : 'z_attack', .85, q.type === ZT.RUNNER ? 80 : 45, 1.6 + Math.random() * 3.5);
       else if (q.state === ZS.ALERT) say('z_alert', .5, 34, 3 + Math.random() * 5); else if (d < 32) say('z_idle', .5, NOISE.moan * 1.6, 5 + Math.random() * 13); else this.voiceT.set(id, now + 3);
     }
-    if (this.lastState.size > 4000) for (const id of this.lastState.keys()) if (!env.zeds.has(id)) { this.lastState.delete(id); this.voiceT.delete(id); }
+    if (this.lastState.size > 4000) for (const id of this.lastState.keys()) if (!env.zeds.has(id)) { this.lastState.delete(id); this.voiceT.delete(id); this.lunged.delete(id); }
   }
   /** surface under a node, for footsteps */
   surface(node, x, z) {

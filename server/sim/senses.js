@@ -4,7 +4,7 @@ import { ZS, ZT, HALF } from '../../shared/constants.js';
 import { CH, CHN } from './spatial.js';
 
 const CALM = 0, TURN = 1, SEEK = 2, SEARCH = 3, TICK = 0.05, SOUND = 340;
-const OWN = { glass: 1, door_bash: 1, moan: 1, scream: 1, body_fall: 1 };
+const OWN = { glass: 1, door_bash: 1, moan: 1, scream: 1, body_fall: 1 }, MOAN_HEAT = 0.5, CURIOUS = 0.3; // CURIOUS: share of the dead that drift towards a sound too faint to wake them
 
 export const senses = {
   /** A sound happened. Radii come from shared/noise.js; opts: { kind, node, srcActor } */
@@ -42,14 +42,16 @@ export const senses = {
     const calm = this.mode[i] === CALM, h = o.relay ? o.heat * (0.68 + 0.17 * c) : o.heat * (0.35 + 0.65 * c);
     const face = Math.atan2(o.x - this.x[i], o.z - this.z[i]);
     if (calm) {
-      if (h < 0.08 || this.rng.next() > 0.25 + 1.3 * c) { if (this.ph[i] === 0 && c > 0.05) this.yaw[i] = face; return; } // a head turns, nothing more
+      if (h < 0.08 || this.rng.next() > 0.25 + 1.3 * c) { // a head turns, nothing more. The curious ones shuffle a few steps towards it
+        if (this.ph[i] === 0 && c > 0.05) { this.yaw[i] = face; if (this.rand[i] < CURIOUS && o.src >= 0 && !o.relay && this.state[i] !== ZS.DORMANT) this._drift(i, o.x, o.z, 2 + 5 * c); } return;
+      }
     } else {
       const r = this.target[i] >= 0 ? this.actors.get(this.target[i]) : null; if (r && this.now - r.seenT < 6) return;
       if (h < this.heat[i] * 0.7) return;
     }
     const s = this._noiseSlot(o); if (!s) return;
     this.target[i] = -1; this._join(i, s); this.spread[i] = (1 - c) * Math.min(20, o.r * 0.14) * this.rng.next();
-    this.heat[i] = h; const d = Math.hypot(o.x - this.x[i], o.z - this.z[i]); this.until[i] = this.now + 26 + 34 * h + d / 1.4;
+    this.heat[i] = calm ? h : Math.max(this.heat[i], h); const d = Math.hypot(s.x - this.x[i], s.z - this.z[i]), u = this.now + 26 + 34 * h + d / 1.4; this.until[i] = calm ? u : Math.max(this.until[i], u); // the walk is to where it leads, not to who moaned
     if (calm) this._rouse(i, (0.25 + 1.6 * (1 - c)) * this.rng.range(0.6, 1.4), face); else { this.mode[i] = SEEK; this.hasGoal[i] = 0; }
   },
   /** Slow migration towards a long-lasting noise: idle outdoor wanderers within maxDist start walking there, nearest first.
@@ -60,10 +62,16 @@ export const senses = {
     for (const [, i, d] of c) { if (k >= max) break; k++; this.target[i] = -1; this.heat[i] = 0.2; this._join(i, s); this.spread[i] = this.rng.next() * 18; this.until[i] = this.now + 60 + d / 0.5; this._rouse(i, this.rng.range(0.5, 12), Math.atan2(x - this.x[i], z - this.z[i])); }
     return k;
   },
+  /** calm and unaroused, it wanders a few metres towards x,z at its calm pace. It may well end up next to you */
+  _drift(i, x, z, d) {
+    const dx = x - this.x[i], dz = z - this.z[i], l = Math.hypot(dx, dz); if (l < 1.5) return; const q = Math.min(d, l - 1), gx = this.x[i] + dx / l * q, gz = this.z[i] + dz / l * q;
+    if (this.nav.walk(this.node[i], this.x[i], this.z[i], gx, gz) < 0) return;
+    this._activate(i); if (this.state[i] === ZS.DORMANT) this.state[i] = ZS.WANDER; this.gx[i] = gx; this.gz[i] = gz; this.hasGoal[i] = 1; this.goalT[i] = this.now + 8; this.herd[i] = -1;
+  },
   /** calm -> aroused: the only transition that moans, which is what makes excitement percolate */
   _rouse(i, delay, face) {
     this._activate(i); this.mode[i] = TURN; this.state[i] = ZS.ALERT; this.wakeT[i] = this.now + delay; this.gx[i] = face; this.hasGoal[i] = 0; this.stuckT[i] = this.now + 1;
-    if (this.heat[i] > 0.24 && this.now > this.moanCd[i]) this.moanT[i] = this.now + this.rng.range(0.6, 4);
+    if (this.heat[i] > MOAN_HEAT && this.now > this.moanCd[i]) this.moanT[i] = this.now + this.rng.range(0.6, 4); // a faint sound only turns heads; a close loud one, and they call out
     const b = this.world.bOf[this.node[i]];
     if (b >= 0) { if (this.now - this.bLastAwake[b] > 15) this.bRelease[b] = this.now + (this.bPresent[b] > 25 ? this.rng.range(2.4, 3.8) : 0.6); this.bLastAwake[b] = this.now; }
   },
