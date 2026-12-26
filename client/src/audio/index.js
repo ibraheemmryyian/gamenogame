@@ -6,12 +6,12 @@ import { ITEMS } from '../../../shared/items.js';
 import { NF, ZS, ZT, HALF } from '../../../shared/constants.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, MAX_VOICES = 30, C_SOUND = 343;
-const LOOPS = { car_alarm: ['loop:car_alarm', 2.7, .5], generator: ['loop:generator', 4.6, .55], sawmill: ['loop:sawmill', 4.6, .5], radio: ['loop:radio', 9, .35], noisemaker: ['loop:noisemaker', 2.6, .5] };
+const LOOPS = { car_alarm: ['loop:car_alarm', 2.7, .5], generator: ['loop:generator', 4.6, .55], sawmill: ['loop:sawmill', 4.6, .5], radio: ['loop:radio', 9, .35], noisemaker: ['loop:noisemaker', 2.6, .5], flare: ['loop:flare', 4.8, .5], siren: ['loop:car_alarm', 2.6, .6] };
 const GUNS = new Set(['pistol', 'rifle', 'shotgun', 'pistol_suppressed', 'rifle_suppressed', 'bow']);
 /** sounds the player hears at once from prediction; the server echo of these is ignored */
 export const PREDICTED = new Set(['sneak', 'walk', 'run', 'land', 'melee', ...GUNS]);
 const FEET = new Set(['sneak', 'walk', 'run']); // other people's steps are driven by watching them move
-const LEVEL = { glass: .8, door: .4, door_bash: .8, chop: .75, tree_fall: 1, hammer: .7, loot: .35, place: .5, tin_alarm: .7, body_fall: .55, melee: .35, moan: .75, scream: 1, land: .5, explosion: 1.4 };
+const LEVEL = { glass: .8, door: .4, door_bash: .8, chop: .75, tree_fall: 1, hammer: .7, loot: .35, place: .5, tin_alarm: .7, body_fall: .55, melee: .35, moan: .75, scream: 1, land: .5, explosion: 1.4, crate_pry: .6, herd: .9 };
 const NAME = { moan: 'z_idle', scream: 'z_scream' };
 
 export class AudioEngine {
@@ -116,7 +116,7 @@ export class AudioEngine {
   }
   ring(k) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.frequency.value = 5900; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05 * k, t + .05); g.gain.setTargetAtTime(0, t + .4, 1.3); o.connect(g).connect(this.master); o.start(t); o.stop(t + 6); this.deaf.frequency.cancelScheduledValues(t); this.deaf.frequency.setValueAtTime(20000 - 18900 * k, t + .03); this.deaf.frequency.exponentialRampToValueAtTime(20000, t + 4.5); }
   loop(key, name, m, ttl, gain) {
-    let L = this.loops.get(key); const c = this.ctx; if (L) { L.until = c.currentTime + ttl; Object.assign(L.m, m); return; }
+    let L = this.loops.get(key); const c = this.ctx; if (L) { L.until = c.currentTime + ttl; const moved = L.m.x !== m.x || L.m.y !== m.y || L.m.z !== m.z; Object.assign(L.m, m); if (moved) this._place(L.pan, L.m.x, L.m.y, L.m.z); return; } // a moving source (the helicopter) carries its sound with it
     const b = this.pick(name); if (!b) return; const src = c.createBufferSource(); src.buffer = b; src.loop = true; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400; const g = c.createGain(); g.gain.value = 0; const pan = c.createPanner(); pan.panningModel = 'HRTF'; pan.rolloffFactor = 0; this._place(pan, m.x, m.y, m.z); src.connect(f).connect(g).connect(pan).connect(this.bus.sfx); this._ir(); this._send(g, { d: 60 }, .5); src.start();
     L = { src, f, g, pan, m: { ...m }, until: c.currentTime + ttl, gain, next: 0 }; this.loops.set(key, L);
   }

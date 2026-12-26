@@ -156,7 +156,8 @@ export class Combat {
     this.hurt(a, dmg, { kind: 'bite', dx: dx / l, dz: dz / l }); if (a.alive && a.kind === 'player' && !a.infection && this.sim.rng.chance(.12)) { a.infection = 3; this.sim.out.to(a.id, { t: 'toast', text: 'The bite burns. You need antibiotics', tone: 'bad' }); }
   }
   hurt(a, dmg, { by = 0, kind = 'other', dx = 0, dz = 0 } = {}) {
-    if (!a.alive || !(dmg > 0)) return; const src = by && by !== a.id ? this.sim.actors.get(by) : null; if (a.kind === 'npc') { if (src && src.kind === 'npc' && !this.sim.people.hostile(src, a) && ((src.faction === a.faction && a.faction !== 'survivors') || (src.boss && src.boss === a.boss))) return; dmg *= src ? .85 : kind === 'bite' ? (a.faction === 'dogs' ? .28 : .45) : 1; } a.hp -= dmg; a.lastHurt = this.sim.time; if (!INNER.has(kind)) a.busy = null; a.lastBy = by; a.lastKind = kind;
+    if (!a.alive || !(dmg > 0)) return; const src = by && by !== a.id ? this.sim.actors.get(by) : null; if (a.kind === 'npc') { if (src && src.kind === 'npc' && !this.sim.people.hostile(src, a) && ((src.faction === a.faction && a.faction !== 'survivors') || (src.boss && src.boss === a.boss))) return; dmg *= src ? .85 : kind === 'bite' ? (a.faction === 'dogs' ? .28 : .45) : 1; } if (a.kind === 'player' && src?.kind === 'player' && this.sim.events?.blocks(src, a)) return; // a radio ceasefire holds
+    a.hp -= dmg; a.lastHurt = this.sim.time; if (!INNER.has(kind)) a.busy = null; a.lastBy = by; a.lastKind = kind;
     if (a.kind === 'player') { this.sim.out.to(a.id, { t: 'hurt', dmg: Math.round(dmg), dx: +dx.toFixed(2), dz: +dz.toFixed(2), by }); const ch = { bullet: .5, bite: .28, melee: .3, blast: .4, spikes: .5 }[kind] || 0; if (this.sim.rng.chance(ch)) a.bleed = Math.min(3, a.bleed + 1); }
     if (src) this.sim.society.assaulted(src, a, dmg, a.hp <= 0); if (a.kind === 'npc') this.sim.people.onHurt(a, src, kind); if (a.hp <= 0) this.kill(a, { by, kind });
   }
