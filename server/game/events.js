@@ -9,7 +9,7 @@
 // Wire: `event {E}` / `eventGone {id}` / welcome `events:[E]`; client `interact {kind:'event', id}` pries a crate or lockbox.
 import { HALF, N, NF } from '../../shared/constants.js';
 import { NOISE } from '../../shared/noise.js';
-import { ITEMS, LOOT } from '../../shared/items.js';
+import { ITEMS, LOOT } from '../../shared/items.js'; import { foundMeta } from '../../shared/loot.js';
 import { EVENT, EVENT_LABEL, PRY_S, PRY_REACH, legPos } from '../../shared/events.js';
 import { ANIM } from '../../shared/protocol.js';
 import { RNG, hash32 } from '../../shared/rng.js';
@@ -95,7 +95,7 @@ export class Events {
     const sim = this.sim, r = this._rng(), got = [];
     for (const k of SPOILS[E.kind]) {
       const table = LOOT[k]; if (!table) throw new Error(`no loot table ${k}`); const [item, , a, b] = r.weighted(table.map(e => [e, e[1]])), def = ITEMS[item], n = Math.min(def.stack, r.int(a, b));
-      sim.loot.drop(item, n, def.kind === 'weapon' ? { mag: r.int(Math.ceil(def.mag / 2), def.mag) } : null, E.x, E.y + .3, E.z, E.node); got.push(item);
+      sim.loot.drop(item, n, def.kind === 'weapon' ? { mag: r.int(Math.ceil(def.mag / 2), def.mag), cond: r.int(60, 100) } : foundMeta(r, item, 'military') || null, E.x, E.y + .3, E.z, E.node); got.push(item); // a drop's schematic is readable, its blades as good as its guns
     } return got;
   }
   _pryNoise(E, t) {

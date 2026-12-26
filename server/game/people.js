@@ -1,5 +1,6 @@
 // Everyone who is not a player: who they are, where they live, what they remember. Behaviour is in npcai.js,
 // walking in npcmove.js, talk, trade and jobs in dialog.js. People die for good.
+import { rankOf } from '../../shared/progress.js';
 import { HALF, NF } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
 import { effectiveRadius } from '../../shared/noise.js';
@@ -68,7 +69,7 @@ export class People {
     this.stockDay = this.sim.day; const G = { trader: [['ammo_9mm', 40], ['ammo_12g', 12], ['beans', 6], ['water', 4], ['nails', 80], ['plank', 12], ['hammer', 1], ['flashlight', 1], ['cloth', 8], ['axe', 1], ['fuel', 1], ['noisemaker', 2], ['pistol', 1]], doctor: [['bandage', 8], ['painkillers', 4], ['medkit', 1]] };
     for (const a of this.npcs.values()) { if (a.faction !== 'haven') continue; for (const [it, n] of G[a.role] || []) { const k = n - Inv.count(a.inv, it); if (k > 0) Inv.add(a.inv, it, k, ITEMS[it].kind === 'weapon' ? { mag: 0 } : undefined, Infinity); } if (a.role === 'guard' || a.role === 'leader') for (const s of a.inv) if (s && ITEMS[s[0]].kind === 'weapon') { const am = ITEMS[s[0]].ammo, k = 30 - Inv.count(a.inv, am); if (k > 0) Inv.add(a.inv, am, k, undefined, Infinity); } }
   }
-  card(a) { const c = { id: a.id, name: a.name, npc: a.kind === 'npc', faction: a.boss ? 'recruit' : a.faction, look: a.look, role: a.role || 'player' }; if (a.boss) c.boss = a.boss; return c; }
+  card(a) { const c = { id: a.id, name: a.name, npc: a.kind === 'npc', faction: a.boss ? 'recruit' : a.faction, look: a.look, role: a.role || 'player' }; if (a.boss) c.boss = a.boss; if (a.kind === 'player') c.rank = rankOf(a.record?.done || []); return c; }
 
   // --- senses shared by everyone
   asleep(a) { return a.task === 'sleep'; }

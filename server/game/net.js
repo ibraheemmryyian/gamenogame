@@ -11,7 +11,7 @@ import { INTEREST_R, MAX_SNAP_ZOMBIES, TICK_HZ, SNAP_HZ, ZS, HALF } from '../../
 import { ITEMS } from '../../shared/items.js';
 import { encodeZombies, encodeActors, encodeSwarm, SWARM_CELL, ANIM, AF } from '../../shared/protocol.js';
 import { parse, Limiter } from './validate.js';
-import { held } from './combat.js';
+import { held, bladeScale } from './combat.js';
 import { log, warn, errText, hyp } from './util.js';
 
 const NEAR_R = 75, SWARM_MAX = 1500, FULL_EVERY = 5, SNAP_TICKS = Math.round(TICK_HZ / SNAP_HZ), SOFT = 256 * 1024, HARD = 8 * 1024 * 1024, KICK_AFTER = 400;
@@ -55,7 +55,7 @@ export class Net {
       case 'dialog': return S.people.talk(p, m.npc, m.choice); case 'trade': return S.people.trade(p, m.npc, m.give, m.take); case 'order': return S.people.order(p, m.npc, m.job); case 'respawn': return S.players.respawn(p, m.at); case 'chat': return S.players.chat(p, m.text);
       case 'interact': if (Array.isArray(m.id) !== (m.kind === 'door')) return 'Unknown interaction'; switch (m.kind) {
         case 'loot': return S.loot.pickup(p, m.id); case 'door': return S.loot.door(p, m.id); case 'npc': return S.people.talk(p, m.id); case 'struct': return S.structs.interact(p, m.id); case 'car': return S.loot.car(p, m.id); case 'corpse': return S.loot.openCorpse(p, m.id); case 'event': return S.events.interact(p, m.id);
-        case 'tree': { const h = held(p); if (!h || !ITEMS[h[0]].chop) return 'You need an axe in your hands'; const t = S.world.trees[m.id]; if (!t) return 'Nothing to chop'; const now = S.clock(); if (now < (p.nextSwing || 0)) return null; if (p.stamina < ITEMS[h[0]].stamina / 2) return 'Too tired'; p.nextSwing = now + ITEMS[h[0]].rate; p.stamina -= ITEMS[h[0]].stamina; p.stamina = Math.max(0, p.stamina); S.combat.anim(p, ANIM.MELEE, .7); this.out.near(p.x, p.z, 90, { t: 'swing', id: p.id }); return S.loot.chop(p, m.id, ITEMS[h[0]].dmg); }
+        case 'tree': { const h = held(p); if (!h || !ITEMS[h[0]].chop) return 'You need an axe in your hands'; const t = S.world.trees[m.id]; if (!t) return 'Nothing to chop'; const now = S.clock(); if (now < (p.nextSwing || 0)) return null; if (p.stamina < ITEMS[h[0]].stamina / 2) return 'Too tired'; p.nextSwing = now + ITEMS[h[0]].rate; p.stamina -= ITEMS[h[0]].stamina; p.stamina = Math.max(0, p.stamina); S.combat.anim(p, ANIM.MELEE, .7); this.out.near(p.x, p.z, 90, { t: 'swing', id: p.id }); const e = S.loot.chop(p, m.id, ITEMS[h[0]].dmg * bladeScale(h)); if (!e) S.combat.wear(p, h); return e; }
         default: return 'Unknown interaction'; }
     } return 'Unknown request';
   }

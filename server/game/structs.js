@@ -125,7 +125,7 @@ export class Structs {
         for (const [n, d] of s.edges) { if (this._onEdge(n, d)) return 'Someone is standing there'; if (this._logs(n, d)) return 'A log wall stands in the way'; } // logs laid across the blueprint since it was placed keep the edge
         s.under = s.edges.map(([n, d]) => this.sim.world.edge(n, d));
       }
-      Inv.take(a.inv, mat, 1); s.got[mat] = (s.got[mat] || 0) + 1; s.done++; s.hp = Math.min(def.hp, s.hp + def.hp / s.need); if (s.done === s.need) this._finish(s);
+      Inv.take(a.inv, mat, 1); s.got[mat] = (s.got[mat] || 0) + 1; s.done++; s.hp = Math.min(def.hp, s.hp + def.hp / s.need); if (s.done === s.need) { this._finish(s); this.sim.players.built(s, def); }
     } else {
       mat = Object.keys(def.cost).find(m => Inv.count(a.inv, m) > 0); if (!mat) return 'No materials to repair with';
       Inv.take(a.inv, mat, 1); s.hp = Math.min(def.hp, s.hp + def.hp / s.need * 1.5);

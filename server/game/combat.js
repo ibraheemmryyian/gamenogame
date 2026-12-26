@@ -1,6 +1,7 @@
 // Shooting, stabbing, throwing, bleeding and dying. Players and NPCs go through exactly the same code.
 import { HALF, EDGE, DX, DZ, NF, ZS, ZT, PLAYER_R } from '../../shared/constants.js';
-import { ITEMS } from '../../shared/items.js';
+import { ITEMS, magOf } from '../../shared/items.js';
+import { condOf } from '../../shared/loot.js';
 import { RNG, hash32 } from '../../shared/rng.js';
 import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
@@ -12,10 +13,17 @@ const INNER = new Set(['bleed', 'hunger', 'thirst', 'infection']); // slow harm 
 const v3 = (x, y, z) => [+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)];
 export const eyeY = a => a.y + (a.crouch ? EYE_CROUCH : EYE);
 export const held = a => a.slot >= 0 && a.inv[a.slot] ? a.inv[a.slot] : null;
+/** a broken blade or bat still hits, at half strength */
+export const bladeScale = it => it && ITEMS[it[0]].kind === 'melee' && condOf(it[2]) <= 0 ? .5 : 1;
 
 export class Combat {
   constructor(sim) { this.sim = sim; this.proj = []; this.fires = []; this.stats = { shots: 0, stealth: 0 }; }
   anim(a, anim, secs) { a.anim = anim; a.animUntil = this.sim.time + secs; }
+  /** a player's weapon wears with every shot and every blow that lands. NPC kit does not: they cannot mend it. */
+  wear(a, it) {
+    const W = it && ITEMS[it[0]]; if (a.kind !== 'player' || !W?.wear) return; const m = it[2] || (it[2] = W.kind === 'weapon' ? { mag: 0 } : {}), was = condOf(m); m.cond = Math.max(0, Math.round((was - W.wear) * 100) / 100); a.invDirty = true;
+    if (was > 0 && m.cond <= 0) this.sim.out.to(a.id, { t: 'toast', text: W.kind === 'weapon' ? `Your ${W.name} jams. It needs a repair kit` : `Your ${W.name} is falling apart. It hits at half strength until you mend it`, tone: 'bad' });
+  }
 
   // --- rays
   _actorAt(a, back) { const h = a.hist; if (!back || !h || !h.length) return a; const t = this.sim.time - back; for (let i = h.length - 1; i > 0; i--) if (h[i - 1].t <= t) { const p = h[i - 1], q = h[i], k = clamp((t - p.t) / Math.max(1e-6, q.t - p.t), 0, 1); return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, z: p.z + (q.z - p.z) * k, crouch: p.crouch }; } return h[0]; }
@@ -80,22 +88,22 @@ export class Combat {
   fire(p, m) {
     const it = held(p), W = it && ITEMS[it[0]], now = this.sim.clock(); if (!W || W.kind !== 'weapon') return 'Nothing to fire';
     if (p.reload) { if (W.mag > 1 && it[2]?.mag > 0 && W.id === 'shotgun') p.reload = null; else return null; } const gap = 60 / W.rpm;
-    if (now < (p.nextFire || 0) - Math.min(0.045, gap * 0.4)) { p.early = (p.early || 0) + 1; return null; } if (p.busy) return null; const meta = it[2] || (it[2] = { mag: 0 });
+    if (now < (p.nextFire || 0) - Math.min(0.045, gap * 0.4)) { p.early = (p.early || 0) + 1; return null; } if (p.busy) return null; const meta = it[2] || (it[2] = { mag: 0 }); if (condOf(meta) <= 0) return `Your ${W.name} is jammed. Mend it with a repair kit`;
     if (!(meta.mag > 0)) { this.reload(p); return null; } const len = Math.hypot(...m.d); if (len < 1e-3) return 'Bad direction'; const d = m.d.map(q => q / len);
     let o = m.o; const ey = eyeY(p); if (Math.hypot(o[0] - p.x, o[1] - ey, o[2] - p.z) > 1.3 || !this.sim.sees(p.x, ey, p.z, o[0], o[1], o[2])) o = [p.x, ey, p.z];
     p.nextFire = Math.max(now, p.nextFire || 0) + gap; meta.mag--; p.invDirty = true; p.yaw = Math.atan2(d[0], d[2]);
-    const spread = W.spread * (p.aim ? 0.6 : 1.9) * (p.speed > 1 ? 1.7 : 1) * (p.crouch ? 0.8 : 1) * (p.stamina < 15 ? 1.4 : 1); this.shoot(p, it[0], meta.sup, o, d, { spread, seed: m.seed || 0, back: REWIND }); return null;
+    const spread = W.spread * (p.aim ? 0.6 : 1.9) * (p.speed > 1 ? 1.7 : 1) * (p.crouch ? 0.8 : 1) * (p.stamina < 15 ? 1.4 : 1); this.shoot(p, it[0], meta.sup, o, d, { spread, seed: m.seed || 0, back: REWIND }); this.wear(p, it); return null;
   }
   reload(a) {
-    const it = held(a), W = it && ITEMS[it[0]]; if (!W || W.kind !== 'weapon' || a.reload || a.busy) return null; const meta = it[2] || (it[2] = { mag: 0 }); if (meta.mag >= W.mag) return null;
+    const it = held(a), W = it && ITEMS[it[0]]; if (!W || W.kind !== 'weapon' || a.reload || a.busy) return null; const meta = it[2] || (it[2] = { mag: 0 }); if (meta.mag >= magOf(W.id, meta)) return null;
     if (!Inv.count(a.inv, W.ammo)) return 'No ammunition'; a.reload = { until: this.sim.time + W.reload, it }; this.anim(a, ANIM.RELOAD, W.reload); return null;
   }
-  _finishReload(a) { const it = a.reload.it; a.reload = null; if (held(a) !== it) return; const W = ITEMS[it[0]], k = Math.min(W.mag - it[2].mag, Inv.count(a.inv, W.ammo)); if (k > 0 && Inv.take(a.inv, W.ammo, k)) it[2].mag += k; a.invDirty = true; }
+  _finishReload(a) { const it = a.reload.it; a.reload = null; if (held(a) !== it) return; const W = ITEMS[it[0]], k = Math.min(magOf(W.id, it[2]) - it[2].mag, Inv.count(a.inv, W.ammo)); if (k > 0 && Inv.take(a.inv, W.ammo, k)) it[2].mag += k; a.invDirty = true; }
 
   /** swing whatever is in hand; used by players and NPCs */
   melee(a, yaw, pitch = 0, bonus = 1) {
     const it = held(a), W = it && ITEMS[it[0]].kind === 'melee' ? ITEMS[it[0]] : FISTS, now = this.sim.clock(), sim = this.sim; if (now < (a.nextSwing || 0) - 0.03 || a.busy) return null; if (a.kind === 'player' && a.stamina < W.stamina * .5) return 'Too tired';
-    a.nextSwing = now + W.rate; if (a.kind === 'player') a.stamina = Math.max(0, a.stamina - W.stamina); a.yaw = yaw; this.anim(a, ANIM.MELEE, Math.min(.7, W.rate)); sim.out.near(a.x, a.z, 90, { t: 'swing', id: a.id });
+    a.nextSwing = now + W.rate; if (a.kind === 'player') { a.stamina = Math.max(0, a.stamina - W.stamina); bonus *= bladeScale(it); } a.yaw = yaw; this.anim(a, ANIM.MELEE, Math.min(.7, W.rate)); sim.out.near(a.x, a.z, 90, { t: 'swing', id: a.id });
     const h = sim.horde, ey = eyeY(a) - .2, list = [], reach = W.reach + .35, cone = W.arc / 2 + .15, back = a.kind === 'player' ? REWIND : 0; // a player swung at what their screen showed, a moment ago
     h.queryRadius(a.x, a.z, reach + (back ? .8 : 0), i => { if (h.state[i] === ZS.DEAD || Math.abs(h.y[i] - a.y) > 1.6) return; const X = h.x[i] - (h.mx?.[i] || 0) * back, Z = h.z[i] - (h.mz?.[i] || 0) * back, d = hyp(X, Z, a.x, a.z), dir = Math.atan2(X - a.x, Z - a.z); if (d > reach || (d > .5 && Math.abs(angDiff(dir, yaw)) > cone)) return; if (sim.sees(a.x, ey, a.z, h.x[i], h.y[i] + 1.1, h.z[i])) list.push({ d, i, dir }); });
     for (const b of sim.actors.values()) { if (b === a || !b.alive || Math.abs(b.y - a.y) > 1.6 || (a.kind === 'npc' && !sim.people.hostile(a, b))) continue; const q = this._actorAt(b, back), d = hyp(q.x, q.z, a.x, a.z), dir = Math.atan2(q.x - a.x, q.z - a.z); if (d < reach && Math.abs(angDiff(dir, yaw)) < cone && sim.sees(a.x, ey, a.z, b.x, b.y + 1.1, b.z)) list.push({ d, b, dir }); }
@@ -108,7 +116,7 @@ export class Combat {
       const aimed = a.kind === 'player' ? Math.abs(pitch - Math.atan2(h.y[i] + (h.type[i] === ZT.CRAWLER ? .35 : 1.55) - eyeY(a), Math.max(.35, e.d))) < .24 : pitch > -.25 && sim.rng.chance(.3);
       const head = k === 0 && aimed, r = h.damage(i, stealth ? 1e4 : head ? dmg * 1.8 : dmg, { from: a.id, head: stealth || head, knock: W.knock ? 1 : 0, dirX: dx, dirZ: dz }); this._blood(h.x[i], h.y[i] + 1.3, h.z[i], dx, dz, stealth || head); if (r && r.killed) this.killedZombie(a, h.x[i], h.z[i]); if (k === 0) this._mark(a, { head: stealth || head, kill: !!r?.killed, melee: true });
     });
-    if (!list.length && this._hitWorld(a, W, yaw)) return null; sim.noise(a.x, a.y + 1, a.z, loud, { by: a.id, node: a.node, quiet: loud === 'sneak' }); return null;
+    if (list.length && W !== FISTS) this.wear(a, it); if (!list.length && this._hitWorld(a, W, yaw)) { if (W !== FISTS) this.wear(a, it); return null; } sim.noise(a.x, a.y + 1, a.z, loud, { by: a.id, node: a.node, quiet: loud === 'sneak' }); return null;
   }
   _hitWorld(a, W, yaw) {
     const w = this.sim.world, sx = Math.sin(yaw), sz = Math.cos(yaw), L = this.sim.loot; let node = a.node, cx = w.cellX(node), cz = w.cellZ(node);
