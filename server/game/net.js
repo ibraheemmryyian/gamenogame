@@ -6,20 +6,20 @@
 //   full = 0  only the near ones (NEAR_R). An id that is absent has simply not been updated; keep it.
 // A zombie that dies is announced by `zdead` and is in no later frame. ACTORS frames are always complete and leave out the receiver.
 import { WebSocketServer } from 'ws';
-import { INTEREST_R, MAX_SNAP_ZOMBIES, TICK_HZ, SNAP_HZ, ZS } from '../../shared/constants.js';
+import { INTEREST_R, MAX_SNAP_ZOMBIES, TICK_HZ, SNAP_HZ, ZS, HALF } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
-import { encodeZombies, encodeActors, ANIM, AF } from '../../shared/protocol.js';
+import { encodeZombies, encodeActors, encodeSwarm, SWARM_CELL, ANIM, AF } from '../../shared/protocol.js';
 import { parse, Limiter } from './validate.js';
 import { held, bladeScale } from './combat.js';
 import { log, warn, errText, hyp } from './util.js';
 
-const NEAR_R = 75, FULL_EVERY = 5, SNAP_TICKS = Math.round(TICK_HZ / SNAP_HZ), SOFT = 256 * 1024, HARD = 8 * 1024 * 1024, KICK_AFTER = 400;
+const NEAR_R = 75, SWARM_MAX = 1500, FULL_EVERY = 5, SNAP_TICKS = Math.round(TICK_HZ / SNAP_HZ), SOFT = 256 * 1024, HARD = 8 * 1024 * 1024, KICK_AFTER = 400;
 const HELD = Object.fromEntries(Object.keys(ITEMS).map((k, i) => [k, i + 1]));
 
 export class Net {
   constructor() {
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false }); this.conns = new Map(); this.all = new Set(); this.sim = null; this.stats = { bad: 0, limited: 0, errors: 0, skipped: 0, joined: 0 };
-    this.ids = []; this.dist = []; this.ticks = 0; this.accA = 0; this.held = []; this.flush = () => { for (const s of this.held) s.uncork(); this.held.length = 0; }; this.accY = 0; this.accT = 0; this.wss.on('connection', (ws, req) => this._open(ws, req));
+    this.ids = []; this.dist = []; this.ticks = 0; this.accA = 0; this.held = []; this.flush = () => { for (const s of this.held) s.uncork(); this.held.length = 0; }; this.accY = 0; this.accT = 0; this.accS = 0; this.wss.on('connection', (ws, req) => this._open(ws, req));
     this.out = {
       to: (id, m) => { const c = this.conns.get(id); if (c) this._send(c, JSON.stringify(m)); },
       near: (x, z, r, m, except) => { let s = null; for (const c of this.conns.values()) { const p = c.p; if (p.id === except || hyp(p.x, p.z, x, z) > r) continue; this._send(c, s || (s = JSON.stringify(m))); } },
@@ -68,6 +68,7 @@ export class Net {
   // --- snapshots
   tick(dt) {
     if ((this.accA += dt * 15) >= 1) { this.accA -= 1; this._actors(); } this.ticks++; for (const c of this.conns.values()) if ((this.ticks + c.n) % SNAP_TICKS === 0) this._zombies(c); // half the clients each tick
+    if ((this.accS += dt) >= 1 && this.conns.size && this.sim.horde.swarmCells) { this.accS = 0; this._swarm(); }
     if ((this.accY += dt * 5) >= 1) { this.accY -= 1; for (const c of this.conns.values()) { if (!c.p.alive) continue; const s = JSON.stringify({ t: 'you', ...this.sim.players.you(c.p) }); if (s !== c.last) { c.last = s; this._send(c, s); } } }
     if ((this.accT += dt) >= 10) { // keep last: the flush below belongs inside the timed tick
       this.accT = 0; this.out.all({ t: 'time', hour: +this.sim.hour.toFixed(3), day: this.sim.day, time: this.sim.time }); }
@@ -81,6 +82,16 @@ export class Net {
       const D = this.dist, B = 256, cnt = new Uint32Array(B + 1); D.length = ids.length; for (let k = 0; k < ids.length; k++) { const i = ids[k], b = Math.min(B - 1, Math.floor(hyp(h.x[i], h.z[i], p.x, p.z) / R * B)); D[k] = b; cnt[b]++; } let sum = 0, cut = 0; while (cut < B && sum + cnt[cut] <= MAX_SNAP_ZOMBIES) sum += cnt[cut++]; let spare = MAX_SNAP_ZOMBIES - sum, w = 0; for (let k = 0; k < D.length; k++) if (D[k] < cut || (D[k] === cut && spare-- > 0)) ids[w++] = ids[k]; ids.length = w;
     }
     const rec = this.rec || (this.rec = {}); this._write(c, encodeZombies(this.sim.time, ids.length, full, k => { const i = ids[k]; rec.id = i; rec.x = h.x[i]; rec.y = h.y[i]; rec.z = h.z[i]; rec.yaw = h.yaw[i]; rec.state = h.state[i]; rec.type = h.type[i]; rec.speed = h.speed[i]; rec.flags = h.flags[i] & 255; return rec; }));
+  }
+  /** the far horde, once a second: cells of the outdoor crowd beyond everyone's own zombie radius (shared/protocol.js SWARM) */
+  _swarm() {
+    const cells = this.sim.horde.swarmCells(SWARM_CELL), t = this.sim.time, R2 = INTEREST_R * INTEREST_R, pick = [];
+    for (const c of this.conns.values()) {
+      if (c.ws.readyState !== 1 || this._busy(c)) continue; const p = c.p; pick.length = 0;
+      for (let k = 0; k < cells.length; k += 5) { const g = cells[k], x = ((g & 255) + 0.5) * SWARM_CELL - HALF, z = ((g >> 8) + 0.5) * SWARM_CELL - HALF, dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > R2) pick.push(g, cells[k + 1], cells[k + 2], cells[k + 3], cells[k + 4]); }
+      if (pick.length > SWARM_MAX * 5) { const ord = Array.from({ length: pick.length / 5 }, (_, k) => k).sort((a, b) => (pick[b * 5 + 2] * 4 + pick[b * 5 + 1]) - (pick[a * 5 + 2] * 4 + pick[a * 5 + 1])).slice(0, SWARM_MAX), keep = []; for (const k of ord) keep.push(pick[k * 5], pick[k * 5 + 1], pick[k * 5 + 2], pick[k * 5 + 3], pick[k * 5 + 4]); pick.length = 0; pick.push(...keep); } // the awake masses first
+      this._write(c, encodeSwarm(t, pick));
+    }
   }
   _anim(a) { const t = this.sim.time; if (a.animUntil > t) return a.anim; if (a.missing && !a.escort) return ANIM.SIT; if (a.speed > .25) return a.crouch ? ANIM.SNEAK : ANIM.MOVE; if (a.kind === 'player' && a.aim) return ANIM.AIM; return ANIM.IDLE; }
   _actors() {

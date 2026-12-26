@@ -13,6 +13,7 @@ import { populate, forbidden } from './population.js';
 import { senses } from './senses.js';
 import { motion } from './motion.js';
 import { combat } from './combat.js';
+import { swarm } from './swarm.js';
 
 export const MODE = { CALM: 0, TURN: 1, SEEK: 2, SEARCH: 3 };
 export const PH = { NONE: 0, FALL: 1, GETUP: 2, STAGGER: 3 };
@@ -20,7 +21,8 @@ export const SLOTS = 24, FIELD_R = 128, NEAR_R = 44, HP = [100, 80, 60];
 const POPS_PER_TICK = 24000, POPS_SLICE = 4000, FIELD_MS = 6, RING = 512, NOISES = 1024;
 
 export class Horde {
-  /** opts: { seed, rng, on, count = target population, place = [{x,z,y?,type?}] explicit starting bodies instead of populate() } */
+  /** opts: { seed, rng, on, count = target population, place = [{x,z,y?,type?}] explicit starting bodies instead of populate(),
+   *          fluid = true: far and packed crowds move as one body (swarm.js); false keeps every zombie an individual everywhere } */
   constructor(world, opts = {}) {
     this.world = world; this.nav = new Nav(world); this.on = opts.on || (() => {});
     this.rng = opts.rng && typeof opts.rng.next === 'function' ? opts.rng : new RNG((opts.seed ?? world.seed ?? 1) + 4242);
@@ -34,7 +36,7 @@ export class Horde {
     // --- private
     this.mode = B(); this.ph = B(); this.phT = F(); this.heat = F(); this.until = F(); this.wakeT = F(); this.moanT = F(); this.moanCd = F();
     this.slot = new Int8Array(n).fill(-1); this.slotGen = new Uint16Array(n); this.spread = F(); this.gx = F(); this.gz = F(); this.hasGoal = B(); this.goalT = F();
-    this.atkT = F(); this.atkCd = F(); this.atkKind = B(); this.atkA = I(); this.atkD = B(); this.vaultT = F(); this.fallY = F(); this.burnT = F(); this.hitT = F(); this.last = F();
+    this.atkT = F(); this.atkCd = F(); this.lungeT = F(); this.lungeCd = F(); this.atkKind = B(); this.atkA = I(); this.atkD = B(); this.vaultT = F(); this.fallY = F(); this.burnT = F(); this.hitT = F(); this.last = F();
     this.side = new Int8Array(n); this.rand = F(); this.stuck = F(); this.stuckX = F(); this.stuckZ = F(); this.stuckT = F(); this.herdN = I(); this.jamT = F(); this.flank = B(); this.exitQ = new Int8Array(n).fill(-1); this.mx = F(); this.mz = F(); this.px = 0; this.pz = 0; this.press = new Int16Array(n).fill(-1); this.pressT = F(); this.rank = F(); this.herd = Int16Array.from(pop.herd);
     this.pendAt = new Float32Array(n); this.pendN = new Int16Array(n).fill(-1); this.pendC = F(); this.pendNext = I();
     this.act = I(); this.actN = 0; this.actPos = I().fill(-1);
@@ -47,7 +49,7 @@ export class Horde {
     const nb = world.buildings.length; this.bAwake = new Uint16Array(nb); this.bPresent = new Uint16Array(nb); this.bLevel = new Float32Array(nb); this.bSent = new Float32Array(nb); this.bSentT = new Float32Array(nb).fill(-9); this.bRelease = new Float32Array(nb); this.bLastAwake = new Float32Array(nb).fill(-99);
     this.solver = new Solver(this.nav, this.sp.occ); this.solverB = new Solver(this.nav, this.sp.occ); this.solving = null; this.exitF = new Map(); this.exitWant = null; this.exitBudget = 0; this.coarse = new Coarse(this.nav); this.coarseBudget = 0;
     this.slots = Array.from({ length: SLOTS }, (_, i) => ({ i, used: false, gen: 0, actor: false, members: [], x: 0, y: 0, z: 0, node: 0, sx: 0, sz: 0, snode: -1, b: -1, src: -1, lastUse: 0, resp: 0, dirty: false, F: new Field(), N: new Field(), nx: 0, nz: 0, nnode: -1, C: null }));
-    this.chunkLod = new Uint8Array(CHN * CHN).fill(2); this.tmp = [0, 0]; this.load = 0; this.tickMs = 0; this.lastMs = 0;
+    this.chunkLod = new Uint8Array(CHN * CHN).fill(3); this._swarmInit(n); this.fluidOn = opts.fluid !== false; this.tmp = [0, 0]; this.load = 0; this.tickMs = 0; this.lastMs = 0;
     this.fenceCost = (nd, d) => this._climbCost(nd, d); this.structCost = (nd, d) => this._structCost(nd, d); this.doorCost = (nd, d) => { const hp = this.doorHp.get(this.edgeKey(nd, d)); return COST.door * (hp === undefined ? 1 : 0.3 + 0.7 * hp / 120); };
     for (let i = 0; i < n; i++) {
       const nd = this.node[i], p = pop.pos ? pop.pos[i] : null, r = this.rng; this.rand[i] = r.next(); this.side[i] = r.next() < 0.5 ? 1 : -1;
@@ -85,7 +87,7 @@ export class Horde {
     const t0 = performance.now(); this.now += dt; this.tickN++; this.rays = 140; this.exitBudget = 1; this.coarseBudget = 1;
     this.moanTokens = Math.min(12, this.moanTokens + dt * 10); this.glassTokens = Math.min(8, this.glassTokens + dt * 6);
     this._syncActors(actors); this._hearDue(); this._look();
-    this._herds(); this._fields(); this._fire(dt); this._bodies(dt);
+    this._herds(); this._fields(); this._fire(dt); this._fluid(); this._bodies(dt);
     if (this.tickN % 5 === 0) { this._piles(0.25 * dt * 20); this._agitate(); }
     this.lastMs = performance.now() - t0; this.tickMs += (this.lastMs - this.tickMs) * 0.05;
     // under pressure bodies think less often instead of the server falling behind
@@ -102,8 +104,9 @@ export class Horde {
     }
     if (this.actors.size > L.length) for (const [id, r] of this.actors) if (r.stamp !== this.tickN) this.actors.delete(id);
     if (this.tickN % 10 === 1) {
-      const C = this.chunkLod; C.fill(2);
-      for (const r of L) { const c = chunkOf(r.x, r.z), cx = c % CHN, cz = (c / CHN) | 0; for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) { const q = cx + i, w = cz + j; if (q < 0 || w < 0 || q >= CHN || w >= CHN) continue; const v = Math.max(Math.abs(i), Math.abs(j)) <= 2 ? 0 : 1; if (v < C[w * CHN + q]) C[w * CHN + q] = v; } }
+      // 0: within 2 chunks of a player (about 32-48 m), every tick; 1: within 4, individuals; 2: within 7, the awake flow; 3: beyond
+      const C = this.chunkLod; C.fill(3);
+      for (const r of L) { const c = chunkOf(r.x, r.z), cx = c % CHN, cz = (c / CHN) | 0; for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) { const q = cx + i, w = cz + j; if (q < 0 || w < 0 || q >= CHN || w >= CHN) continue; const m = Math.max(Math.abs(i), Math.abs(j)), v = m <= 2 ? 0 : m <= 4 ? 1 : 2; if (v < C[w * CHN + q]) C[w * CHN + q] = v; } }
     }
   }
 
@@ -224,8 +227,8 @@ export class Horde {
   stats() {
     let awake = 0, chasing = 0; for (let k = 0; k < this.actN; k++) { const i = this.act[k]; if (this.mode[i] > 0) awake++; if (this.state[i] === ZS.CHASE || this.state[i] === ZS.ATTACK || this.state[i] === ZS.CLIMB) chasing++; }
     let fields = 0; for (const s of this.slots) if (s.used) fields++;
-    return { alive: this.alive, dead: this.count - this.alive, awake, chasing, fields, tickMs: this.tickMs, load: this.load };
+    return { alive: this.alive, dead: this.count - this.alive, awake, chasing, fields, fluid: this.fluidN, tickMs: this.tickMs, load: this.load };
   }
 }
-Object.assign(Horde.prototype, senses, motion, combat);
+Object.assign(Horde.prototype, senses, motion, combat, swarm);
 export { ZS, ZT, ZSPEED, NF, EDGE, DX, DZ, CH };

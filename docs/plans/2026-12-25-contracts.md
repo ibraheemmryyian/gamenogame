@@ -58,6 +58,8 @@ Client -> server
 Server -> client
 - `welcome {id, token, seed, time, hour, you, doors:[[node,dir,kind]], felled:[treeId], structs:[S], loot:[L], corpses, actors:[A], factions, horde:{alive,count}}`
 - binary ZOMBIES (10 Hz) and ACTORS (15 Hz), see shared/protocol.js. ACTORS held = 1 + index in Object.keys(ITEMS), 0 = none
+- ZOMBIES flags: 1 attacking a structure, 2 burning, 4 recently hit, 8 lunging (the last metres at someone it sees: play a snarl, lean into a lunge)
+- binary SWARM (1 Hz): the far horde as a crowd. 8 m cells of outdoor zombies whose centre is beyond INTEREST_R from you, at most 1500, awake masses first; complete every time. Draw them only beyond INTEREST_R (nearer ones come one by one in ZOMBIES). See encodeSwarm/decodeSwarm in shared/protocol.js and docs/plans/2026-12-26-swarm.md
 - `actor {A}` / `actorGone {id}`; A = {id, name, npc:bool, faction, look:{body:'m'|'f', outfit:int, seed:int}, role, rank?} (rank: players only, index into STAGES)
 - `you {hp, stamina, food, water, infection, bleed, inv:[[itemId,n,meta]|null x 24], slot, ammo, reserve, weight, loudness}` on change, max 5 Hz. inv 0..5 = hotbar. meta = {mag, sup, ext, cond} (`cond` 100..0, absent = 100; a gun at 0 will not fire, a blade at 0 hits at half) or {r: recipeId} on a schematic. Rounds a gun holds: `magOf(id, meta)` in shared/items.js. `welcome.you` and `spawned.you` also carry `prog`
 - `pos {x,y,z}` forced correction | `hurt {dmg, dx, dz, by}` | `hitmark {head, kill, melee}` your shot or blow landed | `dead {by, days, kills, prog}` | `spawned {you}`
