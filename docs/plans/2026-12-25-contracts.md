@@ -60,7 +60,7 @@ Server -> client
 - binary ZOMBIES (10 Hz) and ACTORS (15 Hz), see shared/protocol.js. ACTORS held = 1 + index in Object.keys(ITEMS), 0 = none
 - `actor {A}` / `actorGone {id}`; A = {id, name, npc:bool, faction, look:{body:'m'|'f', outfit:int, seed:int}, role}
 - `you {hp, stamina, food, water, infection, bleed, inv:[[itemId,n,meta]|null x 24], slot, ammo, reserve, weight, loudness}` on change, max 5 Hz. inv 0..5 = hotbar. meta = {mag, sup}
-- `pos {x,y,z}` forced correction | `hurt {dmg, dx, dz, by}` | `dead {by, days, kills}` | `spawned {you}`
+- `pos {x,y,z}` forced correction | `hurt {dmg, dx, dz, by}` | `hitmark {head, kill, melee}` your shot or blow landed | `dead {by, days, kills}` | `spawned {you}`
 - `edge {node,dir,kind,why:'glass'|'door'|'open'|'close'}` | `felled {id, dir}` | `treehit {id}`
 - `struct {S}` / `structGone {id}`; S = {id, def, x, z, node, rot, y, done:int, need:int, hp, on:bool, owner, open, store?}
 - `loot {L}` / `lootGone {id}`; L = {id, item, n, x, y, z, meta?}
@@ -89,6 +89,8 @@ export class GameRenderer {
   camera; setTime(hour); setWeather(x)
   applyZombies(buf, now); applyActors(list, time)                     // interpolation inside; render 120 ms behind
   setLocalPlayer({x,y,z,yaw,pitch,speed,anim,held,crouch,firstPerson}) // predicted
+  setView({item,t,yaw,pitch,aim,run,bob,bobPh,shotAt,swingAt,swingDur,reload,use,block} | null) // first-person hands, every frame
+  swing() // our own body swings again; viewHit(k) // a confirmed hit jolts the hands; flinch({x,y,z,dx,dz,head}) // the person struck there recoils
   edgeChanged(node,dir); treeFelled(id,dir); setStruct(S)/removeStruct(id); setLoot(L)/removeLoot(id); setActor(A)/removeActor(id)
   ghost(defId|null, {x,z,node,rot,ok}); shot(msg) blood(msg) boom(msg) fire(msg) throwItem(msg) noiseRing(x,y,z,r)
   agitation(b, level); pour(msg); zombieDead(msg); setFlashlight(on)
