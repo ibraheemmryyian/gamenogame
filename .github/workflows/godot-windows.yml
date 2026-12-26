@@ -1,0 +1,67 @@
+# Builds the Windows version of the z1 Godot client on every push to the Godot integration branch and attaches it to
+# the run as a download (Actions tab > the run > Artifacts > z1-windows-...). Free tools only: Godot's official editor
+# and export templates, checked against Godot's published SHA-512 sums. The web client is not built or touched here.
+name: Godot Windows build
+
+on:
+  push:
+    branches: [claude/z1-godot-main, claude/z1-godot-windows]
+    paths: [godot/**, tools/godot/build-windows.sh, .github/workflows/godot-windows.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: godot-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GODOT_VERSION: "4.8"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore Godot editor and export templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/z1-godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-stable-win64-linux-v1
+
+      - name: Godot tests
+        run: |
+          # fetches the editor into the cache if needed, then runs the Godot test suite
+          tools/godot/build-windows.sh --editor-only
+          G=~/.cache/z1-godot/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          "$G" --headless --path godot --import > /dev/null 2>&1 || true
+          "$G" --headless --path godot --script res://tests/run_tests.gd
+
+      - name: Build the Windows zip and smoke test the exported game
+        run: tools/godot/build-windows.sh --smoke
+
+      - name: Keep the cache small (the 1.3 GB template archive is not needed once unpacked)
+        if: always()
+        run: rm -f ~/.cache/z1-godot/*/Godot_v*_export_templates.tpz
+
+      - name: Name the download
+        id: name
+        run: echo "name=z1-windows-$(git rev-parse --short=10 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Attach the Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: build/windows/z1
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach the smoke test's benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-benchmark-${{ github.run_number }}
+          path: build/smoke
+          if-no-files-found: ignore
+          retention-days: 14

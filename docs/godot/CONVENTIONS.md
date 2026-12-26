@@ -17,14 +17,14 @@ The Godot client lives in `godot/`, beside the web client in `client/`. **Never 
 | `godot/characters/` | characters task | human and zombie models, skinning and animation used by player/, and drawing the horde from `Net.zombies` |
 | `godot/vehicles/` | vehicles and building task | every car, parked or driven |
 | `godot/building/` | vehicles and building task | structures, blueprints and ghosts, timber pieces (`World.timber`), loot on the ground (doors and windows in the map's own buildings are drawn by world/, which rebuilds them on `edge`) |
-| `godot/ui/` | HUD task | HUD, menus, pack and crafting, dialogue and trade, chat, map, journal, settings screen, death screen, and all audio |
-| `godot/platform/`, `godot/export_presets.cfg`, CI for the Godot build | Windows task | saved settings, controller support, performance overlay and benchmark, Windows export |
+| `godot/ui/`, `godot/audio/` | HUD task | HUD, menus, the B blueprint menu, pack and crafting, dialogue and trade, chat, map, journal, settings (autoload `GameSettings`), death screen, and all audio (autoload `GameAudio`) |
+| `godot/platform/`, `godot/export_presets.cfg`, `tools/godot/build-windows.sh`, `.github/workflows/godot-windows.yml` | Windows task | which server to join, controller support, performance overlay (F3) and benchmark, Windows export. Build the game with `tools/godot/build-windows.sh`: the editor's Export menu leaves the map data out |
 
 Only edit your own folder. If you need something in `core/` (a new input action, a protocol helper, a World query), write it in your branch's report as a request, or keep a local helper in your folder until the lead adds it. Don't edit `shared/` or `server/`: the server is the authority and stays as it is.
 
 ## Structure
 
-- `godot/main.gd` loads each module's root scene if it exists, in this order: `platform`, `graphics`, `world`, `building`, `vehicles`, `characters`, `player`, `ui` (each `godot/<m>/<m>.tscn`). Keep those file names and root node types (`ui` is a CanvasLayer, `platform` a Node, the others Node3D). `main.gd` gives the player scene `world` (a `CorePlayerWorld` over `World`) and `net` (`Net`), and feeds `player/remote_actors.gd` from `Net.actors`. If no camera is current after loading, a free-flying dev camera is added.
+- `godot/main.gd` loads each module's root scene if it exists, in this order: `graphics`, `world`, `building`, `vehicles`, `characters`, `player`, `ui` (each `godot/<m>/<m>.tscn`). Keep those file names and root node types (`ui` is a CanvasLayer, the others Node3D). `platform/platform.gd` is an autoload (`Platform`), not a module scene. `main.gd` gives the player scene `world` (a `CorePlayerWorld` over `World`) and `net` (`Net`), and feeds `player/remote_actors.gd` from `Net.actors`. If no camera is current after loading, a free-flying dev camera is added.
 - Put everything else inside your folder: scenes, scripts, shaders, assets (`godot/<module>/assets/`). Assets must be CC0 or made by us; note the source in `CREDITS.md` through your report.
 - Modules don't call each other directly. They share state through the autoloads below and find each other only through `Game` (for example `Game.local_player`).
 
