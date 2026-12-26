@@ -6,6 +6,7 @@ import { forbidden } from './population.js';
 
 const CALM = 0, TURN = 1, SEEK = 2, SEARCH = 3, FALL = 1, GETUP = 2, STAGGER = 3;
 export const R = 0.24, GAP = 0.5, FENCE_H = 2.6, STRUCT_H = 2.8, REACH = 1.15, DOOR_HP = 120;
+const LUNGE_R = 2.6, LUNGE_T = 0.55, LUNGE_V = 3.6; // a lunge starts within LUNGE_R of someone it can see, lasts LUNGE_T s at LUNGE_V m/s or more
 const G = 13, WINDUP = 0.4, DMG = [12, 9, 8], HIT = [11, 13, 5], PER_COLUMN = 14, PRESS_DEPTH = 3.5;
 const wrap = a => a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a;
 // route() result, reused
@@ -17,8 +18,11 @@ export const motion = {
     const A = this.act, T = this.tickN;
     for (let k = this.actN - 1; k >= 0; k--) { // backwards: an entry may put itself to sleep
       const i = A[k]; if (i === undefined || k >= this.actN) continue;
+      if (this.moanT[i] !== 0 && this.now >= this.moanT[i] && this.mode[i] !== CALM) this._moan(i); // it has seen or heard you: it calls the others
+      if (this.fl[i]) continue; // carried by the flow (swarm.js)
       const lod = this.chunkLod[this.sp.cAt[i]], calm = this.mode[i] === CALM;
-      if (this.ph[i] === 0) { const every = calm ? (lod === 2 ? 8 : 2) : (lod === 0 ? 1 : lod === 1 ? 2 : 4) + this.load; if (every > 1 && (T + i) % every) continue; }
+      // the governor (load) only ever slows the distant ones: whoever is near a player always thinks every tick
+      if (this.ph[i] === 0) { const every = calm ? (lod === 3 ? 8 : 2) : lod === 0 ? 1 : (lod === 3 ? 4 : 2) + this.load; if (every > 1 && (T + i) % every) continue; }
       if (calm && !this.hasGoal[i] && this.ph[i] === 0 && this.now < this.goalT[i] && this.burnT[i] < this.now) { this.last[i] = this.now; this.speed[i] = 0; continue; }
       const h = Math.min(0.45, this.now - this.last[i]) || dt; this.last[i] = this.now; this._body(i, h, lod);
     }
@@ -48,7 +52,11 @@ export const motion = {
         const fresh = rec && now - rec.seenT < 1.5; let near = Infinity;
         if (fresh) { // eyes on it: go straight for it when the way is clear
           const ax = rec.x - x, az = rec.z - z; near = Math.sqrt(ax * ax + az * az);
-          if (near < 7 && Math.abs(rec.y - this.y[i]) < 1.6 && (near < 0.4 || this.nav.walk(this.node[i], x, z, rec.x, rec.z) >= 0)) { Q.kind = 1; Q.dx = near > 0.01 ? ax / near : 0; Q.dz = near > 0.01 ? az / near : 0; Q.D = near; Q.slow = false; } else near = Infinity;
+          if (near < 7 && Math.abs(rec.y - this.y[i]) < 1.6 && (near < 0.4 || this.nav.walk(this.node[i], x, z, rec.x, rec.z) >= 0)) {
+            Q.kind = 1; Q.dx = near > 0.01 ? ax / near : 0; Q.dz = near > 0.01 ? az / near : 0; Q.D = near; Q.slow = false;
+            // the last couple of metres: it throws itself at you. Then it has to gather itself before it can again
+            if (near < LUNGE_R && near > 1 && type !== ZT.CRAWLER && now > this.lungeCd[i] && this.ph[i] === 0) { this.lungeT[i] = now + LUNGE_T; this.lungeCd[i] = now + 3.2 + 2.4 * this.rand[i]; }
+          } else near = Infinity;
         }
         if (near === Infinity) this._route(i, s);
         if (near === Infinity && !fresh && (Q.D < 2.5 + (rec ? 0 : this.spread[i]) || (Q.D < 16 && this.stuck[i] > 5))) this._search(i);
@@ -63,6 +71,7 @@ export const motion = {
             if (block) { this._turn(i, Math.atan2(DX[Q.dir], DZ[Q.dir]), dt * 8); if (lift < 1.2) { this.flags[i] |= 1; if (this._bash(i, Q.dir, k) && st !== ZS.CLIMB) st = ZS.ATTACK; } }
           } else if (Q.kind === 1) {
             dx = Q.dx; dz = Q.dz; sp = this._pace(i); if (Q.slow) sp = Math.min(sp, 1.7);
+            if (this.lungeT[i] > now) { sp = Math.max(sp * 1.25, LUNGE_V); this.flags[i] |= 8; }
             if (this.press[i] >= 0 && this._pressSoon(i)) { squeeze = true; lift = Math.max(lift, this._rampAt(i)); if (lift > 0.35) st = ZS.CLIMB; }
             else this.press[i] = -1;
           }
@@ -80,6 +89,7 @@ export const motion = {
       else if (hd < 0) this._stroll(i, 12, 9, 26);
       if (this.hasGoal[i]) { sp = this._goal(i, 0.36); dx = Q.dx; dz = Q.dz; }
     }
+    if (sp > 0 && !squeeze && Q.kind === 1 && this.mode[i] === SEEK && this.node[i] < N2 && this.world.bOf[this.node[i]] < 0) { const P = this._packed(i, dx, dz, sp); dx = P.ux; dz = P.uz; sp = P.rho; }
     if (lod === 0 && this.mode[i] >= SEEK && this._bite(i, dt)) { sp = 0; st = ZS.ATTACK; }
     // --- momentum
     if (this.ph[i] !== 0 || this.state[i] === ZS.DEAD) return; // a hook may have thrown or killed it (electric fence)
@@ -123,6 +133,8 @@ export const motion = {
   _cross(n, d, k) {
     if (PASS[k]) return k === EDGE.WINDOW_BROKEN ? 1.5 : 0; if (k === EDGE.WINDOW) return 4; if (k === EDGE.DOOR) return this.doorCost(n, d); if (k === EDGE.FENCE) return this._climbCost(n, d); return this._structCost(n, d);
   },
+  /** _route, returning its result (shared and reused: read it at once) */
+  _routeQ(i, s) { this._route(i, s); return Q; },
   _route(i, s) {
     const n = this.node[i], b = this.world.bOf[n], x = this.x[i], z = this.z[i]; let F = null; Q.kind = 0; Q.D = Infinity; Q.slow = false; Q.dir = -1;
     if (s.N.ready && s.N.time >= s.F.time && s.N.get(n) < Infinity) F = s.N; else if (s.F.ready && s.F.get(n) < Infinity) F = s.F; // own cell unknown = off the map of this field

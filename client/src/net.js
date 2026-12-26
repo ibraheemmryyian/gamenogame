@@ -10,7 +10,7 @@ const store = { // localStorage can be blocked; the game still works, only the i
 export const REFUSED = new Set([4003, 4004, 4005]);
 
 export class Net {
-  /** on(type, msg) for JSON; on('zombies'|'actors', ArrayBuffer) for snapshots; on('status', {state, attempt, inMs}) where state is connecting, joined, lost or refused */
+  /** on(type, msg) for JSON; on('zombies'|'actors'|'swarm', ArrayBuffer) for snapshots; on('status', {state, attempt, inMs}) where state is connecting, joined, lost or refused */
   constructor(url, { name, password, tokenKey = 'hush.token', on, WS = globalThis.WebSocket }) {
     Object.assign(this, { url, name, password, tokenKey, on, WS });
     this.ws = null; this.open = false; this.joined = false; this.attempt = 0; this.closed = false; this.timer = 0;
@@ -40,6 +40,7 @@ export class Net {
       const kind = new Uint8Array(data, 0, 1)[0];
       if (kind === BIN.ZOMBIES) this.on('zombies', data);
       else if (kind === BIN.ACTORS) this.on('actors', data);
+      else if (kind === BIN.SWARM) this.on('swarm', data);
       else console.warn('[net] unknown binary kind', kind);
       return;
     }
