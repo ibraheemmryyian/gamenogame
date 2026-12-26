@@ -1,0 +1,579 @@
+{
+ "note": "from shared/buildables.js, shared/noise.js, shared/items.js, client/src/build.js by tools/godot/export-building-data.mjs",
+ "buildables": {
+  "wall_log": {
+   "id": "wall_log",
+   "name": "Log Wall",
+   "place": "edge",
+   "cost": {
+    "log": 3
+   },
+   "hp": 900,
+   "len": 2,
+   "h": 2.8,
+   "tier": 1
+  },
+  "wall_plank": {
+   "id": "wall_plank",
+   "name": "Plank Wall",
+   "place": "edge",
+   "cost": {
+    "plank": 6,
+    "nails": 12
+   },
+   "hp": 450,
+   "len": 2,
+   "h": 2.5,
+   "tier": 1
+  },
+  "wall_scrap": {
+   "id": "wall_scrap",
+   "name": "Reinforced Wall",
+   "place": "edge",
+   "cost": {
+    "log": 2,
+    "scrap": 8,
+    "nails": 16
+   },
+   "hp": 1900,
+   "len": 2,
+   "h": 3,
+   "tier": 2
+  },
+  "gate": {
+   "id": "gate",
+   "name": "Log Gate",
+   "place": "edge",
+   "cost": {
+    "log": 4,
+    "scrap": 2,
+    "nails": 10
+   },
+   "hp": 800,
+   "len": 2,
+   "h": 2.8,
+   "gate": 1,
+   "tier": 1
+  },
+  "barricade": {
+   "id": "barricade",
+   "name": "Board Up",
+   "place": "open",
+   "cost": {
+    "plank": 3,
+    "nails": 8
+   },
+   "hp": 380,
+   "len": 1,
+   "tier": 1
+  },
+  "spikes": {
+   "id": "spikes",
+   "name": "Stake Line",
+   "place": "cell",
+   "cost": {
+    "log": 2
+   },
+   "hp": 260,
+   "w": 2,
+   "d": 1,
+   "blocks": 0,
+   "hazard": 18,
+   "tier": 1
+  },
+  "campfire": {
+   "id": "campfire",
+   "name": "Campfire",
+   "place": "cell",
+   "cost": {
+    "log": 1
+   },
+   "hp": 80,
+   "w": 1,
+   "d": 1,
+   "blocks": 1,
+   "light": 9,
+   "cook": 1,
+   "tier": 1
+  },
+  "shelter": {
+   "id": "shelter",
+   "name": "Log Shelter",
+   "place": "cell",
+   "cost": {
+    "log": 8
+   },
+   "hp": 700,
+   "w": 3,
+   "d": 3,
+   "blocks": 0,
+   "spawn": 1,
+   "tier": 1
+  },
+  "bed": {
+   "id": "bed",
+   "name": "Bedroll",
+   "place": "cell",
+   "cost": {
+    "cloth": 5
+   },
+   "hp": 60,
+   "w": 1,
+   "d": 2,
+   "blocks": 0,
+   "spawn": 1,
+   "tier": 1
+  },
+  "chest": {
+   "id": "chest",
+   "name": "Storage Crate",
+   "place": "cell",
+   "cost": {
+    "plank": 6,
+    "nails": 8
+   },
+   "hp": 220,
+   "w": 1,
+   "d": 1,
+   "blocks": 1,
+   "store": 24,
+   "tier": 1
+  },
+  "workbench": {
+   "id": "workbench",
+   "name": "Workbench",
+   "place": "cell",
+   "cost": {
+    "plank": 8,
+    "scrap": 4,
+    "nails": 16
+   },
+   "hp": 260,
+   "w": 2,
+   "d": 1,
+   "blocks": 1,
+   "bench": 1,
+   "tier": 1
+  },
+  "tower": {
+   "id": "tower",
+   "name": "Watchtower",
+   "place": "cell",
+   "cost": {
+    "log": 10,
+    "plank": 8,
+    "nails": 24
+   },
+   "hp": 900,
+   "w": 3,
+   "d": 3,
+   "blocks": 1,
+   "deckY": 4,
+   "climb": 1,
+   "tier": 2
+  },
+  "garden": {
+   "id": "garden",
+   "name": "Garden Plot",
+   "place": "cell",
+   "cost": {
+    "plank": 4,
+    "potato": 2
+   },
+   "hp": 120,
+   "w": 2,
+   "d": 2,
+   "blocks": 0,
+   "grows": "potato",
+   "tier": 1
+  },
+  "rain": {
+   "id": "rain",
+   "name": "Rain Collector",
+   "place": "cell",
+   "cost": {
+    "plank": 4,
+    "cloth": 4,
+    "tin": 4
+   },
+   "hp": 140,
+   "w": 1,
+   "d": 1,
+   "blocks": 1,
+   "gives": "water",
+   "tier": 1
+  },
+  "tin_alarm": {
+   "id": "tin_alarm",
+   "name": "Tin Can Line",
+   "place": "cell",
+   "cost": {
+    "tin": 4,
+    "cloth": 1
+   },
+   "hp": 20,
+   "w": 2,
+   "d": 1,
+   "blocks": 0,
+   "tin": 1,
+   "tier": 1
+  },
+  "generator": {
+   "id": "generator",
+   "name": "Generator",
+   "place": "cell",
+   "cost": {
+    "scrap": 12,
+    "electronics": 4,
+    "fuel": 1
+   },
+   "hp": 400,
+   "w": 2,
+   "d": 1,
+   "blocks": 1,
+   "noise": "generator",
+   "power": 6,
+   "fuelUse": 1,
+   "tier": 3
+  },
+  "floodlight": {
+   "id": "floodlight",
+   "name": "Floodlight",
+   "place": "cell",
+   "cost": {
+    "scrap": 4,
+    "electronics": 2
+   },
+   "hp": 160,
+   "w": 1,
+   "d": 1,
+   "blocks": 1,
+   "needs": 1,
+   "light": 30,
+   "tier": 3
+  },
+  "sawmill": {
+   "id": "sawmill",
+   "name": "Sawmill",
+   "place": "cell",
+   "cost": {
+    "log": 6,
+    "scrap": 14,
+    "electronics": 3
+   },
+   "hp": 500,
+   "w": 3,
+   "d": 2,
+   "blocks": 1,
+   "needs": 2,
+   "noise": "sawmill",
+   "converts": [
+    "log",
+    "plank",
+    6
+   ],
+   "tier": 3
+  },
+  "fence_electric": {
+   "id": "fence_electric",
+   "name": "Electric Fence",
+   "place": "edge",
+   "cost": {
+    "scrap": 6,
+    "electronics": 2,
+    "plank": 2
+   },
+   "hp": 700,
+   "len": 2,
+   "h": 2.4,
+   "needs": 1,
+   "shock": 30,
+   "tier": 3
+  },
+  "radio": {
+   "id": "radio",
+   "name": "Radio Mast",
+   "place": "cell",
+   "cost": {
+    "scrap": 10,
+    "electronics": 6
+   },
+   "hp": 260,
+   "w": 1,
+   "d": 1,
+   "blocks": 1,
+   "needs": 1,
+   "noise": "radio",
+   "recruits": 1,
+   "tier": 3
+  }
+ },
+ "categories": [
+  {
+   "id": "walls",
+   "name": "Walls",
+   "items": [
+    "wall_log",
+    "wall_plank",
+    "wall_scrap",
+    "gate",
+    "barricade",
+    "fence_electric"
+   ]
+  },
+  {
+   "id": "defence",
+   "name": "Traps and watch",
+   "items": [
+    "spikes",
+    "tin_alarm",
+    "tower",
+    "floodlight"
+   ]
+  },
+  {
+   "id": "living",
+   "name": "Shelter",
+   "items": [
+    "shelter",
+    "bed",
+    "campfire",
+    "chest",
+    "garden",
+    "rain"
+   ]
+  },
+  {
+   "id": "works",
+   "name": "Workshop",
+   "items": [
+    "workbench",
+    "generator",
+    "sawmill",
+    "radio"
+   ]
+  }
+ ],
+ "tierText": {
+  "1": "Draws little attention once it stands",
+  "2": "Seen from far off. People will notice",
+  "3": "Runs on power. Light and noise bring them to you"
+ },
+ "noise": {
+  "sneak": 2,
+  "walk": 7,
+  "run": 16,
+  "land": 12,
+  "loot": 5,
+  "door": 9,
+  "door_bash": 32,
+  "glass": 38,
+  "melee": 14,
+  "chop": 42,
+  "tree_fall": 75,
+  "hammer": 45,
+  "place": 12,
+  "pistol": 150,
+  "pistol_suppressed": 38,
+  "rifle": 260,
+  "rifle_suppressed": 70,
+  "shotgun": 220,
+  "bow": 9,
+  "explosion": 420,
+  "car_alarm": 230,
+  "generator": 85,
+  "sawmill": 130,
+  "radio": 95,
+  "noisemaker": 110,
+  "tin_alarm": 60,
+  "scream": 45,
+  "moan": 17,
+  "body_fall": 14
+ },
+ "items": {
+  "pistol": {
+   "name": "Service Pistol",
+   "kind": "weapon"
+  },
+  "rifle": {
+   "name": "Bolt Rifle 7.62",
+   "kind": "weapon"
+  },
+  "carbine": {
+   "name": "Patrol Carbine",
+   "kind": "weapon"
+  },
+  "shotgun": {
+   "name": "Pump Shotgun",
+   "kind": "weapon"
+  },
+  "bow": {
+   "name": "Hunting Bow",
+   "kind": "weapon"
+  },
+  "knife": {
+   "name": "Survival Knife",
+   "kind": "melee"
+  },
+  "machete": {
+   "name": "Machete",
+   "kind": "melee"
+  },
+  "bat": {
+   "name": "Baseball Bat",
+   "kind": "melee"
+  },
+  "crowbar": {
+   "name": "Crowbar",
+   "kind": "melee"
+  },
+  "axe": {
+   "name": "Felling Axe",
+   "kind": "melee",
+   "chop": 1
+  },
+  "sledge": {
+   "name": "Sledgehammer",
+   "kind": "melee"
+  },
+  "ammo_9mm": {
+   "name": "9mm Rounds",
+   "kind": "ammo"
+  },
+  "ammo_762": {
+   "name": "7.62 Rounds",
+   "kind": "ammo"
+  },
+  "ammo_556": {
+   "name": "5.56 Rounds",
+   "kind": "ammo"
+  },
+  "ammo_12g": {
+   "name": "12ga Shells",
+   "kind": "ammo"
+  },
+  "arrow": {
+   "name": "Arrow",
+   "kind": "ammo"
+  },
+  "suppressor": {
+   "name": "Suppressor",
+   "kind": "attach"
+  },
+  "beans": {
+   "name": "Canned Beans",
+   "kind": "food"
+  },
+  "jerky": {
+   "name": "Jerky",
+   "kind": "food"
+  },
+  "apple": {
+   "name": "Apple",
+   "kind": "food"
+  },
+  "potato": {
+   "name": "Sweet Potato",
+   "kind": "food"
+  },
+  "water": {
+   "name": "Water Bottle",
+   "kind": "drink"
+  },
+  "soda": {
+   "name": "Soda",
+   "kind": "drink"
+  },
+  "bandage": {
+   "name": "Bandage",
+   "kind": "med"
+  },
+  "medkit": {
+   "name": "First Aid Kit",
+   "kind": "med"
+  },
+  "antibiotics": {
+   "name": "Antibiotics",
+   "kind": "med"
+  },
+  "painkillers": {
+   "name": "Painkillers",
+   "kind": "med"
+  },
+  "hammer": {
+   "name": "Hammer",
+   "kind": "tool",
+   "build": 1
+  },
+  "flashlight": {
+   "name": "Flashlight",
+   "kind": "tool"
+  },
+  "noisemaker": {
+   "name": "Rigged Alarm Clock",
+   "kind": "throw"
+  },
+  "grenade": {
+   "name": "Grenade",
+   "kind": "throw"
+  },
+  "molotov": {
+   "name": "Molotov",
+   "kind": "throw"
+  },
+  "log": {
+   "name": "Log",
+   "kind": "material"
+  },
+  "plank": {
+   "name": "Plank",
+   "kind": "material"
+  },
+  "scrap": {
+   "name": "Scrap Metal",
+   "kind": "material"
+  },
+  "nails": {
+   "name": "Nails",
+   "kind": "material"
+  },
+  "cloth": {
+   "name": "Cloth",
+   "kind": "material"
+  },
+  "electronics": {
+   "name": "Electronics",
+   "kind": "material"
+  },
+  "fuel": {
+   "name": "Fuel Can",
+   "kind": "material"
+  },
+  "tin": {
+   "name": "Empty Tin",
+   "kind": "material"
+  }
+ },
+ "edge": {
+  "OPEN": 0,
+  "WALL": 1,
+  "DOORWAY": 2,
+  "DOOR": 3,
+  "DOOR_OPEN": 4,
+  "WINDOW": 5,
+  "WINDOW_BROKEN": 6,
+  "RAIL": 7,
+  "STRUCT": 8,
+  "FENCE": 9
+ },
+ "nf": {
+  "BLOCKED": 1,
+  "INDOOR": 2,
+  "RAMP": 4,
+  "HOLE": 8,
+  "LINK": 16,
+  "ROAD": 32,
+  "WATER": 64,
+  "HAZARD": 128
+ }
+}
