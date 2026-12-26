@@ -37,6 +37,7 @@ export class Player {
     this.deck = null; this.vault = null; this.tired = false;
     this.off = { x: 0, y: 0, z: 0 }; this.eye = EYE; this.stepY = 0; // render-only smoothing
     this.kick = 0; this.kickV = 0; this.shake = 0; this.shoulder = 1; this.sh = 1; this.aimT = 0; this.camDist = 2.6; this.dip = 0;
+    this.view = 'third'; this.bobPh = 0; this.bobA = 0; // 'first' puts the camera in the head; bobPh advances half a turn per footstep
     this.stride = 0; this.moveYaw = 0; this.events = []; // {k:'step'|'land'|'jump'|'vault', ...} drained by main
   }
   place(x, y, z, hard = true) {
@@ -86,7 +87,7 @@ export class Player {
     }
     this.mv = this.speed < .25 ? MV.IDLE : mv === MV.IDLE ? (this.crouch ? MV.SNEAK : MV.WALK) : mv;
     if (this.grounded && this.mv) {
-      this.stride += moved; const len = [1, .75, .82, 1.35][this.mv];
+      this.stride += moved; const len = [1, .75, .82, 1.35][this.mv]; this.bobPh += moved * Math.PI / len;
       if (this.stride > len) { this.stride = 0; this.events.push({ k: 'step', mv: this.mv }); }
     }
   }
@@ -159,6 +160,12 @@ export class Player {
     const s = this.shake, now = performance.now() / 1000, wob = f => Math.sin(now * f) * s;
     const pitch = clamp(this.pitch + this.kick + wob(47) * .02, -1.4, 1.4), yaw = this.yaw + wob(39) * .02;
     const eyeY = py + this.eye - this.dip, [rx, rz] = rightOf(yaw), dir = lookDir(yaw, pitch);
+    this.bobA += ((this.grounded && !this.vault ? clamp(this.speed / 5.5, 0, 1) : 0) - this.bobA) * ease(8);
+    if (this.view === 'first') { // in the head: a little ahead of the neck so the shoulders stay out of the picture, and never into a wall
+      const [fx, fz] = forward(yaw), f = Math.max(0, cameraRay(w, this.node, px, eyeY, pz, px + fx * .3, eyeY, pz + fz * .3) * .3 - .2), a = this.bobA * (1 - .8 * t);
+      const by = Math.sin(this.bobPh * 2) * .028 * a, bx = Math.sin(this.bobPh) * .018 * a; this.camDist = .3;
+      return { x: px + fx * f + rx * bx, y: eyeY + by, z: pz + fz * f + rz * bx, yaw, pitch, dir, fov: fov - zoom * t, firstPerson: true, view: 'first', eye: [px, eyeY, pz], body: { x: px, y: py, z: pz } };
+    }
     // shoulder first, then back along the view. Both legs stop short of walls.
     const leg = (ax, ay, az, dx, dy, dz, len, pad) => { const L = len + pad, f = cameraRay(w, w.nodeAt(ax, az, ay - 1), ax, ay, az, ax + dx * L, ay + dy * L, az + dz * L); return Math.max(0, f * L - pad); };
     const side = this.sh * (.48 - .06 * t), sl = leg(px, eyeY, pz, rx * Math.sign(side || 1), 0, rz * Math.sign(side || 1), Math.abs(side), .16) * Math.sign(side || 1);
@@ -166,7 +173,7 @@ export class Player {
     const want = 2.7 - 1.45 * t + (this.load || 0), free = leg(ax, ay, az, -dir[0], -dir[1], -dir[2], want, .22);
     this.camDist = free < this.camDist ? free : this.camDist + (free - this.camDist) * ease(5);
     const c = this.camDist;
-    return { x: ax - dir[0] * c, y: ay - dir[1] * c, z: az - dir[2] * c, yaw, pitch, dir, fov: fov - zoom * t, firstPerson: c < .65, eye: [px, eyeY, pz], body: { x: px, y: py, z: pz } };
+    return { x: ax - dir[0] * c, y: ay - dir[1] * c, z: az - dir[2] * c, yaw, pitch, dir, fov: fov - zoom * t, firstPerson: c < .65, view: 'third', eye: [px, eyeY, pz], body: { x: px, y: py, z: pz } };
   }
 }
 
