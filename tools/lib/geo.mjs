@@ -1,6 +1,5 @@
 // Indexed triangle soup helpers: normals, ambient occlusion, LODs, binary writer.
 import { MeshoptSimplifier as M } from 'meshoptimizer';
-import fs from 'node:fs';
 await M.ready;
 export function smoothNormals(pos, tris) {
   const n = new Float64Array(pos.length);
@@ -49,7 +48,23 @@ export function simplify(g, target, { err = .05, flags = [], nw = .4, uw = .4, l
   const [idx] = M.simplifyWithAttributes(Uint32Array.from(g.index), Float32Array.from(g.pos), 3, at, 5, [nw, nw, nw, uw, uw], lock, target * 3, err, flags);
   return idx;
 }
-export function sloppy(g, target) { return M.simplifySloppy(Uint32Array.from(g.index), Float32Array.from(g.pos), 3, null, target * 3, 1)[0]; }
+// far LODs: collapse first, across uv seams if needed. Loose parts are dropped only when that is not enough, smallest first:
+// pruning with a large error limit may throw away a whole mattress or cabinet
+export function reduce(g, target, { nw = .12, uw = .15, err = 1 } = {}) {
+  const ok = r => r.length / 3 <= target * 1.25; let r = simplify(g, target, { err, nw, uw }); if (ok(r)) return r;
+  r = simplify(g, target, { err, nw, uw, flags: ['Permissive'] }); if (ok(r)) return r;
+  for (const e of [.004, .008, .015, .03, .05]) { r = simplify({ ...g, index: r }, target, { err: e, nw: nw / 4, uw: uw / 4, flags: ['Permissive', 'Prune'] }); if (ok(r)) break; } return r;
+}
+// outline and surface of a compacted mesh, to judge whether a LOD still is the same object
+export function shapeOf(g) {
+  const lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9], q = g.pos; let area = 0; for (let i = 0; i < q.length; i++) { lo[i % 3] = Math.min(lo[i % 3], q[i]); hi[i % 3] = Math.max(hi[i % 3], q[i]); }
+  for (let i = 0; i < g.index.length; i += 3) { const [a, c, d] = [g.index[i] * 3, g.index[i + 1] * 3, g.index[i + 2] * 3], u = [0, 1, 2].map(x => q[c + x] - q[a + x]), v = [0, 1, 2].map(x => q[d + x] - q[a + x]); area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; }
+  return { size: hi.map((x, i) => x - lo[i]), area };
+}
+// null when fine, else what is wrong. a = LOD0, k = LOD number
+export function shapeLoss(a, b, k) {
+  const lost = Math.max(...a.size.map((x, i) => x - b.size[i])) / Math.max(...a.size); if (!(b.area > 0)) return 'empty'; if (lost > .12) return `outline lost ${(lost * 100) | 0} %`; if (b.area < a.area * (k > 1 ? .4 : .6)) return `only ${(b.area / a.area * 100) | 0} % of the surface left`; return null;
+}
 export function compact(g, index) { // keep only referenced vertices
   const map = new Map(), idx = new Uint32Array(index.length); for (let i = 0; i < index.length; i++) { let k = map.get(index[i]); if (k === undefined) map.set(index[i], k = map.size); idx[i] = k; }
   const old = [...map.keys()], out = { index: idx, ...(g.groups ? { groups: g.groups } : {}) };
@@ -68,5 +83,5 @@ export class Bin {
     r.i32 = nv > 65535 ? 1 : 0; r.idx = this.add(r.i32 ? Uint32Array.from(g.index) : Uint16Array.from(g.index));
     if (g.groups) r.groups = g.groups; return r;
   }
-  write(file) { fs.writeFileSync(file, Buffer.concat(this.parts)); return this.len; }
+  bytes() { return Buffer.concat(this.parts); }
 }

@@ -5,7 +5,10 @@ import * as MH from './mh.mjs';
 import { BONES, NAMES, IDX, PARENT, mapMhBone } from './skeleton.mjs';
 import { loadImage, Img, packScaled, rasterTri, dilate, webp } from './atlas.mjs';
 import { noise3, fbm3, smooth, mix, rng } from './noise3.mjs';
-import { smoothNormals, vertexAO, simplify, sloppy, compact, Bin } from './geo.mjs';
+import { smoothNormals, vertexAO, simplify, reduce, compact, Bin } from './geo.mjs';
+import { writeHashed } from './publish.mjs';
+import { hideCovered } from './cover.mjs';
+import { subdivide, dropDense } from './subdiv.mjs';
 import fs from 'node:fs';
 
 const NB = BONES.length, V = (a, i) => new Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
@@ -67,7 +70,11 @@ export async function buildHuman(B, shared, spec, outDir, { size = 2048 } = {}) 
   const from = jointsOf(B, body), warp = warpFn(from, shared);
   // ---- components
   const comps = [], del = new Set();
-  for (const [li, c] of (spec.clothes || []).entries()) { const p = await loadProxy(B, 'clothes', c.a, body, B.weights); p.del.forEach(i => del.add(i)); comps.push({ ...p, kind: 'cloth', o: c, layer: c.layer ?? 0, li }); }
+  for (const [li, c] of (spec.clothes || []).entries()) {
+    let p = await loadProxy(B, 'clothes', c.a, body, B.weights); if (c.solid !== false) p.map?.fill();
+    if (c.sparse) p = dropDense(p, c.sparse, .1); while (p.faces.length < 2500) p = subdivide(p, NB);
+    p.del.forEach(i => del.add(i)); comps.push({ ...p, kind: 'cloth', o: c, layer: c.layer ?? 0, order: c.order ?? (/^shoes/.test(c.a) ? -1 : c.layer ?? 0), li }); // order: trouser hems go over shoes and socks
+  }
   const add = async (kind, dir, name, o = {}) => comps.push({ ...await loadProxy(B, dir, name, body, B.weights), kind, o, layer: 0 });
   await add('eye', 'eyes', 'low-poly'); await add('teeth', 'teeth', 'teeth_base');
   if (spec.hair) await add('hair', 'hair', spec.hair.a, spec.hair);
@@ -84,6 +91,7 @@ export async function buildHuman(B, shared, spec, outDir, { size = 2048 } = {}) 
     for (let i = 0; i < nv; i++) { if (!used[i]) continue; tmp.set(c.pos[i * 3] + N[i * 3] * off, c.pos[i * 3 + 1] + N[i * 3 + 1] * off, c.pos[i * 3 + 2] + N[i * 3 + 2] * off); warp(tmp, c.W.subarray(i * NB, i * NB + NB), out); P[i * 3] = out.x; P[i * 3 + 1] = out.y; P[i * 3 + 2] = out.z; }
     c.P = P; c.N = smoothNormals(P, tris);
   }
+  { const h = shared[IDX.head], keep = hideCovered(comps, { nb: NB, head: [IDX.head, IDX.jaw], centre: [h.x, h.y + .09, h.z + .01] }); comps.length = 0; comps.push(...keep); }
   const ec = comps.find(c => c.kind === 'eye'), eL = new Vector3(), eR = new Vector3(); let nl = 0, nr = 0;
   for (const i of new Set(ec.tv)) { const v = V(ec.P, i); if (v.x > 0) { eL.add(v); nl++; } else { eR.add(v); nr++; } } eL.divideScalar(nl); eR.divideScalar(nr);
   const tc = comps.find(c => c.kind === 'teeth'), mouth = new Vector3(); { const s = new Set(tc.tv); let mz = -9, my = 0; for (const i of s) { my += tc.P[i * 3 + 1]; mz = Math.max(mz, tc.P[i * 3 + 2]); } mouth.set(0, my / s.size, mz + .012); }
@@ -118,7 +126,8 @@ export async function buildHuman(B, shared, spec, outDir, { size = 2048 } = {}) 
   const tears = []; for (const c of comps) if (c.kind === 'cloth' && c.o.tears) { const n = c.o.tears; for (let i = 0; i < n; i++) { const v = c.tv[Math.floor(R() * c.tv.length)]; tears.push({ c, p: V(c.P, v), r: .02 + R() * .05, s: R() * 1e3 | 0 }); } }
   const wounds = []; if (z) { const sk = comps[0]; for (let i = 0; i < 9; i++) { const v = sk.tv[Math.floor(R() * sk.tv.length)], p = V(sk.P, v); if (p.distanceTo(mouth) < .035 || p.distanceTo(eL) < .035 || p.distanceTo(eR) < .035) continue; wounds.push({ p, r: .008 + R() * .022, s: i * 31 }); } for (const w of spec.wounds || []) wounds.push({ p: new Vector3(...w.at), r: w.r, s: 7 }); }
   let skinL = 0, skinN = 0; { const im = comps[0].map.mip(4), d = im.data; for (let i = 0; i < d.length; i += 4) { skinL += d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; skinN++; } skinL /= skinN * 255; }
-  const ctx = { z, spec, eL, eR, mouth, hands: [shared[IDX.fingersL], shared[IDX.fingersR]], tears, wounds, skinL, seed: (spec.seed || 1) * 13 };
+  const hairC = [.1, .09, .08]; { const c = comps.find(c => c.kind === 'hair'), im = c?.map?.mip(3); if (im) { const s = [0, 0, 0], d = im.data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 160) { n++; for (let k = 0; k < 3; k++) s[k] += d[i + k] / 255; } if (n) { const m = s.map(x => x / n), t = spec.hair?.tint, l = Math.pow(m[0] * .3 + m[1] * .59 + m[2] * .11, .8) * 1.5; for (let k = 0; k < 3; k++) hairC[k] = t ? l * t[k] : m[k]; } } }
+  const ctx = { z, spec, eL, eR, mouth, hands: [shared[IDX.fingersL], shared[IDX.fingersR]], tears, wounds, skinL, hairC, seed: (spec.seed || 1) * 13 };
   const s4 = [0, 0, 0, 0], n4 = [0, 0, 0, 0], a4 = [0, 0, 0, 0], o = {};
   for (const c of comps) for (const f of c.faces) {
     const ch = f.ch, r = ch.rect, sx = r.w / (ch.u1 - ch.u0 || .01), sy = r.h / (ch.v1 - ch.v0 || .01), lod = c.map ? Math.max(0, Math.floor(Math.log2(ch.maxW / r.w) + .4)) : 0, map = c.map?.mip(lod), nmap = c.nmap?.mip(lod), aom = c.aomap;
@@ -132,7 +141,7 @@ export async function buildHuman(B, shared, spec, outDir, { size = 2048 } = {}) 
         o.r = s4[0] / 255; o.g = s4[1] / 255; o.b = s4[2] / 255; o.a = s4[3] / 255; o.h = 0; o.rough = .8; o.metal = 0; o.nk = 1;
         o.x = P[i0] * a + P[i1] * b + P[i2] * d; o.y = P[i0 + 1] * a + P[i1 + 1] * b + P[i2 + 1] * d; o.z = P[i0 + 2] * a + P[i1 + 2] * b + P[i2 + 2] * d;
         o.nx = N[i0] * a + N[i1] * b + N[i2] * d; o.ny = N[i0 + 1] * a + N[i1 + 1] * b + N[i2 + 1] * d; o.nz = N[i0 + 2] * a + N[i1 + 2] * b + N[i2 + 2] * d;
-        o.ao = c.ao ? c.ao[q[0].v] * a + c.ao[q[1].v] * b + c.ao[q[2].v] * d : 1; if (aom) { aom.sample(u, w, a4); o.ao *= a4[0] / 255; }
+        o.ao = c.ao ? c.ao[q[0].v] * a + c.ao[q[1].v] * b + c.ao[q[2].v] * d : 1; o.scalp = c.scalp ? c.scalp[q[0].v] * a + c.scalp[q[1].v] * b + c.scalp[q[2].v] * d : 0; if (aom) { aom.sample(u, w, a4); o.ao *= a4[0] / 255; }
         shade(c, o, ctx);
         col[i * 3] = o.r; col[i * 3 + 1] = o.g; col[i * 3 + 2] = o.b; alpha[i] = o.a; hgt[i] = o.h; rgh[i] = o.rough; met[i] = o.metal; aoB[i] = o.ao; scl[i] = mpt;
         if (nmap) { nmap.sample(u, w, n4); nm[i * 2] = (n4[0] / 127.5 - 1) * o.nk; nm[i * 2 + 1] = (n4[1] / 127.5 - 1) * o.nk; } else nm[i * 2] = nm[i * 2 + 1] = 0;
@@ -150,24 +159,27 @@ export async function buildHuman(B, shared, spec, outDir, { size = 2048 } = {}) 
   // ---- vertices: unique (component, position, uv)
   const pos = [], nrm = [], uv = [], si = [], sw = [], parts = [];
   for (const c of comps) {
-    const key = new Map(), idx = [];
+    const key = new Map(), idx = [], far = [], big = c.o.farSparse ? new Set(dropDense({ pos: c.P, faces: c.faces }, c.o.farSparse, .1).faces) : null;
     for (const f of c.faces) for (const t of TRI(f)) for (const [v, ti] of t) {
       const k = v * 1048576 + ti + (f.ch === undefined ? 0 : 0); let j = key.get(k);
       if (j === undefined) { key.set(k, j = pos.length / 3); const ch = f.ch, r = ch.rect; pos.push(c.P[v * 3], c.P[v * 3 + 1], c.P[v * 3 + 2]); nrm.push(c.N[v * 3], c.N[v * 3 + 1], c.N[v * 3 + 2]); uv.push((r.x + (c.uv[ti * 2] - ch.u0) * r.w / (ch.u1 - ch.u0 || .01)) / size, (r.y + (ch.v1 - c.uv[ti * 2 + 1]) * r.h / (ch.v1 - ch.v0 || .01)) / size); const [a, b] = top4(c.W.subarray(v * NB, v * NB + NB)); si.push(...a); sw.push(...b); }
-      idx.push(j);
+      idx.push(j); if (!big || big.has(f)) far.push(j);
     }
-    parts.push({ c, index: idx });
+    parts.push({ c, index: idx, far });
   }
   const G = { pos: Float32Array.from(pos), nrm: Float32Array.from(nrm), uv: Float32Array.from(uv), si: Uint8Array.from(si), sw: Uint8Array.from(sw) };
-  const nTri = p => p.index.length / 3, share = k => parts.filter(p => p.c.kind === k), lodOf = (budget) => {
-    const idx = []; for (const [k, b] of Object.entries(budget)) { const ps = share(k), tot = ps.reduce((s, p) => s + nTri(p), 0); for (const p of ps) { const t = Math.max(k === 'eye' ? 40 : 60, Math.round(b * nTri(p) / tot)); let r = b ? simplify({ ...G, index: p.index }, t, { err: 1, uw: k === 'skin' ? 1 : .6, nw: .5 }) : []; if (r.length / 3 > t * 1.3) r = simplify({ ...G, index: r }, t, { err: 1, uw: .1, nw: .1, flags: ['Permissive', 'Prune'] }); for (const i of r) idx.push(i); } } return idx;
+  // triangles go where there is surface and detail, not to whichever source mesh happens to be dense
+  const area = p => { let s = 0; for (let i = 0; i < p.index.length; i += 3) { const [a, b, d] = [0, 1, 2].map(k => V(G.pos, p.index[i + k])); s += b.sub(a).cross(d.sub(a)).length() / 2; } return s; };
+  const split = (ps, b) => { const w = ps.map(p => (p.c.hat ? 2.6 : p.c.o.detail ?? 1) * Math.pow(p.area ??= area(p), .65) * Math.pow(nTri(p), .35)), out = ps.map(() => 0); let left = b, open = ps.map((_, i) => i); while (open.length && left > 1) { const s = open.reduce((q, i) => q + w[i], 0), full = open.filter(i => out[i] + left * w[i] / s >= nTri(ps[i])); if (!full.length) { for (const i of open) out[i] += left * w[i] / s; break; } for (const i of full) { left -= nTri(ps[i]) - out[i]; out[i] = nTri(ps[i]); } open = open.filter(i => !full.includes(i)); } return out.map(Math.round); };
+  const nTri = p => p.index.length / 3, share = k => parts.filter(p => p.c.kind === k), lodOf = (budget, far) => {
+    const idx = []; for (const [k, b] of Object.entries(budget)) { const ps = far ? share(k).map(p => ({ c: p.c, index: p.far })) : share(k), ts = split(ps, b); for (const [pi, p] of ps.entries()) { const t = Math.max(k === 'eye' ? 40 : 60, ts[pi]); let r = b ? simplify({ ...G, index: p.index }, t, { err: 1, uw: k === 'skin' ? 1 : .6, nw: .5 }) : []; if (r.length / 3 > t * 1.3) r = reduce({ ...G, index: r }, t, { uw: .1, nw: .1 }); for (const i of r) idx.push(i); } } return idx;
   };
-  const l0 = lodOf({ skin: 5200, cloth: 6000, hair: 2600, eye: 172, teeth: 350, brow: 160 }), l1 = lodOf({ skin: 900, cloth: 1300, hair: 420, eye: 60 }), merged = { ...G, index: l1 };
+  const l0 = lodOf({ skin: 4400, cloth: 7200, hair: 2600, eye: 172, teeth: 350, brow: 160 }), l1 = lodOf({ skin: 760, cloth: (spec.clothes || []).some(c => c.detail) ? 2100 : 1500, hair: 460, eye: 60 }, true), merged = { ...G, index: l1 };
   const lo = t => { const r = simplify(merged, t, { err: 1, nw: .05, uw: .02, flags: ['Permissive'] }); return r.length / 3 > t * 1.35 ? simplify({ ...G, index: r }, t, { err: 1, nw: .02, uw: .01, flags: ['Permissive', 'Prune'] }) : r; };
   const bin = new Bin(), lods = [l0, l1, lo(720), lo(190)].map(ix => bin.geo(compact(G, ix)));
-  fs.mkdirSync(outDir, { recursive: true }); const id = spec.id; bin.write(path.join(outDir, id + '.bin'));
-  await Promise.all([webp(map8, size, size, 4, path.join(outDir, id + '_map.webp'), { q: 84 }), webp(n8, size, size, 3, path.join(outDir, id + '_nrm.webp'), { q: 84, size: size / 2 }), webp(arm8, size, size, 3, path.join(outDir, id + '_arm.webp'), { q: 78, size: size / 2 })]);
-  return { id, sex: spec.sex, kind: spec.kind, tags: spec.tags || [], height: spec.height || (spec.sex === 'f' ? 1.66 : 1.78), bin: `humans/${id}.bin`, lods, map: `humans/${id}_map.webp`, normal: `humans/${id}_nrm.webp`, arm: `humans/${id}_arm.webp`, tris: lods.map(l => l.ni / 3), texPerM: Math.round(texPerM) };
+  fs.mkdirSync(path.join(outDir, 'humans'), { recursive: true }); const id = spec.id, put = n => b => writeHashed(outDir, `humans/${id}${n}`, b);
+  const [map, normal, arm] = await Promise.all([webp(map8, size, size, 4, put('_map.webp'), { q: 84 }), webp(n8, size, size, 3, put('_nrm.webp'), { q: 84, size: size / 2 }), webp(arm8, size, size, 3, put('_arm.webp'), { q: 78, size: size / 2 })]);
+  return { id, sex: spec.sex, kind: spec.kind, tags: spec.tags || [], height: spec.height || (spec.sex === 'f' ? 1.66 : 1.78), bin: put('.bin')(bin.bytes()), lods, map, normal, arm, tris: lods.map(l => l.ni / 3), texPerM: Math.round(texPerM) };
 }
 
 // ---------------------------------------------------------------- painting
@@ -217,17 +229,21 @@ function shade(c, o, X) {
     } else {
       const g = spec.grime ?? .35; to(o, .30, .24, .19, smooth(.5, .75, n1 * .5 + n2 * .5) * .4 * g); mul(o, .92, .9, .9); o.rough = .52 + n2 * .12;
     }
+    // stubble and shadow under the hair, so gaps between strands and far LODs never show bare scalp
+    if (o.scalp > 0) { let t = smooth(.25, .7, o.scalp + (n3 - .5) * .35); if (z && spec.bald) t *= smooth(spec.bald, spec.bald - .06, fbm3(x * 16, y * 16, Z * 16, seed + 5)); const f = .7 + n3 * .4; to(o, X.hairC[0] * f, X.hairC[1] * f, X.hairC[2] * f, t * .9); o.rough = mix(o.rough, .85, t); }
   } else { // cloth
     const c0 = c.o, t = c0.tint;
     if (c0.flat) { o.r = c0.flat[0]; o.g = c0.flat[1]; o.b = c0.flat[2]; const f = .9 + n3 * .2; mul(o, f, f, f); }
-    if (c0.mono) { const l = Math.pow(L, c0.gamma ?? 1) * (c0.gain ?? 1); o.r = l * c0.mono[0]; o.g = l * c0.mono[1]; o.b = l * c0.mono[2]; } else if (t) mul(o, t[0], t[1], t[2]);
+    if (c0.mono) { const l = Math.min(1.25, Math.pow(L, c0.gamma ?? 1) * (c0.gain ?? 1)); o.r = l * c0.mono[0]; o.g = l * c0.mono[1]; o.b = l * c0.mono[2]; } else if (t) mul(o, t[0], t[1], t[2]);
+    if (c0.net) { // scrim net over a steel helmet
+      const a = Math.atan2(x, Z - .02) * 9, b = y * 95, w = Math.min(Math.abs(((a + b * .5) % 1 + 1) % 1 - .5), Math.abs(((a - b * .5) % 1 + 1) % 1 - .5)), k = smooth(.13, .05, w); mul(o, .72 + k * .5, .72 + k * .5, .72 + k * .46); o.h += k * .0016; }
     if (c0.shirtFlat && o.y > c0.shirtFlat.above) { const s = c0.shirtFlat.rgb, f = .82 + n3 * .22 + n2 * .12; o.r = s[0] * f; o.g = s[1] * f; o.b = s[2] * f; }
     if (c0.logo && o.y > .9) { const hot = smooth(.05, .2, o.r - o.b) + smooth(.62, .8, Math.min(o.r, o.g, o.b)); to(o, ...c0.logo, Math.min(1, hot)); }
     o.metal = c0.metal ? c0.metal : 0; o.rough = c0.rough ?? .88; o.a = c0.solid === false ? o.a : 1; o.nk = c0.nk ?? 1.1;
     const g = z ? (c0.dirt ?? .85) : (spec.grime ?? .35), l = lum(o); to(o, l, l, l, .3 * g);
     const low = smooth(.55, .05, y), knee = Math.exp(-Math.pow((y - .5) / .07, 2)) * smooth(0, .06, Z);
     const d = smooth(.40, .72, n1 * .5 + n2 * .35 + n3 * .15 + low * .22 + knee * .12); to(o, .27, .215, .155, d * .72 * g); mul(o, 1.10 - n2 * .3 * g, 1.09 - n2 * .31 * g, 1.07 - n2 * .33 * g);
-    o.h = (n3 - .5) * .0006 + (n2 - .5) * .002; o.rough = Math.min(.97, o.rough + d * .08);
+    o.h = (c0.net ? o.h : 0) + (n3 - .5) * .0006 + (n2 - .5) * .002; o.rough = Math.min(.97, o.rough + d * .08);
     if (z) {
       const pt = fbm3(x * 4.6, y * 3.4, Z * 4.6, seed + 91, 2) * .66 + run * .22 + n2 * .12, gt = .74 - (spec.gore ?? .5) * .12; blood = Math.max(blood, smooth(gt, gt + .05, pt) * .92);
       for (const w of X.tears) {

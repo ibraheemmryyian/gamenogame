@@ -49,6 +49,8 @@ export function readMhclo(file) {
       const key = p[0]; if (/^(verts|delete_verts|weights)$/.test(key)) mode = key; // single-line settings may sit inside the vertex list
       if (key === 'obj_file') c.obj = p.slice(1).join(' '); else if (key === 'material') c.mat = p.slice(1).join(' ');
       else if (/^[xyz]_scale$/.test(key)) c.scale['xyz'.indexOf(key[0])] = [+p[1], +p[2], +p[3]];
+      // newer MakeClothes files give a left and right box per axis instead (vertex pair + their reference coordinates); both sides are mirrored, so one is enough
+      else if (/^(l_|r_)?shear_[xyz]$/.test(key)) c.scale['xyz'.indexOf(key.at(-1))] ??= [+p[1], +p[2], Math.abs(+p[3] - +p[4])];
       else if (key === 'z_depth') c.zDepth = +p[1];
       continue;
     }
@@ -65,6 +67,8 @@ export function readMhclo(file) {
   return c;
 }
 export function fitMhclo(c, bodyPos) {
+  // the offsets are in the author's units: without a reference length they cannot be used
+  const need = c.refs.some(r => r.d.some(Boolean)); if (need && c.scale.some(s => !s)) throw new Error('mhclo has offsets but no scale or shear reference: ' + c.obj);
   const S = c.scale.map((s, a) => s ? Math.abs(bodyPos[s[0] * 3 + a] - bodyPos[s[1] * 3 + a]) / s[2] : 1);
   const out = new Float64Array(c.refs.length * 3);
   c.refs.forEach((r, k) => { for (let a = 0; a < 3; a++) { let v = r.d[a] * S[a]; r.i.forEach((i, q) => { v += r.w[q] * bodyPos[i * 3 + a]; }); out[k * 3 + a] = v; } });

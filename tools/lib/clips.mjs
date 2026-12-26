@@ -1,11 +1,11 @@
 import * as A from './anim.mjs';
 import { NAMES, IDX, PARENT } from './skeleton.mjs';
-import fs from 'node:fs';
 // Bakes {name:{poses,loop,speed}} into one float texture (3 texels per bone, one row per frame).
-export function bakeClips(rig, clips, file) {
+// put(bytes) stores the texture and returns its name in the manifest
+export function bakeClips(rig, clips, put) {
   const w = NAMES.length * 3, rows = Object.values(clips).reduce((s, c) => s + c.poses.length, 0), out = new Float32Array(rows * w * 4), table = {}; let row = 0;
   for (const [n, c] of Object.entries(clips)) { table[n] = { row, frames: c.poses.length, fps: A.FPS, speed: +(c.speed || 0).toFixed(3), loop: !!c.loop, ...(c.meta || {}) }; for (const p of c.poses) A.bake(rig, p, out, w * 4 * row++); }
-  fs.writeFileSync(file, Buffer.from(out.buffer)); return { table, w, h: rows };
+  return { file: put(Buffer.from(out.buffer)), table, w, h: rows };
 }
 // lowest skinned point per frame, from a sample of body vertices
 export function lowest(rig, poses, pts) { const m = new Float32Array(NAMES.length * 12); return poses.map(p => { A.bake(rig, p, m, 0); let lo = 1e9; for (const v of pts) { let y = 0; for (let k = 0; k < 4; k++) { const w = v.sw[k]; if (!w) continue; const o = v.si[k] * 12 + 4; y += w * (m[o] * v.p[0] + m[o + 1] * v.p[1] + m[o + 2] * v.p[2] + m[o + 3]); } lo = Math.min(lo, y); } return lo; }); }

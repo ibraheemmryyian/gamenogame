@@ -1,5 +1,6 @@
 // Downloads every source asset into assets-src/. Resumable: existing files are skipped.
 // usage: node tools/fetch-assets.mjs [ph|mh|cmu|packs|pack=<name> ...]
+import { inside, polyUrl } from './lib/safe.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,18 +24,18 @@ async function ph() {
     const j = await phInfo(id), g = j.gltf?.[res]?.gltf || j.gltf?.['1k']?.gltf;
     if (!g) throw new Error('no gltf for ' + id);
     const dir = path.join(SRC, 'ph', 'models', id);
-    jobs.push([g.url, path.join(dir, id + '.gltf'), g.size]);
-    for (const [p, v] of Object.entries(g.include || {})) jobs.push([v.url, path.join(dir, p), v.size]);
+    jobs.push([polyUrl(g.url), path.join(dir, id + '.gltf'), g.size]);
+    for (const [p, v] of Object.entries(g.include || {})) jobs.push([polyUrl(v.url), inside(dir, p), v.size]);
   }));
   errs.push(...await pool([...new Set(Object.values(S.PH_TEXTURES))], 6, async id => {
     const j = await phInfo(id), dir = path.join(SRC, 'ph', 'textures', id);
     for (const [key, out] of [['Diffuse', 'diff'], ['nor_gl', 'nor'], ['arm', 'arm']]) {
       const e = j[key]?.['1k']?.jpg; if (!e) { log(`  ${id}: no ${key}`); continue; }
-      jobs.push([e.url, path.join(dir, out + '.jpg'), e.size]);
+      jobs.push([polyUrl(e.url), path.join(dir, out + '.jpg'), e.size]);
     }
   }));
   errs.push(...await pool(Object.entries(S.PH_HDRIS), 3, async ([name, id]) => {
-    const e = (await phInfo(id)).hdri['2k'].hdr; jobs.push([e.url, path.join(SRC, 'ph', 'hdri', name + '.hdr'), e.size]);
+    const e = (await phInfo(id)).hdri['2k'].hdr; jobs.push([polyUrl(e.url), path.join(SRC, 'ph', 'hdri', name + '.hdr'), e.size]);
   }));
   jobs.sort((a, b) => a[2] - b[2]);
   log(`poly haven: ${jobs.length} files, ${(jobs.reduce((s, j) => s + (j[2] || 0), 0) / 1e6) | 0} MB`);

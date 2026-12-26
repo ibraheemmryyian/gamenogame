@@ -1,5 +1,6 @@
 // Image sampling, rectangle packing and UV-space rasterisation shared by the human and prop bakers.
 import sharp from 'sharp';
+import { writeAtomic } from './publish.mjs';
 export async function loadImage(file, maxSize = 4096) {
   let s = sharp(file, { limitInputPixels: false }); const m = await s.metadata();
   if (Math.max(m.width, m.height) > maxSize) s = s.resize(maxSize, maxSize, { fit: 'inside' });
@@ -22,6 +23,12 @@ export class Img {
       this.mips.push(new Img(d, w, h));
     }
     return this.mips[Math.min(l, this.mips.length - 1)];
+  }
+  // gives transparent texels the colour of their surroundings, for garments whose uvs run past the painted area
+  fill() {
+    for (let l = 0; this.mip(l + 1) !== this.mips[l]; l++); const M = this.mips, top = M.at(-1); if (this.data.every((x, i) => i % 4 !== 3 || x > 250)) return this;
+    for (let l = M.length - 1; l >= 0; l--) { const m = M[l], up = M[l + 1], d = m.data; for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const i = (y * m.w + x) * 4, a = d[i + 3] / 255; if (a >= .98) continue; if (up) { const j = (Math.min(up.h - 1, y >> 1) * up.w + Math.min(up.w - 1, x >> 1)) * 4; for (let c = 0; c < 3; c++) d[i + c] = d[i + c] * a + up.data[j + c] * (1 - a); } } }
+    void top; for (const m of M) for (let i = 3; i < m.data.length; i += 4) m.data[i] = 255; return this;
   }
   // bilinear, u right, v down, repeating. writes 0..255 floats into out
   sample(u, v, out) {
@@ -89,7 +96,8 @@ export function dilate(size, mask, chans, steps) {
     front = next;
   }
 }
-export const webp = (buf, w, h, ch, file, { q = 82, size = w } = {}) => { let s = sharp(buf, { raw: { width: w, height: h, channels: ch } }); if (size !== w) s = s.resize(size, Math.max(1, Math.round(h * size / w)), { kernel: 'lanczos3' }); return s.webp({ quality: q, alphaQuality: 90, smartSubsample: true, effort: 4 }).toFile(file); };
+// file: a path (written atomically), or a function that gets the encoded bytes
+export const webp = async (buf, w, h, ch, file, { q = 82, size = w } = {}) => { let s = sharp(buf, { raw: { width: w, height: h, channels: ch } }); if (size !== w) s = s.resize(size, Math.max(1, Math.round(h * size / w)), { kernel: 'lanczos3' }); return s.webp({ quality: q, alphaQuality: 90, smartSubsample: true, effort: 4 }).toBuffer().then(b => typeof file === 'function' ? file(b) : writeAtomic(file, b)); };
 
 // Orthographic render of textured primitives. right/up/dir are unit vectors (dir points towards the camera).
 // prims: {pos,nrm,uv,index,img,cut,tint}. Returns straight-alpha rgba, a tangent-space normal (x right, y up in the image) and depth.

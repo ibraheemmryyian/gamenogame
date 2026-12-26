@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), [, , shotsFile, outDir] = process.argv;
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
 const srv = http.createServer((q, r) => {
-  let p = decodeURIComponent(q.url.split('?')[0]); if (p.startsWith('/assets/')) p = '/client/public' + (process.env.PARTIAL && p === '/assets/props.json' ? '/assets/props-partial.json' : p);
+  let p = decodeURIComponent(q.url.split('?')[0]); if (p.startsWith('/assets/')) p = '/client/public' + p;
   const f = path.join(ROOT, p); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   r.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
 });

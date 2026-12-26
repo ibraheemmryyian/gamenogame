@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Open-world multiplayer zombie survival where noise is the enemy",
   "scripts": {
-    "assets": "node tools/fetch-assets.mjs && node tools/build-humans.mjs && node tools/build-props.mjs",
+    "assets": "node tools/fetch-assets.mjs && node tools/build-humans.mjs && node tools/build-props.mjs && node tools/check-assets.mjs",
+    "assets:check": "node tools/check-assets.mjs",
     "build": "vite build",
     "start": "node server/index.js",
     "dev": "node server/index.js --dev",
