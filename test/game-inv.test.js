@@ -1,0 +1,17 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import * as Inv from '../server/game/inv.js'; import { parse, Limiter, SCHEMA } from '../server/game/validate.js'; import { ITEMS, RECIPES } from '../shared/items.js'; import { RNG } from '../shared/rng.js';
+const totals = (...c) => { const t = {}; for (const inv of c) for (const s of inv) if (s) { assert.ok(Number.isInteger(s[1]) && s[1] > 0 && s[1] <= ITEMS[s[0]].stack, JSON.stringify(s)); t[s[0]] = (t[s[0]] || 0) + s[1]; } return JSON.stringify(Object.entries(t).sort()); };
+test('random moves, transfers and trades never create or destroy anything', () => {
+  const r = new RNG(5), ids = Object.keys(ITEMS), a = Inv.empty(), b = Inv.empty(12); for (let i = 0; i < 14; i++) { Inv.add(a, r.pick(ids), r.int(1, 9), null, 200); Inv.add(b, r.pick(ids), r.int(1, 9), null, Infinity); }
+  const before = totals(a, b), odd = () => r.pick([r.int(-3, 30), 1.5, NaN, -1, 0, undefined, 1e9, r.int(1, 5)]);
+  for (let k = 0; k < 20000; k++) { const c = r.int(0, 3); if (c === 0) Inv.move(r.chance(.5) ? a : b, odd(), odd(), odd()); else if (c === 1) Inv.transfer(a, odd(), odd(), b, Infinity); else if (c === 2) Inv.transfer(b, odd(), odd(), a, 42); else Inv.exchange(a, [[odd(), odd()], [r.int(0, 23), r.int(1, 4)]], b, [[r.int(0, 11), odd()]]); }
+  assert.equal(totals(a, b), before);
+});
+test('a repeated slot in a trade is summed before it is checked', () => { const a = Inv.empty(), b = Inv.empty(); Inv.add(a, 'beans', 5); assert.equal(Inv.pick(a, [[0, 5], [0, 5]]), null); assert.equal(Inv.exchange(a, [[0, 3], [0, 3]], b, []), false); assert.equal(Inv.count(a, 'beans'), 5); assert.equal(Inv.exchange(a, [[0, 3], [0, 2]], b, []), true); assert.equal(Inv.count(b, 'beans'), 5); });
+test('weight and stack limits hold, the remainder is reported', () => { const a = Inv.empty(); assert.equal(Inv.add(a, 'log', 9), 2); assert.equal(Inv.weight(a), 42); assert.equal(Inv.add(a, 'nails', 5), 5); });
+test('crafting is atomic', () => { const a = Inv.empty(), r = RECIPES.find(q => q.id === 'molotov'); Inv.add(a, 'fuel', 1); Inv.add(a, 'cloth', 2); assert.equal(Inv.craft(a, r), false); assert.equal(Inv.count(a, 'fuel'), 1); Inv.add(a, 'tin', 2); assert.equal(Inv.craft(a, r), true); assert.deepEqual([Inv.count(a, 'fuel'), Inv.count(a, 'molotov')], [0, 2]); });
+test('malformed messages are rejected with a reason and never throw', () => {
+  for (const raw of ['', '{', 'null', '[]', '5', '{}', '{"t":5}', '{"t":"nope"}', '{"t":"__proto__"}', '{"t":"constructor"}', '{"t":"state"}', '{"t":"state","x":"1","y":0,"z":0,"yaw":0,"pitch":0,"mv":0}', '{"t":"state","x":1e99,"y":0,"z":0,"yaw":0,"pitch":0,"mv":0}', '{"t":"fire","o":[1,2],"d":[0,0,1]}', '{"t":"fire","o":[1,2,null],"d":[0,0,1]}', '{"t":"trade","npc":1,"give":[[1]],"take":[]}', '{"t":"move","from":0.5,"to":1}', `{"t":"chat","text":"${'a'.repeat(5000)}"}`, Buffer.from([0xff, 0xfe, 0])]) assert.ok(parse(raw).err, String(raw).slice(0, 60));
+  const ok = parse('{"t":"interact","kind":"door","id":[5,2],"evil":1}'); assert.deepEqual(ok.msg, { t: 'interact', kind: 'door', id: [5, 2] }); assert.ok(Object.keys(SCHEMA).length > 20);
+});
+test('rate limiter lets bursts through and then holds the line', () => { let t = 0; const l = new Limiter(() => t); let n = 0; for (let i = 0; i < 500; i++) n += l.ok('state'); assert.equal(n, 90); t = 1; n = 0; for (let i = 0; i < 500; i++) n += l.ok('state'); assert.equal(n, 45); });

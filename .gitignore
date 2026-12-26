@@ -5,3 +5,5 @@ client/public/assets/
 save/
 .remember/
 *.log
+# agent scratch
+tools/_*
