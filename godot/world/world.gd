@@ -112,41 +112,7 @@ func _real_props() -> void:
 
 
 func _terrain() -> void:
-	var img := Image.new(); img.load_png_from_buffer(FileAccess.get_file_as_bytes(World.DATA + "surface.png"))
-	var noise := NoiseTexture2D.new(); noise.width = 512; noise.height = 512; noise.seamless = true; noise.generate_mipmaps = true
-	var fn := FastNoiseLite.new(); fn.frequency = 0.02; fn.fractal_octaves = 4; noise.noise = fn
-	var mat := ShaderMaterial.new(); mat.shader = load("res://world/terrain.gdshader")
-	mat.set_shader_parameter("surf", ImageTexture.create_from_image(img))
-	mat.set_shader_parameter("noise", noise)
-	mat.set_shader_parameter("half_size", float(World.HALF))
-	mat.set_shader_parameter("map_size", float(World.N))
-	var nrm := PackedVector3Array(); nrm.resize(World.tn * World.tn)
-	for j in World.tn:
-		for i in World.tn:
-			var a := World.H[j * World.tn + maxi(0, i - 1)]; var b := World.H[j * World.tn + mini(World.tn - 1, i + 1)]
-			var c := World.H[maxi(0, j - 1) * World.tn + i]; var d := World.H[mini(World.tn - 1, j + 1) * World.tn + i]
-			nrm[j * World.tn + i] = Vector3((a - b) / (2.0 * World.grid), 1.0, (c - d) / (2.0 * World.grid)).normalized()
-	var CH := 32  # quads per chunk side: 128 m chunks, the whole height grid at full resolution
-	var j0 := 0
-	while j0 < World.tn - 1:
-		var i0 := 0
-		while i0 < World.tn - 1:
-			var w := mini(CH, World.tn - 1 - i0); var h := mini(CH, World.tn - 1 - j0)
-			var verts := PackedVector3Array(); var norms := PackedVector3Array(); var idx := PackedInt32Array()
-			for j in h + 1:
-				for i in w + 1:
-					var q := (j0 + j) * World.tn + i0 + i
-					verts.append(Vector3((i0 + i) * World.grid - float(World.HALF), World.H[q], (j0 + j) * World.grid - float(World.HALF))); norms.append(nrm[q])
-			for j in h:
-				for i in w:
-					var a := j * (w + 1) + i
-					idx.append_array([a, a + 1, a + w + 1, a + 1, a + w + 2, a + w + 1])
-			var arr := []; arr.resize(Mesh.ARRAY_MAX)
-			arr[Mesh.ARRAY_VERTEX] = verts; arr[Mesh.ARRAY_NORMAL] = norms; arr[Mesh.ARRAY_INDEX] = idx
-			var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); m.surface_set_material(0, mat)
-			var mi := MeshInstance3D.new(); mi.mesh = m; add_child(mi)
-			i0 += CH
-		j0 += CH
+	var t := WorldTerrain.new(World, WorldTerrain.make_material(World)); t.name = "Terrain"; add_child(t)
 
 
 func _water() -> void:

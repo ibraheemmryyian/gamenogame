@@ -21,13 +21,82 @@ export const SITES = [
   { id: 'gas2',     name: 'North Fuel',       kind: 'gas',        x: 860,  z: 330,  r: 24 },
 ];
 
+// Rain on the hills that ring the map: water drops run downhill, pick up soil where they speed up and drop it where they
+// slow down, which cuts gullies and spurs and leaves fans of soil at the foot of slopes. Only the ring changes
+// (each change is scaled by its mask), so the plain, the city, the sites and the roads stay exactly where they were.
+// Deterministic: the drops start at hashed positions and use no shared random numbers.
+function erodeRing(H, mask, seed) {
+  const M = new Float32Array(TN * TN);
+  for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) M[j * TN + i] = mask(i * TGRID, j * TGRID);
+  const R = 3, brush = [];
+  let wsum = 0;
+  for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const d = Math.hypot(dx, dz); if (d <= R) { brush.push([dx, dz, R - d]); wsum += R - d; } }
+  for (const b of brush) b[2] /= wsum;
+  const grad = (x, z) => {
+    const i = x | 0, j = z | 0, u = x - i, v = z - j, q = j * TN + i;
+    const a = H[q], b = H[q + 1], c = H[q + TN], d = H[q + TN + 1];
+    return [(b - a) * (1 - v) + (d - c) * v, (c - a) * (1 - u) + (d - b) * u, a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v];
+  };
+  const DROPS = 15000, LIFE = 30, INERTIA = 0.1, CAP = 3, MINCAP = 0.02, ERODE = 0.18, DEPOSIT = 0.25, EVAP = 0.025, G = 5;
+  for (let n = 0, tries = 0; n < DROPS && tries < DROPS * 6; tries++) {
+    const h = hash32(tries, 7, seed + 61), x0 = 1 + (h & 0xffff) / 0x10000 * (TN - 3), z0 = 1 + (h >>> 16) / 0x10000 * (TN - 3);
+    if (M[(z0 | 0) * TN + (x0 | 0)] < 0.15) continue;
+    n++;
+    let x = x0, z = z0, dx = 0, dz = 0, speed = 1, water = 1, sed = 0;
+    for (let life = 0; life < LIFE; life++) {
+      const i = x | 0, j = z | 0, u = x - i, v = z - j, q = j * TN + i;
+      const [gx, gz, h0] = grad(x, z);
+      dx = dx * INERTIA - gx * (1 - INERTIA); dz = dz * INERTIA - gz * (1 - INERTIA);
+      const len = Math.hypot(dx, dz); if (len < 1e-6) break;
+      dx /= len; dz /= len; x += dx; z += dz;
+      if (x < 1 || z < 1 || x >= TN - 2 || z >= TN - 2) break;
+      const dh = grad(x, z)[2] - h0;
+      const cap = Math.max(-dh * speed * water * CAP, MINCAP);
+      if (sed > cap || dh > 0) { // slowing down or climbing: drop soil at the four corners of the old square
+        const put = dh > 0 ? Math.min(dh, sed) : (sed - cap) * DEPOSIT; sed -= put;
+        H[q] += put * (1 - u) * (1 - v) * M[q]; H[q + 1] += put * u * (1 - v) * M[q + 1];
+        H[q + TN] += put * (1 - u) * v * M[q + TN]; H[q + TN + 1] += put * u * v * M[q + TN + 1];
+      } else { // speeding up: take soil from a small round patch
+        const take = Math.min((cap - sed) * ERODE, -dh);
+        for (const [bx, bz, w] of brush) {
+          const ii = i + bx, jj = j + bz; if (ii < 0 || jj < 0 || ii >= TN || jj >= TN) continue;
+          const k = jj * TN + ii, t = take * w * M[k]; H[k] -= t; sed += t;
+        }
+      }
+      speed = Math.sqrt(Math.max(0, speed * speed + dh * -G)); water *= 1 - EVAP;
+    }
+  }
+  // soil slumps where the drops cut too steep a bank: no slope in the ring above TALUS metres per metre
+  const TALUS = 1.0 * TGRID, D = new Float32Array(TN * TN);
+  for (let pass = 0; pass < 6; pass++) {
+    D.fill(0);
+    for (let j = 1; j < TN - 1; j++) for (let i = 1; i < TN - 1; i++) {
+      const q = j * TN + i; if (M[q] <= 0) continue;
+      for (const o of [1, TN, -1, -TN]) { const d = H[q] - H[q + o] - TALUS; if (d > 0) { const t = d * 0.25 * Math.min(M[q], M[q + o]); D[q] -= t; D[q + o] += t; } }
+    }
+    for (let q = 0; q < TN * TN; q++) H[q] += D[q];
+  }
+}
+
 export function generateWorld(seed) {
   const rng = new RNG(seed);
   const C = CITY, cityMid = [C.x0 + C.size / 2, C.z0 + C.size / 2];
+  // the hills that ring the map: how far into them a point is (0 on the plain, 1 at the map's edge). A rounded square
+  // with a wandering front, so there's no crease along the diagonals and the foothills don't run parallel to the edge.
+  const ringE = (x, z) => {
+    const dx = Math.abs(x - HALF) / HALF, dz = Math.abs(z - HALF) / HALF;
+    return Math.pow(dx ** 8 + dz ** 8, 1 / 8) + (fbm(x / 300, z / 300, seed + 11, 3) - 0.5) * 0.08;
+  };
+  const ringMask = (x, z) => smooth((ringE(x, z) - 0.8) / 0.22);
   const natural = (x, z) => {
     let h = 9 + fbm(x / 210, z / 210, seed, 5) * 34 + (fbm(x / 38, z / 38, seed + 90, 3) - 0.5) * 5;
-    const edge = Math.max(Math.abs(x - HALF), Math.abs(z - HALF)) / HALF;
-    h += smooth((edge - 0.82) / 0.18) * 70 * (0.6 + 0.8 * noise2(x / 60, z / 60, seed + 5));
+    const m = ringMask(x, z);
+    if (m > 0) { // peaks and saddles along the ring, warped so the ridges wander instead of pointing at the centre
+      const wx = x + (fbm(x / 140, z / 140, seed + 17, 2) - 0.5) * 160, wz = z + (fbm(x / 140, z / 140, seed + 19, 2) - 0.5) * 160;
+      let mass = Math.min(1.35, Math.max(0.2, 0.3 + 1.9 * (fbm(wx / 180, wz / 180, seed + 5, 4) - 0.38)));
+      mass = Math.max(mass, smooth((ringE(x, z) - 0.9) / 0.14)); // the outer rim stays high everywhere, so no saddle shows the end of the world
+      h += m * (80 * mass + (fbm(wx / 60, wz / 60, seed + 13, 3) - 0.5) * 18 * m);
+    }
     const dl = Math.hypot(x - LAKE.x, z - LAKE.z) + (noise2(x / 45, z / 45, seed + 7) - 0.5) * 50;
     const k = smooth(1 - (dl - LAKE.r * 0.55) / (LAKE.r * 0.75));
     return h + (-6 - h) * k;
@@ -147,6 +216,7 @@ export function generateWorld(seed) {
     return h;
   };
   for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) H[j * TN + i] = flatten(i * TGRID, j * TGRID, natural(i * TGRID, j * TGRID));
+  erodeRing(H, (x, z) => ringMask(x, z), seed);
   // carve non-city roads
   const best = new Float32Array(TN * TN).fill(1e9), roadY = new Float32Array(TN * TN);
   for (const r of roads) {
