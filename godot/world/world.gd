@@ -112,7 +112,15 @@ func _real_props() -> void:
 
 
 func _terrain() -> void:
-	var t := WorldTerrain.new(World, WorldTerrain.make_material(World)); t.name = "Terrain"; add_child(t)
+	var img := Image.new(); img.load_png_from_buffer(FileAccess.get_file_as_bytes(World.DATA + "surface.png"))
+	var noise := NoiseTexture2D.new(); noise.width = 512; noise.height = 512; noise.seamless = true; noise.generate_mipmaps = true
+	var fn := FastNoiseLite.new(); fn.frequency = 0.02; fn.fractal_octaves = 4; noise.noise = fn
+	var mat := ShaderMaterial.new(); mat.shader = load("res://world/terrain.gdshader")
+	mat.set_shader_parameter("surf", ImageTexture.create_from_image(img))
+	mat.set_shader_parameter("noise", noise)
+	mat.set_shader_parameter("half_size", float(World.HALF))
+	mat.set_shader_parameter("map_size", float(World.N))
+	var t := WorldTerrain.new(World, mat); t.name = "Terrain"; add_child(t)
 
 
 func _water() -> void:

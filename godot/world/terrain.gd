@@ -15,8 +15,6 @@ const NEAR_R := 200.0        # chunks whose nearest point is closer than this ge
 const KEEP_R := 320.0        # 1 m meshes further than this are freed again
 const FIRST_R := 120.0       # built at once on the first frame, so the first picture has no coarse ground underfoot
 const BUDGET_MS := 6.0       # time per frame for building 1 m chunks after that
-const LAYERS := ["grass", "dirt", "rock", "gravel", "asphalt", "concrete"]  # texture layers, in the shader's order
-const TEX := "res://world/assets/terrain/"
 
 var w: Node                  # the World autoload (or a test's own copy)
 var material: Material
@@ -73,33 +71,6 @@ func _instance(arr: Array) -> MeshInstance3D:
 	if material: m.surface_set_material(0, material)
 	var mi := MeshInstance3D.new(); mi.mesh = m
 	return mi
-
-
-## the ground material: textures loaded straight from the PNGs (no import step), the surface map, a slow noise for patches
-static func make_material(world: Node) -> ShaderMaterial:
-	var mat := ShaderMaterial.new(); mat.shader = load("res://world/terrain.gdshader")
-	var img := Image.new(); img.load_png_from_buffer(FileAccess.get_file_as_bytes(world.DATA + "surface.png"))
-	mat.set_shader_parameter("surf", ImageTexture.create_from_image(img))
-	var noise := NoiseTexture2D.new(); noise.width = 512; noise.height = 512; noise.seamless = true; noise.generate_mipmaps = true
-	var fn := FastNoiseLite.new(); fn.frequency = 0.02; fn.fractal_octaves = 4; noise.noise = fn
-	mat.set_shader_parameter("noise", noise)
-	mat.set_shader_parameter("half_size", float(world.HALF))
-	mat.set_shader_parameter("map_size", float(world.N))
-	for kind in ["albedo", "normal"]:
-		var imgs: Array[Image] = []
-		for l in LAYERS:
-			var path: String = TEX + l + "_" + kind + ".png"
-			var im := Image.new()
-			if not FileAccess.file_exists(path) or im.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) != OK:
-				push_error("Terrain texture %s is missing: run  python3 godot/world/tools/make_textures.py  in the repository." % path)
-				im = Image.create(4, 4, false, Image.FORMAT_RGBA8); im.fill(Color(0.3, 0.32, 0.2, 0.5) if kind == "albedo" else Color(0.5, 0.5, 1.0, 0.9))
-			im.convert(Image.FORMAT_RGBA8)
-			if not imgs.is_empty() and im.get_size() != imgs[0].get_size(): im.resize(imgs[0].get_width(), imgs[0].get_height())
-			im.generate_mipmaps()
-			imgs.append(im)
-		var arr := Texture2DArray.new(); arr.create_from_images(imgs)
-		mat.set_shader_parameter("albedo" if kind == "albedo" else "normals", arr)
-	return mat
 
 
 ## how many 1 m meshes are built now (for tests and the debug overlay)

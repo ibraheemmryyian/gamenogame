@@ -68,8 +68,8 @@ STAGE="$ROOT/build/stage"
 OUT="$ROOT/build/windows/z1"
 rm -rf "$STAGE" "$OUT"; mkdir -p "$STAGE" "$OUT"
 cp -a "$ROOT/godot" "$STAGE/godot"
-rm -f "$STAGE/godot/data/.gdignore" "$STAGE/godot/world/assets/terrain/.gdignore"
-for f in "$STAGE"/godot/data/world/*.png "$STAGE"/godot/world/assets/terrain/*.png; do printf '[remap]\n\nimporter="keep"\n' > "$f.import"; done
+rm -f "$STAGE/godot/data/.gdignore"
+for f in "$STAGE"/godot/data/world/*.png; do printf '[remap]\n\nimporter="keep"\n' > "$f.import"; done
 printf '{"commit": "%s", "branch": "%s", "built": "%s", "godot": "%s"}\n' "$COMMIT" "$BRANCH" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$TAG" > "$STAGE/godot/platform/build.json"
 
 say "Importing"
