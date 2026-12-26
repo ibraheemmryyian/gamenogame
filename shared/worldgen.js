@@ -83,17 +83,18 @@ export function generateWorld(seed) {
   const C = CITY, cityMid = [C.x0 + C.size / 2, C.z0 + C.size / 2];
   // the hills that ring the map: how far into them a point is (0 on the plain, 1 at the map's edge). A rounded square
   // with a wandering front, so there's no crease along the diagonals and the foothills don't run parallel to the edge.
-  const ringMask = (x, z) => {
+  const ringE = (x, z) => {
     const dx = Math.abs(x - HALF) / HALF, dz = Math.abs(z - HALF) / HALF;
-    const e = Math.pow(dx ** 8 + dz ** 8, 1 / 8) + (fbm(x / 300, z / 300, seed + 11, 3) - 0.5) * 0.08;
-    return smooth((e - 0.8) / 0.22);
+    return Math.pow(dx ** 8 + dz ** 8, 1 / 8) + (fbm(x / 300, z / 300, seed + 11, 3) - 0.5) * 0.08;
   };
+  const ringMask = (x, z) => smooth((ringE(x, z) - 0.8) / 0.22);
   const natural = (x, z) => {
     let h = 9 + fbm(x / 210, z / 210, seed, 5) * 34 + (fbm(x / 38, z / 38, seed + 90, 3) - 0.5) * 5;
     const m = ringMask(x, z);
     if (m > 0) { // peaks and saddles along the ring, warped so the ridges wander instead of pointing at the centre
       const wx = x + (fbm(x / 140, z / 140, seed + 17, 2) - 0.5) * 160, wz = z + (fbm(x / 140, z / 140, seed + 19, 2) - 0.5) * 160;
-      const mass = Math.min(1.35, Math.max(0.2, 0.3 + 1.9 * (fbm(wx / 180, wz / 180, seed + 5, 4) - 0.38)));
+      let mass = Math.min(1.35, Math.max(0.2, 0.3 + 1.9 * (fbm(wx / 180, wz / 180, seed + 5, 4) - 0.38)));
+      mass = Math.max(mass, smooth((ringE(x, z) - 0.9) / 0.14)); // the outer rim stays high everywhere, so no saddle shows the end of the world
       h += m * (80 * mass + (fbm(wx / 60, wz / 60, seed + 13, 3) - 0.5) * 18 * m);
     }
     const dl = Math.hypot(x - LAKE.x, z - LAKE.z) + (noise2(x / 45, z / 45, seed + 7) - 0.5) * 50;
