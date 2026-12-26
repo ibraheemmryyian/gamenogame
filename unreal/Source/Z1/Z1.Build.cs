@@ -16,7 +16,7 @@ public class Z1 : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore",
 			"Json", "WebSockets", "ProceduralMeshComponent",
-			"UMG", "Slate", "SlateCore", "AudioMixer", "ImageWrapper"
+			"UMG", "Slate", "SlateCore", "AudioMixer", "ImageWrapper", "HTTP"
 		});
 	}
 }
