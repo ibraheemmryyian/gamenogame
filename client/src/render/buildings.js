@@ -13,6 +13,7 @@ const T2 = WALL_T / 2, isWin = k => k === EDGE.WINDOW || k === EDGE.WINDOW_BROKE
 const solidish = k => k !== EDGE.OPEN && k !== EDGE.RAIL;
 const CEIL = FLOOR_H - .25, GONE = new THREE.Matrix4().makeScale(0, 0, 0), ROT = new THREE.Matrix4(), FLIP = new THREE.Vector3(-1, 1, 1);
 const INT_MAX = 46, DET_MAX = 135;
+const TALL = 6, CHUNK = 4; // a building taller than TALL storeys loads its interior CHUNK storeys at a time, only around the camera's storey
 
 const ROOM = { // wall [layer,tint], dado tint, floor [layer,tint], grime
   ward: [[L.plaster, 0xd3d8cf], 0x8fa79a, [L.tiles, 0xc9cdc6], 120], icu: [[L.plaster, 0xcfd6d6], 0x86a0a6, [L.tiles, 0xc4cbcb], 110], pharmacy: [[L.plaster, 0xd9d9d0], 0x9fb1a4, [L.tiles, 0xd0d0c8], 100],
@@ -29,7 +30,7 @@ export class Buildings {
     this.signMat = patch(new THREE.MeshStandardMaterial({ map: this.signTex, roughness: .55, metalness: .1 }), { key: 'sign', wet: true });
     this._parts();
     this.b = world.buildings.map(b => {
-      const o = { b, x: b.x + b.w / 2 - HALF, z: b.z + b.d / 2 - HALF, r: Math.hypot(b.w, b.d) / 2, g: Object.assign(new THREE.Group(), { matrixAutoUpdate: false }), far: null, det: null, dark: null, signs: null, floors: new Array(b.floors).fill(null), open: false, agit: 0, agitT: 0, st: STYLES[b.type] || STYLES.office, rooms: null, shake: [0, 0, 0] };
+      const o = { b, x: b.x + b.w / 2 - HALF, z: b.z + b.d / 2 - HALF, r: Math.hypot(b.w, b.d) / 2, g: Object.assign(new THREE.Group(), { matrixAutoUpdate: false }), far: null, det: null, dark: null, signs: null, floors: new Array(b.floors).fill(null), loaded: 0, open: false, agit: 0, agitT: 0, st: STYLES[b.type] || STYLES.office, rooms: null, shake: [0, 0, 0] };
       o.box = new THREE.Box3(new THREE.Vector3(b.x - HALF, b.baseY - 1, b.z - HALF), new THREE.Vector3(b.x + b.w - HALF, b.topY + 6, b.z + b.d - HALF)); this.group.add(o.g);
       o.far = new THREE.Mesh(this._shell(o, true).build(), surfMat); o.far.receiveShadow = true; o.g.add(o.far); o.sh = new THREE.Mesh(o.far.geometry, surfMat); o.sh.castShadow = true; o.sh.layers.set(SUN_ONLY); o.g.add(o.sh); return o;
     });
@@ -88,8 +89,10 @@ export class Buildings {
           if (w) g.quad(a, bot, T2, c, bot, T2, c, bot, R0, a, bot, R0);
           g.mat(st.frame[0], st.frame[1], 70); const fw = .045, z0 = -.035, z1 = .035;
           if (w) {
-            g.bbox(a, bot, z0, a + fw, top, z1, .006); g.bbox(c - fw, bot, z0, c, top, z1, .006); g.bbox(a + fw, bot, z0, c - fw, bot + fw, z1, .006); g.bbox(a + fw, top - fw, z0, c - fw, top, z1, .006);
-            for (let i = s + 1; i < e; i++) g.bbox(i - .03, bot + fw, z0, i + .03, top - fw, z1, .006);
+            // above the second storey of a tall building nobody gets close to the frames: flat strips instead of bevelled bars keep a tower's shell small
+            const fb = b.floors > TALL && f >= 2 ? (x0, y0, _, x1, y1, zf) => g.quad(x0, y0, zf, x1, y0, zf, x1, y1, zf, x0, y1, zf) : (...p) => g.bbox(...p, .006);
+            fb(a, bot, z0, a + fw, top, z1); fb(c - fw, bot, z0, c, top, z1); fb(a + fw, bot, z0, c - fw, bot + fw, z1); fb(a + fw, top - fw, z0, c - fw, top, z1);
+            for (let i = s + 1; i < e; i++) fb(i - .03, bot + fw, z0, i + .03, top - fw, z1);
             if (st.transom) { const ty = bot + (top - bot) * st.transom; for (let i = s; i < e; i++) g.bbox(Math.max(a, i) + .03, ty - .016, z0 * .7, Math.min(c, i + 1) - .03, ty + .016, z1 * .7, .005); }
             if (st.grid) for (let i = s; i < e; i++) g.bbox(i + .485, bot + fw, z0 * .6, i + .515, top - fw, z1 * .6, .005);
             g.mat(st.sill[0], st.sill[1], 120); g.bbox(a - .07, bot - .075, T2 - .06, c + .07, bot + .012, T2 + st.sillOut, .012);
@@ -120,10 +123,25 @@ export class Buildings {
   }
   // shallow fake rooms behind the glass while the interior is not loaded
   _dark(o) {
-    const { b } = o, g = new Geo(2048), r = new RNG(b.seed ^ 99);
-    for (let q = 0; q < 4; q++) { const S = this.side(b, q); g.frame(S.m); for (let f = 0; f < b.floors; f++) for (let s = 0; s < S.len; s++) { const k = S.kind(f, s); if (!isWin(k) && !isDoor(k)) continue; const y0 = f * FLOOR_H, y1 = y0 + FLOOR_H, z = -.55; g.mat(L.plaster, 0x1b1c1b, 0); g.quad(s, y0, z, s + 1, y0, z, s + 1, y1, z, s, y1, z); g.mat(L.plaster, 0x131413, 0); if (s === 0 || !isWin(S.kind(f, s - 1))) g.quad(s, y0, -T2, s, y0, z, s, y1, z, s, y1, -T2); if (s === S.len - 1 || !isWin(S.kind(f, s + 1))) g.quad(s + 1, y0, z, s + 1, y0, -T2, s + 1, y1, -T2, s + 1, y1, z); g.quad(s, y0 + SILL_H, -T2, s + 1, y0 + SILL_H, -T2, s + 1, y0 + SILL_H, z, s, y0 + SILL_H, z); g.quad(s, y0 + WIN_TOP, z, s + 1, y0 + WIN_TOP, z, s + 1, y0 + WIN_TOP, -T2, s, y0 + WIN_TOP, -T2);
+    const { b } = o, step = b.floors > TALL ? CHUNK : b.floors; o.darks = [];
+    for (let f0 = 0; f0 < b.floors; f0 += step) { // one mesh per chunk of storeys, so a chunk whose real rooms are loaded can hide its fake ones
+      const f1 = Math.min(b.floors, f0 + step), m = this._darkPart(o, f0, f1); if (m) { m.userData.f0 = f0; m.userData.f1 = f1; o.darks.push(m); }
+    }
+    o.dark = o.darks[0] || null;
+  }
+  _darkPart(o, f0, f1) {
+    const { b } = o, g = new Geo(2048), r = new RNG(b.seed ^ 99 ^ f0 * 131);
+    for (let q = 0; q < 4; q++) { const S = this.side(b, q); g.frame(S.m); for (let f = f0; f < f1; f++) for (let s = 0; s < S.len; s++) { const k = S.kind(f, s); if (!isWin(k) && !isDoor(k)) continue; const y0 = f * FLOOR_H, y1 = y0 + FLOOR_H, z = -.55;
+      if (b.floors > TALL && isWin(k)) { // a tall building's glass runs whole bays: one dark box per run of windows instead of one per pane
+        let e = s + 1; while (e < S.len && isWin(S.kind(f, e))) e++;
+        g.mat(L.plaster, 0x1b1c1b, 0); g.quad(s, y0, z, e, y0, z, e, y1, z, s, y1, z); g.mat(L.plaster, 0x131413, 0); g.quad(s, y0, -T2, s, y0, z, s, y1, z, s, y1, -T2); g.quad(e, y0, z, e, y0, -T2, e, y1, -T2, e, y1, z);
+        g.quad(s, y0 + SILL_H, -T2, e, y0 + SILL_H, -T2, e, y0 + SILL_H, z, s, y0 + SILL_H, z); g.quad(s, y0 + WIN_TOP, z, e, y0 + WIN_TOP, z, e, y0 + WIN_TOP, -T2, s, y0 + WIN_TOP, -T2);
+        for (let i = s; i < e; i++) if (r.chance(.3)) { const c = r.pick([0x8d877a, 0x7b7466, 0x99958a, 0x5f5a52]), d = r.range(.25, 1.35); g.mat(L.fabric, c, 60); g.quad(i, y0 + WIN_TOP - d, -.16, i + 1, y0 + WIN_TOP - d, -.16, i + 1, y0 + WIN_TOP, -.14, i, y0 + WIN_TOP, -.14); }
+        s = e - 1; continue;
+      }
+      g.mat(L.plaster, 0x1b1c1b, 0); g.quad(s, y0, z, s + 1, y0, z, s + 1, y1, z, s, y1, z); g.mat(L.plaster, 0x131413, 0); if (s === 0 || !isWin(S.kind(f, s - 1))) g.quad(s, y0, -T2, s, y0, z, s, y1, z, s, y1, -T2); if (s === S.len - 1 || !isWin(S.kind(f, s + 1))) g.quad(s + 1, y0, z, s + 1, y0, -T2, s + 1, y1, -T2, s + 1, y1, z); g.quad(s, y0 + SILL_H, -T2, s + 1, y0 + SILL_H, -T2, s + 1, y0 + SILL_H, z, s, y0 + SILL_H, z); g.quad(s, y0 + WIN_TOP, z, s + 1, y0 + WIN_TOP, z, s + 1, y0 + WIN_TOP, -T2, s, y0 + WIN_TOP, -T2);
       if (isWin(k) && r.chance(.3)) { const c = r.pick([0x8d877a, 0x7b7466, 0x99958a, 0x5f5a52]), d = r.range(.25, 1.35); g.mat(L.fabric, c, 60); g.quad(s, y0 + WIN_TOP - d, -.16, s + 1, y0 + WIN_TOP - d, -.16, s + 1, y0 + WIN_TOP, -.14, s, y0 + WIN_TOP, -.14); } } }
-    if (!g.n) return; o.dark = new THREE.Mesh(g.build(), this.mat); o.g.add(o.dark);
+    if (!g.n) return null; const m = new THREE.Mesh(g.build(), this.mat); o.g.add(m); return m;
   }
   /** every window owns a pane and a set of shards, every door leaf an instance; a change only edits those */
   openings(o) {
@@ -250,22 +268,30 @@ export class Buildings {
   _perp(E, x, z, q, dir, sX, sZ, at) {
     const d = dir * sX > 0 ? 1 : dir * sX < 0 ? 3 : dir * sZ > 0 ? 2 : 0, nx = x + DX[d], nz = z + DZ[d]; if (!at(nx, nz)) return true; if (solidish(E(x, z, d))) return true; if (!solidish(E(nx, nz, q))) return true; return false;
   }
-  _unload(o, f) { const F = o.floors[f]; if (!F) return; o.g.remove(F.mesh); F.mesh.geometry.dispose(); for (const i of F.items) this.props.remove(i); o.floors[f] = null; }
+  _unload(o, f) { const F = o.floors[f]; if (!F) return; o.g.remove(F.mesh); F.mesh.geometry.dispose(); for (const i of F.items) this.props.remove(i); o.floors[f] = null; o.loaded--; }
+  _chunkIn(o, f0, f1) { for (let f = f0; f < f1; f++) if (!o.floors[f]) return false; return true; }
+  /** storeys of a tall building worth having loaded: the camera's chunk, and the neighbouring chunk on the side the camera is nearer */
+  _tallWant(o, cf) {
+    const n = o.b.floors, c = Math.max(0, Math.min(n - 1, cf)), k = Math.floor(c / CHUNK), k2 = c % CHUNK < CHUNK / 2 ? k - 1 : k + 1, want = [];
+    for (const kk of [k, k2]) for (let f = kk * CHUNK; f < kk * CHUNK + CHUNK; f++) if (f >= 0 && f < n) want.push(f);
+    for (let f = 0; f < n; f++) if (o.floors[f] && Math.abs(Math.floor(f / CHUNK) - k) > 2) this._unload(o, f); // two chunks of slack, so stepping on a stair does not rebuild
+    return want.sort((a, b) => Math.abs(a - cf) - Math.abs(b - cf));
+  }
   update(cam, dt, time, budget = 1) {
     this.near = []; this.uRat.value = 1;
     for (const o of this.b) {
       const d = Math.max(0, o.box.distanceToPoint(cam)); o.d = d;
       if (!o.det && d < DET_MAX && (budget > 0 || d < 25)) { this._detail(o); budget--; }
       const det = !!o.det && d < DET_MAX + 15; o.far.visible = !det; for (const c of o.g.children) { c.matrixAutoUpdate = false; if (c !== o.far && c !== o.sh) c.layers.set(DETAIL); if (c !== o.far && c !== o.sh) c.visible = det && c.userData.any !== false; } if (o.det) o.det.castShadow = d < 48;
-      if (d < INT_MAX) this.near.push(o); else if (o.open && d > INT_MAX + 12) { o.floors.forEach((_, f) => this._unload(o, f)); o.open = false; }
-      if (o.dark) o.dark.visible = det && !o.open;
+      if (d < INT_MAX) this.near.push(o); else if (o.loaded > 0 && d > INT_MAX + 12) { o.floors.forEach((_, f) => this._unload(o, f)); o.open = false; }
+      if (o.darks) for (const m of o.darks) m.visible = det && !o.open && !this._chunkIn(o, m.userData.f0, m.userData.f1);
       // agitation: the whole facade trembles, panes rattle on their own
       if (o.agitT > time) { const k = o.agit * Math.min(1, (o.agitT - time) * 2), a = k * k * .02; o.g.position.set(Math.sin(time * 73) * a + Math.sin(time * 41) * a * .6, Math.sin(time * 97) * a * .35, Math.sin(time * 67 + 1) * a + Math.sin(time * 37) * a * .6); o.g.updateMatrix(); if (o.glass) this._rattle(o, k); } else if (o.agit) { o.agit = 0; o.g.position.set(0, 0, 0); o.g.updateMatrix(); if (o.glass) this._rattle(o, 0); }
     }
     this.near.sort((a, b) => a.d - b.d);
     for (const o of this.near) { if (!o.det) continue; const cf = Math.floor((cam.y - o.b.baseY) / FLOOR_H); let all = true;
-      const order = o.floors.map((_, f) => f).sort((a, b) => Math.abs(a - cf) - Math.abs(b - cf));
-      for (const f of order) if (!o.floors[f]) { if (budget > 0) { o.floors[f] = this._interior(o, f); budget--; } else all = false; } if (all) o.open = true;
+      const tall = o.b.floors > TALL, order = tall ? this._tallWant(o, cf) : o.floors.map((_, f) => f).sort((a, b) => Math.abs(a - cf) - Math.abs(b - cf));
+      for (const f of order) if (!o.floors[f]) { if (budget > 0) { o.floors[f] = this._interior(o, f); o.loaded++; budget--; } else all = false; } if (all && !tall) o.open = true;
     }
   }
   _rattle(o, k) { const a = o.glass.geometry.attributes.aRat; for (let i = 0; i < a.count; i++) a.array[i] = k * ((i * 7919 % 13) / 13 * .8 + .4); a.needsUpdate = true; }

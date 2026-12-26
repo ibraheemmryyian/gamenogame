@@ -39,7 +39,8 @@ export function populate(world, nav, rng, target = POP.total) {
   const plan = []; let fixed = 0, cityWant = 0;
   for (const b of world.buildings) {
     if (SAFE_SITES.includes(b.site) || forbidden(world, b.x + b.w / 2, b.z + b.d / 2)) continue;
-    const area = b.w * b.d * b.floors, raw = area * BTYPES[b.type].density; let want = raw, city = false;
+    // a tower counts as 8 storeys: its dead spread over every floor, and the low blocks and streets keep theirs
+    const area = b.w * b.d * Math.min(b.floors, 8), raw = area * BTYPES[b.type].density; let want = raw, city = false;
     if (b.type === 'house') want = Math.min(4, rng.int(0, Math.ceil(raw)));
     else if (b.site === 'city') city = true;
     else if (b.type === 'cabin' || b.type === 'barn') want = rng.chance(0.35) ? 1 : 0; // the rest of a camp's dead are outdoors, below
