@@ -58,7 +58,8 @@ export class AudioEngine {
     for (let ch = 0; ch < 2; ch++) { const a = b.getChannelData(ch), d = o.getChannelData(ch); for (let i = 0; i < d.length; i++) { const p = i * b.sampleRate / r, j = p | 0; d[i] = a[j] + ((a[j + 1] ?? 0) - a[j]) * (p - j); } }
     this.rev[k].node.buffer = o;
   }
-  pick(name) { const v = this.buf.get(name); return v?.length ? v[Math.random() * v.length | 0] : null; }
+  /** a variant, never the one this sound played last time: repeats are what make synthesised sound read as fake */
+  pick(name) { const v = this.buf.get(name); if (!v?.length) return null; const last = this.lastPick?.get(name); let i = Math.random() * v.length | 0; if (v.length > 1 && i === last) i = (i + 1 + (Math.random() * (v.length - 1) | 0)) % v.length; (this.lastPick ||= new Map()).set(name, i); return v[i] || v[0]; }
   listener(l) {
     Object.assign(this.l, l); if (!this.ctx) return; const L = this.ctx.listener, t = this.ctx.currentTime, cp = Math.cos(l.pitch), f = [Math.sin(l.yaw) * cp, Math.sin(l.pitch), Math.cos(l.yaw) * cp];
     if (L.positionX) { for (const [p, v] of [[L.positionX, l.x], [L.positionY, l.y], [L.positionZ, l.z], [L.forwardX, f[0]], [L.forwardY, f[1]], [L.forwardZ, f[2]]]) p.setTargetAtTime(v, t, .012); } else { L.setPosition(l.x, l.y, l.z); L.setOrientation(...f, 0, 1, 0); }
@@ -178,8 +179,21 @@ export class AudioEngine {
     const w = this.world; if (!w) return 'dirt'; if (w.flags[node] & NF.WATER) return 'water'; const b = w.bOf[node];
     if (b >= 0) return ['cabin', 'house', 'barn'].includes(w.buildings[b].type) ? 'wood' : 'concrete'; const s = w.surface[w.groundCell(x, z)]; return s === 1 || s === 2 ? 'asphalt' : s === 3 ? 'dirt' : s === 4 ? 'concrete' : 'grass';
   }
-  step(mv, node, x, z) { const g = [0, .09, .26, .5][mv] || .2; this.own(`step_${this.surface(node, x, z)}`, g, { rate: mv === 3 ? 1.04 : .96, pan: (this.foot = -(this.foot || .12)), send: this.indoor ? .3 : 0 }); }
+  step(mv, node, x, z) { const g = [0, .09, .26, .5][mv] || .2; this.own(`step_${this.surface(node, x, z)}`, g * (.9 + Math.random() * .2), { rate: (mv === 3 ? 1.04 : .96) * (.97 + Math.random() * .06), pan: (this.foot = -(this.foot || .12)), send: this.indoor ? .3 : 0 }); if (mv === 3 && (this.gearN = (this.gearN || 0) + 1) % 2 === 0) this.own('gear', .14, { pan: this.foot * .5, delay: .03 }); }
   stepAt(speed, node, x, y, z, bus = 'sfx') { const run = speed > 4; this.play(`step_${this.surface(node, x, z)}`, { x, y, z, node, r: run ? NOISE.run * 1.6 : speed > 2 ? NOISE.walk * 1.7 : 4, gain: run ? .7 : .45, travel: false, bus }); }
+  /** a bullet stopped by the world at x,y,z travelling along d: the surface decides the sound; hard ones sometimes sing off */
+  impact(x, y, z, d) {
+    if (!this.ctx || !this.world) return; const w = this.world, n = w.nodeAt(x - (d?.[0] || 0) * .05, z - (d?.[2] || 0) * .05, y), b = w.bOf[n]; let k;
+    if (b >= 0) k = ['cabin', 'house', 'barn'].includes(w.buildings[b].type) ? 'impact_wood' : 'impact_hard';
+    else if (y - w.heightAt(x, z) < .25) { const s = this.surface(n, x, z); k = s === 'asphalt' || s === 'concrete' ? 'impact_hard' : s === 'water' ? 'step_water' : 'impact_dirt'; }
+    else k = w.cars?.some(c => Math.abs(c.x - x) < 2.6 && Math.abs(c.z - z) < 2.6) ? 'impact_metal' : 'impact_wood'; // above open ground: a car, a tree or something built
+    this.play(k, { x, y, z, node: n, r: 34, gain: k === 'impact_metal' ? .6 : .75, priority: .3 });
+    if ((k === 'impact_hard' || k === 'impact_metal') && Math.random() < .22) this.play('ricochet', { x, y, z, node: n, r: 60, gain: .45, delay: .02 });
+  }
+  /** brass hitting the ground beside you; soft ground swallows most of it */
+  shell(item, node, x, y, z) { if (!this.ctx || item === 'bow' || !item) return; const s = this.surface(node, x, z), soft = s === 'grass' || s === 'dirt' || s === 'water', shot = item === 'shotgun'; this.play(shot ? 'shell_case' : 'brass', { x: x + .4, y: y + .05, z, node, r: 9, gain: soft ? .12 : .38, travel: false, delay: shot ? .5 : .32 + Math.random() * .12, sendMul: .3 }); }
+  /** your own swing: what it sounds like depends on the weight in your hands */
+  swing(def) { if (!this.ctx) return; const heavy = (def?.rate || .6) >= .9 || (def?.dmg || 0) >= 55, light = !def?.dmg || (def.reach || 1.4) < 1.8; this.own(heavy ? 'swing_heavy' : light ? 'swing_light' : 'swing_mid', heavy ? .5 : light ? .32 : .42, { rate: .94 + Math.random() * .12, send: this.indoor ? .15 : 0 }); }
   use(id) { const d = ITEMS[id]; this.own(d.kind === 'drink' ? 'drink' : d.kind === 'food' ? 'eat' : 'bandage', .5); }
   silence() { for (const L of this.loops.values()) L.src.stop(); this.loops.clear(); this.lastState.clear(); this.voiceT.clear(); }
 }

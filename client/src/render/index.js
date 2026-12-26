@@ -15,6 +15,7 @@ import { Scenery } from './scenery.js';
 import { Foliage } from './foliage.js';
 import { Structures } from './structures.js';
 import { FX } from './fx.js';
+import { ViewModel } from './viewmodel.js';
 
 export const QUALITY = {
   low: { shadow: 1024, shadowFar: 70, msaa: 0, ao: 5, aoScale: .4, tex: 512, lodScale: 1.6, zShadow: 22, corpses: 150, grass: .4, scale: .8, trees: .7, lights: 3, zTris: 8e5 },
@@ -35,7 +36,7 @@ export class GameRenderer {
     this.outdoor = new PropField(assets, { key: 'out', patchOpts: m => m.userData?.paint ? { key: 'paint' } : m.userData?.rock ? { key: 'rock', fragColor: '{ float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); vec3 mo = texture2D(uNoise, vWP.xz * 0.23 + vWP.y * 0.31).rgb; diffuseColor.rgb = mix(vec3(l) * vec3(1.75, 1.7, 1.6), diffuseColor.rgb, 0.16) * (0.72 + 0.56 * mo.g); }', fragRough: 'roughnessFactor = max(roughnessFactor, 0.7);' } : { key: 'plainv', vertexPos: '\n#ifdef USE_INSTANCING_COLOR\n vColor.rgb = vec3(1.0);\n#ifdef USE_COLOR\n vColor.rgb = color.rgb;\n#endif\n#endif\n' }, shadowDist: 38, minPx: .004, max: 380 }); this.scene.add(this.outdoor.group);
     this.fx = new FX(this); this.scenery = new Scenery(this); this.foliage = new Foliage(this); this.structs = new Structures(this);
     this.buildings = new Buildings(world, assets, this.arr, this.surf, this.sky, this.furn, q); this.scene.add(this.buildings.group);
-    this.horde = new Horde(world, assets, this.sky, this.ground, q); this.scene.add(this.horde.group); this.actors = new Actors(this);
+    this.horde = new Horde(world, assets, this.sky, this.ground, q); this.scene.add(this.horde.group); this.actors = new Actors(this); this.view = new ViewModel(this); this.viewState = null;
     this.post = new Post(r, q); U.uMsaa.value = q.msaa ? 1 : 0; this.local = null; this.time = 0; this._broken = new Set(); this.exposure = 1; this.frustum = new THREE.Frustum(); this._pv = new THREE.Matrix4(); this.fpsAvg = 16; this.view = { x: 0, y: 30, z: 0, sky: 1 }; this.freeCam = null;
     const s = canvas.getBoundingClientRect?.() || {}; this.resize(s.width || 1280, s.height || 720); this.last = null;
   }
@@ -58,6 +59,10 @@ export class GameRenderer {
   setActor(A) { this.actors.set(A); } removeActor(id) { this.actors.remove(id); }
   setCorpse(c) { if (this.actors.setCorpse(c)) this.fx.pool(this._chest(c, this.actors.clip('s_die'), c.yaw)); } removeCorpse(id) { this.actors.removeCorpse(id); } swing(id) { this.actors.swing(id); }
   setLocalPlayer(p) { this.local = p; }
+  /** first-person hands: state from main each frame, or null */
+  setView(s) { this.viewState = s; } viewHit(k) { this.view.hit(k); }
+  /** another person or NPC was struck at this point: their body flinches */
+  flinch(m) { this.actors.flinch?.(m); }
   edgeChanged(node, dir) {
     const w = this.world, k = w.edge(node, dir); this.buildings.edgeChanged(node, dir); let n = node, d = dir; if (w.bOf[n] < 0) { const m = w.neighbor(n, d); if (m < 0 || w.bOf[m] < 0) return; n = m; d = (d + 2) % 4; }
     const x = w.worldX(n) + DX[d] * .5, z = w.worldZ(n) + DZ[d] * .5, y = w.nodeY(n, x, z); if (k === EDGE.WINDOW_BROKEN && !this._broken.has(n * 4 + d)) { this._broken.add(n * 4 + d); this.fx.glass(x, y + 1.6, z, DX[d], DZ[d]); } else if (k === EDGE.DOOR_OPEN || k === EDGE.DOOR) this.sky.refresh(w.buildings[w.bOf[n]], w.floorOf(n));
@@ -94,7 +99,7 @@ export class GameRenderer {
   _skyAt(x, y, z) { const w = this.world, n = w.nodeAt(x, z, y); return w.bOf[n] >= 0 && y < w.buildings[w.bOf[n]].topY ? this.sky.at(n) : 1; }
   render(dt = .016) {
     const now = this._now(); if (this.last !== null) this.fpsAvg = lerp(this.fpsAvg, (now - this.last) * 1000, .06); this.last = now; dt = clamp(dt, 0, .1); this.time += dt; U.uTime.value = this.time; const r = this.r, c = this.camera; r.info.reset();
-    this._camera(dt); { const l = this.local; if (l && !l.firstPerson) U.uPlayer.value.set(l.x, l.y + (l.crouch ? .8 : 1.15) + this.ground.offset(l.x, l.z), l.z, 1); else U.uPlayer.value.w = 0; } c.updateMatrixWorld(); this._pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this._pv); const p = c.position, tan = Math.tan(c.fov * Math.PI / 360);
+    this._camera(dt); this.view.update(dt, this.viewState && { ...this.viewState, sky: this.actors.me?.sky ?? 1 }); { const l = this.local; if (l && !l.firstPerson) U.uPlayer.value.set(l.x, l.y + (l.crouch ? .8 : 1.15) + this.ground.offset(l.x, l.z), l.z, 1); else U.uPlayer.value.w = 0; } c.updateMatrixWorld(); this._pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this._pv); const p = c.position, tan = Math.tan(c.fov * Math.PI / 360);
     const first = !this._warm; this._warm = true; this.ground.update(p, first ? 1e9 : 2); this.buildings.update(p, dt, this.time, first ? 1e9 : 1);
     this.horde.update(dt, now, p, this.frustum); this.actors.update(dt, now, p, this.frustum); this.timber?.update(dt); this.foliage.update(dt, c, this.frustum, tan); this.structs.update(dt); this._burn(dt); this.fx.update(dt); this.furn.cull(p, this.frustum, tan); this.outdoor.cull(p, this.frustum, tan);
     // eyes adapt: interiors open up, but never to daylight

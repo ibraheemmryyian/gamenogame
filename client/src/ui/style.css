@@ -67,6 +67,10 @@ h1, h2, h3 { font-weight: 700; line-height: 1.05; font-family: var(--stencil); }
 .cross i:nth-child(1), .cross i:nth-child(2) { width: 2px; height: 9px; left: -1px; } .cross i:nth-child(3), .cross i:nth-child(4) { height: 2px; width: 9px; top: -1px; }
 .cross i:nth-child(1) { bottom: var(--g); } .cross i:nth-child(2) { top: var(--g); } .cross i:nth-child(3) { right: var(--g); } .cross i:nth-child(4) { left: var(--g); } .cross i:nth-child(5) { width: 3px; height: 3px; left: -1.5px; top: -1.5px; border-radius: 50%; }
 .cross.dot i:not(:nth-child(5)) { display: none; } .cross.aim { opacity: .95; }
+.hitmark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; pointer-events: none; } .hitmark i { position: absolute; width: 2px; height: 8px; left: -1px; top: -4px; background: var(--chalk); box-shadow: 0 0 3px rgba(0,0,0,.9); }
+.hitmark i:nth-child(1) { transform: rotate(45deg) translateY(-9px); } .hitmark i:nth-child(2) { transform: rotate(135deg) translateY(-9px); } .hitmark i:nth-child(3) { transform: rotate(225deg) translateY(-9px); } .hitmark i:nth-child(4) { transform: rotate(315deg) translateY(-9px); }
+.hitmark.on { animation: hitmark .28s ease-out; } .hitmark.head i { background: #f2d08a; } .hitmark.kill i { background: #d8402e; height: 11px; }
+@keyframes hitmark { 0% { opacity: 1; transform: scale(1.35); } 60% { opacity: .95; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
 .prompt { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); display: grid; justify-items: center; text-align: center; gap: .2em; opacity: 0; transition: opacity .12s; max-width: min(46vw, calc(var(--u) * 34)); } .prompt.on { opacity: 1; }
 .prompt .line { display: flex; align-items: center; gap: .55em; font-size: var(--t-l); font-weight: 600; text-align: left; } .prompt .what { overflow-wrap: anywhere; } .prompt .detail { color: var(--chalk-dim); } .prompt .steal { color: #f08a76; }
 .key { font: 600 var(--t-m)/1 var(--text); }
