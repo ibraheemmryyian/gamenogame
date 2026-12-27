@@ -1,5 +1,5 @@
 #include "Z1PlayerActors.h"
-#include "Components/SceneComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Coords.h"
@@ -8,12 +8,16 @@
 #include "Engine/World.h"
 #include "Net/Z1NetSubsystem.h"
 #include "Weapons/Z1HeldItemComponent.h"
+#include "Z1BodyComponent.h"
+#include "Rules/Z1PlayerItems.h"
+#include "Rules/Z1Rig.h"
 #include "Z1Constants.h"
 #include "Z1PlayerPawn.h"
 
 namespace
 {
 	constexpr double Z1RenderDelay = 0.12; // seconds behind the newest snapshot
+	constexpr double Z1Quarter = 0.8;      // metres in a quarter of a log (z1::timber::QL, the building folder's)
 }
 
 void AZ1PlayerActors::InitModule(UZ1GameSubsystem& Game)
@@ -21,30 +25,23 @@ void AZ1PlayerActors::InitModule(UZ1GameSubsystem& Game)
 	Game.Net()->OnActors.AddUObject(this, &AZ1PlayerActors::HandleActors);
 	Game.Net()->OnZombies.AddUObject(this, &AZ1PlayerActors::HandleZombies);
 	Game.OnMessage.AddUObject(this, &AZ1PlayerActors::HandleMessage);
+	CarriedLogs = Z1Art::Instances(this, Z1Art::Cylinder(), FLinearColor(0.10f, 0.055f, 0.025f));
 }
 
 FZ1PersonView AZ1PlayerActors::MakePerson(const z1::ActorRec& Rec)
 {
 	FZ1PersonView View;
-	View.Root = NewObject<USceneComponent>(this);
+	View.Root = NewObject<UZ1BodyComponent>(this);
 	View.Root->SetupAttachment(GetRootComponent());
 	View.Root->RegisterComponent();
 
 	const FLinearColor Coat = (Rec.Flags & z1::Af::HOSTILE) ? FLinearColor(0.2f, 0.03f, 0.02f)
 		: (Rec.Flags & z1::Af::NPC) ? FLinearColor(0.09f, 0.07f, 0.03f) : FLinearColor(0.03f, 0.07f, 0.14f);
-	UStaticMeshComponent* Torso = Z1Art::Part(this, Z1Art::Cylinder(), Coat);
-	Torso->AttachToComponent(View.Root, FAttachmentTransformRules::KeepRelativeTransform);
-	Torso->SetRelativeLocation(FVector(0, 0, 75));
-	Torso->SetRelativeScale3D(FVector(0.4, 0.5, 1.5));
-	UStaticMeshComponent* Head = Z1Art::Part(this, Z1Art::Sphere(), FLinearColor(0.33f, 0.18f, 0.12f));
-	Head->AttachToComponent(View.Root, FAttachmentTransformRules::KeepRelativeTransform);
-	Head->SetRelativeLocation(FVector(0, 0, 163));
-	Head->SetRelativeScale3D(FVector(0.24));
+	View.Root->Build(Coat);
 
 	View.Held = NewObject<UZ1HeldItemComponent>(this);
 	View.Held->SetupAttachment(View.Root);
 	View.Held->RegisterComponent();
-	View.Held->SetRelativeLocation(FVector(30, 22, 120));
 	return View;
 }
 
@@ -63,6 +60,7 @@ void AZ1PlayerActors::RemovePerson(int32 Id)
 		People.Remove(Id);
 	}
 	Samples.Remove(Id);
+	Motions.Remove(Id);
 }
 
 void AZ1PlayerActors::HandleActors(const z1::ActorSnapshot& Snapshot)
@@ -103,10 +101,150 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		People.GetKeys(All);
 		for (const int32 Key : All) RemovePerson(Key);
 		Zombies.Reset();
+		Loads.Reset();
 		bHaveOffset = false;
+	}
+	else if (Type == TEXT("timber")) HandleTimber(Message);
+	else if (Type == TEXT("swing") && Message->TryGetNumberField(TEXT("id"), Id))
+	{
+		// the server says a blow started: swing what they hold
+		const int32 Who = static_cast<int32>(Id);
+		const TArray<FSample>* Track = Samples.Find(Who);
+		const UZ1GameSubsystem* State = GameState();
+		if (!Track || Track->Num() == 0 || !State) return;
+		const FString Item = State->HeldItem(Track->Last().Rec.Held);
+		const z1::player::ItemDef* Def = Item.IsEmpty() ? nullptr : z1::player::FindItem(TCHAR_TO_UTF8(*Item));
+		Motions.FindOrAdd(Who).Gesture.Start(Def && Def->chop ? z1::player::GestureKind::Fell : z1::player::GestureKind::Strike,
+			Def && Def->rate > 0 ? FMath::Min(Def->rate, 1.0) : 0.6);
 	}
 	else if (Type == TEXT("actorGone") && Message->TryGetNumberField(TEXT("id"), Id)) RemovePerson(static_cast<int32>(Id));
 	else if (Type == TEXT("zdead") && Message->TryGetNumberField(TEXT("id"), Id)) Zombies.Remove(static_cast<int32>(Id));
+}
+
+// who carries what, and what they just did with it
+void AZ1PlayerActors::HandleTimber(const TSharedPtr<FJsonObject>& Message)
+{
+	using z1::player::GestureKind;
+	const TSharedPtr<FJsonObject>* Carry = nullptr;
+	if (Message->TryGetObjectField(TEXT("carry"), Carry))
+	{
+		for (const auto& Pair : (*Carry)->Values)
+		{
+			const int32 Who = FCString::Atoi(*FString(*Pair.Key));
+			TArray<FShouldered>& Load = Loads.FindOrAdd(Who);
+			Load.Reset();
+			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+			if (!Pair.Value.IsValid() || !Pair.Value->TryGetArray(List)) continue;
+			for (const TSharedPtr<FJsonValue>& Value : *List)
+			{
+				const TSharedPtr<FJsonObject> Wood = Value->AsObject();
+				if (!Wood.IsValid()) continue;
+				FString Kind;
+				double Quarters = 4;
+				Wood->TryGetStringField(TEXT("k"), Kind);
+				Wood->TryGetNumberField(TEXT("q"), Quarters);
+				Load.Add({ Kind == TEXT("plank"), static_cast<int32>(Quarters) });
+			}
+		}
+	}
+
+	double By = -1;
+	FString Why;
+	const UZ1GameSubsystem* State = GameState();
+	if (!State || !Message->TryGetNumberField(TEXT("by"), By) || !Message->TryGetStringField(TEXT("why"), Why)) return;
+	const int32 Who = static_cast<int32>(By);
+	if (Who == State->MyId || !People.Contains(Who)) return;
+	const GestureKind Kind = Why == TEXT("place") ? GestureKind::Lay : Why == TEXT("pick") ? GestureKind::Shoulder
+		: Why == TEXT("drop") ? GestureKind::Drop : Why == TEXT("throw") ? GestureKind::Throw : Why == TEXT("take") ? GestureKind::TakeBack : GestureKind::None;
+	if (Kind == GestureKind::None) return;
+	FMotion& Motion = Motions.FindOrAdd(Who);
+	Motion.Gesture.Start(Kind);
+	Motion.ToldAt = GetWorld()->GetTimeSeconds();
+}
+
+void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec& Rec, const FVector& GamePos, double Yaw, double DeltaSeconds)
+{
+	using z1::player::GestureKind;
+	const UZ1GameSubsystem* State = GameState();
+	FMotion& Motion = Motions.FindOrAdd(Id);
+	z1::player::GesturePlayer& Gesture = Motion.Gesture;
+
+	const double Moved = Motion.bHasPos ? FVector::Dist2D(FVector(GamePos.X, GamePos.Z, 0), FVector(Motion.LastPos.X, Motion.LastPos.Z, 0)) : 0.0;
+	Motion.LastPos = GamePos;
+	Motion.bHasPos = true;
+	if (DeltaSeconds > 0) Motion.Speed += (FMath::Min(Moved / DeltaSeconds, 7.0) - Motion.Speed) * z1::player::Ease(8, DeltaSeconds);
+	if (Moved < 2.0) Motion.Phase += Moved * z1::player::Pi / 0.75; // half a cycle a step
+	Motion.Crouch += (((Rec.Flags & z1::Af::CROUCH) ? 1.0 : 0.0) - Motion.Crouch) * z1::player::Ease(10, DeltaSeconds);
+
+	const FString Item = State->HeldItem(Rec.Held);
+	const z1::player::ItemDef* Def = Item.IsEmpty() ? nullptr : z1::player::FindItem(TCHAR_TO_UTF8(*Item));
+	const bool bWorking = Rec.Anim == z1::Anim::WORK;
+	if (bWorking && !Gesture.Active())
+	{
+		// work goes on: hammer blows with a hammer out, otherwise something made by hand
+		if (Def && Def->build) Gesture.Start(GestureKind::Hammer, 0.5);
+		else if (Motion.Speed < 1.0) Gesture.Start(GestureKind::Craft);
+	}
+	else if (!bWorking && Gesture.Kind() == GestureKind::Craft) Gesture.Stop();
+	if (Rec.Anim == z1::Anim::USE && Motion.LastAnim != z1::Anim::USE && !Gesture.Active() && GetWorld()->GetTimeSeconds() - Motion.ToldAt > 0.6)
+	{
+		const bool bConsume = Def && (Def->Is("food") || Def->Is("drink") || Def->Is("med"));
+		Gesture.Start(bConsume ? GestureKind::Eat : GestureKind::MarkOut);
+	}
+	Motion.LastAnim = Rec.Anim;
+
+	std::vector<z1::player::GestureEvent> Unheard; // the server sends their sounds
+	Gesture.Update(DeltaSeconds, Unheard);
+	const z1::player::GesturePose Pose = Gesture.Pose();
+	const TArray<FShouldered>* Load = Loads.Find(Id);
+
+	z1::player::RigInput In;
+	In.speed = Motion.Speed;
+	In.phase = Motion.Phase;
+	In.crouch = Motion.Crouch;
+	In.pitch = Rec.Pitch;
+	In.kind = z1::player::PoseKindOf(Def);
+	In.aim = (Rec.Flags & z1::Af::AIMING) || Rec.Anim == z1::Anim::AIM || Rec.Anim == z1::Anim::FIRE;
+	In.carrying = Load && Load->Num() > 0;
+	In.down = Rec.Anim == z1::Anim::DOWN || Rec.Anim == z1::Anim::DEAD;
+	if (Gesture.Active())
+	{
+		In.gesture = &Pose;
+		In.weight = Gesture.Weight();
+		In.gestureLeft = Gesture.Def().useLeft;
+		In.leftOnTool = Gesture.Def().leftOnTool;
+	}
+	const z1::player::Rig Rig = z1::player::BuildRig(In);
+	View.Root->Pose(Rig);
+
+	if (View.Held)
+	{
+		FString Shown = In.carrying ? FString() : Item;
+		if (Gesture.Active() && Gesture.Weight() > 0.3)
+		{
+			const z1::player::GestureDef& Now = Gesture.Def();
+			if (Now.hideItem) Shown.Reset();
+			else if (Now.tool && Item.IsEmpty()) Shown = UTF8_TO_TCHAR(Now.tool);
+		}
+		View.Held->SetItem(Shown);
+		View.Held->SetRelativeLocationAndRotation(UZ1BodyComponent::Local(Rig.handR), UZ1BodyComponent::ItemRotation(Rig.tool));
+	}
+
+	if (In.carrying)
+	{
+		const double S = FMath::Sin(Yaw), C = FMath::Cos(Yaw);
+		const double Low = Pose.carry * Gesture.Weight();
+		for (int32 I = 0; I < Load->Num(); I++)
+		{
+			const FShouldered& Timber = (*Load)[I];
+			const double Half = Timber.Quarters * Z1Quarter / 2;
+			const double Y = GamePos.Y + 1.55 - Motion.Crouch * 0.45 - Low + I * (Timber.bPlank ? 0.07 : 0.33);
+			const double X = GamePos.X - C * 0.3, Z = GamePos.Z + S * 0.3;
+			const FVector A = Z1Coords::ToUE(X - S * Half, Y, Z - C * Half), B = Z1Coords::ToUE(X + S * Half, Y, Z + C * Half);
+			const double Thick = Timber.bPlank ? 0.08 : 0.3;
+			if (CarriedLogs) CarriedLogs->AddInstance(FTransform(FRotationMatrix::MakeFromZ(B - A).ToQuat(), (A + B) * 0.5, FVector(Thick, Thick, Half * 2)), true);
+		}
+	}
 }
 
 void AZ1PlayerActors::CollectBodies(std::vector<z1::player::Target>& Out) const
@@ -143,6 +281,7 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 	}
 
 	const double At = GetWorld()->GetTimeSeconds() + Offset - Z1RenderDelay;
+	if (CarriedLogs) CarriedLogs->ClearInstances();
 	for (auto& Pair : People)
 	{
 		const TArray<FSample>* Track = Samples.Find(Pair.Key);
@@ -155,8 +294,6 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 		const double X = FMath::Lerp<double>(A.Rec.X, B.Rec.X, K), Y = FMath::Lerp<double>(A.Rec.Y, B.Rec.Y, K), Z = FMath::Lerp<double>(A.Rec.Z, B.Rec.Z, K);
 		const double Yaw = A.Rec.Yaw + FMath::FindDeltaAngleRadians(static_cast<double>(A.Rec.Yaw), static_cast<double>(B.Rec.Yaw)) * K;
 		Pair.Value.Root->SetWorldLocationAndRotation(Z1Coords::ToUE(X, Y, Z), FRotator(0.0, Z1Coords::YawToUE(Yaw), 0.0));
-		const bool bLow = (B.Rec.Flags & z1::Af::CROUCH) || B.Rec.Anim == z1::Anim::DOWN;
-		Pair.Value.Root->SetRelativeScale3D(FVector(1.0, 1.0, bLow ? 0.72 : 1.0));
-		if (Pair.Value.Held) Pair.Value.Held->SetItem(State->HeldItem(B.Rec.Held));
+		Animate(Pair.Key, Pair.Value, B.Rec, FVector(X, Y, Z), Yaw, DeltaSeconds);
 	}
 }

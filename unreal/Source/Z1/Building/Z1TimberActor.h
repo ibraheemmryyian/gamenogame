@@ -45,6 +45,10 @@ private:
 	void UpdateGhost();
 	void Redraw();
 	void DrawGhost();
+	void DrawCarried();
+	/** the wood that is on its way somewhere: drawn each frame until it arrives */
+	void DrawMoving();
+	void Animate(const TSharedPtr<FJsonObject>& Message);
 	bool Aim(FZ1Aim& Out) const;
 	bool EnemyNear(const FZ1Aim& A) const;
 	int32 HeldSlot() const;
@@ -83,6 +87,18 @@ private:
 	TArray<int32> ConsumeWhileCarrying;
 	TArray<int32> ConsumeForAim;
 
+	/** one piece or loose log moving from where it came from to where the server says it is (game space) */
+	struct FMoving
+	{
+		double Start = 0, Seconds = 0.3;
+		FVector FromA = FVector::ZeroVector, FromB = FVector::ZeroVector;
+		double Arc = 0;              // metres of lift half way
+		bool bHidden = false;        // not there yet: its tree is still falling
+		bool bThrown = false;        // on the server's arc: Origin and Velocity
+		FVector Origin = FVector::ZeroVector, Velocity = FVector::ZeroVector;
+	};
+	TMap<int32, FMoving> MovingPieces, MovingLoose;
+
 	struct FDead { FVector At; uint8 State; };
 	TMap<int32, FDead> Dead;
 
@@ -91,6 +107,8 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Doors;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Spikes;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Carried;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingLogs;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingPlanks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> GhostGood;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> GhostBad;
 };

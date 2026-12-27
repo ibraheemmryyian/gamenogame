@@ -9,6 +9,7 @@
 #include "Core/Rules/Z1Protocol.h"
 #include "Rules/Z1Mixer.h"
 #include <string>
+#include <utility>
 #include <vector>
 #include "Z1AudioModule.generated.h"
 
@@ -73,6 +74,8 @@ private:
 	UPROPERTY() TObjectPtr<USoundAttenuation> Spatial;
 	UPROPERTY() TArray<FZ1Voice> Voices;
 	TMap<int32, uint8> Lunging;
+	// your own blows, held until the tool gets there: (world seconds, sound)
+	std::vector<std::pair<double, z1::audio::ServerSound>> Later;
 	double VolumeTimer = 0;
 	float Master = 0.8f, Music = 0.8f, Effects = 1.f, Ambience = 1.f, Interface = 0.5f;
 	bool bMuteUnfocused = true;

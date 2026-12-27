@@ -4,6 +4,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Core/Z1PlayerPawnBase.h"
+#include "Rules/Z1Gesture.h"
 #include "Rules/Z1Play.h"
 #include "Rules/Z1ViewPose.h"
 #include "Z1PlayerPawn.generated.h"
@@ -13,6 +14,7 @@ class UCameraComponent;
 class UInputComponent;
 class USceneComponent;
 class UStaticMeshComponent;
+class UZ1BodyComponent;
 class UZ1GameSubsystem;
 class UZ1HeldItemComponent;
 class FJsonObject;
@@ -40,6 +42,10 @@ public:
 	virtual void SetCarried(double Slow, bool bHandsBusy) override;
 	virtual int32 GetAmmo() const override;
 	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const override;
+	virtual bool GetCarryFrame(FTransform& Out) const override;
+
+	/** something heavy came down nearby */
+	void ShakeCamera(double Strength) { Gesture.Shake(Strength); }
 
 	/** filled by AZ1PlayerActors: the people and zombies a shot or a blow can land on, in game space */
 	TFunction<void(std::vector<z1::player::Target>&)> BodiesProvider;
@@ -50,9 +56,7 @@ public:
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Z1") TObjectPtr<UCameraComponent> Camera;
 	/** the placeholder third-person body */
-	UPROPERTY() TObjectPtr<USceneComponent> Body;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Torso;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Head;
+	UPROPERTY() TObjectPtr<UZ1BodyComponent> Body;
 	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> BodyItem;
 	/** first person: hands drawn from the camera, at half size and half distance so walls never cut through them */
 	UPROPERTY() TObjectPtr<USceneComponent> Hands;
@@ -72,6 +76,16 @@ private:
 	float MoveForward = 0.f;
 	float MoveRight = 0.f;
 
+	// the work animations (Rules/Z1Gesture.h), started by what we send the server
+	z1::player::GesturePlayer Gesture;
+	double GestureStartedAt = -9;    // world seconds
+	double CraftUntil = 0;           // world seconds: the longest the recipe can take
+	FString CraftSound;              // what each knock of this recipe sounds like, or empty
+	double CrouchSmooth = 0;
+	double CarryYaw = 0;             // the load swings round a moment after you do
+	double CameraFeel = 1;           // the head_bob setting, 0 turns the camera motion off
+	double CameraFeelRead = -9;
+
 	UZ1GameSubsystem* Game() const;
 	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
 	z1::player::YouMsg ReadYou(const FJsonObject& You) const;
@@ -81,6 +95,13 @@ private:
 	void Draw(double DeltaSeconds);
 	void DrawHands(double DeltaSeconds, const FString& Item);
 	void Drain();
+	void HandleSent(const FString& Type, const TSharedPtr<FJsonObject>& Message);
+	void StartGesture(z1::player::GestureKind Kind, double Seconds = 0);
+	void UpdateGesture(double DeltaSeconds);
+	/** the body, the hands and the camera's share of the current gesture */
+	void DrawBody(const FString& Item);
+	/** what the hand shows while a gesture has it: the tool for the job, nothing, or your own item */
+	FString GestureItem(const FString& Item) const;
 	void Sound(const TCHAR* Name, const FVector& GamePos);
 	static void Reach(UStaticMeshComponent* Arm, const FVector& From, const FVector& To);
 
