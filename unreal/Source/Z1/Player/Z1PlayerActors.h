@@ -2,6 +2,7 @@
 // Also hands the pawn every body its shots and blows can land on, people and zombies alike.
 #pragma once
 #include "CoreMinimal.h"
+#include "Art/Z1CharacterArt.h"
 #include "Core/Z1ModuleActor.h"
 #include "Z1Protocol.h"
 #include "Rules/Z1Aim.h"
@@ -16,6 +17,8 @@ struct FZ1PersonView
 	GENERATED_BODY()
 	UPROPERTY() TObjectPtr<USceneComponent> Root;
 	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> Held;
+	UPROPERTY() FZ1CharacterBody Body;  // the imported survivor, in place of the placeholder shapes
+	float Phase = 0.f;
 };
 
 UCLASS()
@@ -32,6 +35,7 @@ private:
 	struct FSample { double Time; z1::ActorRec Rec; };
 
 	UPROPERTY() TMap<int32, FZ1PersonView> People;
+	UPROPERTY() TArray<FZ1CharacterArt> SurvivorArt;
 	TMap<int32, TArray<FSample>> Samples;           // by actor id, oldest first
 	TMap<int32, z1::ZombieRec> Zombies;
 	double Offset = 0;                              // server time minus ours

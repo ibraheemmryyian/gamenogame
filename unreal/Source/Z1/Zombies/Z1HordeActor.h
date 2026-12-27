@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Art/Z1CharacterArt.h"
 #include "Core/Z1ModuleActor.h"
 #include "Rules/Z1Horde.h"
 #include <vector>
@@ -48,6 +49,8 @@ private:
 	void Add(const z1::HordeInstance& I, FBatch& Body, FBatch& Head) const;
 	static void Flush(UInstancedStaticMeshComponent* Component, FBatch& Batch);
 	void TickDemo(double Now, const FVector& Camera, const FVector& Forward);
+	// the nearest bodies as real animated zombies, when art is imported; takes them out of Near
+	void DressNearest(float DeltaSeconds, const FVector& Eye, TSet<int32>& Dressed);
 
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> NearBodies;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> NearHeads;
@@ -56,6 +59,14 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CrowdBodies;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CrowdHeads;
 
+	static constexpr int32 MaxDressed = 48;
+	static constexpr float DressedDistance = 60.f;  // metres
+
+	struct FWorn { int32 Slot = INDEX_NONE; float Phase = 0.f; FVector2f Last = FVector2f::ZeroVector; };
+
+	UPROPERTY() TArray<FZ1CharacterArt> ZombieArt;
+	UPROPERTY() TArray<FZ1CharacterBody> Bodies;  // a pool, reused as zombies come and go
+	TMap<int32, FWorn> Worn;                      // by zombie id
 	z1::HordeSim Sim;
 	std::vector<z1::HordeInstance> Instances, Crowd;
 	double CrowdTimer = 0;
