@@ -75,9 +75,9 @@ void AZ1SkyModule::InitModule(UZ1GameSubsystem& Game)
 	Post->SetupAttachment(RootComponent);
 	Post->RegisterComponent();
 
-	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/MPC_Z1_Weather")))
+	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/V3/MPC_Z1_Weather")))
 	{
-		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/MPC_Z1_Weather.MPC_Z1_Weather"));
+		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/V3/MPC_Z1_Weather.MPC_Z1_Weather"));
 	}
 
 	// the engine's cloud material: our own blacked out the view
@@ -240,9 +240,9 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 	S.bOverride_ColorGainShadows = true;
 	S.ColorGainShadows = FVector4(0.95, 1.0, 1.05, 1.0);
 	S.bOverride_VignetteIntensity = true;
-	S.VignetteIntensity = 0.45f;
+	S.VignetteIntensity = 0.25f;
 	S.bOverride_FilmGrainIntensity = true;
-	S.FilmGrainIntensity = 0.1f + 0.15f * static_cast<float>(Now.Night);
+	S.FilmGrainIntensity = 0.08f * static_cast<float>(Now.Night);
 	S.bOverride_BloomIntensity = true;
 	S.BloomIntensity = 0.55f;
 	S.bOverride_MotionBlurAmount = true;
