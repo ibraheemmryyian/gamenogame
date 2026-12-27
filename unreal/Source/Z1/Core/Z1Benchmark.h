@@ -36,4 +36,5 @@ private:
 	float SavedMaxFps = 0.0f;
 	bool bRunning = false;
 	bool bQuitAfter = false;
+	bool bPending = false;
 };

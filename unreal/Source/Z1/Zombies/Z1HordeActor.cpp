@@ -1,4 +1,5 @@
 #include "Zombies/Z1HordeActor.h"
+#include "Art/Rules/Z1ArtClips.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Shapes.h"
 #include "Core/Z1Coords.h"
@@ -10,6 +11,7 @@
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -50,6 +52,8 @@ void AZ1HordeActor::InitModule(UZ1GameSubsystem& Game)
 	FarHeads = MakeBatch(Z1Art::Sphere(), Skin, false);
 	CrowdBodies = MakeBatch(Z1Shapes::Person(z1::models::Figure::Whole), Cloth, false);
 	CrowdHeads = MakeBatch(Z1Art::Sphere(), Skin, false);
+
+	Z1Characters::Load(TEXT("Zombies"), TEXT("zombie_"), 10, ZombieArt);
 
 	Game.Net()->OnZombies.AddUObject(this, &AZ1HordeActor::HandleZombies);
 	Game.Net()->OnSwarm.AddUObject(this, &AZ1HordeActor::HandleSwarm);
@@ -169,9 +173,13 @@ void AZ1HordeActor::Tick(float DeltaSeconds)
 	Sim.Step(DeltaSeconds, Now, Cx, Cy, Cz, Instances);
 	Sim.TakeLunges();   // the sound folder hears lunges from the snapshots itself
 
+	TSet<int32> Dressed;
+	DressNearest(DeltaSeconds, Eye, Dressed);
+
 	FBatch NearBody, NearHead, FarBody, FarHead;
 	for (const z1::HordeInstance& I : Instances)
 	{
+		if (Dressed.Contains(I.Id)) continue;
 		if (I.CastShadow) Add(I, NearBody, NearHead);
 		else Add(I, FarBody, FarHead);
 	}
@@ -194,6 +202,75 @@ void AZ1HordeActor::Tick(float DeltaSeconds)
 		for (const z1::HordeInstance& I : Crowd) Add(I, Body, Head);
 		Flush(CrowdBodies, Body);
 		Flush(CrowdHeads, Head);
+	}
+}
+
+void AZ1HordeActor::DressNearest(float DeltaSeconds, const FVector& Eye, TSet<int32>& Dressed)
+{
+	if (ZombieArt.Num() == 0) return;
+	TArray<TPair<float, const z1::HordeInstance*>> Near;
+	for (const z1::HordeInstance& I : Instances)
+	{
+		const float Squared = FMath::Square(I.X - static_cast<float>(Eye.X)) + FMath::Square(I.Z - static_cast<float>(Eye.Z));
+		if (Squared < FMath::Square(DressedDistance)) Near.Emplace(Squared, &I);
+	}
+	Near.Sort([](const TPair<float, const z1::HordeInstance*>& A, const TPair<float, const z1::HordeInstance*>& B) { return A.Key < B.Key; });
+	if (Near.Num() > MaxDressed) Near.SetNum(MaxDressed);
+	for (const TPair<float, const z1::HordeInstance*>& Pair : Near) Dressed.Add(Pair.Value->Id);
+
+	// free the bodies of zombies that left, so that newcomers can wear them
+	TArray<bool> Used;
+	Used.Init(false, Bodies.Num());
+	for (auto It = Worn.CreateIterator(); It; ++It)
+	{
+		if (!Dressed.Contains(It->Key)) It.RemoveCurrent();
+		else if (Used.IsValidIndex(It->Value.Slot)) Used[It->Value.Slot] = true;
+	}
+
+	for (const TPair<float, const z1::HordeInstance*>& Pair : Near)
+	{
+		const z1::HordeInstance& I = *Pair.Value;
+		FWorn& W = Worn.FindOrAdd(I.Id);
+		if (W.Slot == INDEX_NONE)
+		{
+			W.Slot = Used.Find(false);
+			if (W.Slot == INDEX_NONE) { W.Slot = Bodies.AddDefaulted(); Used.Add(false); }
+			Used[W.Slot] = true;
+			W.Phase = I.Seed;
+			W.Last = FVector2f(I.X, I.Z);
+		}
+		FZ1CharacterBody& Body = Bodies[W.Slot];
+		const int32 Look = FMath::Abs(I.Variant) % ZombieArt.Num();
+		Z1Characters::Wear(this, Body, ZombieArt, Look);
+
+		const z1::art::ZombiePlay Play = z1::art::PlayFor(I.Clip);
+		float Fraction = I.ClipFraction;
+		if (Play.CycleMetres > 0.f)
+		{
+			const float Metres = FVector2f::Distance(W.Last, FVector2f(I.X, I.Z));
+			W.Phase = z1::art::AdvanceGait(W.Phase, Metres, Play.CycleMetres * I.Scale, DeltaSeconds);
+			Fraction = W.Phase;
+		}
+		else if (Play.Timed)
+		{
+			const float Seconds = Z1Characters::Length(ZombieArt, Look, Play.Clip);
+			if (Seconds > 0.f) W.Phase = FMath::Frac(W.Phase + DeltaSeconds / Seconds);
+			Fraction = W.Phase;
+		}
+		W.Last = FVector2f(I.X, I.Z);
+		Z1Characters::Pose(Body, ZombieArt, Play.Clip, Fraction);
+
+		USkeletalMeshComponent* Component = Body.Component;
+		Component->SetWorldLocationAndRotation(Z1Coords::ToUE(I.X, I.Y, I.Z),
+			FRotator(0.0, Z1Coords::YawToUE(I.Yaw) + Z1Characters::MeshYaw(), 0.0));
+		Component->SetWorldScale3D(FVector(I.Scale));
+		Component->SetCastShadow(I.CastShadow);
+		Component->SetVisibility(true);
+	}
+
+	for (int32 Slot = 0; Slot < Bodies.Num(); ++Slot)
+	{
+		if (!Used[Slot] && Bodies[Slot].Component) Bodies[Slot].Component->SetVisibility(false);
 	}
 }
 

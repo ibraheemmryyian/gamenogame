@@ -244,6 +244,18 @@ Goal NextGoal(const Catalog& C, const Record& R, int Max)
 	return Out;
 }
 
+bool AtPlace(const Place& P, double X, double Y, double Z)
+{
+	return std::fabs(X - P.X) <= P.W / 2 && std::fabs(Z - P.Z) <= P.D / 2 && std::fabs(Y - P.Y) < 1.8;
+}
+
+std::string Countdown(double Seconds)
+{
+	const int S = static_cast<int>(std::ceil(std::max(0.0, Seconds)));
+	const int Rest = S % 60;
+	return std::to_string(S / 60) + (Rest < 10 ? ":0" : ":") + std::to_string(Rest);
+}
+
 void Offer(Pile& P, int Index, int Count)
 {
 	const auto It = P.find(Index);

@@ -386,6 +386,17 @@ TSharedRef<SWidget> AZ1BookModule::BuildRoad()
 	const int32 Rank = z1::book::RankOf(Catalog, Record.Done);
 	const int32 Count = static_cast<int32>(Catalog.Stages.size());
 	TSharedRef<SScrollBox> Left = SNew(SScrollBox);
+	if (Story.N > 0)
+	{
+		Left->AddSlot()[ Label(Story.bDone ? FString(TEXT("Last Signal: told")) : FString::Printf(TEXT("Last Signal, chapter %d of %d"), Story.N, Story.Of), 12, Tape()) ];
+		Left->AddSlot()[ Label(Story.Title, 18, Chalk(), true) ];
+		Left->AddSlot()[ Label(Story.Brief, 11, Dim()) ];
+		for (const FStoryGoal& G : Story.Goals)
+		{
+			Left->AddSlot()[ Label(G.Goal > 1 ? FString::Printf(TEXT("%s  %d of %d"), *G.Text, G.Have, G.Goal) : G.Text, 11, Chalk()) ];
+		}
+		Left->AddSlot().Padding(0, 14, 0, 0)[ Label(TEXT("Your road"), 12, Tape()) ];
+	}
 	if (Count > 0)
 	{
 		Left->AddSlot()[ Label(Str(Catalog.Stages[Rank].Rank), 18, Chalk(), true) ];
