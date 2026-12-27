@@ -73,7 +73,7 @@ export class Sim {
       default: log('horde', `unhandled event ${e}`);
     }
   }
-  edgeNoise(n, dir, kind, by = 0, echo = false) { const p = this.edgePos(n, dir); this.noise(p.x, p.y, p.z, kind, { node: n, by, echo }); } // echo: the horde made and already heard it
+  edgeNoise(n, dir, kind, by = 0, echo = false, scale = 1) { const p = this.edgePos(n, dir); this.noise(p.x, p.y, p.z, kind, { node: n, by, echo, scale }); } // echo: the horde made and already heard it
 
   // --- loop ------------------------------------------------------------------------------------
   tick(dt) {

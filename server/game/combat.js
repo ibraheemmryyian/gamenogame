@@ -116,7 +116,7 @@ export class Combat {
       const aimed = a.kind === 'player' ? Math.abs(pitch - Math.atan2(h.y[i] + (h.type[i] === ZT.CRAWLER ? .35 : 1.55) - eyeY(a), Math.max(.35, e.d))) < .24 : pitch > -.25 && sim.rng.chance(.3);
       const head = k === 0 && aimed, r = h.damage(i, stealth ? 1e4 : head ? dmg * 1.8 : dmg, { from: a.id, head: stealth || head, knock: W.knock ? 1 : 0, dirX: dx, dirZ: dz }); this._blood(h.x[i], h.y[i] + 1.3, h.z[i], dx, dz, stealth || head); if (r && r.killed) this.killedZombie(a, h.x[i], h.z[i]); if (k === 0) this._mark(a, { head: stealth || head, kill: !!r?.killed, melee: true });
     });
-    if (list.length && W !== FISTS) this.wear(a, it); if (!list.length && this._hitWorld(a, W, yaw)) { if (W !== FISTS) this.wear(a, it); return null; } sim.noise(a.x, a.y + 1, a.z, loud, { by: a.id, node: a.node, quiet: loud === 'sneak' }); return null;
+    if (list.length && W !== FISTS) this.wear(a, it); if (!list.length && this._hitWorld(a, W, yaw)) { if (W !== FISTS) this.wear(a, it); return null; } if (!W.silent) sim.noise(a.x, a.y + 1, a.z, loud, { by: a.id, node: a.node, quiet: loud === 'sneak' }); return null;
   }
   _hitWorld(a, W, yaw) {
     const w = this.sim.world, sx = Math.sin(yaw), sz = Math.cos(yaw), L = this.sim.loot; let node = a.node, cx = w.cellX(node), cz = w.cellZ(node);
