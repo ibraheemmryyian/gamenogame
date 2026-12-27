@@ -3,7 +3,7 @@ export const KEYS = {
   forward: ['KeyW', 'Move forward'], back: ['KeyS', 'Move back'], left: ['KeyA', 'Move left'], right: ['KeyD', 'Move right'],
   sprint: ['ShiftLeft', 'Sprint (hold)'], crouch: ['KeyC', 'Crouch and sneak'], jump: ['Space', 'Jump, or climb through a broken window'],
   interact: ['KeyE', 'Use, open, pick up, build (hold)'], reload: ['KeyR', 'Reload, or rotate a blueprint'], light: ['KeyF', 'Flashlight'],
-  mode: ['KeyV', 'Fire mode'], hands: ['KeyX', 'Empty hands'], shoulder: ['KeyQ', 'Swap shoulder'], view: ['KeyT', 'First person or over the shoulder'],
+  mode: ['KeyV', 'Fire mode'], ammo: ['KeyZ', 'Change ammunition'], hands: ['KeyX', 'Empty hands'], shoulder: ['KeyQ', 'Swap shoulder'], view: ['KeyT', 'First person or over the shoulder'],
   pack: ['Tab', 'Pack and crafting'], build: ['KeyB', 'Building plans'], map: ['KeyM', 'Map'], journal: ['KeyJ', 'Journal'], road: ['KeyK', 'Your road: rank, skills and what you know'],
   drop: ['KeyG', 'Put down what is on your shoulder, hold to throw it'],
   chat: ['Enter', 'Talk to other players'], demolish: ['Delete', 'Tear down what you are looking at'],

@@ -163,6 +163,19 @@ const shellCase = r => { const o = buf(.6); mix(o, modal(.3, [[720 + r() * 200, 
 /** webbing, straps and a canteen shifting when you run */
 const gear = r => { const o = cloth(r, .28, 2100, .7); mix(o, modal(.12, [[2600 + r() * 900, .02, .4], [4100, .012, .2]], r), .05 + r() * .1, .25); return finish(o, .45); };
 
+// ---- the arsenal: each gun's own report, and the clatter of working it
+/** a .22: a flat pop and a little snap, no chest at all */
+const rimfire = r => { const o = buf(.25); mix(o, env(filt(noise(.03, r), 'hp', 2600), .0001, .003), 0, 1.1); mix(o, env(filt(noise(.2, r), 'bp', 2400, .9), .0003, .016), 0, .9); mix(o, env(sweep(.08, 420, 180, .01), .0005, .012), 0, .5); mix(o, modal(.1, [[2600, .01, .4], [4100, .007, .25]], r), .03, .3); return finish(o, .8); };
+/** a nail gun: a pneumatic thunk, the air going out, the nail driving home */
+const nailgun = r => { const o = buf(.35); mix(o, env(sweep(.12, 300, 90, .015), .0008, .03), 0, 1.2); mix(o, env(filt(filt(noise(.25, r), 'hp', 1800), 'lp', 7000), .002, .05), .004, .55); mix(o, modal(.2, [[1700 + r() * 300, .02, .6], [3100, .012, .35], [700, .03, .4]], r), 0, .8); mix(o, click(r, [[0, 2400, .7]]), .05, .3); return finish(o, .8); };
+/** a crossbow: the string's thwack and the prod humming after it */
+const xbow = r => { const o = buf(.6); mix(o, env(filt(noise(.04, r), 'bp', 1400, 1.2), .0004, .006), 0, 1); mix(o, modal(.5, [[92, .09, 1], [184, .06, .55], [276, .04, .3], [610, .02, .25]], r), .002, 1); mix(o, click(r, [[0, 1900, .8], [.012, 3100, .4]]), 0, .5); mix(o, swish(r), .01, .35); return finish(o, .75); };
+const pump = r => { const o = buf(.55); mix(o, click(r, [[0, 1300, 1], [.015, 700, .6]]), 0, .8); mix(o, filt(cloth(r, .12, 1900), 'hp', 700), .02, .45); mix(o, click(r, [[0, 1150, 1], [.02, 2100, .7], [.035, 600, .7]]), .2, 1); return finish(o, .7); };
+const lever = r => { const o = buf(.5); mix(o, click(r, [[0, 1500, .9], [.01, 2600, .5]]), 0, .8); mix(o, filt(cloth(r, .1, 3200), 'hp', 1500), .03, .35); mix(o, click(r, [[0, 1900, 1], [.012, 980, .8]]), .17, 1); return finish(o, .7); };
+const shellIn = r => { const o = buf(.3); mix(o, click(r, [[0, 1250 + r() * 200, .8], [.04, 2100, .5]]), 0, 1); mix(o, filt(cloth(r, .08, 2600), 'hp', 900), .02, .25); return finish(o, .6); };
+const breakOpen = r => { const o = buf(1.2); mix(o, click(r, [[0, 900, 1], [.03, 1700, .6]]), 0, 1); mix(o, grains(.4, r, 2, i => [.18 + i * .05, modal(.3, [[720 + r() * 200, .05, .9], [1650, .03, .4]], r, .05), .4]), 0, 1); mix(o, click(r, [[0, 1300, .8]]), .7, .6); mix(o, click(r, [[0, 800, 1], [.02, 2200, .6]]), 1.0, 1); return finish(o, .7); };
+/** a club or wrench meeting bone: the ring carries far */
+const clang = r => { const o = buf(.9); mix(o, flesh(r), 0, .6); mix(o, modal(.85, [[880 + r() * 500, .14, .7], [2210 + r() * 600, .08, .45], [3900 + r() * 500, .05, .25]], r, .03), .004, .8); return finish(o, .8); };
 const many = (n, f) => Array.from({ length: n }, (_, k) => r => f(r, k));
 /** name -> list of variants (functions of a random source) */
 export const RECIPES = {
@@ -170,6 +183,11 @@ export const RECIPES = {
   pistol: many(4, r => gun(r, { body: 120, thump: .8, blast: .045, dur: .4, bright: 6200 })), rifle: many(4, r => gun(r, { crack: 1.5, body: 82, thump: 1.25, blast: .085, dur: .7, bright: 5200, action: .1 })), shotgun: many(3, r => gun(r, { crack: .8, body: 64, thump: 1.7, blast: .11, dur: .8, bright: 3600, action: .1 })),
   tail_small: many(1, r => tail(r, { s: 2.2, bright: 1700, body: 90 })), tail_big: many(2, r => tail(r, { s: 3.4, bright: 1300, body: 62 })),
   pistol_suppressed: many(2, r => suppressed(r, false)), rifle_suppressed: many(2, r => suppressed(r, true)), bow: many(2, bow), explosion: many(1, boom),
+  rimfire: many(3, rimfire), rimfire_suppressed: many(2, r => finish(filt(suppressed(r, false), 'hp', 500), .5)), nailgun: many(3, nailgun), crossbow: many(2, xbow),
+  revolver: many(4, r => gun(r, { crack: 1.25, body: 104, thump: 1.1, blast: .07, dur: .6, bright: 5600, action: .08 })), smg: many(4, r => gun(r, { body: 128, thump: .7, blast: .035, dur: .3, bright: 6600, action: .1 })), smg_suppressed: many(2, r => suppressed(r, false)),
+  coach: many(3, r => gun(r, { crack: .9, body: 56, thump: 2, blast: .13, dur: .95, bright: 3300, action: .05 })), lever: many(4, r => gun(r, { crack: 1.3, body: 90, thump: 1.15, blast: .075, dur: .65, bright: 5000, action: .05 })),
+  rifle_heavy: many(4, r => gun(r, { crack: 1.6, body: 74, thump: 1.45, blast: .095, dur: .75, bright: 4800, action: .12 })), rifle_heavy_suppressed: many(2, r => suppressed(r, true)),
+  pump: many(2, pump), lever_action: many(2, lever), shell_in: many(3, shellIn), break_open: many(2, breakOpen), blade: many(3, r => whoosh(r, .17, 900, 3200, 1.8)), melee_heavy: many(3, r => whoosh(r, .42, 240, 1000, 1.2)), clang: many(3, clang),
   glass: many(3, r => glass(r)), door: [r => creak(r, true), r => creak(r, false)], door_bash: many(4, r => thud(r, .9)), chop: many(4, chop), tree_fall: many(1, treefall), hammer: many(4, hammer), metal: many(3, r => metal(r, 380 + r() * 300)), tin_alarm: many(2, tins), splinter: many(2, r => glass(r, 0) && finish(mix(thud(r, 1), grains(.5, r, 26, () => [r() * .3, env(filt(noise(.02, r), 'bp', 800 + r() * 2200, 1.6), .0004, .005), .6]), 0, 1))),
   melee: many(3, swish), hit: many(4, flesh), body_fall: many(3, body), loot: many(3, r => cloth(r)), place: many(2, r => thud(r, .4)), land: many(2, r => finish(mix(step(r, 'dirt', 1.6), body(r), 0, .5), .85)), vault: many(2, r => finish(mix(cloth(r, .5, 1900), step(r, 'wood'), .32, .8), .7)),
   reload: many(2, reload), bolt: many(2, bolt), dry: many(2, r => click(r, [[0, 1900, 1]])), pin: many(1, r => click(r, [[0, 3100, 1], [.05, 2200, .7]])), eat: many(2, crunch), drink: many(2, gulp), bandage: many(1, r => cloth(r, 1.1, 3000, 2)), light: many(1, r => click(r, [[0, 2600, 1], [.02, 1700, .5]])),

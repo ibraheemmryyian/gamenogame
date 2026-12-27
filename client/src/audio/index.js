@@ -7,12 +7,14 @@ import { NF, ZS, ZT, HALF } from '../../../shared/constants.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, MAX_VOICES = 30, C_SOUND = 343;
 const LOOPS = { car_alarm: ['loop:car_alarm', 2.7, .5], generator: ['loop:generator', 4.6, .55], sawmill: ['loop:sawmill', 4.6, .5], radio: ['loop:radio', 9, .35], noisemaker: ['loop:noisemaker', 2.6, .5], flare: ['loop:flare', 4.8, .5], siren: ['loop:car_alarm', 2.6, .6] };
-const GUNS = new Set(['pistol', 'rifle', 'shotgun', 'pistol_suppressed', 'rifle_suppressed', 'bow']);
+// every gun's report, plain and suppressed, straight from the arsenal. Quiet ones (bows, suppressed, rimfire) have no valley tail
+const GUNS = new Set(Object.values(ITEMS).filter(d => d.kind === 'weapon').flatMap(d => [d.noise, d.noise + '_suppressed'])), quietGun = (k, r) => k.includes('suppressed') || (r ?? NOISE[k]) < 70;
 /** sounds the player hears at once from prediction; the server echo of these is ignored */
-export const PREDICTED = new Set(['sneak', 'walk', 'run', 'land', 'melee', ...GUNS]);
+export const PREDICTED = new Set(['sneak', 'walk', 'run', 'land', 'melee', 'blade', 'melee_heavy', 'clang', ...GUNS]);
 const FEET = new Set(['sneak', 'walk', 'run']); // other people's steps are driven by watching them move
-const LEVEL = { glass: .8, door: .4, door_bash: .8, chop: .75, tree_fall: 1, hammer: .7, loot: .35, place: .5, tin_alarm: .7, body_fall: .55, melee: .35, moan: .75, scream: 1, land: .5, explosion: 1.4, crate_pry: .6, herd: .9 };
+const LEVEL = { glass: .8, door: .4, door_bash: .8, chop: .75, tree_fall: 1, hammer: .7, loot: .35, place: .5, tin_alarm: .7, body_fall: .55, melee: .35, moan: .75, scream: 1, land: .5, blade: .28, melee_heavy: .45, clang: .65, explosion: 1.4, crate_pry: .6, herd: .9 };
 const NAME = { moan: 'z_idle', scream: 'z_scream' };
+const NO_CASE = new Set(['arrow', 'bolt', 'nail']); // nothing is thrown out of a bow, a crossbow or a nail gun; a revolver and a break-open keep theirs until the reload
 
 export class AudioEngine {
   constructor({ ctx = null, volume = .8, buffers = null } = {}) {
@@ -94,8 +96,8 @@ export class AudioEngine {
   }
   _duck(depth, release) { const g = this.duck.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(depth, t, .008); g.setTargetAtTime(1, t + .12, release); }
   /** your own weapon: loud, dry, chest-heavy, then the valley or the room answers */
-  shot(noise) {
-    if (!this.ctx) return; const quiet = noise.includes('suppressed') || noise === 'bow', big = noise !== 'pistol' && !quiet;
+  shot(noise, scale = 1) {
+    if (!this.ctx) return; const r = NOISE[noise] * scale, quiet = quietGun(noise, r), big = r >= 200 && !quiet;
     this.own(noise, quiet ? .5 : big ? 1.15 : 1, { send: quiet ? .12 : this.indoor ? .9 : .5 });
     if (quiet) { this._duck(.75, .2); return; }
     this.own(big ? 'tail_big' : 'tail_small', this.indoor ? .22 : big ? .62 : .45, { delay: .05, pan: Math.random() * .8 - .4 }); this._duck(big ? .22 : .35, big ? .9 : .5);
@@ -106,8 +108,8 @@ export class AudioEngine {
     const L = LOOPS[m.k]; if (L) { this.loop(`${m.k}:${Math.round(m.x)}:${Math.round(m.z)}`, L[0], m, L[1], L[2]); return; }
     const d = Math.hypot(m.x - this.l.x, m.z - this.l.z);
     if (GUNS.has(m.k)) {
-      const near = clamp(1 - d / 220, .12, 1), quiet = m.k.includes('suppressed') || m.k === 'bow'; this.play(m.k, { ...m, gain: 1.2 * near, priority: 1 });
-      if (!quiet) { this.play(m.k === 'pistol' ? 'tail_small' : 'tail_big', { ...m, r: m.r * 1.3, gain: .55 + .5 * clamp(d / 150, 0, 1), priority: 1, delay: .04 }); if (d < 60) this._duck(.55, .4); }
+      const near = clamp(1 - d / 220, .12, 1), quiet = quietGun(m.k, m.r); this.play(m.k, { ...m, gain: 1.2 * near, priority: 1 });
+      if (!quiet) { this.play(m.r < 200 ? 'tail_small' : 'tail_big', { ...m, r: m.r * 1.3, gain: .55 + .5 * clamp(d / 150, 0, 1), priority: 1, delay: .04 }); if (d < 60) this._duck(.55, .4); }
       return;
     }
     if (m.k === 'explosion') { this.play('explosion', { ...m, gain: 1.5, priority: 2 }); if (d < 90) this._duck(.15, 1.6); if (d < 14) this.ring(1 - d / 14); return; }
@@ -195,7 +197,7 @@ export class AudioEngine {
     if ((k === 'impact_hard' || k === 'impact_metal') && Math.random() < .22) this.play('ricochet', { x, y, z, node: n, r: 60, gain: .45, delay: .02 });
   }
   /** brass hitting the ground beside you; soft ground swallows most of it */
-  shell(item, node, x, y, z) { if (!this.ctx || item === 'bow' || !item) return; const s = this.surface(node, x, z), soft = s === 'grass' || s === 'dirt' || s === 'water', shot = item === 'shotgun'; this.play(shot ? 'shell_case' : 'brass', { x: x + .4, y: y + .05, z, node, r: 9, gain: soft ? .12 : .38, travel: false, delay: shot ? .5 : .32 + Math.random() * .12, sendMul: .3 }); }
+  shell(item, node, x, y, z) { const d = ITEMS[item]; if (!this.ctx || !d || NO_CASE.has(d.cal) || d.load === 'single' && d.id !== 'shotgun' && d.id !== 'rifle' || d.reloadStyle === 'break') return; const s = this.surface(node, x, z), soft = s === 'grass' || s === 'dirt' || s === 'water', shot = !!d.pellets; this.play(shot ? 'shell_case' : 'brass', { x: x + .4, y: y + .05, z, node, r: 9, gain: soft ? .12 : .38, travel: false, delay: shot ? .5 : .32 + Math.random() * .12, sendMul: .3 }); }
   /** your own swing: what it sounds like depends on the weight in your hands */
   swing(def) { if (!this.ctx) return; const heavy = (def?.rate || .6) >= .9 || (def?.dmg || 0) >= 55, light = !def?.dmg || (def.reach || 1.4) < 1.8; this.own(heavy ? 'swing_heavy' : light ? 'swing_light' : 'swing_mid', heavy ? .5 : light ? .32 : .42, { rate: .94 + Math.random() * .12, send: this.indoor ? .15 : 0 }); }
   use(id) { const d = ITEMS[id]; this.own(d.kind === 'drink' ? 'drink' : d.kind === 'food' ? 'eat' : 'bandage', .5); }

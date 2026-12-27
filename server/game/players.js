@@ -11,6 +11,7 @@ import * as Inv from './inv.js';
 import { clamp, hyp, isCount } from './util.js';
 import { held } from './combat.js';
 import { load } from '../../shared/timber.js';
+import { stats, fitted, fit, unfit, canFit, ATTACH, SLOT_NAME } from '../../shared/weapons.js';
 
 const COAST = [60, 735], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
 const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt', 'carry', 'crew', 'known', 'skills', 'record'];
@@ -83,7 +84,7 @@ export class Players {
   correct(p, force) { const t = this.sim.clock(); if (!force && t - (p.lastPos || -1) < 0.12) return; p.lastPos = t; p.corrections = (p.corrections || 0) + 1; this.sim.out.to(p.id, { t: 'pos', x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3) }); }
   /** The client says where it is; we walk our own copy there through the real walls, within a speed budget. */
   state(p, m) {
-    p.yaw = m.yaw; p.pitch = clamp(m.pitch, -1.55, 1.55); p.mv = m.mv; p.crouch = !!m.crouch; p.aim = !!m.aim; p.light = !!m.light && (Inv.count(p.inv, 'flashlight') > 0); p.seq = m.seq;
+    p.yaw = m.yaw; p.pitch = clamp(m.pitch, -1.55, 1.55); p.mv = m.mv; p.crouch = !!m.crouch; if (m.aim && !p.aim) p.aimAt = this.sim.time; p.aim = !!m.aim; p.light = !!m.light && (Inv.count(p.inv, 'flashlight') > 0); p.seq = m.seq;
     const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz); if (p.perch) { p.x = m.x; p.z = m.z; this.sim.structs.deck(p); if (d > 3) this.correct(p); return; }
     if (d > 1e-4) {
       const go = Math.min(d, Math.max(0, p.budget)); p.budget -= go; const oy = p.gy, w = this.sim.world; if (go > 0) { w.move(p, dx / d * go, dz / d * go); this._ground(p, oy); if (p.busy && go > .12) p.busy = null; }
@@ -134,20 +135,18 @@ export class Players {
     if (d.kind === 'repair') return this.repair(p, i); if (d.kind === 'note') return this.read(p, i);
     if (d.kind === 'attach') return this.attach(p, i); if (i < 6) { this.equip(p, i); return null; } return 'You cannot use that';
   }
-  equip(p, slot) { if (slot < -1 || slot > 5) return 'Bad slot'; if (slot !== p.slot) { p.slot = slot; p.reload = null; p.nextFire = Math.max(p.nextFire || 0, this.sim.clock() + .35); p.invDirty = true; } return null; }
-  /** i = slot of a suppressor or an extended magazine to fit to the held gun; -1 takes the suppressor off, -2 the magazine */
-  attach(p, i) {
-    const g = held(p), W = g && ITEMS[g[0]]; if (!W || W.kind !== 'weapon') return 'Hold a gun first'; const meta = g[2] || (g[2] = { mag: 0 });
-    if (i === -1) { if (!meta.sup) return 'Nothing to remove'; if (Inv.add(p.inv, 'suppressor', 1)) return 'You cannot carry more'; delete meta.sup; p.invDirty = true; return null; }
-    if (i === -2) { // the rounds that only fitted the long magazine come out with it
-      if (!meta.ext) return 'Nothing to remove'; const c = Inv.clone(p.inv), cm = c[p.slot][2], over = Math.max(0, meta.mag - W.mag); if (Inv.add(c, 'ext_mag', 1) || (over && Inv.add(c, W.ammo, over))) return 'You cannot carry more';
-      cm.mag -= over; delete cm.ext; for (let k = 0; k < c.length; k++) p.inv[k] = c[k]; p.reload = null; p.invDirty = true; return null;
-    }
-    const it = Inv.slotOk(p.inv, i) ? p.inv[i]?.[0] : null;
-    if (it === 'suppressor') { if (!W.suppressible) return 'This gun takes no suppressor'; if (meta.sup) return 'Already suppressed'; Inv.takeAt(p.inv, i, 1); meta.sup = 1; p.invDirty = true; return null; }
-    if (it === 'ext_mag') { if (!ITEMS.ext_mag.fits.includes(W.id)) return 'That magazine does not fit this gun'; if (meta.ext) return 'It already has a long magazine'; Inv.takeAt(p.inv, i, 1); meta.ext = 1; p.invDirty = true; return null; }
-    return 'That does not fit a gun';
+  equip(p, slot) { if (slot < -1 || slot > 5) return 'Bad slot'; if (slot !== p.slot) { p.slot = slot; p.reload = null; p.bloom = 0; const d = slot >= 0 && p.inv[slot] ? ITEMS[p.inv[slot][0]] : null; p.nextFire = Math.max(p.nextFire || 0, this.sim.clock() + (d?.draw ?? .35)); p.invDirty = true; } return null; } // a heavy gun takes longer to bring up
+  /** Fit the attachment in slot i to the held gun (whatever was in that slot goes back into the pack), or with i = -1 take off what
+   *  is in `slot` (no slot: the muzzle, as older clients asked for the suppressor). i = -2 takes off the long magazine */
+  attach(p, i, slot = 'muz') {
+    const g = held(p), W = g && ITEMS[g[0]]; if (!W || W.kind !== 'weapon') return 'Hold a gun first'; const meta = g[2] || (g[2] = { mag: 0 }); if (p.reload) return null; if (i === -2) { i = -1; slot = 'mag'; }
+    if (i === -1) { if (!SLOT_NAME[slot]) return 'No such place on a gun'; const cur = fitted(meta, slot); if (!cur) return 'Nothing to remove'; if (Inv.add(p.inv, cur, 1)) return 'You cannot carry more'; unfit(meta, slot); this._overfull(p, W, meta); p.invDirty = true; return null; }
+    const id = Inv.slotOk(p.inv, i) ? p.inv[i]?.[0] : null, A = id && ATTACH[id]; if (!A) return 'That does not fit a gun'; if (!canFit(W, id)) return `It does not fit the ${W.name.toLowerCase()}`;
+    const cur = fitted(meta, A.slot); if (cur === id) return 'Already fitted'; if (!Inv.takeAt(p.inv, i, 1)) return 'It is gone';
+    if (cur && Inv.add(p.inv, cur, 1)) { Inv.add(p.inv, id, 1, undefined, Infinity); return 'No room for what comes off'; } fit(meta, id); this._overfull(p, W, meta); p.invDirty = true; return null;
   }
+  /** rounds that only fitted the long magazine come out with it: back into the pack, or onto the ground */
+  _overfull(p, W, meta) { const S = stats(W, meta); if (!(meta.mag > S.mag)) return; const left = Inv.add(p.inv, S.am, meta.mag - S.mag); if (left) this.sim.loot.drop(S.am, left, null, p.x, p.y, p.z, p.node); meta.mag = S.mag; }
   /** a repair kit on the weapon in your hands */
   repair(p, i) {
     if (p.busy) return null; const g = held(p), W = g && ITEMS[g[0]]; if (!W || !W.wear) return 'Hold the weapon you want to mend'; if (condOf(g[2]) >= 100) return 'It needs no mending'; const L = this.level(p, 'craft'), t = ITEMS.repair_kit.use * craftTime(L);
@@ -199,7 +198,7 @@ export class Players {
     this.sim.out.to(q.id, { t: 'toast', text: both ? `${p.name} is now your ally` : `${p.name} offers an alliance. Type /ally ${p.name}`, tone: 'good' }); return both ? `${q.name} is now your ally` : `Offer sent to ${q.name}`;
   }
   you(p, full = false) {
-    const g = held(p), W = g && ITEMS[g[0]].kind === 'weapon' ? ITEMS[g[0]] : null; const y = { hp: Math.ceil(p.hp), stamina: Math.round(p.stamina), food: Math.round(p.food), water: Math.round(p.water), infection: Math.round(p.infection), bleed: p.bleed, inv: p.inv, slot: p.slot, ammo: W ? g[2]?.mag || 0 : 0, reserve: W ? Inv.count(p.inv, W.ammo) : 0, weight: Inv.weight(p.inv), loudness: p.loud || 0 };
+    const g = held(p), W = g && ITEMS[g[0]].kind === 'weapon' ? stats(ITEMS[g[0]], g[2]) : null; const y = { hp: Math.ceil(p.hp), stamina: Math.round(p.stamina), food: Math.round(p.food), water: Math.round(p.water), infection: Math.round(p.infection), bleed: p.bleed, inv: p.inv, slot: p.slot, ammo: W ? g[2]?.mag || 0 : 0, reserve: W ? Inv.count(p.inv, W.am) : 0, weight: Inv.weight(p.inv), loudness: p.loud || 0 };
     if (full) Object.assign(y, { id: p.id, name: p.name, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), yaw: +p.yaw.toFixed(3), alive: p.alive, allies: p.allies, crew: this.crewView(p), look: p.look, prog: this.progView(p) }); return y;
   }
   serialize() { return [...this.all.values()].map(p => Object.fromEntries(SAVE.map(k => [k, p[k]]))); }

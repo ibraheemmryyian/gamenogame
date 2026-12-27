@@ -72,4 +72,5 @@ export class Society {
   serialize() { return { rep: this.rep, crimes: this.crimes, fines: this.fines, nextCrime: this.nextCrime }; }
   restore(d) { this.rep = d.rep; this.crimes = d.crimes; this.fines = d.fines; this.nextCrime = d.nextCrime; }
 }
+for (const [id, d] of Object.entries(ITEMS)) if (!(VALUE[id] > 0) && d.value > 0) VALUE[id] = d.value; // the arsenal carries its own prices
 for (const id of Object.keys(ITEMS)) if (!(VALUE[id] > 0)) throw new Error(`no value for item ${id}`);
