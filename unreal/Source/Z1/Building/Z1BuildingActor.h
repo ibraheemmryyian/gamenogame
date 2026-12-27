@@ -12,6 +12,8 @@
 #include "Z1BuildingActor.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UPointLightComponent;
+class USpotLightComponent;
 
 UCLASS()
 class AZ1BuildingActor : public AZ1ModuleActor
@@ -39,6 +41,8 @@ private:
 	void GatherOwn(const FZ1Aim& A, TArray<FZ1Target>& Out);
 	void UpdatePlan();
 	void Redraw();
+	/** a lit campfire glows and a running floodlight throws its beam; lamps are made once and reused */
+	void Lamp(bool bFlood, const FVector& GamePos, const FVector& GameDir);
 	void BindKeys();
 	void StopPlan();
 	void Act();
@@ -66,6 +70,8 @@ private:
 	bool bDirty = true;
 	bool bKeysBound = false;
 	bool bTaughtBuild = false;
+	int32 FiresLit = 0;
+	int32 FloodsLit = 0;
 	TArray<int32> ConsumeWhilePlanning;
 
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Timberwork;
@@ -76,4 +82,6 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Unbuilt;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> GhostGood;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> GhostBad;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Fires;
+	UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> Floods;
 };

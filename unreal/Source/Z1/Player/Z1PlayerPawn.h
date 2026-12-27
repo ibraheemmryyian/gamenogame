@@ -37,7 +37,8 @@ public:
 	virtual double GetGamePitch() const override;
 	virtual FString GetHeldItem() const override;
 	virtual bool IsAiming() const override;
-	virtual void SetCarried(double Slow, bool bHandsBusy) override;
+	virtual void SetCarried(double Slow, bool bHandsBusy, double Load) override;
+	virtual void AddShake(double Amount) override;
 	virtual int32 GetAmmo() const override;
 	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const override;
 
