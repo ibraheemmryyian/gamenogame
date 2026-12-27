@@ -123,21 +123,6 @@ void AZ1BuildingActor::HandleMessage(const FString& Type, const TSharedPtr<FJson
 	}
 }
 
-bool AZ1BuildingActor::NearBench() const
-{
-	UZ1GameSubsystem* State = GameState();
-	if (!State || !Layer) return false;
-	const FVector At = State->ViewerGamePos();
-	for (const z1::build::Struct& S : Layer->All())
-	{
-		const z1::build::Buildable* Def = z1::build::Find(S.def);
-		if (!Def || !Def->bench || !S.Built()) continue;
-		const z1::build::Centre C = z1::build::CentreOf(S, State->Rules());
-		if (FMath::Sqrt(FMath::Square(C.x - At.X) + FMath::Square(C.z - At.Z)) < 4.5) return true;
-	}
-	return false;
-}
-
 bool AZ1BuildingActor::Aim(FZ1Aim& Out) const
 {
 	UZ1GameSubsystem* State = GameState();
@@ -192,7 +177,6 @@ void AZ1BuildingActor::GatherOwn(const FZ1Aim& A, TArray<FZ1Target>& Out)
 		}
 	}
 
-	TWeakObjectPtr<AZ1LootActor> Pack = Folder<AZ1LootActor>(GetWorld());
 	for (const z1::build::Struct& S : Layer->All())
 	{
 		const z1::build::Buildable* Def = z1::build::Find(S.def);
@@ -211,9 +195,16 @@ void AZ1BuildingActor::GatherOwn(const FZ1Aim& A, TArray<FZ1Target>& Out)
 			}
 		}
 		const double H = Def->place == z1::build::Place::Cell ? (Def->blocks ? 0.7 : 0.3) : 1.2;
+		bool bOnDeck = false;
+		for (const z1::RaisedDeck& Deck : W.Decks)
+		{
+			const double Cx = A.Feet.X + z1::MAP_HALF, Cz = A.Feet.Z + z1::MAP_HALF;
+			if (Deck.Id == S.id && Cx >= Deck.Cx && Cz >= Deck.Cz && Cx < Deck.Cx + Deck.W && Cz < Deck.Cz + Deck.D && A.Feet.Y > Deck.FloorY - 1) bOnDeck = true;
+		}
+		const double Lift = bOnDeck ? A.Feet.Y - S.y : 0;
 		FZ1Target T;
-		if (!T.Judge(A, FVector(Px, S.y + H, Pz), 3.6, 1.25)) continue;
-		const z1::build::Action Action = z1::build::StructAction(S, *Def, false);
+		if (!T.Judge(A, FVector(Px, S.y + H + Lift, Pz), 3.6, bOnDeck ? 9 : 1.25)) continue;
+		const z1::build::Action Action = z1::build::StructAction(S, *Def, bOnDeck);
 		T.Key = FString::Printf(TEXT("struct:%d"), S.id);
 		T.Text = Str(Action.name);
 		if (!Action.verb.empty()) T.Text = Str(Action.verb) + TEXT(": ") + T.Text;
@@ -222,13 +213,11 @@ void AZ1BuildingActor::GatherOwn(const FZ1Aim& A, TArray<FZ1Target>& Out)
 		T.bCanAct = !Action.verb.empty();
 		T.Repeat = static_cast<float>(Action.repeat);
 		const int32 Id = S.id;
-		const bool bBox = Def->store > 0 || Def->convertsFrom != nullptr;
-		if (Action.act == "bench") T.Act = [Pack]() { if (Pack.IsValid()) Pack->OpenPack(); };
+		if (Action.act == "bench") { T.Text += TEXT(". Tab to craft"); T.bCanAct = false; }
 		else if (Action.act == "hammer") T.Act = [Weak, Id]() { if (Weak.IsValid()) Weak->Send(TEXT("hammer"), WithId(Id)); };
-		else T.Act = [Weak, Pack, Id, bBox]()
+		else T.Act = [Weak, Id]()
 		{
 			if (!Weak.IsValid()) return;
-			if (bBox && Pack.IsValid()) Pack->WantBox(Id);
 			TSharedPtr<FJsonObject> Body = WithId(Id);
 			Body->SetStringField(TEXT("kind"), TEXT("struct"));
 			Weak->Send(TEXT("interact"), Body);

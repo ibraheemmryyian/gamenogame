@@ -22,9 +22,6 @@ After changing `shared/items.js`: `node unreal/Source/Z1/Player/Tools/gen-items.
 - Zombie positions are read from `Net.OnZombies` only to aim at them. Drawing them is the zombies folder's.
 
 ## Not done
-- Slower walking and hidden hands while carrying logs: `Play::handsBusy` and `extraSlow` exist, but Core has no
-  way yet for the building folder to set them (a hook on the pawn base or the subsystem would do).
-- Standing on player-built tower decks (`IWorld::DeckAt`): needs the structures from the building folder.
 - A player light (F toggles and tells the server; nothing is drawn yet), real models, muzzle effects,
   body animation, names over heads, the death screen.
 - Looking at things and the E prompts: each folder answers `GetPrompt`.
