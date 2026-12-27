@@ -500,7 +500,12 @@ def build():
         return
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     note_write("z1_material_running.txt", "MPC_Z1_Weather")
-    weather = make_weather(tools)
+    try:
+        weather = make_weather(tools)
+    except Exception:
+        # an ordinary error, not a crash: don't skip it for good at the next start
+        note_write("z1_material_running.txt", "")
+        raise
     made = 0
     for name, recipe, instanced in missing:
         note_write("z1_material_running.txt", name)
