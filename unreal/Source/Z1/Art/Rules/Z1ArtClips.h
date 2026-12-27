@@ -2,7 +2,7 @@
 // writes into each character file: A_<slot>_<clip>.
 #pragma once
 #include "Z1Constants.h"
-#include "Z1Horde.h"
+#include "Zombies/Rules/Z1Horde.h"
 
 #include <cmath>
 
