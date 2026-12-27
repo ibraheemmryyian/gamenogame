@@ -22,6 +22,8 @@ struct FZ1EventView
 	UPROPERTY() TObjectPtr<UPointLightComponent> Flare;
 	UPROPERTY() TObjectPtr<USceneComponent> Heli;
 	UPROPERTY() TObjectPtr<USceneComponent> Rotor;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> WreckSmoke;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> FlareSmoke;
 	z1::events::Flight Flight;
 	bool bOpened = false;
 };
@@ -48,6 +50,7 @@ private:
 	USceneComponent* Group(USceneComponent* Parent);
 	UStaticMeshComponent* Piece(USceneComponent* Parent, class UStaticMesh* Mesh, const FColor& Colour, const FVector& GameAt, const FVector& GameSize, const FRotator& Turn = FRotator::ZeroRotator);
 	void MarkCompass();
+	void DrawSmoke(USceneComponent* Box, TArray<TObjectPtr<UStaticMeshComponent>>& Puffs, const FColor& Colour, const FVector& GameFrom, double Life, double Rise, double FromSize, double ToSize, bool bOn);
 	z1::events::Target Looking() const;
 	double Now() const;
 

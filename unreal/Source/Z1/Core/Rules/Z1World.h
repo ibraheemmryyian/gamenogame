@@ -41,6 +41,14 @@ struct Mover
 	bool IsActor = false;
 };
 
+/** a player-built tower's deck: feet above FloorY-1 inside its footprint stand on it (client/src/player.js) */
+struct RaisedDeck
+{
+	int32_t Id = 0;
+	int32_t Cx = 0, Cz = 0, W = 0, D = 0;  // footprint, cells
+	double FloorY = 0;
+};
+
 /** player-built timber (shared/timber.js). The building code implements this and sets World::Timber. */
 class TimberHook
 {
@@ -69,6 +77,7 @@ public:
 	std::vector<uint8_t> Edges, Flags, Ramp, RampStep;
 	std::vector<int16_t> BOf;             // building index per node, -1 outdoors
 	TimberHook* Timber = nullptr;
+	std::vector<RaisedDeck> Decks;        // filled by the building code
 
 	/** Raw = the unzipped nav.bin: edges u8x4, flags, ramp, rampStep, bOf i16, back to back. Set NodeCount first. */
 	bool LoadNav(const uint8_t* Raw, size_t Len);

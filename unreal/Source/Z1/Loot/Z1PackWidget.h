@@ -1,4 +1,4 @@
-// The field book's pages that belong to the building task: pack and crafting, blueprints, the road.
+// The blueprint list (B). The pack, crafting, storage and road are Book's screens (Tab).
 // Plain Slate, so it needs no widget assets. It only draws what AZ1LootActor holds and calls back into it.
 #pragma once
 #include "CoreMinimal.h"
@@ -23,9 +23,7 @@ public:
 private:
 	TSharedRef<SWidget> Button(const FString& Text, TFunction<void()> Click, bool bEnabled = true, bool bMarked = false);
 	TSharedRef<SWidget> Line(const FString& Text, int32 Size = 11, bool bDim = false);
-	void BuildPack(SVerticalBox& Left, SVerticalBox& Right);
 	void BuildPlans(SVerticalBox& Left);
-	void BuildRoad(SVerticalBox& Left);
 
 	TWeakObjectPtr<AZ1LootActor> Owner;
 };

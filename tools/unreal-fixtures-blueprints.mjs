@@ -10,7 +10,7 @@ import { BUILDABLES } from '../shared/buildables.js';
 import { ITEMS } from '../shared/items.js';
 import { N, HALF, EDGE, NF, DX, DZ, WORLD_SEED } from '../shared/constants.js';
 import { WorldSync, placed, snap, whyNot, rotFromYaw, structCentre, costLines, buildNoise, BuildMode } from '../client/src/build.js';
-import { structAction } from '../client/src/player.js';
+import { structAction, Player } from '../client/src/player.js';
 
 const out = process.argv[2];
 if (!out) throw new Error('usage: node tools/unreal-fixtures-blueprints.mjs <outDir> [seed]');
@@ -70,6 +70,20 @@ function check(op, arg, S) {
     for (const c of g.cells) seen.push(w.flags[c] & NF.BLOCKED ? 'B' : '.');
   }
   emit(op, arg, seen.join(' '));
+}
+
+// ---- tower decks: who stands on one, and how far they can walk up there (the web client's own two methods)
+for (let scene = 0; scene < 120; scene++) {
+  sync.reset(); emit('reset');
+  const def = BUILDABLES.tower, x = r.int(20, N - 30), z = r.int(20, N - 30), node = z * N + x;
+  const S = { id: id++, def: 'tower', x, z, node, rot: r.int(0, 3), y: w.nodeY(node, w.worldX(node), w.worldZ(node)), need: 42, open: false };
+  S.done = r.chance(.85) ? S.need : r.int(0, S.need - 1); sync.setStruct(S); check('set', structLine(S), S);
+  for (let k = 0; k < 30; k++) {
+    const px = x - HALF + r.range(-1.5, 4.5), pz = z - HALF + r.range(-1.5, 4.5), py = S.y + r.range(-1, 6), on = Player.prototype._deckAt.call({ sync }, px, py, pz);
+    let walk = '';
+    if (on) { const me = { deck: on, x: px, z: pz, world: w }, dx = r.range(-3, 3), dz = r.range(-3, 3); Player.prototype._walk.call(me, dx, dz); walk = `${dx}:${dz}|${me.x.toFixed(6)},${me.z.toFixed(6)}`; }
+    emit('deck', px, py, pz, on ? walk.split('|')[0] : '-', on ? `${on.id}|${(on.y + def.deckY).toFixed(6)}|${walk.split('|')[1]}` : 'ground');
+  }
 }
 
 // ---- words

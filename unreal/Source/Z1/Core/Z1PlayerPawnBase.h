@@ -20,6 +20,8 @@ public:
 	virtual double GetGamePitch() const;
 	virtual FString GetHeldItem() const { return FString(); }
 	virtual bool IsAiming() const { return false; }
+	/** logs or planks on the shoulder: share of walking speed lost, and whether the hands are full */
+	virtual void SetCarried(double Slow, bool bHandsBusy) {}
 	virtual int32 GetAmmo() const { return 0; }
 	/** where the player is looking from and to, in game space; false before there is a camera */
 	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const;

@@ -1,5 +1,6 @@
 // Replays blueprints.trace (recorded from client/src/build.js and structAction) through the C++ rules.
 // usage: unreal/Tests/run.sh
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +11,7 @@
 #include <string>
 #include <vector>
 #include "Z1Blueprints.h"
+#include "Z1RulesWorld.h"
 
 using namespace z1;
 using namespace z1::build;
@@ -167,6 +169,21 @@ int main(int argc, char** argv)
 		{
 			const Centre c = CentreOf(*layer->Find(I(f[1])), world);
 			got = Fixed(c.x, 6) + "," + Fixed(c.y, 6) + "," + Fixed(c.z, 6);
+		}
+		else if (op == "deck")
+		{
+			const player::RulesWorld seen(world);
+			player::Deck deck;
+			double x = D(f[1]), z = D(f[3]);
+			if (!seen.DeckAt(x, D(f[2]), z, deck)) got = "ground";
+			else
+			{
+				// Motor::Walk on a deck clamps to these bounds
+				const auto step = Split(f[4] == "-" ? "0:0" : f[4], ':');
+				x = std::min(deck.maxX, std::max(deck.minX, x + D(step[0])));
+				z = std::min(deck.maxZ, std::max(deck.minZ, z + D(step[1])));
+				got = std::to_string(deck.id) + "|" + Fixed(deck.floorY, 6) + "|" + Fixed(x, 6) + "," + Fixed(z, 6);
+			}
 		}
 		else if (op == "action")
 		{
