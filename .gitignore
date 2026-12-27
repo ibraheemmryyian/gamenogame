@@ -8,3 +8,7 @@ save/
 # agent scratch
 tools/_*
 hush.config.json
+
+# art the import script downloads, and files dropped in by hand
+unreal/ArtSource/Downloads/
+unreal/ArtDrop/

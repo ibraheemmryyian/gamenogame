@@ -15,6 +15,10 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 
 To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server. Or write `unreal/z1.cfg` with `server=ws://...` and `name=...` lines. To measure speed, open the console (the ` key) in Play and type `z1.Bench`: it looks round from six places and writes `unreal/Saved/z1-benchmark-<date>.txt`. F3 shows frame rate and frame time; a gamepad works (the right stick turns the camera).
 
+## Real art (zombies, survivors, ground and walls)
+
+With the editor open and Play stopped: **Tools > Execute Python Script** and pick `unreal/Tools/import_art.py`. It imports the zombies and survivors from `ArtSource/`, downloads the ground and wall photo textures, and lists anything that failed in the Output Log (search for `z1 art`). It only adds, so it is safe to run again. Then press Play. Without it the game draws the placeholder shapes. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
+
 ## Who owns what
 
 Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `claude/z1-unreal-<name>`; the lead merges. Never merge into `main`.
@@ -26,7 +30,7 @@ Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `c
 | `Source/Z1/Building`, `Vehicles`, `Loot` | building task | blueprints and structures, timber (`z1::TimberHook`), cars, loot on the ground, corpses |
 | `Source/Z1/Graphics` (new), and the sky, sun, fog and foliage now in `World/Z1WorldActor.cpp` | graphics task | lighting, sky, weather, foliage. Tell the lead before changing other parts of `World` |
 | `Source/Z1/Events` (new) | the "everything left" task | world events, server joining, gaps nobody else has |
-| `docs/unreal/ASSETS.md`, `unreal/Content/Z1/`, `CREDITS-assets.md` | assets task | art. The repository is public: only CC0 or our own files may be committed |
+| `docs/unreal/ASSETS.md`, `unreal/Content/Z1/`, `ArtSource/`, `Tools/`, `Source/Z1/Art`, `CREDITS-assets.md` | assets task | art. The repository is public: only CC0, MIT (with its notice) or our own files may be committed |
 | `Source/Z1/Zombies`, `UI`, `Audio` | zombies task | the horde (`Net.OnZombies`, `OnSwarm`), HUD, menus, map, chat, all sound |
 
 ## How the folders meet
