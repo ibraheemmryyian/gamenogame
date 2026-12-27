@@ -47,6 +47,8 @@ private:
 	void HandleActors(const z1::ActorSnapshot& Snapshot);
 	void HandleStruct(const FJsonObject& Struct);
 	void ReadProg(const FJsonObject& Prog);
+	void ShowGoal();
+	FString KitLine(const z1::book::Stage& S) const;
 	void Log(const FString& Kind, const FString& Text, const FString& Note = FString());
 
 	void PressPack();
@@ -104,6 +106,7 @@ private:
 	TSharedPtr<SBox> Body;
 	EView View = EView::None;
 	bool bDirty = false, bWired = false;
+	bool bGoalDirty = false;                        // progress arrived and the HUD has not been told
 	double LastInteract = -100;
 
 	// pack
