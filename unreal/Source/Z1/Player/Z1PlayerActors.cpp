@@ -2,6 +2,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
+#include "Core/Z1Shapes.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Dom/JsonObject.h"
@@ -32,10 +33,18 @@ FZ1PersonView AZ1PlayerActors::MakePerson(const z1::ActorRec& Rec)
 
 	const FLinearColor Coat = (Rec.Flags & z1::Af::HOSTILE) ? FLinearColor(0.2f, 0.03f, 0.02f)
 		: (Rec.Flags & z1::Af::NPC) ? FLinearColor(0.09f, 0.07f, 0.03f) : FLinearColor(0.03f, 0.07f, 0.14f);
-	UStaticMeshComponent* Torso = Z1Art::Part(this, Z1Art::Cylinder(), Coat);
+	UStaticMeshComponent* Torso = Z1Art::Part(this, Z1Shapes::Person(z1::models::Figure::Upper), Coat);
 	Torso->AttachToComponent(View.Root, FAttachmentTransformRules::KeepRelativeTransform);
 	Torso->SetRelativeLocation(FVector(0, 0, 75));
 	Torso->SetRelativeScale3D(FVector(0.4, 0.5, 1.5));
+	UStaticMeshComponent* Legs = Z1Art::Part(this, Z1Shapes::Person(z1::models::Figure::Lower), Coat * 0.45f);
+	Legs->AttachToComponent(View.Root, FAttachmentTransformRules::KeepRelativeTransform);
+	Legs->SetRelativeLocation(FVector(0, 0, 75));
+	Legs->SetRelativeScale3D(FVector(0.4, 0.5, 1.5));
+	UStaticMeshComponent* Hair = Z1Art::Part(this, Z1Shapes::Hair(), FLinearColor(0.02f, 0.012f, 0.006f));
+	Hair->AttachToComponent(View.Root, FAttachmentTransformRules::KeepRelativeTransform);
+	Hair->SetRelativeLocation(FVector(0, 0, 163));
+	Hair->SetRelativeScale3D(FVector(0.24));
 	UStaticMeshComponent* Head = Z1Art::Part(this, Z1Art::Sphere(), FLinearColor(0.33f, 0.18f, 0.12f));
 	Head->AttachToComponent(View.Root, FAttachmentTransformRules::KeepRelativeTransform);
 	Head->SetRelativeLocation(FVector(0, 0, 163));

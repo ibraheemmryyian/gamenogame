@@ -2,6 +2,7 @@
 #include "Z1Sky.h"
 #include "Z1Surface.h"
 #include "Z1Scatter.h"
+#include "Z1Models.h"
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -147,10 +148,57 @@ static void Ground(const std::string& Dir)
 	std::printf("ground cover: %.1f items per tile, most %zu\n", Total / 1600.0, Biggest);
 }
 
+static void Sound(const models::Mesh& M, double Lo, double Hi, const char* What)
+{
+	Ok(M.Triangles() > 0 && M.Tris.size() == M.Slots.size() * 3, What);
+	for (const int32_t I : M.Tris) Ok(I >= 0 && I < static_cast<int32_t>(M.Verts.size()), What);
+	for (const models::Vertex& V : M.Verts)
+	{
+		Ok(std::isfinite(V.X + V.Y + V.Z) && std::fabs(V.Nx * V.Nx + V.Ny * V.Ny + V.Nz * V.Nz - 1.0) < 1e-3, What);
+		Ok(V.X >= Lo && V.X <= Hi && V.Y >= Lo && V.Y <= Hi, What);
+	}
+}
+
+static void Models()
+{
+	using models::TreeKind;
+	const double Height[4] = {1500, 1650, 1200, 900};
+	for (int K = 0; K < 4; ++K)
+	{
+		for (int V = 0; V < 3; ++V)
+		{
+			int Last = 1000000;
+			for (int Lod = 0; Lod < 3; ++Lod)
+			{
+				const models::Mesh M = models::Tree(static_cast<TreeKind>(K), V, Lod);
+				Sound(M, -700, 700, "tree");
+				double Top = 0;
+				bool Bark = false, Leaf = false;
+				for (const models::Vertex& P : M.Verts) Top = P.Z > Top ? P.Z : Top;
+				for (const uint8_t S : M.Slots) { Bark = Bark || S == 0; Leaf = Leaf || S == 1; }
+				Ok(Bark && (Leaf || K == 3), "both materials at every level");
+				Ok(Top > Height[K] * 0.8 && Top < Height[K] * 1.2, "tree height");
+				Ok(M.Triangles() < Last, "lighter further away");
+				Last = M.Triangles();
+				if (V == 0) std::printf("tree %d lod %d: %d triangles, top %.0f\n", K, Lod, M.Triangles(), Top);
+			}
+		}
+	}
+	Sound(models::Bush(0), -100, 100, "bush");
+	Sound(models::Fern(0), -100, 100, "fern");
+	Sound(models::Rock(0), -100, 100, "rock");
+	for (const models::Mesh& M : {models::Person(models::Figure::Whole), models::Person(models::Figure::Upper), models::Person(models::Figure::Lower),
+		models::Lying(), models::Arm(), models::Hair(), models::SoftBox(), models::CarBody(), models::CarCab()})
+	{
+		Sound(M, -56, 56, "fits the cube");
+	}
+}
+
 int main(int Argc, char** Argv)
 {
 	Sky();
 	Surfaces();
+	Models();
 	Ground(Argc > 1 ? Argv[1] : ".");
 	std::printf("graphics: %ld checks, %ld failed\n", Checks, Failures);
 	return Failures ? 1 : 0;

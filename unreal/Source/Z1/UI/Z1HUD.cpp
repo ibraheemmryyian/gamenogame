@@ -2,6 +2,8 @@
 #include "UI/Z1Menus.h"
 #include "UI/Z1SettingsSubsystem.h"
 #include "Book/Rules/Z1Book.h"
+#include "UI/Rules/Z1HudExtras.h"
+#include "Z1Constants.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Core/Z1ModuleActor.h"
@@ -82,7 +84,9 @@ void AZ1HUD::BeginPlay()
 			UZ1GameSubsystem* Game = Self.IsValid() ? Self->Session() : nullptr;
 			if (!Game) return;
 			const TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
-			Body->SetStringField(TEXT("at"), Where);
+			// a bed goes by its number, the road by name
+			if (Where.IsNumeric()) Body->SetNumberField(TEXT("at"), FCString::Atoi(*Where));
+			else Body->SetStringField(TEXT("at"), Where);
 			Game->Send(TEXT("respawn"), Body);
 		};
 		GEngine->GameViewport->AddViewportWidgetContent(Menus.ToSharedRef(), 20);
@@ -95,6 +99,8 @@ void AZ1HUD::BeginPlay()
 		{
 			InputComponent->BindAction(TEXT("Pause"), IE_Pressed, this, &AZ1HUD::TogglePause);
 			InputComponent->BindAction(TEXT("Chat"), IE_Pressed, this, &AZ1HUD::OpenChat);
+			// the player folder acts on V too, so this one must not swallow it
+			InputComponent->BindAction(TEXT("FireMode"), IE_Pressed, this, &AZ1HUD::ToggleFireMode).bConsumeInput = false;
 		}
 	}
 
@@ -105,6 +111,9 @@ void AZ1HUD::BeginPlay()
 		Game->Net()->OnStatus.AddUObject(this, &AZ1HUD::HandleStatus);
 		Game->Net()->OnZombies.AddUObject(this, &AZ1HUD::HandleZombies);
 		Game->Net()->OnSwarm.AddUObject(this, &AZ1HUD::HandleSwarm);
+		Game->Net()->OnActors.AddUObject(this, &AZ1HUD::HandleActors);
+		Game->OnLocalSound.AddUObject(this, &AZ1HUD::HandleLocalSound);
+		if (Game->Welcome.IsValid()) LoadStructs(*Game->Welcome);
 	}
 }
 
@@ -198,8 +207,14 @@ void AZ1HUD::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& M
 	else if (Type == TEXT("hurt")) Hurt(Number(TEXT("dx"), 0), Number(TEXT("dz"), 0), Number(TEXT("dmg"), 0));
 	else if (Type == TEXT("dead") && Menus.IsValid())
 	{
-		Menus->ShowDeath(Number(TEXT("days"), 0), String(TEXT("by")), static_cast<int32>(Number(TEXT("kills"), 0)));
+		ReloadLeft = UseLeft = 0.f;
+		Menus->ShowDeath(Number(TEXT("days"), 0), String(TEXT("by")), static_cast<int32>(Number(TEXT("kills"), 0)), OwnBeds());
 	}
+	else if (Type == TEXT("welcome")) { Others.Reset(); ReloadLeft = UseLeft = 0.f; LoadStructs(*Message); }
+	else if (Type == TEXT("struct")) SeeStruct(*Message);
+	else if (Type == TEXT("structGone")) Structs.Remove(static_cast<int32>(Number(TEXT("id"), -1)));
+	else if (Type == TEXT("actorGone")) Others.Remove(static_cast<int32>(Number(TEXT("id"), -1)));
+	else if (Type == TEXT("error")) Toast(Message->HasField(TEXT("text")) ? String(TEXT("text")) : FString(TEXT("The server refused that")), TEXT("bad"));
 	else if (Type == TEXT("spawned") && Menus.IsValid() && Menus->Current() == EZ1Screen::Death) Menus->Show(EZ1Screen::None);
 }
 
@@ -215,6 +230,149 @@ void AZ1HUD::HandleStatus(const FString& State, const FString& Detail)
 		if (Menus.IsValid()) Menus->ShowNotice(TEXT("The server said no"), Detail);
 	}
 	else NetText = TEXT("Connecting");
+}
+
+void AZ1HUD::HandleActors(const z1::ActorSnapshot& Snapshot)
+{
+	TSet<int32> Here;
+	for (const z1::ActorRec& R : Snapshot.List)
+	{
+		Here.Add(R.Id);
+		const FVector At(R.X, R.Y, R.Z);
+		FOther* Found = Others.Find(R.Id);
+		if (!Found) { Found = &Others.Add(R.Id); Found->Shown = At; }
+		Found->Target = At;
+		Found->bNpc = (R.Flags & z1::Af::NPC) != 0;
+	}
+	for (auto It = Others.CreateIterator(); It; ++It) if (!Here.Contains(It.Key())) It.RemoveCurrent();
+}
+
+void AZ1HUD::HandleLocalSound(const FString& Name, const FVector& GamePos)
+{
+	UZ1GameSubsystem* Game = Session();
+	if (!Game || Item.empty()) return;
+	const std::string Sound = TCHAR_TO_UTF8(*Name);
+	const TSharedPtr<FJsonObject> Row = Game->Item(FString(UTF8_TO_TCHAR(Item.c_str())));
+	if (!Row.IsValid()) return;
+	double Seconds = 0;
+	if (Sound == "reload" && Row->TryGetNumberField(TEXT("reload"), Seconds))
+	{
+		ReloadLeft = static_cast<float>(Seconds);
+		ReloadItem = Item;
+		return;
+	}
+	const z1::data::ItemRow* Known = z1::hud::FindItem(Item);
+	if (!Known || !z1::hud::StartsUse(Sound, Known->Kind)) return;
+	Seconds = 1.2;
+	Row->TryGetNumberField(TEXT("use"), Seconds);
+	UseLeft = UseTotal = static_cast<float>(Seconds);
+	UseItem = Item;
+	UseFrom = GamePos;
+	UseText = UTF8_TO_TCHAR(z1::hud::UseLabel(Known->Kind, Known->Name).c_str());
+}
+
+// walking off or changing hands stops it
+void AZ1HUD::StepTimers(float Dt)
+{
+	ReloadLeft = Item == ReloadItem ? FMath::Max(0.f, ReloadLeft - Dt) : 0.f;
+	UseLeft = Item == UseItem ? FMath::Max(0.f, UseLeft - Dt) : 0.f;
+	const UZ1GameSubsystem* Game = Session();
+	if (UseLeft > 0 && Game && FVector::Dist(Game->ViewerGamePos(), UseFrom) > 0.6) UseLeft = 0.f;
+	for (auto& Pair : Others) Pair.Value.Shown = FMath::Lerp(Pair.Value.Shown, Pair.Value.Target, FMath::Min(1.f, Dt * 12.f));
+}
+
+void AZ1HUD::ToggleFireMode()
+{
+	const UZ1GameSubsystem* Game = Session();
+	if (!Game || Item.empty() || (Menus.IsValid() && Menus->Current() != EZ1Screen::None)) return;
+	const TSharedPtr<FJsonObject> Row = Game->Item(FString(UTF8_TO_TCHAR(Item.c_str())));
+	if (!Row.IsValid() || !Row->HasField(TEXT("auto"))) return;
+	if (!SingleShot.erase(Item)) SingleShot.insert(Item);
+}
+
+void AZ1HUD::LoadStructs(const FJsonObject& Welcome)
+{
+	Structs.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (!Welcome.TryGetArrayField(TEXT("structs"), List)) return;
+	for (const TSharedPtr<FJsonValue>& Value : *List)
+		if (Value.IsValid() && Value->Type == EJson::Object) SeeStruct(*Value->AsObject());
+}
+
+void AZ1HUD::SeeStruct(const FJsonObject& Struct)
+{
+	auto Number = [&Struct](const TCHAR* Key, double Fallback) { double V = Fallback; Struct.TryGetNumberField(Key, V); return V; };
+	FBed Bed;
+	Struct.TryGetStringField(TEXT("def"), Bed.Def);
+	Bed.Pos = FVector(Number(TEXT("x"), 0), Number(TEXT("y"), 0), Number(TEXT("z"), 0));
+	Bed.Owner = static_cast<int32>(Number(TEXT("owner"), -1));
+	Bed.bBuilt = Number(TEXT("done"), 0) >= Number(TEXT("need"), 0);
+	Structs.Add(static_cast<int32>(Number(TEXT("id"), -1)), Bed);
+}
+
+// up to six places of your own to wake up in, nearest first
+TArray<TPair<int32, FString>> AZ1HUD::OwnBeds() const
+{
+	TArray<TPair<int32, FString>> Out;
+	const UZ1GameSubsystem* Game = Session();
+	const TSharedPtr<FJsonObject>* Section = nullptr;
+	const TSharedPtr<FJsonObject>* Defs = nullptr;
+	if (!Game || !Game->Tables.IsValid() || !Game->Tables->TryGetObjectField(TEXT("buildables"), Section)
+		|| !(*Section)->TryGetObjectField(TEXT("BUILDABLES"), Defs)) return Out;
+	const FVector Me = Game->ViewerGamePos();
+	TArray<TPair<double, TPair<int32, FString>>> Found;
+	for (const auto& Pair : Structs)
+	{
+		const FBed& Bed = Pair.Value;
+		const TSharedPtr<FJsonObject>* Def = nullptr;
+		if (!Bed.bBuilt || Bed.Owner != Game->MyId || !(*Defs)->TryGetObjectField(Bed.Def, Def) || !(*Def)->HasField(TEXT("spawn"))) continue;
+		FString Name = Bed.Def;
+		(*Def)->TryGetStringField(TEXT("name"), Name);
+		const double Distance = FVector::Dist2D(FVector(Me.X, Me.Z, 0), FVector(Bed.Pos.X, Bed.Pos.Z, 0));
+		const std::string Label = z1::hud::WakeLabel(TCHAR_TO_UTF8(*Name), Distance, z1::hud::BearingTo(Me.X, Me.Z, Bed.Pos.X, Bed.Pos.Z));
+		Found.Emplace(Distance, TPair<int32, FString>(Pair.Key, UTF8_TO_TCHAR(Label.c_str())));
+	}
+	Found.Sort([](const TPair<double, TPair<int32, FString>>& A, const TPair<double, TPair<int32, FString>>& B) { return A.Key < B.Key; });
+	for (int32 I = 0; I < Found.Num() && I < 6; ++I) Out.Add(Found[I].Value);
+	return Out;
+}
+
+// names over other players you can actually see
+void AZ1HUD::DrawNames(float U)
+{
+	UZ1GameSubsystem* Game = Session();
+	const APlayerController* PC = GetOwningPlayerController();
+	if (!Game || !PC || !PC->PlayerCameraManager || !Game->IsWorldLoaded()) return;
+	const FVector Eye = Z1Coords::ToGame(PC->PlayerCameraManager->GetCameraLocation());
+	const TSharedPtr<FJsonObject>* Progress = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* Stages = nullptr;
+	if (Game->Tables.IsValid() && Game->Tables->TryGetObjectField(TEXT("progress"), Progress)) (*Progress)->TryGetArrayField(TEXT("STAGES"), Stages);
+	int32 Drawn = 0;
+	for (const auto& Pair : Others)
+	{
+		const TSharedPtr<FJsonObject>* Card = Game->Cards.Find(Pair.Key);
+		if (Pair.Value.bNpc || !Card || !Card->IsValid() || Drawn >= 12) continue;
+		bool bNpc = false;
+		FString Name;
+		(*Card)->TryGetBoolField(TEXT("npc"), bNpc);
+		if (bNpc || !(*Card)->TryGetStringField(TEXT("name"), Name) || Name.IsEmpty()) continue;
+		const FVector At = Pair.Value.Shown;
+		const float Distance = static_cast<float>(FVector::Dist(Eye, At + FVector(0, 2.05, 0)));
+		if (Distance > 45) continue;
+		if (Game->Rules().Raycast(Eye.X, Eye.Y, Eye.Z, At.X, At.Y + 1.7, At.Z) < 0.98) continue;
+		FVector2D Screen;
+		if (!PC->ProjectWorldLocationToScreen(Z1Coords::ToUE(At.X, At.Y + 2.05, At.Z), Screen, true)) continue;
+		double Rank = 0;
+		if ((*Card)->TryGetNumberField(TEXT("rank"), Rank) && Rank > 0 && Stages && Stages->IsValidIndex(static_cast<int32>(Rank)))
+		{
+			const TSharedPtr<FJsonObject>* Stage = nullptr;
+			FString Title;
+			if ((*Stages)[static_cast<int32>(Rank)]->TryGetObject(Stage) && (*Stage)->TryGetStringField(TEXT("rank"), Title)) Name += TEXT(", ") + Title;
+		}
+		Text(Name, static_cast<float>(Screen.X), static_cast<float>(Screen.Y) - U * 1.2f, U * 0.9f,
+			Z1HudStyle::Chalk(z1::hud::TagAlpha(Distance)), 0.5f);
+		++Drawn;
+	}
 }
 
 // how many are awake out there: what the threat word is made of
@@ -306,6 +464,7 @@ void AZ1HUD::DrawHUD()
 	const float U = FMath::Clamp(W * 0.005f + H * 0.0078f, 13.f, 27.f);
 	Pull();
 	Model.Step(GetWorld()->GetDeltaSeconds(), ServerYaw(), static_cast<float>(You.Loudness));
+	StepTimers(GetWorld()->GetDeltaSeconds());
 
 	// low health closes in from the edges; being hit flashes
 	const float Blood = FMath::Max(0.f, 1.f - static_cast<float>(You.Hp) / 62.f) * 0.5f + Model.Flash * 0.4f;
@@ -319,6 +478,7 @@ void AZ1HUD::DrawHUD()
 			Rect(D - U * 2, D, U * 2, H - 2 * D, C); Rect(W - D, D, U * 2, H - 2 * D, C);
 		}
 	}
+	DrawNames(U);
 	DrawCompass(W, U);
 	DrawNoise(W, H, U);
 	DrawLeft(H, U);
@@ -553,10 +713,15 @@ void AZ1HUD::DrawBelt(float W, float H, float U)
 	if (Held && std::string(Held->Kind) == "weapon")
 	{
 		Y -= U * 2.6f;
+		if (ReloadLeft > 0) Text(TEXT("Reloading"), Right, Y + U * 2.f, U * 1.28f, Dim(), 1.f);
+		else
 		{
 			Text(FString::FromInt(Reserve), Right, Y + U * 2.f, U * 1.28f, Dim(), 1.f);
 			Text(FString::FromInt(Ammo), Right - U * 3.f, Y + U * 0.9f, U * 2.5f, Ammo == 0 ? Warn() : Chalk(), 1.f, true);
 		}
+		const TSharedPtr<FJsonObject> Gun = Session() ? Session()->Item(FString(UTF8_TO_TCHAR(Item.c_str()))) : nullptr;
+		if (Gun.IsValid() && Gun->HasField(TEXT("auto")))
+			Text(SingleShot.count(Item) ? TEXT("Single shots") : TEXT("Automatic"), Right, Y - U * 1.4f, U * 0.88f, Dim(), 1.f);
 	}
 	Text(Name, Right, Y - U * 0.2f, U, Chalk(), 1.f);
 }
@@ -595,14 +760,25 @@ void AZ1HUD::DrawCentre(float W, float H, float U)
 			DrawLine(Cx + FMath::Sin(A) * Radius, Cy - FMath::Cos(A) * Radius, Cx + FMath::Sin(B) * Radius, Cy - FMath::Cos(B) * Radius, C, 5);
 		}
 	}
-	if (!PromptText.IsEmpty())
+	const float Y = H * 0.58f;
+	if (UseLeft > 0)
 	{
-		const float Y = H * 0.58f;
-		const float Size = static_cast<float>(Measure(PromptText, Font(U * 1.28f)).X);
-		const float CapWidth = U * 1.6f;
-		Rect(Cx - Size / 2 - CapWidth - 8, Y, CapWidth, U * 1.5f, Chalk());
-		Text(TEXT("E"), Cx - Size / 2 - CapWidth / 2 - 8, Y + U * 0.15f, U, Shade(1.f), 0.5f);
-		Text(PromptText, Cx, Y, U * 1.28f, Chalk(), 0.5f);
+		Text(UseText, Cx, Y, U * 1.28f, Chalk(), 0.5f);
+		Rect(Cx - U * 5.5f, Y + U * 1.9f, U * 11 * (1.f - UseLeft / FMath::Max(0.1f, UseTotal)), 4, Tape());
+		Text(TEXT("Walking off stops it"), Cx, Y + U * 2.4f, U, Dim(), 0.5f);
+	}
+	else if (!PromptText.IsEmpty())
+	{
+		const z1::hud::PromptParts Parts = z1::hud::SplitPrompt(TCHAR_TO_UTF8(*PromptText));
+		const FString Words = UTF8_TO_TCHAR(Parts.Text.c_str());
+		if (Parts.Cap)
+		{
+			const float Size = static_cast<float>(Measure(Words, Font(U * 1.28f)).X);
+			const float CapWidth = U * 1.6f;
+			Rect(Cx - Size / 2 - CapWidth - 8, Y, CapWidth, U * 1.5f, Chalk());
+			Text(TEXT("E"), Cx - Size / 2 - CapWidth / 2 - 8, Y + U * 0.15f, U, Shade(1.f), 0.5f);
+		}
+		Text(Words, Cx, Y, U * 1.28f, Chalk(), 0.5f);
 		if (PromptHold > 0) Rect(Cx - U * 5.5f, Y + U * 1.9f, U * 11 * FMath::Min(1.f, PromptHold), 4, Tape());
 	}
 }

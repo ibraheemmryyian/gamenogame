@@ -11,8 +11,8 @@
 
 namespace
 {
-	const double Reach[] = {18.0, 30.0, 45.0, 60.0};   // metres, by quality
-	const double Density[] = {0.4, 0.65, 0.85, 1.0};
+	const double Reach[] = {16.0, 24.0, 34.0, 55.0};   // metres, by quality
+	const double Density[] = {0.35, 0.55, 0.75, 1.0};
 	const FLinearColor GrassTint(0.075f, 0.135f, 0.03f);
 }
 
@@ -81,26 +81,27 @@ void AZ1DressingModule::BuildTile(const FIntPoint& Where)
 	FTile& Tile = Tiles.Add(Where);
 
 	z1::scatter::Mesh Blades;
-	TMap<UStaticMesh*, TArray<FTransform>> Placed;
-	TSet<UStaticMesh*> Solid;  // bushes and dead wood cast shadows
+	TMap<int32, TArray<FTransform>> Placed;  // by kind * 16 + variant
 	for (const z1::scatter::Item& Item : Items)
 	{
 		const int32 Kind = static_cast<int32>(Item.What);
 		const TArray<TObjectPtr<UStaticMesh>>& Meshes = CoverArt[Kind].Meshes;
 		if (Meshes.Num() > 0)
 		{
-			UStaticMesh* Mesh = Meshes[static_cast<int32>(Item.Variant % static_cast<uint32>(Meshes.Num()))];
-			Placed.FindOrAdd(Mesh).Add(FTransform(FRotator(0.0, Z1Coords::YawToUE(Item.Yaw), 0.0),
+			const int32 Variant = static_cast<int32>(Item.Variant % static_cast<uint32>(Meshes.Num()));
+			Placed.FindOrAdd(Kind * 16 + Variant).Add(FTransform(FRotator(0.0, Z1Coords::YawToUE(Item.Yaw), 0.0),
 				Z1Coords::ToUE(Item.X, Item.Y, Item.Z), FVector(Item.Scale)));
-			if (Item.What == z1::scatter::Kind::Bush || Item.What == z1::scatter::Kind::Deadfall) Solid.Add(Mesh);
 		}
 		else if (Item.What == z1::scatter::Kind::Grass) z1::scatter::Blades(Item, Blades);
 		// without art the other kinds are left out: a bare sphere looks worse than nothing
 	}
 
-	for (const TPair<UStaticMesh*, TArray<FTransform>>& Pair : Placed)
+	for (const TPair<int32, TArray<FTransform>>& Pair : Placed)
 	{
-		UInstancedStaticMeshComponent* Component = NewInstances(Pair.Key, Solid.Contains(Pair.Key));
+		const z1::scatter::Kind What = static_cast<z1::scatter::Kind>(Pair.Key / 16);
+		// bushes and dead wood cast shadows
+		const bool bShadows = What == z1::scatter::Kind::Bush || What == z1::scatter::Kind::Deadfall;
+		UInstancedStaticMeshComponent* Component = NewInstances(CoverArt[Pair.Key / 16], Pair.Key % 16, bShadows);
 		Component->SetCullDistances(static_cast<int32>(Reach[GroundLevel] * 80.0), static_cast<int32>(Reach[GroundLevel] * 100.0));
 		Component->AddInstances(Pair.Value, false, true, false);
 		Tile.Packs.Add(Component);

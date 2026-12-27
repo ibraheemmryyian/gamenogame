@@ -200,16 +200,11 @@ for (int k = 0; k < 4; k++)
 return normalize(float3(-g, 1.0));
 """
 
-CLOUD_DENSITY = NOISE + """
-float3 q = P * 0.00001;            // kilometres
-q.xy += T * float2(0.006, 0.002);
-float h = saturate((P.z * 0.00001 - 1.5) / 3.0);
-float base = z.N3(q * 0.55) * 0.6 + z.N3(q * 1.3) * 0.3 + z.N3(q * 3.1) * 0.1;
-float cover = lerp(0.66, 0.24, Cover);
-float d = saturate((base - cover) * 4.0);
-d = saturate(d - z.N3(q * 7.0) * 0.3);
-d *= smoothstep(0.0, 0.12, h) * smoothstep(1.0, 0.45, h);
-return d * lerp(0.03, 0.07, Cover);
+LEAF_COLOUR = NOISE + """
+float patchy = z.F2(P.xy * 0.01 / 9.0);
+float3 c = lerp(Tint, Tint * float3(1.45, 1.2, 0.75), saturate((patchy - 0.5) * 2.5));
+c *= 0.85 + 0.3 * z.N3(P / 45.0);
+return c * (0.55 + UV.y) * VC.r * lerp(1.0, 0.75, Wet);
 """
 
 # ------------------------------------------------------------------------------------------------------- building
@@ -373,6 +368,19 @@ def grass(b, material):
         ("P", b.position()), ("UV", b.uv()), ("T", b.time()), ("Wind", b.sky("Wind"))]), "MP_WORLD_POSITION_OFFSET")
 
 
+def leaves(b, material):
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    material.set_editor_property("two_sided", True)
+    colour = b.code(LEAF_COLOUR, 3, [
+        ("P", b.position()), ("UV", b.uv()), ("VC", b.vertex_colour()),
+        ("Tint", b.colour("Tint", 0.05, 0.11, 0.03)), ("Wet", b.sky("Wetness"))])
+    b.out(colour, "MP_BASE_COLOR")
+    b.out(colour, "MP_SUBSURFACE_COLOR")
+    b.out(b.constant(0.8), "MP_ROUGHNESS")
+    b.out(b.code(GRASS_WIND, 3, [
+        ("P", b.position()), ("UV", b.uv()), ("T", b.time()), ("Wind", b.sky("Wind"))]), "MP_WORLD_POSITION_OFFSET")
+
+
 def glass(b, material):
     b.out(b.colour("Tint", 0.02, 0.035, 0.045), "MP_BASE_COLOR")
     b.out(b.scalar("Roughness", 0.06), "MP_ROUGHNESS")
@@ -395,20 +403,12 @@ def rain(b, material):
     b.out(b.constant(0.22), "MP_OPACITY")
 
 
-def cloud(b, material):
-    material.set_editor_property("material_domain", unreal.MaterialDomain.MD_VOLUME)
-    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
-    b.out(b.constant3(0.92, 0.93, 0.95), "MP_BASE_COLOR")
-    # in a volume material the subsurface pin is the extinction
-    b.out(b.code(CLOUD_DENSITY, 1, [("P", b.position()), ("T", b.time()), ("Cover", b.sky("CloudCover"))]),
-          "MP_SUBSURFACE_COLOR")
-
-
 # the ground material comes last: the game takes it to mean the set is there
 MATERIALS = [
     ("M_Z1_Surface", surface, True),
     ("M_Z1_Canopy", canopy, True),
     ("M_Z1_Grass", grass, False),
+    ("M_Z1_Leaves", leaves, True),
     ("M_Z1_Glass", glass, True),
     ("M_Z1_Water", water, False),
     ("M_Z1_Rain", rain, True),
@@ -438,6 +438,9 @@ def make_weather(tools):
 def build():
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     weather = make_weather(tools)
+    # an earlier cloud material blacked out the view; remove any copy left behind
+    if assets.does_asset_exist(FOLDER + "/M_Z1_Cloud"):
+        assets.delete_asset(FOLDER + "/M_Z1_Cloud")
     made = 0
     for name, recipe, instanced in MATERIALS:
         path = FOLDER + "/" + name

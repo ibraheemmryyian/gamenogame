@@ -20,7 +20,8 @@ public:
 	void Construct(const FArguments& Args, UZ1SettingsSubsystem* InSettings);
 	void Show(EZ1Screen Screen);
 	EZ1Screen Current() const { return Screen; }
-	void ShowDeath(double Days, const FString& By, int32 Kills);
+	// Beds = your own beds, nearest first: the id to send and what the button calls it
+	void ShowDeath(double Days, const FString& By, int32 Kills, const TArray<TPair<int32, FString>>& Beds = TArray<TPair<int32, FString>>());
 	void ShowNotice(const FString& Title, const FString& Text);
 
 	virtual bool SupportsKeyboardFocus() const override { return true; }
@@ -52,5 +53,6 @@ private:
 	FString Rebinding;
 	FString RebindNote;
 	FString DeathTitle, DeathText, NoticeTitle, NoticeText;
+	TArray<TPair<int32, FString>> DeathBeds;
 	TSharedPtr<SWidget> FocusTarget;
 };
