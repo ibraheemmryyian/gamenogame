@@ -90,6 +90,8 @@ private:
 	FVector2D Measure(const FString& Value, const FSlateFontInfo& Info) const;
 	void Text(const FString& Value, float X, float Y, float Pixels, const FLinearColor& Color, float Align = 0.f, bool bStencil = false);
 	void Rect(float X, float Y, float W, float H, const FLinearColor& Color) { DrawRect(Color, X, Y, W, H); }
+	void Backing(float X, float Y, float W, float H, float Alpha);
+	float NoiseShow = 0.f;                 // how much of the noise meter is showing
 	void DrawCompass(float W, float U);
 	void DrawNoise(float W, float H, float U);
 	void DrawLeft(float H, float U);
