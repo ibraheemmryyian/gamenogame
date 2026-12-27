@@ -25,6 +25,8 @@ public:
 	/** something heavy came down close by */
 	virtual void AddShake(double Amount) {}
 	virtual int32 GetAmmo() const { return 0; }
+	/** how far the next shot may stray, radians: the crosshair opens by this */
+	virtual float GetSpread() const { return 0.f; }
 	/** where the player is looking from and to, in game space; false before there is a camera */
 	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const;
 };

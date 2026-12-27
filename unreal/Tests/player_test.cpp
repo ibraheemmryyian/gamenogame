@@ -10,6 +10,7 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <iterator>
+#include "Z1CombatRules.h"
 #include "Z1Play.h"
 #include "Z1RulesWorld.h"
 #include "Z1ViewPose.h"
@@ -305,6 +306,91 @@ static void RunMap(const std::string& dir)
 	}
 }
 
+// thrown things and near misses
+static void RunEffects(const std::string& dir)
+{
+	World map;
+	if (!LoadMap(map, dir)) { Fail("the map did not load"); return; }
+	RulesWorld world(map);
+	std::ifstream in(dir + "/player_fx.txt");
+	std::string line;
+	Flying thrown;
+	long row = 0, throws = 0, frames = 0, shots = 0, near = 0;
+	bool lost = false;
+	while (std::getline(in, line))
+	{
+		row++;
+		std::istringstream s(line);
+		char kind = 0;
+		s >> kind;
+		if (kind == 't')
+		{
+			double molotov = 0;
+			thrown = Flying();
+			s >> molotov >> thrown.p.x >> thrown.p.y >> thrown.p.z >> thrown.v.x >> thrown.v.y >> thrown.v.z >> thrown.life;
+			thrown.molotov = molotov != 0;
+			lost = false;
+			throws++;
+		}
+		else if (kind == 'f' && !lost)
+		{
+			double x, y, z, alive;
+			s >> x >> y >> z >> alive;
+			const bool still = StepFlying(world, thrown, 1.0 / 30);
+			frames++;
+			Checks++;
+			if (still != (alive != 0) || !Close(x, thrown.p.x, 1e-4) || !Close(y, thrown.p.y, 1e-4) || !Close(z, thrown.p.z, 1e-4))
+			{
+				lost = true;
+				Fail("throw line " + std::to_string(row) + ": web " + line + " | c++ " + std::to_string(thrown.p.x) + " " + std::to_string(thrown.p.y) + " " + std::to_string(thrown.p.z) + (still ? " flying" : " gone"));
+			}
+		}
+		else if (kind == 'w')
+		{
+			Vec3 me, o, d, hit, web, at;
+			double played;
+			s >> me.x >> me.y >> me.z >> o.x >> o.y >> o.z >> d.x >> d.y >> d.z >> hit.x >> hit.y >> hit.z >> played >> web.x >> web.y >> web.z;
+			const bool got = Whizz(me, o, d, hit, at);
+			shots++;
+			near += got;
+			Checks++;
+			if (got != (played != 0) || (got && (!Close(web.x, at.x, 1e-6) || !Close(web.y, at.y, 1e-6) || !Close(web.z, at.z, 1e-6))))
+				Fail("whizz line " + std::to_string(row) + ": " + line);
+		}
+	}
+	if (!frames || !near || near == shots) Fail("the effects fixtures did not cover enough");
+	std::printf("player effects: %ld throws, %ld frames, %ld shots of which %ld passed close\n", throws, frames, shots, near);
+}
+
+// under the map, or nowhere at all: the player comes back up
+static void RunRescue(const std::string& dir)
+{
+	World map;
+	if (!LoadMap(map, dir)) { Fail("the map did not load"); return; }
+	RulesWorld world(map);
+	long tried = 0;
+	for (int x = -600; x <= 600; x += 37)
+	{
+		for (int z = -600; z <= 600; z += 37)
+		{
+			Motor motor(&world);
+			const double ground = world.NodeY(world.NodeAt(x, z, -1e9), x, z);
+			motor.Place(x, ground, z);
+			Checks++;
+			if (motor.Rescue()) Fail("rescued someone standing on the ground at " + std::to_string(x) + " " + std::to_string(z));
+			motor.body.y = ground - 20;
+			motor.vy = -30;
+			Checks++;
+			if (!motor.Rescue() || !Close(motor.body.y, ground, 1e-9) || !motor.grounded || motor.vy != 0) Fail("not brought back up at " + std::to_string(x) + " " + std::to_string(z));
+			motor.body.y = std::nan("");
+			Checks++;
+			if (!motor.Rescue() || !Close(motor.body.y, ground, 1e-9)) Fail("not recovered from a broken height");
+			tried++;
+		}
+	}
+	std::printf("player rescue: %ld places\n", tried);
+}
+
 int main(int argc, char** argv)
 {
 	if (argc < 2) { std::fprintf(stderr, "usage: %s <fixtures dir>\n", argv[0]); return 2; }
@@ -329,6 +415,8 @@ int main(int argc, char** argv)
 	if (i != Trace.size() || i == 0) Fail("the scenario traces differ in length");
 
 	RunMap(dir);
+	RunEffects(dir);
+	RunRescue(dir);
 	std::printf("player: %ld checks, %ld failed\n", Checks, Failures);
 	return Failures ? 1 : 0;
 }
