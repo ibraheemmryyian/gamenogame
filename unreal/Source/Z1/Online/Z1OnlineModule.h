@@ -31,6 +31,7 @@ public:
 private:
 	void HandleStatus(const FString& State, const FString& Detail);
 	void ShowButton(bool bShow);
+	void FetchHere();
 	void Refresh();
 	void Find();
 	void Join(const z1::servers::Address& Where);
@@ -45,7 +46,7 @@ private:
 	std::map<std::string, z1::servers::Info> Known;   // by origin
 	std::vector<std::string> Public;                  // origins on the public list
 	std::string Found, ListNote;
-	FString NameText, AddressText, PasswordText, NoteText, PendingRefusal;
+	FString NameText, AddressText, PasswordText, NoteText, PendingRefusal, HereLine;
 	TSharedPtr<SZ1Panel> Panel;
 	TSharedPtr<SWidget> ServersButton;
 	TSharedPtr<SVerticalBox> Lists;

@@ -270,6 +270,33 @@ void AZ1EventsModule::MarkCompass()
 	}
 }
 
+// a column of round puffs, the landmark for a wreck or a flare. They are solid, so instead of fading they shrink away
+// at the top; they are made the first time they are needed and go with the crate.
+void AZ1EventsModule::DrawSmoke(USceneComponent* Box, TArray<TObjectPtr<UStaticMeshComponent>>& Puffs, const FColor& Colour, const FVector& GameFrom, double Life, double Rise, double FromSize, double ToSize, bool bOn)
+{
+	constexpr int32 Count = 12;
+	if (bOn && Puffs.Num() == 0)
+	{
+		for (int32 I = 0; I < Count; ++I)
+		{
+			UStaticMeshComponent* Puff = Piece(Box, Z1Art::Sphere(), Colour, GameFrom, FVector(FromSize));
+			Puff->SetCastShadow(false);
+			Puffs.Add(Puff);
+		}
+	}
+	for (int32 I = 0; I < Puffs.Num(); ++I)
+	{
+		UStaticMeshComponent* Puff = Puffs[I];
+		Puff->SetVisibility(bOn);
+		if (!bOn) continue;
+		const double T = FMath::Frac(Now() / Life + static_cast<double>(I) / Count);
+		const double Size = FMath::Lerp(FromSize, ToSize, T) * FMath::Min(1.0, (1.0 - T) * 4.0);
+		const double Sway = FMath::Sin(I * 2.4 + T * 3.0) * 0.3 * ToSize * T;
+		Puff->SetRelativeLocation(FVector(GameFrom.Z + Sway, GameFrom.X + Sway * 0.5, GameFrom.Y + Rise * T) * Z1Coords::CM);
+		Puff->SetRelativeScale3D(FVector(Size));
+	}
+}
+
 void AZ1EventsModule::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -308,6 +335,13 @@ void AZ1EventsModule::Tick(float DeltaSeconds)
 		{
 			const bool bBurning = E->Flare - (Time - E->Recv) > 0;
 			View.Flare->SetIntensity(bBurning ? 40000.f * (0.75f + 0.25f * FMath::PerlinNoise1D(static_cast<float>(Time) * 11.f)) : 0.f);
+		}
+		if (View.Box && E->Kind == "drop")
+		{
+			const double Away = FMath::Sqrt(FMath::Square(E->X - Me.X) + FMath::Square(E->Z - Me.Z));
+			const bool bBurning = E->Flare - (Time - E->Recv) > 0;
+			DrawSmoke(View.Box, View.FlareSmoke, FColor(207, 129, 124), FVector(0, 0.3, 0.9), 5.0, 7.0, 0.2, 1.4, bBurning && Away < 400.0);
+			DrawSmoke(View.Box, View.WreckSmoke, FColor(111, 111, 108), FVector(0, 1.5, 0), 9.0, 20.0, 0.6, 3.6, E->Crash && Away < 700.0);
 		}
 		if (!View.Heli) continue;
 		const z1::events::Pose P = z1::events::Fly(View.Flight, Time, E->Crash);

@@ -164,8 +164,42 @@ void AZ1OnlineModule::ShowButton(bool bShow)
 	// an overlay that only the button itself catches the mouse on, so the menu under it still works
 	SAssignNew(ServersButton, SOverlay).Visibility(EVisibility::SelfHitTestInvisible)
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(40)
-		[ Button(TEXT("Servers"), [Self]() { if (Self.IsValid()) Self->Show(); }, 18) ];
+		[
+			SNew(SVerticalBox)
+			// what this server says about itself: its name and message
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0, 0, 0, 10)
+			[
+				SNew(SBox).MaxDesiredWidth(420)
+				[
+					SNew(STextBlock).AutoWrapText(true).Justification(ETextJustify::Right).ColorAndOpacity(FSlateColor(Dim()))
+					.Text_Lambda([Self]() { return Self.IsValid() ? FText::FromString(Self->HereLine) : FText::GetEmpty(); })
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+			[ Button(TEXT("Servers"), [Self]() { if (Self.IsValid()) Self->Show(); }, 18) ]
+		];
 	GEngine->GameViewport->AddViewportWidgetContent(ServersButton.ToSharedRef(), 25);
+	FetchHere();
+}
+
+void AZ1OnlineModule::FetchHere()
+{
+	HereLine.Reset();
+	const UZ1GameSubsystem* Game = GameState();
+	const z1::servers::Address Here = z1::servers::ParseAddress(Game ? Utf8(Game->Net()->Url) : std::string());
+	if (!Here.Ok) return;
+	TWeakObjectPtr<AZ1OnlineModule> Self(this);
+	GetJson(Str(Here.Origin) + TEXT("/info"), [Self, Origin = Here.Origin](int32, TSharedPtr<FJsonObject> Body, int32)
+	{
+		if (!Self.IsValid() || !Body.IsValid()) return;
+		// an answer about a server we have since left says nothing about this one
+		const UZ1GameSubsystem* Now = Self->GameState();
+		FString Kind;
+		if (!Now || z1::servers::ParseAddress(Utf8(Now->Net()->Url)).Origin != Origin) return;
+		if (!Body->TryGetStringField(TEXT("game"), Kind) || Kind != TEXT("hush")) return;
+		const z1::servers::Info I = ReadInfo(*Body);
+		Self->HereLine = TEXT("On ") + Str(I.Name) + (I.Motd.empty() ? FString() : TEXT(": ") + Str(I.Motd));
+	});
 }
 
 void AZ1OnlineModule::Hide()

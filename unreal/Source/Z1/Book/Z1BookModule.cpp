@@ -2,6 +2,7 @@
 #include "Book/Z1BookModule.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Core/Z1PlayerPawnBase.h"
+#include "Net/Z1NetSubsystem.h"
 #include "Online/Z1Panel.h"
 #include "UI/Z1HUD.h"
 #include "UI/Z1Menus.h"
@@ -289,6 +290,13 @@ void AZ1BookModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 		Benches.Reset();
 		Agitation.Reset();
 		EventTexts.Reset();
+		// another server is another life: its journal starts empty. A reconnect keeps it.
+		const UZ1GameSubsystem* Session = GameState();
+		if (Session && Session->Net()->Url != JournalServer)
+		{
+			JournalServer = Session->Net()->Url;
+			Journal.Reset();
+		}
 		if (M.TryGetArrayField(TEXT("structs"), List)) for (const TSharedPtr<FJsonValue>& V : *List) HandleStruct(*V->AsObject());
 		if (M.TryGetObjectField(TEXT("factions"), Sub)) ReadFactions(*Sub);
 		if (M.TryGetObjectField(TEXT("you"), Sub) && (*Sub)->HasField(TEXT("prog"))) ReadProg(*Object(*Sub, TEXT("prog")));

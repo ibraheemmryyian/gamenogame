@@ -90,6 +90,7 @@ private:
 	z1::book::Record Record;
 	std::map<std::string, double> Skills;
 	TArray<FEntry> Journal;
+	FString JournalServer;                          // whose journal that is
 	TMap<int32, FString> EventTexts;
 	TMap<FString, FFaction> Factions;
 	TMap<int32, FBench> Benches;
