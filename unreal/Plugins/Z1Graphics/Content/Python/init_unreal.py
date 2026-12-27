@@ -1,17 +1,18 @@
-"""Builds z1's materials in /Z1Graphics/Materials when the editor starts. Nothing to click.
+"""Builds z1's materials in /Z1Graphics/Materials/V<VERSION> when the editor starts. Nothing to click.
 
-They are generated, not stored in git. To rebuild them after a change here, raise VERSION.
-If something fails, the error is in the Output Log (search for "z1 graphics") and the game keeps its flat colours.
+They are generated, not stored in git. To rebuild them after a change here, raise VERSION: a new folder is made and
+the old one is left alone. Nothing is ever deleted, and the EditorAssetLibrary is not used: it crashed the editor.
+If a material ever takes the editor down, the next start skips that one (see Saved/z1_material_skip.txt).
 """
+import os
 import traceback
 
 import unreal
 
-VERSION = "1"
-FOLDER = "/Z1Graphics/Materials"
+VERSION = "3"
+FOLDER = "/Z1Graphics/Materials/V" + VERSION
 
 lib = unreal.MaterialEditingLibrary
-assets = unreal.EditorAssetLibrary
 
 # ---------------------------------------------------------------------------------------------------- shader code
 
@@ -44,35 +45,52 @@ struct FZ
 FZ z;
 """
 
-GROUND_COLOUR = NOISE + """
-float2 m = P.xy * 0.01;
-float big = z.F2(m / 9.0);
-float mid = z.F2(m / 1.7);
-float fine = z.N2(m * 14.0);
-float3 c = Tint;
-c = lerp(c, Tint * float3(1.8, 1.3, 0.65), saturate((big - 0.45) * 3.0) * Variation);
-c *= 1.0 + (mid - 0.5) * 1.3 * Variation + (fine - 0.5) * 0.55;
-if (Pattern > 4.5)
+# Written the same way as the wall shader below, which Unreal is known to compile: no arrays, no loops.
+GROUND_SHARED = """
+struct FG
 {
-    float2 g = abs(frac(m / 1.5) - 0.5);
-    c *= 1.0 - 0.45 * step(0.488, max(g.x, g.y));
-    c *= 0.85 + 0.3 * z.H2(floor(m / 1.5));
-}
-float puddle = saturate((z.F2(m / 4.3 + 31.0) - 0.56) * 9.0) * saturate(Wet * 1.5 - 0.5) * step(0.97, N.z);
-c *= lerp(1.0, 0.55, Wet);
-float r = lerp(Rough, Rough * 0.5, Wet);
-return float4(max(c, 0.0), lerp(r, 0.04, puddle));
+    float H2(float2 p) { float3 q = frac(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+    float N2(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return lerp(lerp(H2(i), H2(i + float2(1, 0)), f.x), lerp(H2(i + float2(0, 1)), H2(i + float2(1, 1)), f.x), f.y);
+    }
+    float F2(float2 p) { return (0.5 * N2(p) + 0.25 * N2(p * 2.03 + 17.1) + 0.125 * N2(p * 4.12 + 51.7)) / 0.875; }
+    float Relief(float2 p) { return F2(p / 0.45) * 0.05 + N2(p * 17.0) * 0.008; }
+};
+FG g;
+float2 m = P.xy * 0.01;
 """
 
-GROUND_NORMAL = NOISE + """
-float2 m = P.xy * 0.01;
-float fade = saturate(1.0 - length(P - Eye) / 5000.0) * saturate((R - 0.06) * 12.0);
+GROUND_COLOUR = GROUND_SHARED + """
+float big = g.F2(m / 9.0);
+float mid = g.F2(m / 1.7);
+float grain = g.N2(m * 14.0);
+float3 c = lerp(Tint, dot(Tint, float3(0.3, 0.6, 0.1)).xxx, 0.18);
+c = lerp(c, c * float3(1.9, 1.35, 0.8), saturate((big - 0.45) * 3.0) * Variation);
+float bare = saturate((g.F2(m / 3.1 + 57.0) - 0.6) * 6.0) * saturate(Variation * 2.0 - 0.8);
+c = lerp(c, float3(0.075, 0.055, 0.035), bare);
+c *= 1.0 + (mid - 0.5) * 1.1 * Variation + (grain - 0.5) * 0.45;
+c *= 0.88 + 0.24 * g.N2(m * 41.0);
+if (Pattern > 4.5)
+{
+    float2 slab = abs(frac(m / 1.5) - 0.5);
+    c *= 1.0 - 0.45 * step(0.488, max(slab.x, slab.y));
+    c *= 0.85 + 0.3 * g.H2(floor(m / 1.5));
+}
+float puddle = saturate((g.F2(m / 4.3 + 31.0) - 0.56) * 9.0) * saturate(Wet * 1.5 - 0.5) * step(0.97, N.z);
+c *= lerp(1.0, 0.55, Wet);
+float gloss = lerp(Rough, Rough * 0.5, Wet);
+return float4(max(c, 0.0), lerp(gloss, 0.04, puddle));
+"""
+
+GROUND_NORMAL = GROUND_SHARED + """
+float fade = saturate(1.0 - length(P - Eye) / 5000.0) * saturate((RoughIn - 0.06) * 12.0);
 float e = 0.02;
-float h[4];
-float2 at[4] = { m + float2(e, 0), m - float2(e, 0), m + float2(0, e), m - float2(0, e) };
-for (int k = 0; k < 4; k++) h[k] = z.F2(at[k] / 0.45) * 0.05 + z.N2(at[k] * 17.0) * 0.008;
-float2 slope = float2(h[0] - h[1], h[2] - h[3]) / (2.0 * e);
-return normalize(N - float3(slope, 0.0) * Bump * fade);
+float du = (g.Relief(m + float2(e, 0)) - g.Relief(m - float2(e, 0))) / (2.0 * e);
+float dv = (g.Relief(m + float2(0, e)) - g.Relief(m - float2(0, e))) / (2.0 * e);
+return normalize(N - float3(du, dv, 0.0) * Bump * fade);
 """
 
 # boards, bricks, panels and ribs, drawn on whichever way the face looks
@@ -155,8 +173,8 @@ return normalize(N - (t * du + b * dv) * Bump * 0.6 * fade);
 
 CANOPY_COLOUR = NOISE + """
 float clump = z.N3(P / 55.0);
-float fine = z.N3(P / 13.0);
-return Tint * (0.45 + 0.9 * clump + 0.5 * (fine - 0.5));
+float detail = z.N3(P / 13.0);
+return Tint * (0.45 + 0.9 * clump + 0.5 * (detail - 0.5));
 """
 
 CANOPY_MASK = NOISE + """
@@ -175,7 +193,7 @@ return float3(sin(T * 1.3 + phase) * push, cos(T * 1.05 + phase * 1.7) * push * 
 
 GRASS_COLOUR = NOISE + """
 float patchy = z.F2(P.xy * 0.01 / 6.0);
-float3 dry = Tint * float3(2.1, 1.5, 0.7);
+float3 dry = Tint * float3(1.9, 1.45, 0.8);
 float3 c = lerp(Tint, dry, saturate((patchy - 0.45) * 3.0));
 return c * lerp(0.45, 1.55, UV.y) * VC.r * lerp(1.0, 0.7, Wet);
 """
@@ -324,7 +342,7 @@ def ground(b, material):
     b.out(rough, "MP_ROUGHNESS")
     b.out(b.scalar("Metal", 0.0), "MP_METALLIC")
     b.out(b.code(GROUND_NORMAL, 3, [
-        ("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("R", rough), ("Bump", b.scalar("Bump", 1.0))]),
+        ("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("RoughIn", rough), ("Bump", b.scalar("Bump", 1.0))]),
         "MP_NORMAL")
 
 
@@ -407,21 +425,59 @@ def rain(b, material):
 MATERIALS = [
     ("M_Z1_Surface", surface, True),
     ("M_Z1_Canopy", canopy, True),
-    ("M_Z1_Grass", grass, False),
+    ("M_Z1_Grass", grass, True),
     ("M_Z1_Leaves", leaves, True),
     ("M_Z1_Glass", glass, True),
     ("M_Z1_Water", water, False),
     ("M_Z1_Rain", rain, True),
-    ("M_Z1_Ground", ground, False),
+    ("M_Z1_Ground", ground, True),
 ]
 
 WEATHER = [("Wetness", 0.0), ("Wind", 0.25), ("CloudCover", 0.2), ("Night", 0.0)]
 
 
+def full_path(path):
+    return str(unreal.Paths.convert_relative_path_to_full(path))
+
+
+def on_disk(name):
+    folder = full_path(unreal.Paths.project_plugins_dir()) + "/Z1Graphics/Content/Materials/V" + VERSION
+    return os.path.isfile(folder + "/" + name + ".uasset")
+
+
+def note_read(name):
+    try:
+        with open(full_path(unreal.Paths.project_saved_dir()) + "/" + name) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def note_write(name, text):
+    folder = full_path(unreal.Paths.project_saved_dir())
+    os.makedirs(folder, exist_ok=True)
+    with open(folder + "/" + name, "w") as f:
+        f.write(text)
+
+
+def save(asset):
+    unreal.EditorLoadingAndSavingUtils.save_packages([asset.get_outermost()], False)
+
+
+def crashed_before():
+    """What was being made when the editor last died, and everything that did so earlier."""
+    skip = set(note_read("z1_material_skip.txt").split())
+    running = note_read("z1_material_running.txt").strip()
+    if running:
+        skip.add(running)
+        note_write("z1_material_skip.txt", "\n".join(sorted(skip)))
+        note_write("z1_material_running.txt", "")
+    return skip
+
+
 def make_weather(tools):
-    path = FOLDER + "/MPC_Z1_Weather"
-    if assets.does_asset_exist(path):
-        return assets.load_asset(path)
+    if on_disk("MPC_Z1_Weather"):
+        return unreal.load_asset(FOLDER + "/MPC_Z1_Weather")
     collection = tools.create_asset("MPC_Z1_Weather", FOLDER, unreal.MaterialParameterCollection,
                                     unreal.MaterialParameterCollectionFactoryNew())
     values = []
@@ -431,45 +487,48 @@ def make_weather(tools):
         value.set_editor_property("default_value", default)
         values.append(value)
     collection.set_editor_property("scalar_parameters", values)
-    assets.save_asset(path, only_if_is_dirty=False)
+    save(collection)
     return collection
 
 
 def build():
+    skip = crashed_before()
+    if skip:
+        unreal.log_error("z1 graphics: skipping %s, which crashed the editor before" % ", ".join(sorted(skip)))
+    missing = [m for m in MATERIALS if not on_disk(m[0]) and m[0] not in skip]
+    if not missing or "MPC_Z1_Weather" in skip:
+        return
     tools = unreal.AssetToolsHelpers.get_asset_tools()
+    note_write("z1_material_running.txt", "MPC_Z1_Weather")
     weather = make_weather(tools)
-    # an earlier cloud material blacked out the view; remove any copy left behind
-    if assets.does_asset_exist(FOLDER + "/M_Z1_Cloud"):
-        assets.delete_asset(FOLDER + "/M_Z1_Cloud")
     made = 0
-    for name, recipe, instanced in MATERIALS:
-        path = FOLDER + "/" + name
-        if assets.does_asset_exist(path):
-            if assets.get_metadata_tag(assets.load_asset(path), "Z1Version") == VERSION:
-                continue
-            assets.delete_asset(path)
+    for name, recipe, instanced in missing:
+        note_write("z1_material_running.txt", name)
         try:
             material = tools.create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
             recipe(Builder(material, weather), material)
             if instanced:
                 lib.set_material_usage(material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
             lib.recompile_material(material)
-            assets.set_metadata_tag(material, "Z1Version", VERSION)
-            assets.save_asset(path, only_if_is_dirty=False)
+            save(material)  # only a finished material reaches the disk, so the game never loads half of one
             made += 1
         except Exception:
-            # leave no half-made material behind: the game would use it
             unreal.log_error("z1 graphics: could not make %s\n%s" % (name, traceback.format_exc()))
-            if assets.does_asset_exist(path):
-                assets.delete_asset(path)
-    unreal.log("z1 graphics: %d materials made, %d in the set" % (made, len(MATERIALS)))
+    note_write("z1_material_running.txt", "")
+    unreal.log("z1 graphics: %d of %d materials made" % (made, len(missing)))
 
 
 _waiting = None
+_settled = 0.0
 
 
-def _when_ready(_delta):
+def _when_ready(delta):
+    global _settled
     if unreal.AssetRegistryHelpers.get_asset_registry().is_loading_assets():
+        return
+    # give the editor a few seconds to finish opening before making anything
+    _settled += delta
+    if _settled < 5.0:
         return
     unreal.unregister_slate_post_tick_callback(_waiting)
     try:
@@ -478,4 +537,6 @@ def _when_ready(_delta):
         unreal.log_error("z1 graphics: %s" % traceback.format_exc())
 
 
-_waiting = unreal.register_slate_post_tick_callback(_when_ready)
+# -game runs this script too, but has no editor: making assets there can crash. It uses the saved materials.
+if "-game" not in unreal.SystemLibrary.get_command_line().lower().split():
+    _waiting = unreal.register_slate_post_tick_callback(_when_ready)

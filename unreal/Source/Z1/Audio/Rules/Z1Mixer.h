@@ -36,12 +36,14 @@ struct Loop { std::string Name; Vec3 At; float Radius = 0, Level = 0, Gain = 0, 
 struct Bed { float Level = 0, Target = 0, Tau = 1; EBus Bus = EBus::Ambience; bool Positional = false, Muffled = false; Vec3 At; };
 
 struct Zombie { int32_t Id; float X, Y, Z; int State; int Type; };   // shared/constants.js ZS, ZT
+struct FarCell { float X = 0, Z = 0; int Awake = 0; };          // the awake horde beyond the server's zombie radius
 struct HordeSummary { float Near = 0, Mid = 0, Far = 0, Weight = 0, Nearest = 999; int Awake = 0, AwakeNear = 0; Vec3 At; };
-HordeSummary SummarizeHorde(const std::vector<Zombie>& Zombies, const Vec3& Ears);
+HordeSummary SummarizeHorde(const std::vector<Zombie>& Zombies, const Vec3& Ears, const std::vector<FarCell>& Far = {});
 
 struct Environment
 {
 	std::vector<Zombie> Zombies;
+	std::vector<FarCell> Far;
 	float Agitation = 0, Hour = 12, Rain = 0, Hp = 100, Stamina = 100, Tension = 0, City = 0;
 	bool Panting = false, Dead = false;
 };
@@ -71,6 +73,7 @@ public:
 	void StepAt(float Speed, const Vec3& At, const std::string& Surface);
 	void Impact(const Vec3& At, const std::string& Kind);
 	void Whizz(const Vec3& At);
+	void Fire(const Vec3& At, float Seconds);                 // ground burning where a molotov broke
 	void Shell(const std::string& Item, const Vec3& At, const std::string& Surface);
 	void Swing(float Rate, float Damage, float Reach, bool HasDamage);
 	void Use(const std::string& ItemKind);

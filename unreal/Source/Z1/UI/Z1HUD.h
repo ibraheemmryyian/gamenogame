@@ -7,6 +7,8 @@
 #include "Fonts/SlateFontInfo.h"
 #include "Net/Z1NetSubsystem.h"
 #include "Rules/Z1HudModel.h"
+#include <set>
+#include <string>
 #include "Z1HUD.generated.h"
 
 class FJsonObject;
@@ -56,6 +58,27 @@ public:
 private:
 	UZ1GameSubsystem* Session() const;
 	void Pull();
+	void HandleActors(const z1::ActorSnapshot& Snapshot);
+	void HandleLocalSound(const FString& Name, const FVector& GamePos);
+	void ToggleFireMode();
+	void LoadStructs(const FJsonObject& Welcome);
+	void SeeStruct(const FJsonObject& Struct);
+	TArray<TPair<int32, FString>> OwnBeds() const;
+	void StepTimers(float Dt);
+	void DrawNames(float U);
+	// other players, smoothed towards where the server last had them
+	struct FOther { FVector Target = FVector::ZeroVector, Shown = FVector::ZeroVector; bool bNpc = false; };
+	TMap<int32, FOther> Others;
+	struct FBed { FString Def; FVector Pos = FVector::ZeroVector; int32 Owner = -1; bool bBuilt = false; };
+	TMap<int32, FBed> Structs;
+	// reloading and using are timed here from the noise that starts them
+	float ReloadLeft = 0.f;
+	std::string ReloadItem;
+	float UseLeft = 0.f, UseTotal = 0.f;
+	std::string UseItem;
+	FString UseText;
+	FVector UseFrom = FVector::ZeroVector;
+	std::set<std::string> SingleShot;      // automatic weapons switched with V
 	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
 	void HandleToast(const FString& Value, const FString& Tone);
 	void HandleStatus(const FString& State, const FString& Detail);
