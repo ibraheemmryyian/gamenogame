@@ -68,6 +68,8 @@ public:
 
 	// --- the local player and the folders
 	TWeakObjectPtr<AZ1PlayerPawnBase> LocalPlayer;
+	/** set while something else flies the camera (the benchmark) */
+	TOptional<FVector> ViewerOverride;
 	/** game position of the player, or of the camera when there is no player pawn */
 	FVector ViewerGamePos() const;
 

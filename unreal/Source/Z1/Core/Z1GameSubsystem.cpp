@@ -185,6 +185,7 @@ void UZ1GameSubsystem::HandleJson(const FString& Type, const TSharedPtr<FJsonObj
 
 FVector UZ1GameSubsystem::ViewerGamePos() const
 {
+	if (ViewerOverride.IsSet()) return ViewerOverride.GetValue();
 	if (LocalPlayer.IsValid()) return LocalPlayer->GetGamePos();
 	UWorld* World = GetGameInstance()->GetWorld();
 	const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
