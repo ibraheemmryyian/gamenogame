@@ -18,3 +18,4 @@
 | SK_zombie_09 | Male_Adult_03 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-27 |
 | SK_zombie_10 | Construction_Female_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-27 |
 | M_ground_*, M_wall_*, M_floor, M_door | photo textures, downloaded by Tools/import_art.py (ids in that file) | ambientCG | https://ambientcg.com | CC0 | free | 2026-12-27 |
+| SM_tree_pine, fir, broadleaf, dead (and bark, needle, leaf pictures) | made here by Tools/art/build_trees.py | z1 | ArtSource/Trees | CC0, our own | free | 2026-12-27 |

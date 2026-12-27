@@ -17,7 +17,7 @@ To join another server or set a name, add to the command line (Editor Preference
 
 ## Real art (zombies, survivors, ground and walls)
 
-With the editor open and Play stopped: **Tools > Execute Python Script** and pick `unreal/Tools/import_art.py`. It imports the zombies and survivors from `ArtSource/`, downloads the ground and wall photo textures, and lists anything that failed in the Output Log (search for `z1 art`). It only adds, so it is safe to run again. Then press Play. Without it the game draws the placeholder shapes. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
+With the editor open and Play stopped: **Tools > Execute Python Script** and pick `unreal/Tools/import_art.py`. It imports the zombies, survivors and trees from `ArtSource/`, downloads the ground and wall photo textures, and lists anything that failed in the Output Log (search for `z1 art`). It only adds, so it is safe to run again. Then press Play. Without it the game draws the placeholder shapes. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
 
 ## Who owns what
 
