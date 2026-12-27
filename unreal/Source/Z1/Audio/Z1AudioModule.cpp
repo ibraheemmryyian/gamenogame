@@ -1,7 +1,11 @@
 #include "Audio/Z1AudioModule.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
+#include "Core/Z1PlayerPawnBase.h"
+// plain C++ with no Unreal types: the rain you hear is worked out the same way as the rain the sky draws
+#include "Graphics/Rules/Z1Sky.h"
 #include "Net/Z1NetSubsystem.h"
+#include "Z1Constants.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -15,6 +19,24 @@
 #include "Misc/Paths.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWaveProcedural.h"
+
+namespace
+{
+	double Z1Num(const FJsonObject& From, const TCHAR* Key, double Fallback = 0)
+	{
+		double V = Fallback;
+		From.TryGetNumberField(Key, V);
+		return V;
+	}
+	z1::audio::Vec3 Z1Sound(double X, double Y, double Z) { return {static_cast<float>(X), static_cast<float>(Y), static_cast<float>(Z)}; }
+	bool Z1Triple(const FJsonObject& From, const TCHAR* Key, z1::audio::Vec3& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+		if (!From.TryGetArrayField(Key, List) || List->Num() < 3) return false;
+		Out = Z1Sound((*List)[0]->AsNumber(), (*List)[1]->AsNumber(), (*List)[2]->AsNumber());
+		return true;
+	}
+}
 
 AZ1AudioModule::AZ1AudioModule()
 {
@@ -40,7 +62,10 @@ void AZ1AudioModule::InitModule(UZ1GameSubsystem& Game)
 		return static_cast<float>(Session->Rules().Raycast(A.X, A.Y, A.Z, B.X, B.Y, B.Z));
 	};
 
+	People.ShortAt = 0.8f;
 	Game.Net()->OnZombies.AddUObject(this, &AZ1AudioModule::HandleZombies);
+	Game.Net()->OnActors.AddUObject(this, &AZ1AudioModule::HandleActors);
+	Game.Net()->OnSwarm.AddUObject(this, &AZ1AudioModule::HandleSwarm);
 	Game.OnMessage.AddUObject(this, &AZ1AudioModule::HandleMessage);
 	Game.OnLocalSound.AddUObject(this, &AZ1AudioModule::HandleLocalSound);
 }
@@ -63,25 +88,220 @@ void AZ1AudioModule::HandleZombies(const z1::ZombieSnapshot& Snapshot)
 		uint8& Was = Lunging.FindOrAdd(R.Id);
 		if ((R.Flags & 8) && !Was) Mixer.Play("z_attack", {R.X, R.Y + 1.6f, R.Z}, 34.f, 0.95f, z1::audio::EBus::Horde, 0.2f);
 		Was = R.Flags & 8;
+		if (R.State == z1::Zs::DEAD) Dead.Forget(R.Id);
+		else Dead.See(R.Id, {R.X, R.Y, R.Z}, R.Speed);
+	}
+	if (Snapshot.Full)
+	{
+		TSet<int32> Here;
+		for (const z1::ZombieRec& R : Snapshot.List) Here.Add(R.Id);
+		for (const z1::audio::Zombie& Z : Environment.Zombies) if (!Here.Contains(Z.Id)) Dead.Forget(Z.Id);
 	}
 	Environment.Zombies = MoveTemp(Next);
 }
 
+// other people and NPCs; the list is always complete
+void AZ1AudioModule::HandleActors(const z1::ActorSnapshot& Snapshot)
+{
+	TSet<int32> Here;
+	for (const z1::ActorRec& R : Snapshot.List)
+	{
+		Here.Add(R.Id);
+		People.See(R.Id, {R.X, R.Y, R.Z}, (R.Flags & z1::Af::CROUCH) ? 1.f : R.Speed);
+	}
+	for (const int32_t Id : People.Ids()) if (!Here.Contains(Id)) People.Forget(Id);
+}
+
+void AZ1AudioModule::HandleSwarm(const z1::SwarmFrame& Frame)
+{
+	Environment.Far.clear();
+	for (const z1::SwarmCell& Cell : Frame.Cells)
+		if (Cell.Awake > 0) Environment.Far.push_back({Cell.X, Cell.Z, Cell.Awake});
+}
+
+// a structure that was still going up and now stands is heard being set in place
+void AZ1AudioModule::HandleStruct(const FJsonObject& Struct, bool bHeard)
+{
+	const int32 Id = static_cast<int32>(Z1Num(Struct, TEXT("id"), -1));
+	const bool bBuilt = Z1Num(Struct, TEXT("done")) >= Z1Num(Struct, TEXT("need"));
+	if (!bBuilt) { Unbuilt.Add(Id); return; }
+	if (Unbuilt.Remove(Id) && bHeard)
+		Mixer.Play("place", Z1Sound(Z1Num(Struct, TEXT("x")), Z1Num(Struct, TEXT("y")), Z1Num(Struct, TEXT("z"))), 25.f, 0.6f);
+}
+
+std::string AZ1AudioModule::BuildingAt(const z1::audio::Vec3& At) const
+{
+	UZ1GameSubsystem* Game = GameState();
+	if (!Game || !Game->IsWorldLoaded()) return std::string();
+	const z1::World& W = Game->Rules();
+	const int32 Node = W.NodeAt(At.X, At.Z, At.Y);
+	if (Node < 0 || Node >= static_cast<int32>(W.BOf.size())) return std::string();
+	const int32 B = W.BOf[Node];
+	return B >= 0 && B < static_cast<int32>(W.Buildings.size()) ? W.Buildings[B].Type : std::string();
+}
+
+std::string AZ1AudioModule::SurfaceAt(const z1::audio::Vec3& At) const
+{
+	UZ1GameSubsystem* Game = GameState();
+	if (!Game || !Game->IsWorldLoaded()) return "dirt";
+	const z1::World& W = Game->Rules();
+	const int32 Node = W.NodeAt(At.X, At.Z, At.Y);
+	const bool Water = Node >= 0 && Node < static_cast<int32>(W.Flags.size()) && (W.Flags[Node] & z1::Nf::WATER) != 0;
+	const int32 Cell = W.GroundCell(At.X, At.Z);
+	const uint8 Ground = Game->Data().Surface.IsValidIndex(Cell) ? Game->Data().Surface[Cell] : 0;
+	return z1::audio::SurfaceName(Water, BuildingAt(At), Ground);
+}
+
+// a bullet that the world stopped
+void AZ1AudioModule::Impact(const z1::audio::Vec3& Hit, const z1::audio::Vec3& Dir)
+{
+	UZ1GameSubsystem* Game = GameState();
+	if (!Game || !Game->IsWorldLoaded()) return;
+	bool bCar = false;
+	for (const FZ1Car& Car : Game->Data().Cars)
+		if (FMath::Abs(Car.Pos.X - Hit.X) < 2.6 && FMath::Abs(Car.Pos.Z - Hit.Z) < 2.6) { bCar = true; break; }
+	// a step back along the shot, so a wall hit counts as the side it was fired at
+	const z1::audio::Vec3 Near{Hit.X - Dir.X * 0.05f, Hit.Y, Hit.Z - Dir.Z * 0.05f};
+	const float Above = Hit.Y - static_cast<float>(Game->Rules().HeightAt(Hit.X, Hit.Z));
+	Mixer.Impact(Hit, z1::audio::ImpactKind(BuildingAt(Near), Above, SurfaceAt(Near), bCar));
+}
+
+// someone else fired: the bullet may pass your head, or stop in a wall beside you
+void AZ1AudioModule::HearShot(const FJsonObject& Message)
+{
+	z1::audio::Vec3 O, D, Hit;
+	if (!Z1Triple(Message, TEXT("o"), O) || !Z1Triple(Message, TEXT("d"), D) || !Z1Triple(Message, TEXT("hit"), Hit)) return;
+	UZ1GameSubsystem* Game = GameState();
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (Game && PC && PC->PlayerCameraManager)
+	{
+		const FVector Ears = Z1Coords::ToGame(PC->PlayerCameraManager->GetCameraLocation());
+		z1::audio::Vec3 Pass;
+		if (z1::audio::WhizzAt(O, D, Hit, Z1Sound(Ears.X, Ears.Y, Ears.Z), Pass)) Mixer.Whizz(Pass);
+	}
+	FString What;
+	if (Message.TryGetStringField(TEXT("what"), What) && What == TEXT("wall")) Impact(Hit, D);
+}
+
+// the extras of your own shot: the bolt, the brass, and the wall it went into
+void AZ1AudioModule::OwnShot(const std::string& Noise)
+{
+	ShotAt = GetWorld()->GetTimeSeconds();
+	Mixer.Shot(Noise);
+	UZ1GameSubsystem* Game = GameState();
+	if (!Game || !Game->LocalPlayer.IsValid()) return;
+	const FString Item = Game->LocalPlayer->GetHeldItem();
+	if (Item == TEXT("rifle") || Item == TEXT("shotgun")) Mixer.Own("bolt", 0.4f, z1::audio::EBus::Sfx, 0.3f);
+	const FVector Feet = Game->LocalPlayer->GetGamePos();
+	const z1::audio::Vec3 At = Z1Sound(Feet.X, Feet.Y, Feet.Z);
+	if (Noise != "bow") Mixer.Shell(TCHAR_TO_UTF8(*Item), At, SurfaceAt(At));
+
+	FVector Start, Dir;
+	if (!Game->IsWorldLoaded() || !Game->LocalPlayer->GetViewRay(Start, Dir)) return;
+	double Range = 90;
+	if (const TSharedPtr<FJsonObject> Row = Game->Item(Item)) Row->TryGetNumberField(TEXT("range"), Range);
+	const FVector End = Start + Dir * Range;
+	const double F = Game->Rules().Raycast(Start.X, Start.Y, Start.Z, End.X, End.Y, End.Z);
+	if (F >= 0.99) return;
+	const z1::audio::Vec3 From = Z1Sound(Start.X, Start.Y, Start.Z), Way = Z1Sound(Dir.X, Dir.Y, Dir.Z);
+	std::vector<z1::audio::Vec3> Bodies = Dead.All();
+	const std::vector<z1::audio::Vec3> Living = People.All();
+	Bodies.insert(Bodies.end(), Living.begin(), Living.end());
+	if (z1::audio::HitsBody(From, Way, static_cast<float>(Range * F), Bodies)) return;
+	const FVector Wall = Start + Dir * (Range * F);
+	Impact(Z1Sound(Wall.X, Wall.Y, Wall.Z), Way);
+}
+
+void AZ1AudioModule::Slow()
+{
+	UZ1GameSubsystem* Game = GameState();
+	if (!Game) return;
+	const FVector Me = Game->ViewerGamePos();
+	const z1::audio::Vec3 Ears = Z1Sound(Me.X, Me.Y + 1.6, Me.Z);
+	for (const z1::audio::StepDue& S : Dead.Due(Ears, 20.f, 7)) Mixer.StepAt(FMath::Min(3.f, S.Speed), S.At, SurfaceAt(S.At));
+	for (const z1::audio::StepDue& S : People.Due(Ears, 40.f, 32)) Mixer.StepAt(S.Speed, S.At, SurfaceAt(S.At));
+
+	const double Now = GetWorld()->GetTimeSeconds();
+	std::vector<z1::audio::Stirring> Places;
+	for (auto It = Agitated.CreateIterator(); It; ++It)
+	{
+		if (Now - It.Value().At > 20) { It.RemoveCurrent(); continue; }
+		const z1::World& W = Game->Rules();
+		if (It.Key() < 0 || It.Key() >= static_cast<int32>(W.Buildings.size())) continue;
+		const z1::Building& B = W.Buildings[It.Key()];
+		Places.push_back({static_cast<float>(It.Value().Level), static_cast<float>(B.Cx + B.W / 2.0 - z1::MAP_HALF),
+			static_cast<float>(B.Cz + B.D / 2.0 - z1::MAP_HALF), static_cast<float>(FMath::Max(B.W, B.D))});
+	}
+	Environment.Agitation = z1::audio::Agitation(Places, Ears.X, Ears.Z);
+	Environment.Tension = z1::audio::Tension(z1::audio::SummarizeHorde(Environment.Zombies, Ears),
+		Environment.Agitation, Now - ShotAt < 6, Environment.Hp);
+	Environment.City = z1::audio::CityAt(Ears.X, Ears.Z);
+	if (Game->IsWorldLoaded()) Environment.Rain = static_cast<float>(z1::sky::At(Game->Rules().Seed, Game->Day, Game->Hour).Rain);
+}
+
 void AZ1AudioModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message)
 {
+	UZ1GameSubsystem* Game = GameState();
+	if (!Game || !Message.IsValid()) return;
+	const FJsonObject& M = *Message;
+	auto At = [&M]() { return Z1Sound(Z1Num(M, TEXT("x")), Z1Num(M, TEXT("y")), Z1Num(M, TEXT("z"))); };
+	const bool bMine = static_cast<int32>(Z1Num(M, TEXT("id"), -2)) == Game->MyId;
+	if (Type == TEXT("welcome"))
+	{
+		Mixer.Silence();
+		Environment.Zombies.clear();
+		Environment.Far.clear();
+		Dead.Clear();
+		People.Clear();
+		Lunging.Reset();
+		Agitated.Reset();
+		Unbuilt.Reset();
+		const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+		if (M.TryGetArrayField(TEXT("structs"), List))
+			for (const TSharedPtr<FJsonValue>& V : *List)
+				if (V.IsValid() && V->Type == EJson::Object) HandleStruct(*V->AsObject(), false);
+		return;
+	}
+	if (Type == TEXT("struct")) { HandleStruct(M, true); return; }
+	if (Type == TEXT("structGone")) { Unbuilt.Remove(static_cast<int32>(Z1Num(M, TEXT("id"), -1))); return; }
+	if (Type == TEXT("actorGone")) { People.Forget(static_cast<int32>(Z1Num(M, TEXT("id"), -1))); return; }
+	if (Type == TEXT("agit"))
+	{
+		const int32 Building = static_cast<int32>(Z1Num(M, TEXT("b"), -1));
+		Agitated.Add(Building, {Z1Num(M, TEXT("level")), GetWorld()->GetTimeSeconds()});
+		return;
+	}
+	if (Type == TEXT("shot")) { if (!bMine) HearShot(M); return; }
+	if (Type == TEXT("swing"))
+	{
+		const z1::audio::Vec3* Body = bMine ? nullptr : People.Where(static_cast<int32>(Z1Num(M, TEXT("id"), -1)));
+		if (Body) Mixer.Play("swing_mid", {Body->X, Body->Y + 1.2f, Body->Z}, 16.f, 0.55f);
+		return;
+	}
+	if (Type == TEXT("blood"))
+	{
+		bool bHead = false;
+		M.TryGetBoolField(TEXT("head"), bHead);
+		Mixer.Play("hit", At(), 26.f, bHead ? 0.8f : 0.55f);
+		return;
+	}
+	if (Type == TEXT("pour")) { Mixer.Play("z_scream", At(), 120.f, 0.7f); return; }
+	if (Type == TEXT("fire")) { Mixer.Fire(At(), static_cast<float>(Z1Num(M, TEXT("s"), 1))); return; }
+	if (Type == TEXT("hurt")) { Mixer.Own("hit", 0.5f); return; }    // the player folder sends the grunt
+	if (Type == TEXT("rank")) { Mixer.Own("toll", 0.3f, z1::audio::EBus::Music); return; }
 	if (Type == TEXT("zdead"))
 	{
 		double Id = -1;
 		if (!Message->TryGetNumberField(TEXT("id"), Id)) return;
 		for (z1::audio::Zombie& Z : Environment.Zombies) if (Z.Id == static_cast<int32>(Id)) Z.State = 9;
+		Dead.Forget(static_cast<int32>(Id));
 		return;
 	}
 	if (Type != TEXT("sound")) return;
-	UZ1GameSubsystem* Game = GameState();
 	z1::audio::ServerSound S;
 	FString Kind;
 	double X = 0, Y = 0, Z = 0, R = 30, By = -2;
-	if (!Game || !Message->TryGetStringField(TEXT("k"), Kind)) return;
+	if (!Message->TryGetStringField(TEXT("k"), Kind)) return;
 	Message->TryGetNumberField(TEXT("x"), X);
 	Message->TryGetNumberField(TEXT("y"), Y);
 	Message->TryGetNumberField(TEXT("z"), Z);
@@ -116,9 +336,16 @@ void AZ1AudioModule::HandleLocalSound(const FString& Name, const FVector& GamePo
 	}
 	for (const char* Gun : {"pistol", "rifle", "shotgun", "pistol_suppressed", "rifle_suppressed", "bow"})
 	{
-		if (Id == Gun) { Mixer.Shot(Id); return; }
+		if (Id == Gun) { OwnShot(Id); return; }
 	}
 	UZ1GameSubsystem* Game = GameState();
+	// your own feet: how loud depends on how fast you are going, the sound on what is under you
+	if (Id == "step_dirt" || Id == "step_wood")
+	{
+		const z1::audio::Vec3 Feet = Z1Sound(GamePos.X, GamePos.Y, GamePos.Z);
+		Mixer.Step(z1::audio::MoveFromSpeed(OwnSpeed), SurfaceAt(Feet));
+		return;
+	}
 	const FVector Me = Game ? Game->ViewerGamePos() : GamePos;
 	if (FVector::Dist2D(FVector(Me.X, Me.Z, 0), FVector(GamePos.X, GamePos.Z, 0)) < 2.5) Mixer.Own(Id, 0.5f);
 	else Mixer.Play(Id, {static_cast<float>(GamePos.X), static_cast<float>(GamePos.Y), static_cast<float>(GamePos.Z)}, 34.f, 0.75f);
@@ -321,6 +548,12 @@ void AZ1AudioModule::Tick(float DeltaSeconds)
 	if (Game->You->TryGetNumberField(TEXT("hp"), Value)) Environment.Hp = static_cast<float>(Value);
 	if (Game->You->TryGetNumberField(TEXT("stamina"), Value)) Environment.Stamina = static_cast<float>(Value);
 	Environment.Dead = Environment.Hp <= 0;
+	const FVector Feet = Game->ViewerGamePos();
+	const float Moved = static_cast<float>(FVector2D(Feet.X - LastFeet.X, Feet.Z - LastFeet.Z).Size());
+	LastFeet = Feet;
+	if (DeltaSeconds > 0 && Moved < 3.f) OwnSpeed += (Moved / DeltaSeconds - OwnSpeed) * FMath::Min(1.f, DeltaSeconds * 8.f);
+	SlowTimer -= DeltaSeconds;
+	if (SlowTimer <= 0) { SlowTimer = 0.2; Slow(); }
 	Mixer.Update(DeltaSeconds, Environment);
 	for (const z1::audio::Cue& Cue : Mixer.TakeCues()) Start(Cue);
 

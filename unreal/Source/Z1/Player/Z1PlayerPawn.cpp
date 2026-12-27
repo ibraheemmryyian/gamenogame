@@ -3,6 +3,7 @@
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
+#include "Core/Z1Shapes.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Dom/JsonObject.h"
@@ -73,8 +74,8 @@ void AZ1PlayerPawn::BeginPlay()
 	Super::BeginPlay(); // registers this as Game.LocalPlayer
 
 	Body->Build(FLinearColor(0.05f, 0.07f, 0.04f));
-	ArmRight->SetStaticMesh(Z1Art::Cube());
-	ArmLeft->SetStaticMesh(Z1Art::Cube());
+	ArmRight->SetStaticMesh(Z1Shapes::Arm());
+	ArmLeft->SetStaticMesh(Z1Shapes::Arm());
 	ArmRight->SetCastShadow(false);
 	ArmLeft->SetCastShadow(false);
 	ArmRight->SetMaterial(0, Z1Art::Color(ArmRight, FLinearColor(0.035f, 0.036f, 0.028f)));

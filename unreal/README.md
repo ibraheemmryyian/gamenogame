@@ -13,7 +13,7 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 5. If it only says the module could not be compiled: right-click `Z1.uproject`, choose **Generate Visual Studio project files**, open the `.sln`, build **Development Editor / Win64**, and send the first error from the Output window.
 6. In the editor press **Play**. The map is empty until then: everything is spawned from C++. In the editor Esc stops the game, so press **P** for the menu.
 
-To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server. Or write `unreal/z1.cfg` with `server=ws://...` and `name=...` lines. F3 shows frame rate and frame time; a gamepad works (the right stick turns the camera).
+To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server. Or write `unreal/z1.cfg` with `server=ws://...` and `name=...` lines. To measure speed, open the console (the ` key) in Play and type `z1.Bench`: it looks round from six places and writes `unreal/Saved/z1-benchmark-<date>.txt`. F3 shows frame rate and frame time; a gamepad works (the right stick turns the camera).
 
 ## Work animations
 
@@ -40,7 +40,7 @@ Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `c
 
 ## How the folders meet
 
-Folders do not include each other. Each has one (or more) `AZ1ModuleActor` subclass (`Core/Z1ModuleActor.h`): the game mode finds and spawns every one by itself, so nothing shared needs editing. Order: Platform 5, World 10, Building 20, Vehicles 30, Loot 40, Zombies 50, Player 60, UI 80, Audio 90.
+Folders do not include each other. Each has one (or more) `AZ1ModuleActor` subclass (`Core/Z1ModuleActor.h`): the game mode finds and spawns every one by itself, so nothing shared needs editing. Explosions, fires, blood and other people's tracers are drawn by `World/Z1Effects` (lead); don't draw them a second time. Order: Platform 5, World 10, Effects 15, Building 20, Vehicles 30, Loot 40, Zombies 50, Player 60, UI 80, Audio 90.
 
 - `UZ1GameSubsystem` (`Core/Z1GameSubsystem.h`): the map rules (`Rules()`), map data (`Data()`), server state (`You`, `Hour`, `Cards`), shared tables (`Tables`, `Item()`, `HeldItem()`), and events (`OnMessage`, `OnEdgeChanged`, `OnYouChanged`, `OnToast`, `OnLocalSound`...). Bind in `InitModule`.
 - `Send(type, body)` sends to the server. `Interact`, `Melee` and `Prompt` ask the folders in order, so the player can use E and the axe without knowing about doors or timber, and the HUD can show the prompt.

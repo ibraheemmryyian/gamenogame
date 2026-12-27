@@ -6,6 +6,8 @@
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Core/Z1PlayerPawnBase.h"
+#include "Core/Z1Shapes.h"
+#include "Engine/StaticMesh.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "Z1Constants.h"
@@ -64,7 +66,7 @@ void AZ1ActionFx::Burst(const FVector& GamePos, int32 Count, double Force)
 	}
 }
 
-// the same trunk and crown the map draws, hinged at the foot
+// the same tree the map draws (our own shapes, the same variant and size), hinged at the foot
 void AZ1ActionFx::Fell(int32 TreeId, double Dir)
 {
 	UZ1GameSubsystem* State = GameState();
@@ -72,29 +74,28 @@ void AZ1ActionFx::Fell(int32 TreeId, double Dir)
 	if (TreeId < 0 || TreeId >= static_cast<int32>(Trees.size()) || Falling.Num() >= 12) return;
 	const z1::Tree& Tree = Trees[TreeId];
 	const int32 Kind = FMath::Clamp<int32>(Tree.Kind, 0, 3);
-	const double S = Tree.S, Trunk = (Kind == 3 ? 8.0 : (Kind == 2 ? 6.5 : 11.0)) * S;
+	static const double Heights[4] = {15.0, 16.5, 12.0, 9.0}; // as Graphics/Z1DressingModule scales them
+	const uint32 Variant = (static_cast<uint32>(Tree.Id) * 2654435761u >> 16) % static_cast<uint32>(Kind == 3 ? 2 : 3);
+	UStaticMesh* Mesh = Z1Shapes::Tree(static_cast<z1::models::TreeKind>(Kind), static_cast<int32>(Variant));
+	if (!Mesh) return;
 
 	FZ1FallingTree Fall;
 	Fall.Base = FVector(Tree.X, Tree.Y, Tree.Z);
 	Fall.Toward = FVector(FMath::Sin(Dir), 0, FMath::Cos(Dir));
-	Fall.Height = Trunk;
+	Fall.Height = Heights[Kind] * Tree.S;
 	Fall.Pivot = NewObject<USceneComponent>(this);
 	Fall.Pivot->SetMobility(EComponentMobility::Movable);
 	Fall.Pivot->SetupAttachment(GetRootComponent());
 	Fall.Pivot->RegisterComponent();
 	Fall.Pivot->SetWorldLocation(Z1Coords::ToUE(Fall.Base));
 
-	auto Part = [this, &Fall](UStaticMesh* Mesh, const FLinearColor& Colour, const FVector& Offset, const FVector& Scale)
-	{
-		UStaticMeshComponent* Piece = Z1Art::Part(this, Mesh, Colour);
-		Piece->AttachToComponent(Fall.Pivot, FAttachmentTransformRules::KeepRelativeTransform);
-		Piece->SetRelativeLocation(Offset);
-		Piece->SetRelativeScale3D(Scale);
-	};
-	Part(Z1Art::Cylinder(), FLinearColor(0.07f, 0.04f, 0.02f), FVector(0, 0, Trunk * 50.0), FVector(0.45 * S, 0.45 * S, Trunk));
-	if (Kind == 2) Part(Z1Art::Sphere(), FLinearColor(0.055f, 0.115f, 0.022f), FVector(0, 0, (Trunk + 0.8 * S) * 100.0), FVector(6.5 * S, 6.5 * S, 5.0 * S));
-	else if (Kind != 3) Part(Z1Art::Cone(), Kind == 0 ? FLinearColor(0.018f, 0.06f, 0.028f) : FLinearColor(0.012f, 0.042f, 0.024f),
-		FVector(0, 0, 9.3 * S * 100.0), FVector(4.6 * S, 4.6 * S, 11.5 * S));
+	const FLinearColor Crown[3] = {FLinearColor(0.040f, 0.095f, 0.040f), FLinearColor(0.022f, 0.068f, 0.036f), FLinearColor(0.075f, 0.140f, 0.028f)};
+	UStaticMeshComponent* Falls = Z1Art::Part(this, Mesh, FLinearColor(0.07f, 0.042f, 0.024f));
+	if (Kind < 3) Falls->SetMaterial(1, Z1Art::Color(Falls, Crown[Kind]));
+	Falls->AttachToComponent(Fall.Pivot, FAttachmentTransformRules::KeepRelativeTransform);
+	const double Scale = Fall.Height * Z1Coords::CM / FMath::Max(1.0, static_cast<double>(Mesh->GetBoundingBox().Max.Z));
+	Falls->SetRelativeRotation(FRotator(0.0, Z1Coords::YawToUE(Tree.Rot), 0.0));
+	Falls->SetRelativeScale3D(FVector(Scale));
 	Falling.Add(Fall);
 }
 

@@ -8,6 +8,7 @@
 #include "Core/Z1ModuleActor.h"
 #include "Core/Rules/Z1Protocol.h"
 #include "Rules/Z1Mixer.h"
+#include "Rules/Z1Soundscape.h"
 #include <string>
 #include <utility>
 #include <vector>
@@ -63,6 +64,16 @@ private:
 	void Place(UAudioComponent* Component, const FVector& At);
 	void ReadVolumes();
 	void HandleZombies(const z1::ZombieSnapshot& Snapshot);
+	void HandleActors(const z1::ActorSnapshot& Snapshot);
+	void HandleSwarm(const z1::SwarmFrame& Frame);
+	void HandleStruct(const FJsonObject& Struct, bool bHeard);
+	void HearShot(const FJsonObject& Message);
+	void OwnShot(const std::string& Noise);
+	void Impact(const z1::audio::Vec3& Hit, const z1::audio::Vec3& Dir);
+	// footsteps, tension, weather: what the web client's slow() works out five times a second
+	void Slow();
+	std::string SurfaceAt(const z1::audio::Vec3& At) const;
+	std::string BuildingAt(const z1::audio::Vec3& At) const;    // "" outdoors
 	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
 	void HandleLocalSound(const FString& Name, const FVector& GamePos);
 	float BusGain(z1::audio::EBus Bus) const;
@@ -76,6 +87,14 @@ private:
 	TMap<int32, uint8> Lunging;
 	// your own blows, held until the tool gets there: (world seconds, sound)
 	std::vector<std::pair<double, z1::audio::ServerSound>> Later;
+	z1::audio::Footsteps Dead, People;
+	TSet<int32> Unbuilt;                                        // structures still going up
+	struct FStirring { double Level = 0; double At = 0; };
+	TMap<int32, FStirring> Agitated;                            // by building
+	double SlowTimer = 0;
+	double ShotAt = -100;
+	FVector LastFeet = FVector::ZeroVector;                     // game space
+	float OwnSpeed = 0;
 	double VolumeTimer = 0;
 	float Master = 0.8f, Music = 0.8f, Effects = 1.f, Ambience = 1.f, Interface = 0.5f;
 	bool bMuteUnfocused = true;

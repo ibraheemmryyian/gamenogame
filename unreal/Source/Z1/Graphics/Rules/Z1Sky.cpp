@@ -121,8 +121,8 @@ Look Compose(double Hour, const Conditions& C)
 		L.LightIntensity = 9.0 * Up * Lerp(1.0, 0.12, Grey);
 		const double Warm = 1.0 - Smooth(0.0, 25.0, L.Elevation);
 		L.LightColor[0] = 1.0;
-		L.LightColor[1] = Lerp(0.95, 0.70, Warm);
-		L.LightColor[2] = Lerp(0.88, 0.46, Warm);
+		L.LightColor[1] = Lerp(0.96, 0.90, Warm);
+		L.LightColor[2] = Lerp(0.91, 0.82, Warm);
 		for (int I = 0; I < 3; ++I) L.LightColor[I] = Lerp(L.LightColor[I], I == 2 ? 0.95 : 0.88, Grey);
 	}
 	else
@@ -137,11 +137,12 @@ Look Compose(double Hour, const Conditions& C)
 	L.LightShafts = L.Moon ? 0.0 : (0.08 + 0.30 * Golden) * (1.0 - Grey);
 	L.Volumetric = 1.0 + 2.5 * Golden + 1.5 * C.Fog;
 
-	L.SkyLight = Lerp(0.75, 1.0, Day) * Lerp(1.0, 1.35, Grey * Day);
+	// well above 1 so the side away from the sun is shaded, not black
+	L.SkyLight = Lerp(0.9, 1.5, Day) * Lerp(1.0, 1.35, Grey * Day);
 
 	// fog thickens at night, around dawn and with the weather
 	const double Dawn = std::exp(-std::pow((Hour - 6.2) / 1.4, 2.0));
-	L.FogDensity = 0.006 + 0.075 * C.Fog * C.Fog + 0.014 * Dawn + 0.006 * L.Night + 0.012 * C.Rain;
+	L.FogDensity = 0.009 + 0.075 * C.Fog * C.Fog + 0.014 * Dawn + 0.006 * L.Night + 0.012 * C.Rain;
 	L.FogFalloff = Lerp(0.14, 0.035, C.Fog);
 	// the sky atmosphere already tints the fog; this adds the grey of cloud and mist
 	const double Haze = Clamp01(0.25 * Grey + 0.75 * C.Fog) * Lerp(0.02, 0.45, Day);
@@ -152,10 +153,10 @@ Look Compose(double Hour, const Conditions& C)
 	L.ExposureMin = Lerp(0.03, 0.15, Day);
 	L.ExposureMax = Lerp(0.30, 4.0, Day);
 	L.ExposureBias = -0.35 * C.Cloud * Day - 0.25 * L.Night + 0.1 * Golden;
-	L.WhiteTemp = Lerp(6500.0, 7100.0, Golden) - 900.0 * L.Night - 300.0 * Grey * Day;
+	L.WhiteTemp = Lerp(6500.0, 6100.0, Golden) - 900.0 * L.Night - 300.0 * Grey * Day;
 	// muted greens and a cold, flat look in bad weather and at night
-	L.Saturation = 0.92 + 0.08 * Golden - 0.18 * Grey - 0.20 * L.Night;
-	L.Contrast = 1.06 - 0.05 * C.Fog + 0.03 * L.Night;
+	L.Saturation = 0.92 - 0.02 * Golden - 0.18 * Grey - 0.20 * L.Night;
+	L.Contrast = 1.02 - 0.05 * C.Fog + 0.03 * L.Night;
 	return L;
 }
 

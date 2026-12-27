@@ -402,15 +402,8 @@ TSharedRef<SWidget> AZ1BookModule::BuildRoad()
 			if (M.Goal > 1 && !M.Done) Line += FString::Printf(TEXT("  %d of %d"), M.Have, M.Goal);
 			Left->AddSlot()[ Label(Line, 11, M.Done ? Dim() : Chalk()) ];
 		}
-		FString Kit;
-		for (const z1::book::Need& K : S.Kit)
-		{
-			const z1::book::ItemDef* D = Catalog.Item(K.Id);
-			Kit += (Kit.IsEmpty() ? TEXT("") : TEXT(" and "));
-			if (K.N > 1) Kit += FString::Printf(TEXT("%d "), K.N);
-			Kit += Str(D ? D->Name : K.Id).ToLower();
-		}
-		if (!Kit.IsEmpty()) Left->AddSlot()[ Label(TEXT("Fresh starts also get ") + Kit, 10, Dim()) ];
+		const FString Kit = KitLine(S);
+		if (!Kit.IsEmpty()) Left->AddSlot()[ Label(Kit, 10, Dim()) ];
 	}
 
 	TSharedRef<SVerticalBox> Right = SNew(SVerticalBox);

@@ -1,6 +1,7 @@
 #include "Z1BodyComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
+#include "Core/Z1Shapes.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -9,7 +10,7 @@ namespace
 {
 	enum EZ1Part
 	{
-		PartTorso, PartHips, PartHead,
+		PartTorso, PartHips, PartHead, PartHair,
 		PartUpperR, PartForeR, PartHandR, PartUpperL, PartForeL, PartHandL,
 		PartThighR, PartShinR, PartFootR, PartThighL, PartShinL, PartFootL,
 		PartCount
@@ -33,15 +34,17 @@ UStaticMeshComponent* UZ1BodyComponent::Add(UStaticMesh* Mesh, const FLinearColo
 void UZ1BodyComponent::Build(const FLinearColor& Coat)
 {
 	if (Parts.Num() > 0) return;
-	const FLinearColor Legs(0.022f, 0.022f, 0.03f), Skin(0.33f, 0.18f, 0.12f), Boots(0.03f, 0.015f, 0.008f);
-	UStaticMesh* Round = Z1Art::Cylinder();
+	const FLinearColor Legs(0.022f, 0.022f, 0.03f), Skin(0.33f, 0.18f, 0.12f), Boots(0.03f, 0.015f, 0.008f), Hair(0.02f, 0.012f, 0.006f);
 	for (int32 I = 0; I < PartCount; ++I)
 	{
 		const bool bSkin = I == PartHead || I == PartHandR || I == PartHandL;
 		const bool bLeg = I == PartHips || I == PartThighR || I == PartShinR || I == PartThighL || I == PartShinL;
 		const bool bFoot = I == PartFootR || I == PartFootL;
-		UStaticMesh* Mesh = bSkin ? Z1Art::Sphere() : (bFoot || I == PartTorso || I == PartHips) ? Z1Art::Cube() : Round;
-		Add(Mesh, bSkin ? Skin : bLeg ? Legs : bFoot ? Boots : Coat);
+		// our own shapes (Core/Z1Shapes): a soft box for the trunk and boots, a sleeve with a hand for the forearms
+		UStaticMesh* Mesh = bSkin ? Z1Art::Sphere() : I == PartHair ? Z1Shapes::Hair()
+			: (bFoot || I == PartTorso || I == PartHips) ? Z1Shapes::SoftBox()
+			: (I == PartForeR || I == PartForeL) ? Z1Shapes::Arm() : Z1Art::Cylinder();
+		Add(Mesh, bSkin ? Skin : bLeg ? Legs : bFoot ? Boots : I == PartHair ? Hair : Coat);
 	}
 }
 
@@ -70,6 +73,7 @@ void UZ1BodyComponent::Pose(const z1::player::Rig& R)
 	Parts[PartTorso]->SetRelativeScale3D(FVector(0.22, 0.36, 0.52));
 	Blob(PartHips, R.pelvis, FVector(0.2, 0.3, 0.18));
 	Blob(PartHead, R.head, FVector(0.23));
+	Blob(PartHair, R.head, FVector(0.23));
 
 	Limb(PartUpperR, R.shoulderR, R.elbowR, 0.11);
 	Limb(PartForeR, R.elbowR, R.handR, 0.085);
