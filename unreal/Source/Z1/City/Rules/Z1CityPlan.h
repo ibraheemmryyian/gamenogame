@@ -1,0 +1,66 @@
+// What stands downtown and how each building is dressed: read from the server's own map, so openings, doors and
+// storeys are exactly where it collides. Plain C++.
+#pragma once
+#include <string>
+#include <vector>
+#include "Z1CityMesh.h"
+#include "Z1World.h"
+
+namespace z1::city
+{
+/** how the front of a building is put together */
+enum class Facade : uint8_t { Punched, Curtain, Bands, Grid, Shop, Shed };
+
+struct Finish { Skin Kind; Rgb Tint; };
+
+struct Style
+{
+	Facade How = Facade::Punched;
+	Finish Wall{Skin::Brick, {0.2f, 0.08f, 0.05f}};
+	Finish Base{Skin::Stone, {0.2f, 0.19f, 0.17f}};
+	Finish Trim{Skin::Stone, {0.3f, 0.28f, 0.24f}};
+	Rgb Frame{0.05f, 0.055f, 0.05f};
+	Rgb Accent{0.2f, 0.03f, 0.02f};
+	double Stand = 0.16;       // how far the outside face stands off the server's wall line
+	double Glass = -0.05;      // where the panes sit
+	double Parapet = 0.9;
+	double Pitch = 0.0;        // a pitched roof's slope, as shared/timber-world.js has it
+	bool Cornice = false, Belt = false, Lintels = false, Sash = false;
+	int32_t Piers = 0;         // a pier every so many metres
+	int32_t StoneFloors = 0;   // storeys faced in Base
+	const char* Sign = nullptr;
+};
+
+/** one building, with the kinds of its outer edges as the map was generated */
+struct Plan
+{
+	int32_t Id = 0, W = 0, D = 0, Floors = 1, Face = 0;
+	uint32_t Seed = 0;
+	std::string Type;
+	double X0 = 0, Z0 = 0, BaseY = 0;  // game position of the min corner
+	double Drop = 0.2;                 // how far the ground falls below the floor round the walls
+	Style Look;
+	std::vector<uint8_t> Kinds[4];     // per side: Floors * Len(side)
+
+	int32_t Len(int32_t Side) const { return Side & 1 ? D : W; }
+	double Top() const { return Floors * FLOOR_H; }
+	uint8_t Kind(int32_t Side, int32_t Floor, int32_t S) const
+	{
+		return S < 0 || S >= Len(Side) || Floor < 0 || Floor >= Floors ? static_cast<uint8_t>(Edge::WALL) : Kinds[Side][Floor * Len(Side) + S];
+	}
+	/** sides are the server's directions: 0 -z, 1 +x, 2 +z, 3 -x. S runs to the right as seen from outside */
+	Frame Side(int32_t Side) const;
+	/** the cell inside side Side at S */
+	void Cell(int32_t Side, int32_t S, int32_t& X, int32_t& Z) const;
+};
+
+inline bool IsWindow(uint8_t K) { return K == Edge::WINDOW || K == Edge::WINDOW_BROKEN; }
+inline bool IsDoor(uint8_t K) { return K == Edge::DOOR || K == Edge::DOOR_OPEN || K == Edge::DOORWAY; }
+
+/** building types this folder draws the outside of */
+bool Draws(const std::string& Type);
+Plan Survey(const World& Map, const Building& B);
+
+/** the outside walls, roof edge and signs, round the building's own min corner. Lod 0 near, 1 middle, 2 far */
+Mesh Shell(const Plan& P, int32_t Lod);
+}

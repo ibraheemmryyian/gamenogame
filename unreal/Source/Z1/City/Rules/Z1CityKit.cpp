@@ -1,0 +1,868 @@
+#include "Z1CityKit.h"
+#include <algorithm>
+#include <cmath>
+
+namespace z1::city
+{
+namespace
+{
+	constexpr double Pi = 3.14159265358979323846;
+	const Rgb Iron{0.045f, 0.045f, 0.045f}, Steel{0.16f, 0.165f, 0.165f}, Pale{0.36f, 0.35f, 0.31f}, Black{0.012f, 0.012f, 0.013f};
+	const Rgb Rusty{0.115f, 0.060f, 0.036f}, Cement{0.235f, 0.230f, 0.215f}, Tar{0.03f, 0.03f, 0.031f};
+
+	void Lamp(Brush& B, int32_t Lod, bool bSignal, int32_t Variant)
+	{
+		const int32_t N = Lod > 1 ? 4 : Lod > 0 ? 6 : 10;
+		B.Use(Skin::Metal, Iron, 0.7, 0.35);
+		if (Lod < 2) { B.Drum(0, 0, 0, 0.12, 0.2, 0.19, N); B.Drum(0, 0, 0.12, 0.5, 0.13, 0.1, N, false); }
+		B.Rod({0, 0.1, 0}, {0, 5.9, 0}, 0.085, N, false, 0.055);
+		B.Rod({0, 5.7, 0}, {0, 6.05, 0.75}, 0.045, N, false);
+		B.Rod({0, 6.05, 0.75}, {0, 6.08, 1.55}, 0.045, N, false);
+		B.Box(-0.12, 5.98, 1.25, 0.12, 6.14, 2.0);
+		if (Lod < 2) { B.Use(Skin::Spandrel, {0.20f, 0.19f, 0.15f}, 0.5, 0.5, 1.0); B.Box(-0.09, 5.93, 1.34, 0.09, 5.98, 1.93, NoBack); }
+		if (Lod == 0) { B.Use(Skin::Paint, Pale, 0.7); B.Box(-0.07, 0.65, 0.06, 0.07, 0.95, 0.11); }
+		if (!bSignal) return;
+		B.Use(Skin::Metal, Iron, 0.6, 0.35);
+		B.Rod({0, 4.85, 0}, {0, 5.25, 4.6}, 0.07, N, true, 0.04);
+		const double At[2] = {2.7, 4.35};
+		for (const double O : At)
+		{
+			for (const double Face : {-1.0, 1.0})
+			{
+				const double Y = 4.3;
+				B.Use(Skin::Paint, {0.23f, 0.15f, 0.018f}, 0.6, 0.4);
+				const double S0 = Face > 0 ? 0.04 : -0.24, S1 = Face > 0 ? 0.24 : -0.04;
+				B.Box(S0, Y, O - 0.15, S1, Y + 0.88, O + 0.15);
+				if (Lod > 1) continue;
+				const Rgb Lens[3] = {{0.012f, 0.05f, 0.028f}, {0.10f, 0.055f, 0.008f}, {0.12f, 0.010f, 0.008f}};
+				for (int32_t I = 0; I < 3; ++I)
+				{
+					const double Cy = Y + 0.16 + I * 0.28, Out = Face > 0 ? S1 : S0;
+					B.Use(Skin::Spandrel, Lens[I], 0.5, 0.5, 1.0);
+					B.Rod({Out, Cy, O}, {Out + Face * 0.015, Cy, O}, 0.1, N, true);
+					B.Use(Skin::Paint, Black, 0.5);
+					if (Lod == 0) for (int32_t K = 0; K < 5; ++K)  // hood
+					{
+						const double A0 = Pi * K / 5, A1 = Pi * (K + 1) / 5, R = 0.115;
+						B.Quad({Out, Cy + std::sin(A0) * R, O + std::cos(A0) * R}, {Out, Cy + std::sin(A1) * R, O + std::cos(A1) * R},
+							{Out + Face * 0.17, Cy + std::sin(A1) * R, O + std::cos(A1) * R}, {Out + Face * 0.17, Cy + std::sin(A0) * R, O + std::cos(A0) * R}, {0, std::sin((A0 + A1) * 0.5), std::cos((A0 + A1) * 0.5)});
+					}
+				}
+			}
+		}
+		if (Lod > 0) return;
+		static const char* const Names[] = {"MAIN ST", "ELM ST", "HARBOR ST", "MILL ST"};
+		B.Use(Skin::Paint, {0.012f, 0.075f, 0.04f}, 0.5, 0.4);
+		B.Box(-0.02, 3.35, 0.09, 0.02, 3.6, 1.05);
+		B.Use(Skin::Paint, {0.42f, 0.42f, 0.40f}, 0.4);
+		for (const double Side : {1.0, -1.0})  // turned to read from both sides
+		{
+			const Frame Was = B.F;
+			B.F = Side > 0 ? Frame{0, 0, 0, 1, 0, 0, 1} : Frame{0, 0, 0, -1, 0, 0, -1};
+			const char* Word = Names[Variant % 4];
+			const double Wide = Brush::TextWidth(Word, 0.13), Mid = Side > 0 ? 0.57 : -0.57;
+			B.Text(Word, Mid - Wide * 0.5, 3.41, 0.024, 0.024, 0.13, 0.024, false);
+			B.F = Was;
+		}
+	}
+
+	void Hydrant(Brush& B, int32_t Lod)
+	{
+		const int32_t N = Lod > 0 ? 6 : 12;
+		B.Use(Skin::Paint, {0.24f, 0.028f, 0.014f}, 0.75, 0.5, 0.2);
+		B.Drum(0, 0, 0, 0.07, 0.17, 0.17, N);
+		B.Drum(0, 0, 0.07, 0.52, 0.115, 0.105, N, false);
+		B.Drum(0, 0, 0.5, 0.56, 0.15, 0.15, N);
+		B.Drum(0, 0, 0.56, 0.7, 0.12, 0.04, N);
+		B.Drum(0, 0, 0.69, 0.75, 0.03, 0.03, 5);
+		B.Use(Skin::Metal, Steel, 0.7);
+		B.Rod({0, 0.36, 0}, {0, 0.36, 0.2}, 0.07, N, true);
+		B.Rod({-0.18, 0.4, 0}, {0.18, 0.4, 0}, 0.05, N, true);
+	}
+
+	void TrashCan(Brush& B, int32_t Lod)
+	{
+		const int32_t N = Lod > 0 ? 8 : 18;
+		B.Use(Skin::Metal, {0.030f, 0.055f, 0.042f}, 0.85, 0.5);
+		if (Lod == 0)
+		{
+			for (int32_t I = 0; I < N; ++I)
+			{
+				const double T = 2 * Pi * I / N;
+				B.Bar({std::cos(T) * 0.27, 0.06, std::sin(T) * 0.27}, {std::cos(T) * 0.31, 0.92, std::sin(T) * 0.31}, 0.035, 0.012);
+			}
+			B.Use(Skin::Rubber, Black, 0.8);
+		}
+		B.Drum(0, 0, 0.05, 0.9, 0.25, 0.28, N, false);
+		B.Use(Skin::Metal, {0.030f, 0.055f, 0.042f}, 0.7, 0.5);
+		B.Drum(0, 0, 0.88, 0.94, 0.33, 0.33, N, false);
+		B.Drum(0, 0, 0.94, 1.0, 0.33, 0.24, N, false);
+		B.Drum(0, 0, 0, 0.06, 0.27, 0.27, N);
+		B.Use(Skin::Rubber, Black, 0.6);
+		B.Lump(0, 0, 0.82, 0.27, 0.27, 0.27, 5, Lod > 0 ? 6 : 9);
+	}
+
+	void Bag(Brush& B, double S, double O, double Y, double Size, uint32_t Seed, int32_t Lod)
+	{
+		static const Rgb Tones[] = {{0.012f, 0.012f, 0.014f}, {0.012f, 0.012f, 0.014f}, {0.03f, 0.035f, 0.03f}, {0.22f, 0.21f, 0.18f}};
+		Dice D(Seed);
+		B.Use(Skin::Rubber, Tones[Seed % 4], 0.35, 0.2, 0.55);
+		B.Lump(S, O, Y, 0.34 * Size, 0.31 * Size, 0.44 * Size, Seed, Lod > 0 ? 6 : 11);
+		if (Lod == 0) B.Drum(S + D.Range(-0.05, 0.05), O + D.Range(-0.05, 0.05), Y + 0.38 * Size, Y + 0.54 * Size, 0.05, 0.09, 6, false);
+	}
+
+	void Barrier(Brush& B, int32_t Lod)
+	{
+		// a concrete road barrier 2.4 m long across the way it faces
+		B.Use(Skin::Concrete, Cement, 0.85, 0.5);
+		B.Moulding(-1.2, 1.2, {{0.28, 0}, {0.28, 0.08}, {0.15, 0.33}, {0.09, 0.95}, {0.07, 1.0}, {-0.07, 1.0}, {-0.09, 0.95}, {-0.15, 0.33}, {-0.28, 0.08}, {-0.28, 0}});
+		if (Lod > 1) return;
+		for (const double Q : {1.0, -1.0})
+		{
+			for (int32_t I = 0; I < 6; ++I)  // hazard stripes, half worn off
+			{
+				if ((I * 7 + (Q > 0)) % 5 == 0) continue;
+				const double S = -1.1 + I * 0.38;
+				B.Use(Skin::Paint, I & 1 ? Rgb{0.40f, 0.39f, 0.36f} : Rgb{0.30f, 0.045f, 0.014f}, 0.75);
+				auto At = [Q](double Y) { return Q * (0.15 + (0.09 - 0.15) * (Y - 0.33) / 0.62 + 0.004); };
+				B.Quad({S, 0.55, At(0.55)}, {S + 0.22, 0.55, At(0.55)}, {S + 0.36, 0.86, At(0.86)}, {S + 0.14, 0.86, At(0.86)}, {0, 0, Q});
+			}
+		}
+	}
+
+	void Searchlight(Brush& B, int32_t Lod)
+	{
+		const int32_t N = Lod > 0 ? 8 : 16;
+		B.Use(Skin::Metal, {0.055f, 0.065f, 0.045f}, 0.7);
+		for (int32_t I = 0; I < 3; ++I)
+		{
+			const double T = 2 * Pi * I / 3;
+			B.Rod({0, 1.15, 0}, {std::cos(T) * 0.55, 0, std::sin(T) * 0.55}, 0.028, 5);
+		}
+		B.Drum(0, 0, 1.1, 1.25, 0.09, 0.09, N);
+		for (const double S : {-0.38, 0.34}) B.Box(S, 1.2, -0.05, S + 0.04, 1.75, 0.05);
+		B.Rod({0, 1.62, -0.3}, {0, 1.78, 0.28}, 0.3, N, true, 0.34);
+		B.Use(Skin::Spandrel, {0.25f, 0.25f, 0.22f}, 0.4, 0.4, 1.0);
+		B.Rod({0, 1.78, 0.28}, {0, 1.785, 0.30}, 0.31, N, true);
+	}
+
+	// one storey: a landing 5.2 m wide at y 0 and the stair up from it to the next, 3.2 m higher
+	void FireEscape(Brush& B, int32_t Lod)
+	{
+		const double A = -2.6, C = 2.6, O0 = 0.04, O1 = 1.1;
+		B.Use(Skin::Metal, Rusty, 0.75, 0.6);
+		if (Lod > 0) B.Box(A, -0.05, O0, C, 0.0, O1);
+		else
+		{
+			for (double O = O0; O < O1; O += 0.13) B.Box(A, -0.03, O, C, 0.0, O + 0.045, All & ~(Left | Right));
+			for (const double S : {A, -0.03, C - 0.05}) B.Box(S, -0.1, O0, S + 0.05, -0.03, O1);
+			B.Box(A, -0.1, O1 - 0.02, C, 0.01, O1 + 0.02);
+		}
+		for (const double S : {A + 0.1, C - 0.1}) B.Bar({S, -0.85, 0}, {S, -0.06, O1 - 0.1}, 0.04, 0.04);
+		const int32_t Posts = Lod > 0 ? 5 : 27;
+		for (int32_t I = 0; I <= Posts; ++I)
+		{
+			const double S = A + (C - A) * I / Posts, R = Lod > 0 ? 0.03 : 0.018;
+			if (Lod < 2) B.Bar({S, 0, O1}, {S, 1.02, O1}, R, R);
+		}
+		for (const double S : {A, C}) for (int32_t I = 0; I < (Lod > 0 ? 1 : 6); ++I) B.Bar({S, 0, O0 + 0.1 + I * 0.18}, {S, 1.02, O0 + 0.1 + I * 0.18}, 0.018, 0.018);
+		for (const double Y : {0.12, 1.02})
+		{
+			B.Bar({A, Y, O1}, {C, Y, O1}, 0.035, 0.035);
+			B.Bar({A, Y, O0}, {A, Y, O1}, 0.035, 0.035);
+			B.Bar({C, Y, O0}, {C, Y, O1}, 0.035, 0.035);
+		}
+		// stair: 13 treads between two strings
+		for (const double O : {0.42, 0.98}) B.Bar({-1.9, 0, O}, {1.75, 3.17, O}, 0.03, 0.15);
+		for (int32_t I = 1; I < 13 && Lod < 2; ++I)
+		{
+			const double T = I / 13.0, S = -1.9 + 3.65 * T, Y = 3.17 * T;
+			B.Box(S - 0.1, Y, 0.43, S + 0.12, Y + 0.025, 0.97, Lod > 0 ? static_cast<uint32_t>(Top) : static_cast<uint32_t>(All));
+		}
+		B.Bar({-1.9, 0.9, 0.98}, {1.75, 4.05, 0.98}, 0.03, 0.03);
+	}
+
+	void EscapeLadder(Brush& B, int32_t Lod)
+	{
+		// hangs from the lowest landing, out of reach
+		B.Use(Skin::Metal, Rusty, 0.75);
+		for (const double S : {-0.21, 0.21}) B.Bar({S, -0.9, 0}, {S, 1.0, 0}, 0.03, 0.03);
+		for (double Y = -0.8; Y < 1.0 && Lod < 2; Y += 0.3) B.Bar({-0.21, Y, 0}, {0.21, Y, 0}, 0.022, 0.022);
+	}
+
+	void Grille(Brush& B, double S0, double Y0, double S1, double Y1, double O, int32_t Count)
+	{
+		B.Use(Skin::Paint, Black, 0.6);
+		B.Panel(S0, Y0, S1, Y1, O + 0.002);
+		B.Use(Skin::Metal, Steel, 0.6);
+		for (int32_t I = 0; I < Count; ++I)
+		{
+			const double Y = Y0 + (Y1 - Y0) * (I + 0.2) / Count;
+			B.Quad({S0, Y, O + 0.004}, {S1, Y, O + 0.004}, {S1, Y + (Y1 - Y0) * 0.6 / Count, O + 0.03}, {S0, Y + (Y1 - Y0) * 0.6 / Count, O + 0.03}, {0, -0.4, 1});
+		}
+	}
+
+	void WindowAc(Brush& B, int32_t Lod)
+	{
+		B.Use(Skin::Metal, {0.30f, 0.29f, 0.25f}, 0.75, 0.5);
+		B.Box(-0.32, 0, -0.25, 0.32, 0.42, 0.42);
+		if (Lod == 0)
+		{
+			Grille(B, -0.27, 0.05, 0.27, 0.37, 0.42, 9);
+			B.Use(Skin::Metal, Rusty, 0.8);
+			for (const double S : {-0.27, 0.27}) B.Bar({S, -0.36, 0}, {S, 0.0, 0.36}, 0.03, 0.03);
+		}
+	}
+
+	void Balcony(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		// 3 m wide, slab level with the floor
+		B.Use(Skin::Concrete, Cement, 0.8, 0.5);
+		if (Lod == 0) B.Bevel(-1.5, -0.2, -0.05, 1.5, 0.0, 1.25, 0.02, NoBack);
+		else B.Box(-1.5, -0.2, 0, 1.5, 0.0, 1.25, NoBack);
+		if (Variant == 0)
+		{
+			B.Use(Skin::Metal, Iron, 0.6);
+			for (const double Y : {0.08, 1.02})
+			{
+				B.Bar({-1.47, Y, 1.2}, {1.47, Y, 1.2}, 0.04, 0.04);
+				for (const double S : {-1.47, 1.47}) B.Bar({S, Y, 0}, {S, Y, 1.2}, 0.04, 0.04);
+			}
+			if (Lod < 2) for (int32_t I = 0; I <= (Lod ? 8 : 24); ++I) { const double S = -1.47 + 2.94 * I / (Lod ? 8 : 24); B.Bar({S, 0, 1.2}, {S, 1.02, 1.2}, 0.018, 0.018); }
+			if (Lod == 0) for (int32_t I = 1; I < 9; ++I) for (const double S : {-1.47, 1.47}) B.Bar({S, 0, I * 0.13}, {S, 1.02, I * 0.13}, 0.018, 0.018);
+		}
+		else
+		{
+			// solid front with things left behind over the rail
+			B.Use(Variant == 1 ? Skin::Concrete : Skin::Metal, Variant == 1 ? Rgb{0.27f, 0.255f, 0.225f} : Rgb{0.10f, 0.135f, 0.125f}, 0.75, 0.45);
+			B.Box(-1.5, 0, 1.14, 1.5, 0.98, 1.22);
+			B.Box(-1.5, 0, 0, -1.43, 0.98, 1.14, Left | Right | Top);
+			B.Box(1.43, 0, 0, 1.5, 0.98, 1.14, Left | Right | Top);
+			if (Lod == 0)
+			{
+				static const Rgb Cloths[] = {{0.22f, 0.20f, 0.17f}, {0.17f, 0.03f, 0.025f}, {0.05f, 0.08f, 0.13f}};
+				const double S = Variant == 1 ? -0.9 : 0.2;
+				B.Use(Skin::Cloth, Cloths[Variant % 3], 0.6);
+				for (const double Q : {1.0, -1.0}) B.Quad({S, 0.35, 1.235 + 0.004 * Q}, {S + 0.85, 0.28, 1.235 + 0.004 * Q}, {S + 0.85, 1.0, 1.235 + 0.004 * Q}, {S, 1.0, 1.235 + 0.004 * Q}, {0, 0, Q});
+				B.Quad({S, 1.0, 1.1}, {S + 0.85, 1.0, 1.1}, {S + 0.85, 1.0, 1.24}, {S, 1.0, 1.24}, {0, 1, 0});
+			}
+		}
+	}
+
+	void BladeSign(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		// stands out from the wall, read from up and down the street; origin at its foot on the wall
+		static const char* const Words[] = {"HOTEL", "BAR", "LOANS", "MOTEL", "DINER"};
+		static const Rgb Backs[] = {{0.17f, 0.018f, 0.014f}, {0.02f, 0.05f, 0.11f}, {0.02f, 0.075f, 0.05f}, {0.17f, 0.11f, 0.02f}, {0.09f, 0.03f, 0.075f}};
+		const char* Word = Words[Variant % 5];
+		int32_t Count = 0;
+		for (const char* C = Word; *C; ++C) ++Count;
+		const double Step = 0.78, Tall = Count * Step + 0.25, O0 = 0.28, O1 = 1.08;
+		B.Use(Skin::Paint, Backs[Variant % 5], 0.65, 0.45, 0.2);
+		B.Box(-0.12, 0, O0, 0.12, Tall, O1);
+		B.Use(Skin::Metal, Iron, 0.6);
+		for (const double Y : {0.25, Tall - 0.25}) B.Bar({0, Y, 0}, {0, Y, O0}, 0.05, 0.05);
+		if (Lod < 2) for (const double Y : {-0.04, Tall}) B.Box(-0.15, Y, O0 - 0.03, 0.15, Y + 0.04, O1 + 0.03);
+		if (Lod > 1) return;
+		B.Use(Skin::Paint, {0.45f, 0.41f, 0.31f}, 0.5, 0.3);
+		const Frame Was = B.F;
+		for (const double Side : {1.0, -1.0})
+		{
+			B.F = Side > 0 ? Frame{0, 0, 0, 1, 0, 0, 1} : Frame{0, 0, 0, -1, 0, 0, -1};
+			for (int32_t I = 0; I < Count; ++I)
+			{
+				const char One[2] = {Word[I], 0};
+				const double Wide = Brush::TextWidth(One, 0.56), Mid = Side > 0 ? (O0 + O1) * 0.5 : -(O0 + O1) * 0.5;
+				B.Text(One, Mid - Wide * 0.5 + (Word[I] == 'I' ? 0.02 : 0.0), Tall - 0.18 - 0.56 - I * Step, 0.12, 0.155, 0.56, 0.1, Lod == 0);
+			}
+		}
+		B.F = Was;
+	}
+
+	void MeterBox(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		B.Use(Skin::Metal, Variant ? Rgb{0.11f, 0.13f, 0.12f} : Steel, 0.8);
+		B.Box(-0.2, 1.0, 0, 0.2, 1.62, 0.15);
+		if (Lod > 0) return;
+		B.Bevel(-0.17, 1.04, 0.14, 0.17, 1.58, 0.17, 0.01, NoBack);
+		for (const double S : {-0.1, 0.06}) B.Rod({S, 0.02, 0.06}, {S, 1.0, 0.06}, 0.022, 6);
+		B.Rod({0.0, 1.62, 0.06}, {0.0, 2.75, 0.06}, 0.022, 6);
+	}
+
+	/** creeper on a wall: Sideways and Up are about 3 x 4 m, thinning towards the top */
+	void Ivy(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		Dice D(900u + static_cast<uint32_t>(Variant));
+		const int32_t Vines = 9, Leaves = Lod > 1 ? 10 : Lod > 0 ? 34 : 80;
+		for (int32_t V = 0; V < Vines; ++V)
+		{
+			double S = D.Range(-1.0, 1.0), Y = 0.0, Lean = D.Range(-0.35, 0.35);
+			const double Reach = D.Range(1.6, 4.2), StepUp = Reach / Leaves;
+			if (Lod == 0) { B.Use(Skin::RawWood, {0.06f, 0.045f, 0.03f}, 0.6); B.Bar({S, 0, 0.02}, {S + Lean * Reach * 0.6, Reach * 0.8, 0.02}, 0.016, 0.016); }
+			for (int32_t I = 0; I < Leaves; ++I)
+			{
+				Y += StepUp;
+				S += Lean * StepUp * 0.7;
+				Lean += D.Range(-0.12, 0.12);
+				const double Spread = 0.34 * (1.0 - 0.6 * Y / 4.2), Size = (Lod > 1 ? 0.34 : Lod > 0 ? 0.17 : 0.105) * D.Range(0.7, 1.3);
+				const double Cs = S + D.Range(-Spread, Spread), Cy = Y + D.Range(-0.1, 0.1), O = D.Range(0.03, 0.16);
+				const float Tone = static_cast<float>(D.Range(0.55, 1.35));
+				const bool bDry = D.Chance(0.14);
+				B.Use(Skin::Leaf, bDry ? Rgb{0.12f * Tone, 0.07f * Tone, 0.022f * Tone} : Rgb{0.034f * Tone, 0.075f * Tone, 0.020f * Tone}, 0.2);
+				const double Tilt = D.Range(0.2, 0.9), Turn = D.Range(-0.6, 0.6);
+				const V3 Out{Turn, Tilt, 1.0};
+				B.Quad({Cs, Cy + Size * 0.5, O}, {Cs + Size * 0.55, Cy, O + Size * (0.15 + 0.3 * Turn)}, {Cs, Cy - Size * 0.75, O + Size * Tilt * 0.6}, {Cs - Size * 0.55, Cy, O + Size * (0.15 - 0.3 * Turn)}, Out);
+			}
+		}
+	}
+
+	void RoofAc(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		const double W = Variant ? 1.5 : 0.9, D = Variant ? 1.0 : 0.7, H = Variant ? 1.5 : 1.0;
+		B.Use(Skin::Concrete, Cement, 0.8);
+		if (Lod < 2) for (const double S : {-W * 0.7, W * 0.7}) B.Box(S - 0.1, 0, -D, S + 0.1, 0.14, D);
+		B.Use(Skin::Metal, {0.26f, 0.26f, 0.24f}, 0.8, 0.5);
+		B.Box(-W, 0.14, -D, W, H, D);
+		if (Lod > 0) return;
+		Grille(B, -W + 0.1, 0.3, W - 0.1, H - 0.15, D, 10);
+		for (int32_t Fan = 0; Fan <= Variant; ++Fan)
+		{
+			const double S = Variant ? -0.75 + 1.5 * Fan : 0.0;
+			B.Use(Skin::Metal, Steel, 0.6);
+			B.Drum(S, 0, H, H + 0.12, 0.5, 0.5, 16, false);
+			B.Use(Skin::Paint, Black, 0.6);
+			B.Drum(S, 0, H, H + 0.02, 0.48, 0.48, 16);
+			B.Use(Skin::Metal, Steel, 0.6);
+			for (int32_t I = 0; I < 4; ++I) B.Bar({S - 0.48 * std::cos(I * 0.785), H + 0.1, -0.48 * std::sin(I * 0.785)}, {S + 0.48 * std::cos(I * 0.785), H + 0.1, 0.48 * std::sin(I * 0.785)}, 0.03, 0.02);
+		}
+		B.Rod({W, 0.3, 0}, {W + 0.5, 0.3, 0}, 0.06, 6);
+		B.Rod({W + 0.5, 0.3, 0}, {W + 0.5, 0.0, 0}, 0.06, 6);
+	}
+
+	void RoofVent(Brush& B, int32_t Lod)
+	{
+		const int32_t N = Lod > 0 ? 6 : 12;
+		B.Use(Skin::Metal, Steel, 0.75);
+		B.Drum(0, 0, 0, 0.7, 0.13, 0.13, N, false);
+		B.Drum(0, 0, 0.66, 0.86, 0.24, 0.06, N);
+	}
+
+	void WaterTank(Brush& B, int32_t Lod)
+	{
+		const int32_t N = Lod > 1 ? 8 : Lod > 0 ? 12 : 22;
+		B.Use(Skin::Metal, Iron, 0.7);
+		for (const double S : {-0.95, 0.95}) for (const double O : {-0.95, 0.95}) B.Bar({S, 0, O}, {S * 0.92, 2.6, O * 0.92}, 0.12, 0.12);
+		if (Lod < 2)
+		{
+			for (const double Q : {-0.95, 0.95})
+			{
+				B.Bar({-0.95, 0.3, Q}, {0.92, 2.4, Q}, 0.04, 0.04);
+				B.Bar({0.95, 0.3, Q}, {-0.92, 2.4, Q}, 0.04, 0.04);
+				B.Bar({Q, 0.3, -0.95}, {Q, 2.4, 0.92}, 0.04, 0.04);
+				B.Bar({Q, 0.3, 0.95}, {Q, 2.4, -0.92}, 0.04, 0.04);
+			}
+		}
+		B.Box(-1.25, 2.55, -1.25, 1.25, 2.72, 1.25);
+		B.Use(Skin::RawWood, {0.12f, 0.082f, 0.052f}, 0.85, 0.5);
+		B.Drum(0, 0, 2.72, 5.3, 1.32, 1.22, N, false);
+		if (Lod == 0) for (int32_t I = 0; I < N; ++I)
+		{
+			const double T = 2 * Pi * I / N;
+			B.Use(Skin::RawWood, {0.075f, 0.052f, 0.034f}, 0.9);
+			B.Bar({std::cos(T) * 1.325, 2.74, std::sin(T) * 1.325}, {std::cos(T) * 1.225, 5.28, std::sin(T) * 1.225}, 0.02, 0.02);
+		}
+		B.Use(Skin::Metal, Rusty, 0.8);
+		if (Lod < 2) for (const double Y : {2.95, 3.4, 3.9, 4.45, 5.0}) { const double R = 1.335 - 0.1 * (Y - 2.72) / 2.58; B.Drum(0, 0, Y, Y + 0.05, R, R, N, false); }
+		B.Use(Skin::Metal, {0.10f, 0.095f, 0.085f}, 0.8);
+		B.Drum(0, 0, 5.28, 6.15, 1.42, 0.05, N, false);
+	}
+
+	void RoofHut(Brush& B, int32_t Lod)
+	{
+		B.Use(Skin::Brick, {0.17f, 0.065f, 0.042f}, 0.7, 0.5);
+		B.Box(-1.7, 0, -1.5, 1.7, 2.5, 1.5, All & ~static_cast<uint32_t>(Bottom));
+		B.Use(Skin::Stone, Cement, 0.7);
+		B.Box(-1.85, 2.5, -1.65, 1.85, 2.64, 1.65);
+		if (Lod > 1) return;
+		B.Use(Skin::Metal, {0.09f, 0.11f, 0.10f}, 0.7);
+		B.Box(-0.48, 0.05, 1.49, 0.48, 2.1, 1.53, NoBack);
+	}
+
+	void PlantRoom(Brush& B, int32_t Lod)
+	{
+		// a unit box: 10 m wide, 8 deep, 4 high, scaled per tower
+		B.Use(Skin::Concrete, {0.20f, 0.195f, 0.18f}, 0.7, 0.45);
+		B.Box(-5, 0, -4, 5, 4, 4, All & ~static_cast<uint32_t>(Bottom));
+		B.Use(Skin::Metal, Iron, 0.5);
+		if (Lod < 2) B.Box(-5.15, 4, -4.15, 5.15, 4.2, 4.15);
+		for (int32_t I = 0; I < 3; ++I)
+		{
+			const double S = -4.4 + I * 3.0;
+			B.Use(Skin::Paint, Black, 0.6);
+			for (const double Q : {1.0, -1.0}) B.Quad({S, 0.9, 4.01 * Q}, {S + 2.7, 0.9, 4.01 * Q}, {S + 2.7, 3.4, 4.01 * Q}, {S, 3.4, 4.01 * Q}, {0, 0, Q});
+			B.Use(Skin::Metal, Steel, 0.6);
+			if (Lod < 1) for (const double Q : {1.0, -1.0}) for (int32_t K = 0; K < 10; ++K) B.Quad({S, 0.95 + K * 0.245, 4.02 * Q}, {S + 2.7, 0.95 + K * 0.245, 4.02 * Q}, {S + 2.7, 1.1 + K * 0.245, 4.12 * Q}, {S, 1.1 + K * 0.245, 4.12 * Q}, {0, -0.3, Q});
+		}
+	}
+
+	void Mast(Brush& B, int32_t Lod)
+	{
+		B.Use(Skin::Metal, {0.30f, 0.05f, 0.03f}, 0.4);
+		const int32_t N = Lod > 0 ? 4 : 6;
+		for (int32_t I = 0; I < 4; ++I)
+		{
+			B.Use(Skin::Metal, I & 1 ? Rgb{0.36f, 0.35f, 0.33f} : Rgb{0.26f, 0.03f, 0.02f}, 0.5);
+			B.Rod({0, I * 3.5, 0}, {0, (I + 1) * 3.5, 0}, 0.2 - I * 0.045, N, true, 0.2 - (I + 1) * 0.042);
+		}
+		if (Lod > 1) return;
+		B.Use(Skin::Metal, Steel, 0.5);
+		for (const double Y : {5.0, 8.0, 10.5}) { B.Bar({-0.9, Y, 0}, {0.9, Y, 0}, 0.04, 0.04); B.Bar({0, Y + 0.6, -0.9}, {0, Y + 0.6, 0.9}, 0.04, 0.04); }
+	}
+
+	void Dish(Brush& B, int32_t Lod)
+	{
+		const int32_t N = Lod > 0 ? 8 : 16;
+		B.Use(Skin::Metal, Steel, 0.7);
+		B.Rod({0, 0, 0}, {0, 1.0, 0}, 0.04, 6);
+		B.Use(Skin::Paint, Pale, 0.75);
+		B.Rod({0, 1.0, 0.02}, {0, 1.12, 0.16}, 0.06, N, true, 0.45);
+		B.Use(Skin::Metal, Steel, 0.7);
+		B.Bar({0, 0.75, 0.1}, {0, 1.25, 0.62}, 0.02, 0.02);
+	}
+
+	// doors hang on their left edge (S 0) and are 0.86 wide; they look the same from both sides
+	void Door(Brush& B, int32_t Lod, int32_t Kind, int32_t Variant)
+	{
+		static const Rgb Paints[] = {{0.055f, 0.075f, 0.065f}, {0.14f, 0.022f, 0.018f}, {0.03f, 0.05f, 0.09f}, {0.12f, 0.078f, 0.045f}};
+		const double W = 0.86, H = DOOR_H - 0.06, T = 0.022;
+		const Rgb Tone = Paints[Variant % 4];
+		if (Kind == 0)
+		{
+			B.Use(Skin::Metal, Variant & 1 ? Steel : Iron, 0.55, 0.45);
+			B.Box(0, 0.01, -T, 0.09, H, T);
+			B.Box(W - 0.09, 0.01, -T, W, H, T);
+			B.Box(0.09, 0.01, -T, W - 0.09, 0.28, T);
+			B.Box(0.09, H - 0.09, -T, W - 0.09, H, T);
+			B.Box(0.09, 1.0, -T, W - 0.09, 1.06, T);
+			B.Use(Skin::Spandrel, {0.022f, 0.028f, 0.030f}, 0.5, 0.3, 1.0);
+			B.Box(0.09, 0.28, -0.006, W - 0.09, 1.0, 0.006, Front | Back);
+			B.Box(0.09, 1.06, -0.006, W - 0.09, H - 0.09, 0.006, Front | Back);
+		}
+		else
+		{
+			B.Use(Kind == 1 ? Skin::Paint : Skin::Metal, Tone, 0.7, 0.4, Kind == 1 ? 0.25 : 0.0);
+			B.Box(0, 0.01, -T, W, H, T);
+			if (Lod == 0) for (const double Q : {1.0, -1.0})
+			{
+				const Frame Was = B.F;
+				if (Q < 0) B.F = Frame{0, 0, -W, 0, 1, -1, 0};
+				if (Kind == 1) for (const auto& R : {std::pair<double, double>{0.16, 0.86}, {1.02, H - 0.14}}) for (const double S : {0.1, 0.48}) B.Bevel(S, R.first, T - 0.002, S + 0.28, R.second, T + 0.014, 0.012, NoBack);
+				else { B.Bevel(0.12, 1.35, T - 0.002, W - 0.12, H - 0.2, T + 0.01, 0.006, NoBack); B.Box(0.02, 0.02, T, W - 0.02, 0.24, T + 0.004, NoBack); }
+				B.F = Was;
+			}
+		}
+		if (Lod > 0) return;
+		B.Use(Skin::Metal, Steel, 0.4);
+		for (const double Q : {1.0, -1.0})
+		{
+			if (Kind == 0) { B.Bar({W - 0.14, 0.85, Q * 0.06}, {W - 0.14, 1.25, Q * 0.06}, 0.025, 0.025); for (const double Y : {0.88, 1.22}) B.Bar({W - 0.14, Y, 0}, {W - 0.14, Y, Q * 0.06}, 0.02, 0.02); }
+			else B.Drum(W - 0.08, Q * 0.05, 0.97, 1.03, 0.03, 0.03, 8);
+		}
+	}
+
+	// a 4 m length along S: the stones stand on the pavement side (O < 0), the gutter runs in the road
+	void Kerb(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		Dice D(300u + static_cast<uint32_t>(Variant));
+		B.Use(Skin::Stone, {0.20f, 0.195f, 0.185f}, 0.8, 0.45);
+		if (Lod > 0) B.Box(-2, -0.1, -0.24, 2, 0.105, 0.0, Front | Top | Left | Right | Back);
+		else for (int32_t I = 0; I < 4; ++I)
+		{
+			const double S = -2 + I, Up = D.Range(-0.012, 0.012), Out = D.Range(-0.015, 0.01);
+			if (Variant == 3 && I == 2) { B.Bevel(S + 0.02, -0.1, -0.3, S + 0.6, 0.05, -0.04, 0.03, NoBack | Back); continue; }  // broken away
+			B.Bevel(S + 0.006, -0.1, -0.24 + Out, S + 0.994, 0.105 + Up, 0.0 + Out, 0.022, NoBack | Back);
+		}
+		B.Use(Skin::Paving, {0.115f, 0.112f, 0.105f}, 0.95, 0.9);
+		B.Quad({-2, 0.012, 0}, {2, 0.012, 0}, {2, 0.022, 0.42}, {-2, 0.022, 0.42}, {0, 1, 0});
+		if (Lod == 0) B.Quad({-2, 0.022, 0.42}, {2, 0.022, 0.42}, {2, -0.02, 0.44}, {-2, -0.02, 0.44}, {0, 0.3, 1});
+	}
+
+	void Drain(Brush& B, int32_t Lod)
+	{
+		B.Use(Skin::Paint, Black, 0.9);
+		B.Quad({-0.42, 0.024, 0.02}, {0.42, 0.024, 0.02}, {0.42, 0.024, 0.4}, {-0.42, 0.024, 0.4}, {0, 1, 0});
+		B.Use(Skin::Metal, Rusty, 0.7);
+		if (Lod == 0) for (int32_t I = 0; I < 11; ++I) B.Box(-0.42 + I * 0.08, 0.02, 0.02, -0.38 + I * 0.08, 0.036, 0.4, Top | Left | Right);
+		B.Box(-0.45, 0.02, 0.0, 0.45, 0.038, 0.03, Top | Front | Back);
+		B.Box(-0.45, 0.02, 0.38, 0.45, 0.038, 0.42, Top | Front | Back);
+	}
+
+	void Manhole(Brush& B, int32_t Lod)
+	{
+		const int32_t N = Lod > 0 ? 10 : 24;
+		B.Use(Skin::Metal, {0.06f, 0.055f, 0.05f}, 0.8);
+		B.Drum(0, 0, 0.0, 0.018, 0.42, 0.40, N);
+		if (Lod > 0) return;
+		B.Use(Skin::Metal, {0.10f, 0.092f, 0.082f}, 0.6);
+		for (int32_t I = -3; I <= 3; ++I)
+		{
+			const double R = std::sqrt(0.36 * 0.36 - I * I * 0.0095);
+			B.Box(-R, 0.018, I * 0.0975 - 0.015, R, 0.025, I * 0.0975 + 0.015, Top | Front | Back);
+		}
+	}
+
+	void Cabinet(Brush& B, int32_t Lod)
+	{
+		// stands in the lamp's own blocked metre, behind the post
+		B.Use(Skin::Concrete, Cement, 0.9);
+		B.Box(-0.38, 0, -0.44, 0.38, 0.1, -0.12, NoBack | Back);
+		B.Use(Skin::Metal, {0.10f, 0.125f, 0.115f}, 0.8, 0.5);
+		B.Box(-0.34, 0.1, -0.42, 0.34, 1.12, -0.14);
+		if (Lod == 0) { B.Bevel(-0.3, 0.16, -0.15, -0.01, 1.05, -0.12, 0.01, NoBack); B.Bevel(0.01, 0.16, -0.15, 0.3, 1.05, -0.12, 0.01, NoBack); }
+	}
+
+	void NewsBox(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		static const Rgb Tones[] = {{0.022f, 0.05f, 0.14f}, {0.19f, 0.022f, 0.015f}, {0.21f, 0.14f, 0.018f}};
+		B.Use(Skin::Paint, Tones[Variant % 3], 0.75, 0.5, 0.3);
+		for (const double S : {-0.17, 0.13}) B.Box(S, 0, -0.4, S + 0.04, 0.32, -0.12, NoBack | Back);
+		B.Box(-0.2, 0.32, -0.42, 0.2, 1.05, -0.1);
+		B.Box(-0.2, 1.05, -0.42, 0.2, 1.14, -0.2);
+		if (Lod > 0) return;
+		B.Use(Skin::Spandrel, {0.03f, 0.035f, 0.036f}, 0.6, 0.6, 1.0);
+		B.Panel(-0.15, 0.62, 0.15, 1.0, -0.095);
+	}
+
+	void Sandbags(Brush& B, int32_t Lod)
+	{
+		Dice D(77);
+		for (int32_t Row = 0; Row < 4; ++Row) for (int32_t I = 0; I < 2; ++I)
+		{
+			const double S = -0.22 + I * 0.44 + (Row & 1 ? 0.1 : -0.06), Tone = D.Range(0.8, 1.15);
+			B.Use(Skin::Cloth, {static_cast<float>(0.20 * Tone), static_cast<float>(0.165 * Tone), static_cast<float>(0.105 * Tone)}, 0.7);
+			B.Lump(S, D.Range(-0.03, 0.03), Row * 0.13, 0.26, 0.19, 0.18, D.Int(1, 9999), Lod > 0 ? 6 : 10);
+		}
+	}
+
+	void Bags(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		// a heap pushed against a wall, nothing further out than 0.42 m
+		Dice D(410u + static_cast<uint32_t>(Variant));
+		const int32_t Count = 3 + Variant;
+		for (int32_t I = 0; I < Count; ++I)
+		{
+			const bool bUpper = I >= 3;
+			Bag(B, (I % 3 - 1) * 0.5 + D.Range(-0.08, 0.08) + (bUpper ? 0.22 : 0.0), D.Range(0.14, 0.2), bUpper ? 0.3 : 0.0, D.Range(0.6, 0.8), 500u + static_cast<uint32_t>(I + Variant * 7), Lod);
+		}
+	}
+
+	void Pallet(Brush& B, int32_t Lod)
+	{
+		// leaning on a wall
+		B.Use(Skin::RawWood, {0.17f, 0.125f, 0.08f}, 0.75);
+		auto Lean = [](double Y, double Off) { return V3{0, Y, 0.31 - Y * 0.19 + Off}; };
+		for (int32_t I = 0; I < 7; ++I)
+		{
+			const V3 A = Lean(0.05 + I * 0.17, 0.09);
+			B.Bar({-0.6, A.Y, A.Z}, {0.6, A.Y, A.Z}, 0.022, 0.1);
+			if (Lod == 0 && I % 3 == 0) B.Bar({-0.6, A.Y, A.Z - 0.12}, {0.6, A.Y, A.Z - 0.12}, 0.022, 0.1);
+		}
+		for (const double S : {-0.55, 0.0, 0.55}) { const V3 A = Lean(0, 0.03), C = Lean(1.17, 0.03); B.Bar({S, A.Y, A.Z}, {S, C.Y, C.Z}, 0.045, 0.09); }
+	}
+
+	void Rubble(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		// low enough to step over: nothing above 0.28 m
+		Dice D(610u + static_cast<uint32_t>(Variant));
+		B.Use(Skin::Gravel, {0.17f, 0.15f, 0.125f}, 0.7);
+		B.Lump(0, 0.05, -0.03, 0.85, 0.55, 0.17, 21u + static_cast<uint32_t>(Variant), Lod > 0 ? 7 : 12);
+		const int32_t Count = Lod > 1 ? 4 : Lod > 0 ? 12 : 34;
+		for (int32_t I = 0; I < Count; ++I)
+		{
+			const double T = D.Range(0, 2 * Pi), R = std::sqrt(D.Next()), S = std::cos(T) * R * 1.15, O = 0.05 + std::sin(T) * R * 0.75;
+			const double Y = std::max(0.02, 0.14 * (1.0 - R * R)), Turn = D.Range(0, Pi);
+			const bool bBrick = D.Chance(0.7);
+			const float Tone = static_cast<float>(D.Range(0.7, 1.2));
+			B.Use(bBrick ? Skin::Stucco : Skin::Concrete, bBrick ? Rgb{0.19f * Tone, 0.075f * Tone, 0.045f * Tone} : Rgb{0.22f * Tone, 0.21f * Tone, 0.19f * Tone}, 0.6);
+			const double Long = bBrick ? 0.11 : D.Range(0.06, 0.16);
+			B.Bar({S - std::cos(Turn) * Long, Y, O - std::sin(Turn) * Long}, {S + std::cos(Turn) * Long, Y + D.Range(-0.02, 0.05), O + std::sin(Turn) * Long}, 0.1, 0.065);
+		}
+	}
+
+	void Weeds(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		Dice D(710u + static_cast<uint32_t>(Variant));
+		const int32_t Count = Lod > 1 ? 7 : Lod > 0 ? 16 : 46;
+		const double Tall = Variant == 2 ? 0.85 : 0.42;
+		for (int32_t I = 0; I < Count; ++I)
+		{
+			const double T = D.Range(0, 2 * Pi), R = D.Range(0.0, 0.22), H = Tall * D.Range(0.4, 1.0), Fall = H * D.Range(0.25, 0.9), W = (Lod > 0 ? 0.03 : 0.012) + H * 0.018;
+			const double S = std::cos(T) * R, O = std::sin(T) * R, Cs = std::cos(T), Co = std::sin(T);
+			const float Tone = static_cast<float>(D.Range(0.6, 1.3));
+			B.Use(Skin::Leaf, D.Chance(0.35) ? Rgb{0.17f * Tone, 0.125f * Tone, 0.045f * Tone} : Rgb{0.055f * Tone, 0.095f * Tone, 0.022f * Tone}, 0.3, 0.05);
+			const V3 A0{S - Co * W, 0, O + Cs * W}, A1{S + Co * W, 0, O - Cs * W};
+			const V3 M0{S + Cs * Fall * 0.35 - Co * W * 0.8, H * 0.7, O + Co * Fall * 0.35 + Cs * W * 0.8}, M1{S + Cs * Fall * 0.35 + Co * W * 0.8, H * 0.7, O + Co * Fall * 0.35 - Cs * W * 0.8};
+			const V3 Tip{S + Cs * Fall, H * D.Range(0.8, 1.0), O + Co * Fall};
+			for (const double Up : {1.0, -1.0})
+			{
+				B.Quad(A0, A1, M1, M0, {-Cs * Up, 0.4 * Up, -Co * Up});
+				B.Tri(M0, M1, Tip, {-Cs * Up, 0.8 * Up, -Co * Up});
+			}
+		}
+	}
+
+	void Papers(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		Dice D(810u + static_cast<uint32_t>(Variant));
+		const int32_t Count = Lod > 0 ? 6 : 16;
+		for (int32_t I = 0; I < Count; ++I)
+		{
+			const double S = D.Range(-1.3, 1.3), O = D.Range(-1.3, 1.3), T = D.Range(0, Pi), W = D.Range(0.07, 0.17), L = W * D.Range(1.1, 1.6), Curl = D.Range(0.0, 0.05);
+			static const Rgb Tones[] = {{0.36f, 0.34f, 0.29f}, {0.30f, 0.27f, 0.20f}, {0.17f, 0.12f, 0.07f}, {0.24f, 0.05f, 0.03f}, {0.05f, 0.09f, 0.16f}};
+			B.Use(Skin::Stucco, Tones[D.Int(0, 9) % 5], 0.6);
+			const V3 A{std::cos(T), 0, std::sin(T)}, C{-std::sin(T), 0, std::cos(T)};
+			auto At = [&](double P, double Q, double Y) { return V3{S + A.X * P + C.X * Q, 0.026 + Y, O + A.Z * P + C.Z * Q}; };
+			B.Quad(At(-L, -W, Curl), At(0, -W, 0), At(0, W, 0), At(-L, W, Curl * 0.4), {0, 1, 0});
+			B.Quad(At(0, -W, 0), At(L, -W, Curl * 0.7), At(L, W, 0), At(0, W, 0), {0, 1, 0});
+		}
+	}
+
+	void DeadLeaves(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		// drifted along a kerb or wall
+		Dice D(860u + static_cast<uint32_t>(Variant));
+		const int32_t Count = Lod > 0 ? 40 : 150;
+		for (int32_t I = 0; I < Count; ++I)
+		{
+			const double S = D.Range(-1.6, 1.6), O = D.Next() * D.Next() * 0.75, T = D.Range(0, 2 * Pi), R = (Lod > 0 ? 0.07 : 0.038) * D.Range(0.7, 1.4), Y = 0.028 + D.Range(0, 0.03);
+			const float Tone = static_cast<float>(D.Range(0.5, 1.4));
+			B.Use(Skin::Leaf, {0.115f * Tone, 0.062f * Tone, 0.022f * Tone}, 0.4);
+			const double C = std::cos(T) * R, Q = std::sin(T) * R;
+			B.Quad({S - C, Y, O - Q}, {S - Q * 0.6, Y + D.Range(0, 0.02), O + C * 0.6}, {S + C, Y + D.Range(0, 0.02), O + Q}, {S + Q * 0.6, Y, O - C * 0.6}, {0, 1, 0});
+		}
+	}
+
+	void Junk(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		// things dropped on the way out, all low enough to step over
+		Dice D(930u + static_cast<uint32_t>(Variant));
+		const int32_t N = Lod > 0 ? 8 : 18;
+		if (Variant == 0)  // a tyre on its side
+		{
+			B.Use(Skin::Rubber, {0.018f, 0.018f, 0.019f}, 0.6);
+			B.Drum(0, 0, 0.0, 0.04, 0.27, 0.32, N, false);
+			B.Drum(0, 0, 0.04, 0.17, 0.32, 0.32, N, false);
+			B.Drum(0, 0, 0.17, 0.21, 0.32, 0.27, N, false);
+			B.Drum(0, 0, 0.21, 0.19, 0.27, 0.19, N, false);
+			B.Use(Skin::Paint, Black, 0.7);
+			B.Drum(0, 0, 0.0, 0.07, 0.19, 0.19, N);
+		}
+		else if (Variant == 1)  // an open suitcase and what was in it
+		{
+			B.Use(Skin::Cloth, {0.10f, 0.042f, 0.022f}, 0.6);
+			B.Box(-0.38, 0.0, -0.27, 0.38, 0.15, 0.27);
+			B.Bar({-0.38, 0.05, 0.56}, {0.38, 0.05, 0.56}, 0.07, 0.54);
+			static const Rgb Cloths[] = {{0.28f, 0.26f, 0.22f}, {0.05f, 0.07f, 0.13f}, {0.17f, 0.03f, 0.03f}, {0.10f, 0.12f, 0.08f}};
+			for (int32_t I = 0; I < 6; ++I)
+			{
+				B.Use(Skin::Cloth, Cloths[I % 4], 0.45);
+				B.Lump(D.Range(-0.7, 0.7), D.Range(-0.3, 1.1), 0.0, D.Range(0.14, 0.27), D.Range(0.1, 0.2), D.Range(0.04, 0.09), 940u + static_cast<uint32_t>(I), Lod > 0 ? 5 : 9);
+			}
+		}
+		else if (Variant == 2)  // flattened boxes
+		{
+			for (int32_t I = 0; I < 4; ++I)
+			{
+				const double S = D.Range(-0.5, 0.5), O = D.Range(-0.5, 0.5), T = D.Range(0, Pi), W = D.Range(0.25, 0.5), Y = 0.03 + I * 0.018;
+				const float Tone = static_cast<float>(D.Range(0.7, 1.1));
+				B.Use(Skin::Stucco, {0.23f * Tone, 0.15f * Tone, 0.08f * Tone}, 0.6);
+				const double C = std::cos(T) * W, Q = std::sin(T) * W;
+				B.Quad({S - C, Y, O - Q}, {S - Q * 0.7, Y + 0.03, O + C * 0.7}, {S + C, Y, O + Q}, {S + Q * 0.7, Y + 0.012, O - C * 0.7}, {0, 1, 0});
+			}
+		}
+		else if (Variant == 3)  // a traffic cone knocked over
+		{
+			B.Use(Skin::Rubber, {0.33f, 0.07f, 0.012f}, 0.55);
+			B.Rod({-0.02, 0.15, 0}, {0.62, 0.05, 0.1}, 0.14, N, true, 0.03);
+			B.Use(Skin::Rubber, {0.03f, 0.03f, 0.03f}, 0.6);
+			B.Bar({-0.03, 0.005, -0.03}, {-0.05, 0.29, 0.0}, 0.34, 0.03);
+			B.Use(Skin::Paint, {0.40f, 0.39f, 0.36f}, 0.6);
+			B.Rod({0.2, 0.118, 0.034}, {0.36, 0.093, 0.06}, 0.108, N, false, 0.08);
+		}
+		else  // splintered planks and a sheet of ply
+		{
+			for (int32_t I = 0; I < 6; ++I)
+			{
+				const double S = D.Range(-0.5, 0.5), O = D.Range(-0.5, 0.5), T = D.Range(0, Pi), L = D.Range(0.35, 0.95);
+				const float Tone = static_cast<float>(D.Range(0.7, 1.2));
+				B.Use(Skin::RawWood, {0.16f * Tone, 0.11f * Tone, 0.07f * Tone}, 0.6);
+				B.Bar({S - std::cos(T) * L, 0.03 + I * 0.012, O - std::sin(T) * L}, {S + std::cos(T) * L, 0.03 + I * 0.02, O + std::sin(T) * L}, 0.14, 0.025);
+			}
+		}
+	}
+
+	// from one front to the one across the street, 17.7 m; origin on the first wall at the height it is tied
+	constexpr double Across = 17.68;
+	double Sag(double T, double Deep) { return -4.0 * Deep * T * (1.0 - T); }
+	void Cable(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		const int32_t N = Lod > 0 ? 8 : 22;
+		B.Use(Skin::Rubber, Black, 0.3);
+		for (int32_t L = 0; L < (Variant == 0 ? 3 : 1); ++L)
+		{
+			const double Deep = 0.7 + L * 0.28, S = L * 0.35;
+			for (int32_t I = 0; I < N; ++I)
+			{
+				const double T0 = static_cast<double>(I) / N, T1 = static_cast<double>(I + 1) / N;
+				B.Rod({S, Sag(T0, Deep), T0 * Across}, {S, Sag(T1, Deep), T1 * Across}, 0.012, 4);
+			}
+		}
+		if (Variant == 0 || Lod > 1) return;
+		static const Rgb Cloths[] = {{0.30f, 0.28f, 0.24f}, {0.15f, 0.03f, 0.025f}, {0.05f, 0.07f, 0.12f}, {0.20f, 0.17f, 0.11f}, {0.08f, 0.10f, 0.07f}};
+		Dice D(45);
+		for (double O = 2.0; O < Across - 2.0; O += D.Range(0.7, 1.7))  // washing nobody took in
+		{
+			const double W = D.Range(0.4, 0.8), Tall = D.Range(0.5, 1.0), Y = Sag(O / Across, 0.7), Y2 = Sag((O + W) / Across, 0.7), Blow = D.Range(-0.12, 0.12);
+			B.Use(Skin::Cloth, Cloths[D.Int(0, 4)], 0.6);
+			for (const double Q : {1.0, -1.0}) B.Quad({0.002 * Q, Y, O}, {0.002 * Q, Y2, O + W}, {Blow, Y2 - Tall, O + W}, {Blow, Y - Tall, O}, {Q, 0, 0});
+		}
+	}
+
+	void Banner(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		static const char* const Words[] = {"EVACUATION POINT AHEAD", "QUARANTINE ZONE", "STAY IN YOUR HOMES"};
+		B.Use(Skin::Rubber, Black, 0.3);
+		const double A = 3.6, C = Across - 3.6, Y1 = -0.35, Y0 = -1.45;
+		for (const double Y : {Y1, Y0}) { B.Rod({0, 0, 0}, {0, Y, A}, 0.01, 4); B.Rod({0, 0, Across}, {0, Y, C}, 0.01, 4); }
+		B.Use(Skin::Cloth, Variant == 1 ? Rgb{0.27f, 0.17f, 0.02f} : Rgb{0.36f, 0.35f, 0.31f}, 0.55);
+		const int32_t N = Lod > 0 ? 4 : 14;
+		auto Wave = [](double T) { return 0.09 * std::sin(T * 19.0) + 0.05 * std::sin(T * 41.0); };
+		for (int32_t I = 0; I < N; ++I)
+		{
+			const double T0 = static_cast<double>(I) / N, T1 = static_cast<double>(I + 1) / N, O0 = A + (C - A) * T0, O1 = A + (C - A) * T1;
+			if (Lod == 0 && Variant != 2 && I == 11) continue;  // torn
+			for (const double Q : {1.0, -1.0}) B.Quad({Wave(T0) * 0.4 + 0.002 * Q, Y0, O0}, {Wave(T1) * 0.4 + 0.002 * Q, Y0, O1}, {Wave(T1) * 0.25 + 0.002 * Q, Y1, O1}, {Wave(T0) * 0.25 + 0.002 * Q, Y1, O0}, {Q, 0, 0});
+		}
+		if (Lod > 1) return;
+		B.Use(Skin::Paint, Variant == 1 ? Black : Rgb{0.22f, 0.02f, 0.014f}, 0.5);
+		const Frame Was = B.F;
+		for (const double Side : {1.0, -1.0})
+		{
+			B.F = Side > 0 ? Frame{0, 0, 0, 1, 0, 0, 1} : Frame{0, 0, 0, -1, 0, 0, -1};
+			double Tall = 0.62;
+			double Wide = Brush::TextWidth(Words[Variant % 3], Tall);
+			if (Wide > C - A - 0.6) { Tall *= (C - A - 0.6) / Wide; Wide = C - A - 0.6; }
+			const double Mid = Side > 0 ? Across * 0.5 : -Across * 0.5;
+			B.Text(Words[Variant % 3], Mid - Wide * 0.5, (Y0 + Y1 - Tall) * 0.5, 0.065, 0.065, Tall, Tall * 0.15, false);
+		}
+		B.F = Was;
+	}
+
+	const PartInfo Table[] = {
+		{"Props", "SM_street_lamp", 1, 700, true}, {"Props", "SM_traffic_signal", 4, 700, true}, {"Props", "SM_hydrant", 1, 180, true},
+		{"Props", "SM_trash_can", 1, 180, true}, {"Props", "SM_trashbag", 3, 140, true}, {"Props", "SM_road_barrier", 1, 400, true},
+		{"Props", "SM_searchlight", 1, 300, true},
+		{"Buildings", "SM_fire_escape", 1, 450, true}, {"Buildings", "SM_fire_escape_ladder", 1, 250, true}, {"Buildings", "SM_window_ac", 1, 260, true},
+		{"Buildings", "SM_balcony", 3, 700, true}, {"Buildings", "SM_blade_sign", 5, 500, true}, {"Buildings", "SM_meter_box", 2, 120, false},
+		{"Foliage", "SM_ivy", 3, 350, true},
+		{"Buildings", "SM_roof_ac", 2, 450, true}, {"Buildings", "SM_roof_vent", 1, 220, false}, {"Buildings", "SM_water_tank", 1, 1200, true},
+		{"Buildings", "SM_roof_hut", 1, 900, true}, {"Buildings", "SM_plant_room", 1, 2500, true}, {"Buildings", "SM_roof_mast", 1, 2500, true},
+		{"Buildings", "SM_roof_dish", 1, 220, false},
+		{"Buildings", "SM_door_shop", 2, 300, true}, {"Buildings", "SM_door_panel", 4, 300, true}, {"Buildings", "SM_door_steel", 4, 300, true},
+		{"Props", "SM_kerb", 4, 260, false}, {"Props", "SM_drain", 1, 70, false}, {"Props", "SM_manhole", 1, 90, false},
+		{"Props", "SM_street_cabinet", 1, 200, true}, {"Props", "SM_news_box", 3, 180, true}, {"Props", "SM_sandbags", 1, 200, true},
+		{"Props", "SM_bag_heap", 3, 180, true}, {"Props", "SM_pallet", 1, 150, true}, {"Props", "SM_rubble", 3, 160, true},
+		{"Foliage", "SM_weeds", 3, 110, false}, {"Props", "SM_papers", 3, 80, false}, {"Foliage", "SM_dead_leaves", 2, 70, false}, {"Props", "SM_street_junk", 5, 130, true},
+		{"Props", "SM_street_cable", 2, 300, true}, {"Props", "SM_street_banner", 3, 400, true},
+	};
+	static_assert(sizeof(Table) / sizeof(Table[0]) == static_cast<size_t>(Part::Count));
+}
+
+const PartInfo& Info(Part What) { return Table[static_cast<size_t>(What)]; }
+
+Mesh Piece(Part What, int32_t Variant, int32_t Lod)
+{
+	Brush B;
+	switch (What)
+	{
+	case Part::Lamp: Lamp(B, Lod, false, 0); break;
+	case Part::Signal: Lamp(B, Lod, true, Variant); break;
+	case Part::Hydrant: Hydrant(B, Lod); break;
+	case Part::TrashCan: TrashCan(B, Lod); break;
+	case Part::Trashbag: Bag(B, 0, 0, 0, 1.0, 40u + static_cast<uint32_t>(Variant), Lod); break;
+	case Part::Barrier: Barrier(B, Lod); break;
+	case Part::Searchlight: Searchlight(B, Lod); break;
+	case Part::FireEscape: FireEscape(B, Lod); break;
+	case Part::EscapeLadder: EscapeLadder(B, Lod); break;
+	case Part::WindowAc: WindowAc(B, Lod); break;
+	case Part::Balcony: Balcony(B, Lod, Variant); break;
+	case Part::BladeSign: BladeSign(B, Lod, Variant); break;
+	case Part::MeterBox: MeterBox(B, Lod, Variant); break;
+	case Part::Ivy: Ivy(B, Lod, Variant); break;
+	case Part::RoofAc: RoofAc(B, Lod, Variant); break;
+	case Part::RoofVent: RoofVent(B, Lod); break;
+	case Part::WaterTank: WaterTank(B, Lod); break;
+	case Part::RoofHut: RoofHut(B, Lod); break;
+	case Part::PlantRoom: PlantRoom(B, Lod); break;
+	case Part::Mast: Mast(B, Lod); break;
+	case Part::Dish: Dish(B, Lod); break;
+	case Part::DoorShop: Door(B, Lod, 0, Variant); break;
+	case Part::DoorPanel: Door(B, Lod, 1, Variant); break;
+	case Part::DoorSteel: Door(B, Lod, 2, Variant); break;
+	case Part::Kerb: Kerb(B, Lod, Variant); break;
+	case Part::Drain: Drain(B, Lod); break;
+	case Part::Manhole: Manhole(B, Lod); break;
+	case Part::Cabinet: Cabinet(B, Lod); break;
+	case Part::NewsBox: NewsBox(B, Lod, Variant); break;
+	case Part::Sandbags: Sandbags(B, Lod); break;
+	case Part::Bags: Bags(B, Lod, Variant); break;
+	case Part::Pallet: Pallet(B, Lod); break;
+	case Part::Rubble: Rubble(B, Lod, Variant); break;
+	case Part::Weeds: Weeds(B, Lod, Variant); break;
+	case Part::Papers: Papers(B, Lod, Variant); break;
+	case Part::Leaves: DeadLeaves(B, Lod, Variant); break;
+	case Part::Junk: Junk(B, Lod, Variant); break;
+	case Part::Cable: Cable(B, Lod, Variant); break;
+	case Part::Banner: Banner(B, Lod, Variant); break;
+	default: break;
+	}
+	return std::move(B.M);
+}
+
+Mesh Pane()
+{
+	Brush B;
+	B.Use(Skin::Paint, {0.02f, 0.03f, 0.035f});
+	const double A = -0.5, C = 0.5;
+	B.Quad({A, SILL_H, 0}, {C, SILL_H, 0}, {C, WIN_TOP, 0}, {A, WIN_TOP, 0}, {0, 0, 1});
+	// U across 0..1 seen from outside, V the height over the floor in metres: the shader finds its room from them
+	for (Vert& V : B.M.Verts) { V.U = 0.5f - V.Y / 100.0f; V.V = V.Z / 100.0f; }
+	return std::move(B.M);
+}
+
+Mesh Shards(int32_t Variant)
+{
+	Brush B;
+	Dice D(1200u + static_cast<uint32_t>(Variant));
+	B.Use(Skin::Spandrel, {0.10f, 0.13f, 0.125f}, 0.4, 0.4, 1.0);
+	const double A = -0.46, C = 0.46, Y0 = SILL_H + 0.05, Y1 = WIN_TOP - 0.05;
+	auto Side = [&](bool bUpright, double From, double To, double At, double Way, double Big)
+	{
+		for (double T = From; T < To;)
+		{
+			const double E = std::min(To, T + D.Range(0.06, 0.2)), H = D.Chance(0.25) ? 0.02 : D.Range(0.03, Big), M = T + (E - T) * D.Range(0.15, 0.85);
+			for (const double Q : {1.0, -1.0})
+			{
+				if (bUpright) B.Tri({At, T, 0}, {At, E, 0}, {At + Way * H, M, 0}, {0, 0, Q});
+				else B.Tri({T, At, 0}, {E, At, 0}, {M, At + Way * H, 0}, {0, 0, Q});
+			}
+			T = E;
+		}
+	};
+	Side(false, A, C, Y0, 1, 0.38);
+	Side(false, A, C, Y1, -1, 0.24);
+	Side(true, Y0, Y1, A, 1, 0.24);
+	Side(true, Y0, Y1, C, -1, 0.24);
+	return std::move(B.M);
+}
+}
