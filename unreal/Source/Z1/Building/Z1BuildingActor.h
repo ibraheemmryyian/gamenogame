@@ -29,7 +29,6 @@ public:
 	void StartPlan(const FString& Def);
 	bool IsPlanning() const { return PlanDef != nullptr; }
 	const z1::build::Structs* GetStructs() const { return Layer ? &Layer->All() : nullptr; }
-	bool NearBench() const;
 
 private:
 	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);

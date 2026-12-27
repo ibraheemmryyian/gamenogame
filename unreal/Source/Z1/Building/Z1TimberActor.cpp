@@ -496,6 +496,8 @@ void AZ1TimberActor::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (!Timber) return;
 	if (!bKeysBound) BindKeys();
+	UZ1GameSubsystem* State = GameState();
+	if (State && State->LocalPlayer.IsValid()) State->LocalPlayer->SetCarried(z1::Load(Mine).slow, IsCarrying());
 	UpdateKeyConsume();
 	if (bDirty) { bDirty = false; Redraw(); }
 	if ((Tick_ -= DeltaSeconds) <= 0)

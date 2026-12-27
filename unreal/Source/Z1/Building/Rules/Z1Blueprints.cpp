@@ -304,12 +304,24 @@ void StructLayer::Recover(int node, int dir)
 	World_.SetEdge(node, dir, d && d->gate && s->open ? Edge::DOOR_OPEN : Edge::STRUCT);
 }
 
+void StructLayer::ListDecks()
+{
+	World_.Decks.clear();
+	for (const Struct& s : Structs_)
+	{
+		const Buildable* d = build::Find(s.def);
+		if (!d || d->deckY == 0 || !s.Built()) continue;
+		World_.Decks.push_back({s.id, s.x, s.z, s.rot & 1 ? d->d : d->w, s.rot & 1 ? d->w : d->d, s.y + d->deckY});
+	}
+}
+
 void StructLayer::Set(const Struct& s)
 {
 	Undo(s.id);
 	const auto it = std::find_if(Structs_.begin(), Structs_.end(), [&](const Struct& q) { return q.id == s.id; });
 	if (it == Structs_.end()) Structs_.push_back(s);
 	else *it = s;
+	ListDecks();
 	const Buildable* def = build::Find(s.def);
 	if (!def || !s.Built()) return;
 	Footing g;
@@ -332,6 +344,7 @@ void StructLayer::Remove(int id)
 {
 	Undo(id);
 	Structs_.erase(std::remove_if(Structs_.begin(), Structs_.end(), [id](const Struct& s) { return s.id == id; }), Structs_.end());
+	ListDecks();
 }
 
 void StructLayer::Undo(int id)

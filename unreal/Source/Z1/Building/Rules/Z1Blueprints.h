@@ -74,7 +74,7 @@ Action StructAction(const Struct& s, const Buildable& def, bool standingOnIt);
 class StructLayer
 {
 public:
-	explicit StructLayer(World& w) : World_(w) {}
+	explicit StructLayer(World& w) : World_(w) { World_.Decks.clear(); }
 	void Set(const Struct& s);
 	void Remove(int id);
 	/** a door or window changed underneath: remembered when a structure covers it */
@@ -89,6 +89,7 @@ public:
 
 private:
 	long long Key(int node, int dir) const;
+	void ListDecks();
 	void Undo(int id);
 	struct Over { int id, base, node, dir; };
 	struct Cell { int id; bool was; };
