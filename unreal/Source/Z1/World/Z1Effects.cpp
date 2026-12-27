@@ -159,8 +159,10 @@ void AZ1Effects::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject
 		if (!Game->IsWorldLoaded() || Id < 0 || Id >= static_cast<int32>(Game->Rules().Trees.size())) return;
 		const z1::Tree& Tree = Game->Rules().Trees[Id];
 		const FVector Trunk(Tree.X, Tree.Y + 1.1, Tree.Z);
-		const FVector Toward = (Game->ViewerGamePos() - Trunk).GetSafeNormal2D();
-		Burst(Chip, Trunk + FVector(Toward.X, 0.0, Toward.Z) * (0.25 * Tree.S), 14, 1.6, 0.03, 0.8, 9.8);
+		// the chips come off the side you are on (game space: y is up)
+		FVector Toward = Game->ViewerGamePos() - Trunk;
+		Toward.Y = 0.0;
+		Burst(Chip, Trunk + Toward.GetSafeNormal() * (0.25 * Tree.S), 14, 1.6, 0.03, 0.8, 9.8);
 	}
 }
 

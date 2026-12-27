@@ -83,7 +83,6 @@ void AZ1Benchmark::Start()
 
 	if (!Camera) Camera = GetWorld()->SpawnActor<ACameraActor>();
 	if (!Camera) return;
-	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
 	Camera->GetCameraComponent()->SetFieldOfView(100.0f);
 	PC->SetViewTarget(Camera);
 
