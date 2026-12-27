@@ -36,6 +36,8 @@ struct Look
 	double FogDensity = 0, FogFalloff = 0;
 	double FogColor[3] = {0, 0, 0};
 	double ExposureMin = 0.1, ExposureMax = 4, ExposureBias = 0;
+	double SkyGlow = 1;                        // how bright the sky itself is drawn
+	double FilmToe = 0.4;                      // lower lifts the darkest parts (Unreal's own is 0.55)
 	double WhiteTemp = 6500, Saturation = 1, Contrast = 1;
 };
 

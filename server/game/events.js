@@ -44,7 +44,7 @@ export class Events {
     for (const k of Object.keys(PLAN)) {
       if (this.next[k] === undefined) { this.next[k] = t + this.rng.range(...PLAN[k][0]); continue; }
       if (t < this.next[k] || this.active(k)) continue;
-      const E = this.start(k); this.next[k] = t + (E ? this.rng.range(...PLAN[k][1]) : RETRY);
+      const E = this.start(k); this.next[k] = t + (E ? this.rng.range(...PLAN[k][1]) * (k === 'drop' && sim.story?.done ? .5 : 1) : RETRY);
     }
   }
   active(kind) { for (const E of this.list.values()) if (E.kind === kind) return E; return null; }
