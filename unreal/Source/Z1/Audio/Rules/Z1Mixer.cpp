@@ -44,7 +44,7 @@ float TierLowPassHz(ETier Tier)
 	}
 }
 
-HordeSummary SummarizeHorde(const std::vector<Zombie>& Zombies, const Vec3& Ears)
+HordeSummary SummarizeHorde(const std::vector<Zombie>& Zombies, const Vec3& Ears, const std::vector<FarCell>& Far)
 {
 	HordeSummary H;
 	Vec3 Acc;
@@ -61,6 +61,16 @@ HordeSummary SummarizeHorde(const std::vector<Zombie>& Zombies, const Vec3& Ears
 		H.Far += std::clamp(1 - D / 240, 0.f, 1.f);
 		const float W = 1.f / (4.f + D);
 		Acc.X += P.X * W; Acc.Y += P.Y * W; Acc.Z += P.Z * W;
+		H.Weight += W;
+	}
+	// cells beyond that only swell the distant bed: a migrating horde is heard long before it is seen
+	for (const FarCell& C : Far)
+	{
+		const float D = std::hypot(C.X - Ears.X, C.Z - Ears.Z), K = std::clamp(1 - D / 900, 0.f, 1.f) * 0.35f;
+		if (K <= 0) continue;
+		H.Far += C.Awake * K;
+		const float W = C.Awake * 0.25f / (4.f + D);
+		Acc.X += C.X * W; Acc.Y += Ears.Y * W; Acc.Z += C.Z * W;
 		H.Weight += W;
 	}
 	if (H.Weight > 0) H.At = {Acc.X / H.Weight, Acc.Y / H.Weight, Acc.Z / H.Weight};
@@ -228,7 +238,12 @@ void Mixer::Impact(const Vec3& At, const std::string& Kind)
 	if ((K == "hard" || K == "metal") && Rand() < 0.22f) Play("ricochet", At, 60, 0.45f, EBus::Sfx, 0, 0.02f);
 }
 
-void Mixer::Whizz(const Vec3& At) { Play("whizz", At, 20, 0.8f, EBus::Sfx, 0.5f, 0, false); }
+void Mixer::Whizz(const Vec3& At) { Play("whizz", At, 12, 1.1f, EBus::Sfx, 1, 0, false); }
+
+void Mixer::Fire(const Vec3& At, float Seconds)
+{
+	StartLoop("fire:" + std::to_string(std::lround(At.X)) + ":" + std::to_string(std::lround(At.Z)), "loop:fire", At, 40, Seconds, 0.7f);
+}
 
 void Mixer::Shell(const std::string& Item, const Vec3& At, const std::string& InSurface)
 {
@@ -280,7 +295,7 @@ void Mixer::Update(double Dt, const Environment& Env)
 		if (Duck > 0.995f) { Duck = 1; DuckHold = -1; }
 	}
 
-	if (Now >= Timers["beds"]) { Timers["beds"] = Now + 0.2; UpdateBeds(Env, SummarizeHorde(Env.Zombies, Ears)); }
+	if (Now >= Timers["beds"]) { Timers["beds"] = Now + 0.2; UpdateBeds(Env, SummarizeHorde(Env.Zombies, Ears, Env.Far)); }
 	if (Now >= Timers["voices"]) { Timers["voices"] = Now + 0.12; VoiceZombies(Env.Zombies); }
 
 	const float St = Env.Stamina, Hp = Env.Hp;
