@@ -60,7 +60,14 @@ namespace
 		if (UStaticMesh** Known = Made.Find(Key)) return *Known;
 
 		UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage(), NAME_None, RF_Transient);
-		for (int32 S = 0; S < SlotCount; ++S) Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, Z1Slot[S], Z1Slot[S]));
+		for (int32 S = 0; S < SlotCount; ++S)
+		{
+			FStaticMaterial Slot(nullptr, Z1Slot[S]);
+#if WITH_EDITORONLY_DATA
+			Slot.ImportedMaterialSlotName = Z1Slot[S];  // a packaged game has no such field
+#endif
+			Mesh->GetStaticMaterials().Add(Slot);
+		}
 
 		TArray<FMeshDescription> Descriptions;
 		Descriptions.SetNum(Levels);
