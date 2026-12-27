@@ -6,6 +6,7 @@
 #include "Core/Z1ModuleActor.h"
 #include "Building/Z1BuildCommon.h"
 #include "Building/Rules/Z1Timber.h"
+#include "Building/Rules/Z1TimberFx.h"
 #include <memory>
 #include <optional>
 #include <vector>
@@ -14,7 +15,7 @@
 
 class UInputComponent;
 class UInstancedStaticMeshComponent;
-namespace z1 { struct ZombieSnapshot; }
+namespace z1 { struct ZombieSnapshot; struct ActorSnapshot; }
 
 UCLASS()
 class AZ1TimberActor : public AZ1ModuleActor
@@ -33,13 +34,29 @@ public:
 	/** "Lay a log", or why not; empty when your hands are free */
 	FString GhostText() const;
 	/** blueprint mode takes the keys over */
-	void SetSuspended(bool bValue) { bSuspended = bValue; }
+	void SetSuspended(bool bValue) { bSuspended = bValue; if (bValue) CutDashes.clear(); }
 
 private:
 	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
 	void HandleReset();
 	void HandleZombies(const z1::ZombieSnapshot& Snapshot);
 	void Apply(const TSharedPtr<FJsonObject>& M);
+	void HandleActors(const z1::ActorSnapshot& Snapshot);
+	void Chop(const TSharedPtr<FJsonObject>& M);
+	/** a piece has swung into place / wood has hit the ground: the noise, the dust, the jolt */
+	void Landed(int32 Id);
+	void Thud(int32 Id, double Weight);
+	void Sound(const TCHAR* Name, const z1::Vec3& At);
+	void OwnSound(const TCHAR* Name);
+	void Jolt(const z1::Vec3& At, double Range, double Amount);
+	void StepEffects(float DeltaSeconds);
+	void DrawMoving();
+	void DrawWood(int32 Id, const z1::Vec3& Offset, bool bLoose);
+	/** where wood rides on the shoulder of someone standing at Feet: its middle */
+	static z1::Vec3 Shoulder(const FVector& Feet, double Yaw, int32 Index, z1::Wood Kind);
+	static void AddLoad(UInstancedStaticMeshComponent* Into, const FVector& Feet, double Yaw, const std::vector<z1::Carried>& Load);
+	/** where thrown or laid wood sets out from: that person's shoulder */
+	std::optional<z1::Vec3> HandOf(int32 Id) const;
 	void BindKeys();
 	void UpdateKeyConsume();
 	void UpdateGhost();
@@ -66,6 +83,18 @@ private:
 	std::unique_ptr<z1::Timber> Timber;
 	std::unordered_map<int, z1::Loose> Loose;
 	std::vector<z1::Carried> Mine;
+	std::unordered_map<int, std::vector<z1::Carried>> Others;
+
+	struct FPerson { FVector At, To; double Yaw = 0, ToYaw = 0; };
+	TMap<int32, FPerson> People;
+	/** wood on the move: Then 1 = it lands in a wall, 2 = it hits the ground */
+	struct FMove { z1::timberfx::Motion Motion; uint8 Then = 0; float Weight = 1; };
+	std::unordered_map<int, FMove> Moving;
+	std::unordered_map<int, double> Shaking;   // id -> since when
+	z1::timberfx::Bits Bits;
+	std::vector<z1::timberfx::Dash> CutDashes;
+	double ShoulderLoad = 0;
+	bool bTaughtCarry = false;
 	std::optional<z1::Plan> Plan;
 	std::optional<z1::Cut> Cut;
 	int32 CutId = 0;
@@ -93,4 +122,12 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Carried;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> GhostGood;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> GhostBad;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> WornLogs;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> WornPlanks;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingLogs;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingPlanks;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TheirLoads;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> ChipBits;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DustBits;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CutLines;
 };
