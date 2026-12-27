@@ -1,5 +1,8 @@
 #include "Z1PlayerActors.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Art/Rules/Z1ArtClips.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Shapes.h"
@@ -23,6 +26,7 @@ namespace
 
 void AZ1PlayerActors::InitModule(UZ1GameSubsystem& Game)
 {
+	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, SurvivorArt);
 	Game.Net()->OnActors.AddUObject(this, &AZ1PlayerActors::HandleActors);
 	Game.Net()->OnZombies.AddUObject(this, &AZ1PlayerActors::HandleZombies);
 	Game.OnMessage.AddUObject(this, &AZ1PlayerActors::HandleMessage);
@@ -36,13 +40,22 @@ FZ1PersonView AZ1PlayerActors::MakePerson(const z1::ActorRec& Rec)
 	View.Root->SetupAttachment(GetRootComponent());
 	View.Root->RegisterComponent();
 
-	const FLinearColor Coat = (Rec.Flags & z1::Af::HOSTILE) ? FLinearColor(0.2f, 0.03f, 0.02f)
-		: (Rec.Flags & z1::Af::NPC) ? FLinearColor(0.09f, 0.07f, 0.03f) : FLinearColor(0.03f, 0.07f, 0.14f);
-	View.Root->Build(Coat);
-
 	View.Held = NewObject<UZ1HeldItemComponent>(this);
 	View.Held->SetupAttachment(View.Root);
 	View.Held->RegisterComponent();
+	View.Held->SetRelativeLocation(FVector(30, 22, 120));
+
+	if (SurvivorArt.Num() > 0)
+	{
+		Z1Characters::Wear(this, View.Body, SurvivorArt, FMath::Abs(Rec.Id) % SurvivorArt.Num());
+		View.Body.Component->AttachToComponent(View.Root, FAttachmentTransformRules::KeepRelativeTransform);
+		Z1Characters::Pose(View.Body, SurvivorArt, "idle", 0.f);
+		return View;
+	}
+
+	const FLinearColor Coat = (Rec.Flags & z1::Af::HOSTILE) ? FLinearColor(0.2f, 0.03f, 0.02f)
+		: (Rec.Flags & z1::Af::NPC) ? FLinearColor(0.09f, 0.07f, 0.03f) : FLinearColor(0.03f, 0.07f, 0.14f);
+	View.Root->Build(Coat);
 	return View;
 }
 
@@ -216,7 +229,8 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 		In.leftOnTool = Gesture.Def().leftOnTool;
 	}
 	const z1::player::Rig Rig = z1::player::BuildRig(In);
-	View.Root->Pose(Rig);
+	const bool bModel = View.Body.Component != nullptr; // an imported survivor: its own clips move it
+	if (!bModel) View.Root->Pose(Rig);
 
 	if (View.Held)
 	{
@@ -228,7 +242,7 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 			else if (Now.tool && Item.IsEmpty()) Shown = UTF8_TO_TCHAR(Now.tool);
 		}
 		View.Held->SetItem(Shown);
-		View.Held->SetRelativeLocationAndRotation(UZ1BodyComponent::Local(Rig.handR), UZ1BodyComponent::ItemRotation(Rig.tool));
+		if (!bModel) View.Held->SetRelativeLocationAndRotation(UZ1BodyComponent::Local(Rig.handR), UZ1BodyComponent::ItemRotation(Rig.tool));
 	}
 
 	if (In.carrying)
@@ -295,6 +309,19 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 		const double X = FMath::Lerp<double>(A.Rec.X, B.Rec.X, K), Y = FMath::Lerp<double>(A.Rec.Y, B.Rec.Y, K), Z = FMath::Lerp<double>(A.Rec.Z, B.Rec.Z, K);
 		const double Yaw = A.Rec.Yaw + FMath::FindDeltaAngleRadians(static_cast<double>(A.Rec.Yaw), static_cast<double>(B.Rec.Yaw)) * K;
 		Pair.Value.Root->SetWorldLocationAndRotation(Z1Coords::ToUE(X, Y, Z), FRotator(0.0, Z1Coords::YawToUE(Yaw), 0.0));
-		Animate(Pair.Key, Pair.Value, B.Rec, FVector(X, Y, Z), Yaw, DeltaSeconds);
+		FZ1PersonView& View = Pair.Value;
+		if (View.Body.Component)
+		{
+			// the pose comes from the animation, so the body is not squashed to crouch
+			const float Speed = B.Time > A.Time
+				? static_cast<float>(FVector2D(B.Rec.X - A.Rec.X, B.Rec.Z - A.Rec.Z).Size() / (B.Time - A.Time)) : 0.f;
+			const char* Clip = z1::art::SurvivorClip(B.Rec.Anim, B.Rec.Flags, Speed);
+			const float Seconds = Z1Characters::Length(SurvivorArt, View.Body.Art, Clip);
+			if (Seconds > 0.f) View.Phase = FMath::Frac(View.Phase + DeltaSeconds / Seconds);
+			Z1Characters::Pose(View.Body, SurvivorArt, Clip, B.Rec.Anim == z1::Anim::DEAD ? 1.f : View.Phase);
+			View.Body.Component->SetRelativeRotation(FRotator(0.0, Z1Characters::MeshYaw(), 0.0));
+		}
+		// the placeholder figure's gestures, what is in the hand and the load on the shoulder
+		Animate(Pair.Key, View, B.Rec, FVector(X, Y, Z), Yaw, DeltaSeconds);
 	}
 }

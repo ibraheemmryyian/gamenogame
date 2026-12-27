@@ -8,6 +8,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
@@ -36,7 +37,7 @@ void AZ1Benchmark::InitModule(UZ1GameSubsystem& Game)
 	if (FParse::Param(FCommandLine::Get(), TEXT("z1bench")))
 	{
 		bQuitAfter = true;
-		Start();
+		bPending = true;  // from the first tick: there is no player to take the view from yet
 	}
 }
 
@@ -101,6 +102,11 @@ void AZ1Benchmark::Start()
 void AZ1Benchmark::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bPending)
+	{
+		Start();
+		bPending = !bRunning;
+	}
 	UZ1GameSubsystem* Game = GameState();
 	if (!bRunning || !Game || !Camera) return;
 	const FView& View = Views[Current];

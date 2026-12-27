@@ -3,6 +3,7 @@
 // What they are doing (their animation byte, their swings, the timber messages) plays as the same gestures as yours.
 #pragma once
 #include "CoreMinimal.h"
+#include "Art/Z1CharacterArt.h"
 #include "Core/Z1ModuleActor.h"
 #include "Z1Protocol.h"
 #include "Rules/Z1Aim.h"
@@ -19,6 +20,8 @@ struct FZ1PersonView
 	GENERATED_BODY()
 	UPROPERTY() TObjectPtr<UZ1BodyComponent> Root;
 	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> Held;
+	UPROPERTY() FZ1CharacterBody Body;  // the imported survivor, in place of the placeholder shapes
+	float Phase = 0.f;
 };
 
 UCLASS()
@@ -45,6 +48,7 @@ private:
 	};
 
 	UPROPERTY() TMap<int32, FZ1PersonView> People;
+	UPROPERTY() TArray<FZ1CharacterArt> SurvivorArt;
 	TMap<int32, TArray<FSample>> Samples;           // by actor id, oldest first
 	TMap<int32, z1::ZombieRec> Zombies;
 	TMap<int32, FMotion> Motions;
