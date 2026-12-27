@@ -40,6 +40,16 @@ private:
 	struct FChoice { FString Id, Text, Locked; bool bLocked = false; };
 	struct FFaction { FString Name, Standing; double Rep = 0; };
 	struct FBench { double X = 0, Z = 0; };
+	struct FStoryGoal { FString Text; int32 Have = 0, Goal = 1; };
+	struct FStory
+	{
+		int32 N = 0, Of = 0;                     // chapter, from 1; 0 until the server says
+		FString Title, Brief, Where;
+		bool bDone = false, bCall = false, bWhere = false;
+		double HoldEnd = 0.0;                    // world seconds, 0 for none
+		z1::book::Place Place;
+		TArray<FStoryGoal> Goals;
+	};
 
 	void LoadCatalog(UZ1GameSubsystem& Game);
 	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
@@ -48,6 +58,8 @@ private:
 	void HandleStruct(const FJsonObject& Struct);
 	void ReadProg(const FJsonObject& Prog);
 	void ShowGoal();
+	void ReadStory(const FJsonObject& Message);
+	bool CanCall() const;
 	FString KitLine(const z1::book::Stage& S) const;
 	void Log(const FString& Kind, const FString& Text, const FString& Note = FString());
 
@@ -90,6 +102,9 @@ private:
 	TArray<TPair<FString, double>> Noises;           // "What carries"
 	std::vector<std::string> Known;                  // recipes learned
 	z1::book::Record Record;
+	FStory Story;
+	double CallLeft = 0.0, CallTotal = 1.0;        // the call from the tower, while it runs
+	FVector CallFrom = FVector::ZeroVector;
 	std::map<std::string, double> Skills;
 	TArray<FEntry> Journal;
 	FString JournalServer;                          // whose journal that is

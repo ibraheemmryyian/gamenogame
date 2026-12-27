@@ -36,6 +36,12 @@ int main()
 	G = NextGoal(C, R);
 	OK(G.Rank.empty() && G.Open.empty());
 
+	// the top floor of a tower: inside its footprint and at its height
+	const Place Top{100, 105, -40, 20, 16};
+	OK(AtPlace(Top, 100, 105, -40) && AtPlace(Top, 109.9, 106, -47.9));
+	OK(!AtPlace(Top, 111, 105, -40) && !AtPlace(Top, 100, 101.5, -40) && !AtPlace(Top, 100, 105, -31));
+	OK(Countdown(300) == "5:00" && Countdown(64.2) == "1:05" && Countdown(-3) == "0:00");
+
 	std::printf("goals: %d passed, %d failed\n", Passed, Failed);
 	return Failed ? 1 : 0;
 }

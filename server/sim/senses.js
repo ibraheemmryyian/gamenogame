@@ -1,6 +1,6 @@
 // Hearing, sight, moans and the shaking of buildings. Mixed into Horde.
 import { NOISE, effectiveRadius } from '../../shared/noise.js';
-import { ZS, ZT, HALF } from '../../shared/constants.js';
+import { ZS, ZT, HALF, NF } from '../../shared/constants.js';
 import { CH, CHN } from './spatial.js';
 
 const CALM = 0, TURN = 1, SEEK = 2, SEARCH = 3, TICK = 0.05, SOUND = 340;
@@ -60,6 +60,25 @@ export const senses = {
     const c = []; for (let k = 0; k < this.actN; k++) { const i = this.act[k]; if (this.mode[i] !== CALM || this.ph[i] !== 0 || this.world.bOf[this.node[i]] >= 0) continue; const d = Math.hypot(this.x[i] - x, this.z[i] - z); if (d < maxDist && d > 12) c.push([d * (0.7 + 0.6 * this.rng.next()), i, d]); }
     if (!c.length) return 0; c.sort((a, b) => a[0] - b[0]); const n = this.world.nodeAt(x, z), s = this._noiseSlot({ x, y: this.nav.groundY(n, x, z), z, node: n, relay: false, slot: -1, gen: 0, src: -1 }); let k = 0;
     for (const [, i, d] of c) { if (k >= max) break; k++; this.target[i] = -1; this.heat[i] = 0.2; this._join(i, s); this.spread[i] = this.rng.next() * 18; this.until[i] = this.now + 60 + d / 0.5; this._rouse(i, this.rng.range(0.5, 12), Math.atan2(x - this.x[i], z - this.z[i])); }
+    return k;
+  },
+  /** A siege: calm outdoor bodies far from x,z are moved to a ring around it and set walking in. Nobody is created, and
+   *  nobody appears within `keep` metres of anyone in `clear`. `side` is the compass angle they come from. Returns how many came. */
+  gather(x, z, { max = 30, from = 108, to = 140, away = 320, keep = 70, side = null, clear = [] } = {}) {
+    if (!this.actN) return 0; const start = this.rng.next() * this.actN | 0, near = (q, a, b, r) => Math.hypot(q.x - a, q.z - b) < r; let s = null, k = 0;
+    const ids = []; for (let j = 0; j < this.actN && ids.length < max; j++) { const i = this.act[(start + j) % this.actN]; if (this.mode[i] !== CALM || this.ph[i] !== 0 || this.state[i] === ZS.DEAD || this.world.bOf[this.node[i]] >= 0 || Math.hypot(this.x[i] - x, this.z[i] - z) < away || clear.some(q => near(q, this.x[i], this.z[i], away * .6))) continue; ids.push(i); }
+    for (const i of ids) {
+      let n = -1, px = 0, pz = 0;
+      for (let t = 0; t < 12 && n < 0; t++) {
+        const a = side === null ? this.rng.next() * Math.PI * 2 : side + (this.rng.next() - 0.5) * 1.1, d = from + this.rng.next() * (to - from); px = x + Math.sin(a) * d; pz = z + Math.cos(a) * d;
+        if (Math.abs(px) > HALF - 4 || Math.abs(pz) > HALF - 4 || clear.some(q => near(q, px, pz, keep))) continue;
+        const c = this.world.groundCell(px, pz); if (this.world.bOf[c] < 0 && !(this.world.flags[c] & (NF.BLOCKED | NF.WATER))) n = c;
+      }
+      if (n < 0) continue;
+      this.node[i] = n; this.x[i] = px; this.z[i] = pz; this.y[i] = this.nav.groundY(n, px, pz); this.sp.put(i, n, px, pz); this.herd[i] = -1; this.hasGoal[i] = 0;
+      if (!s) { const c = this.world.nodeAt(x, z); s = this._noiseSlot({ x, y: this.nav.groundY(c, x, z), z, node: c, relay: false, slot: -1, gen: 0, src: -1 }); }
+      const d = Math.hypot(px - x, pz - z); this.target[i] = -1; this.heat[i] = 0.75; this._join(i, s); this.spread[i] = this.rng.next() * 14; this.until[i] = this.now + 120 + d / 0.5; this._rouse(i, this.rng.range(0.5, 8), Math.atan2(x - px, z - pz)); k++;
+    }
     return k;
   },
   /** calm and unaroused, it wanders a few metres towards x,z at its calm pace. It may well end up next to you */

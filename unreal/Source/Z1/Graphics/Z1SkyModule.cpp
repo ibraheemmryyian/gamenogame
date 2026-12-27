@@ -211,6 +211,11 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 		Sun->SetEnableLightShaftBloom(Now.LightShafts > 0.02);
 		Sun->SetBloomScale(static_cast<float>(Now.LightShafts));
 	}
+	if (Atmosphere)
+	{
+		const float Glow = static_cast<float>(Now.SkyGlow);
+		Atmosphere->SetSkyLuminanceFactor(FLinearColor(Glow, Glow, Glow));
+	}
 	if (SkyLight) SkyLight->SetIntensity(static_cast<float>(Now.SkyLight) + (FlashLeft > 0.0f ? 6.0f : 0.0f));
 	if (Fog)
 	{
@@ -228,6 +233,8 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 	S.AutoExposureMaxBrightness = static_cast<float>(Now.ExposureMax);
 	S.bOverride_AutoExposureBias = true;
 	S.AutoExposureBias = static_cast<float>(Now.ExposureBias);
+	S.bOverride_FilmToe = true;
+	S.FilmToe = static_cast<float>(Now.FilmToe);
 	S.bOverride_WhiteTemp = true;
 	S.WhiteTemp = static_cast<float>(Now.WhiteTemp);
 	S.bOverride_ColorSaturation = true;
