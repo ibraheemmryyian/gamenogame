@@ -69,8 +69,9 @@ void SZ1Menus::Show(EZ1Screen Next)
 	}
 }
 
-void SZ1Menus::ShowDeath(double Days, const FString& By, int32 Kills)
+void SZ1Menus::ShowDeath(double Days, const FString& By, int32 Kills, const TArray<TPair<int32, FString>>& Beds)
 {
+	DeathBeds = Beds;
 	DeathTitle = UTF8_TO_TCHAR(z1::hud::DeathHeadline(Days).c_str());
 	DeathText = UTF8_TO_TCHAR(z1::hud::DeathLine(TCHAR_TO_UTF8(*By), Kills).c_str());
 	Show(EZ1Screen::Death);
@@ -188,6 +189,11 @@ void SZ1Menus::BuildDeath(SVerticalBox& Box)
 	Row(Box, Label(DeathText, 14, Chalk()));
 	Row(Box, Label(TEXT("What you carried is still on your body, where you fell."), 14, Dim()), 10);
 	Row(Box, Button(TEXT("Start again on the west road"), [this]() { if (OnRespawn) OnRespawn(TEXT("coast")); }));
+	for (const TPair<int32, FString>& Bed : DeathBeds)
+	{
+		const int32 Id = Bed.Key;
+		Row(Box, Button(TEXT("Wake at your ") + Bed.Value, [this, Id]() { if (OnRespawn) OnRespawn(FString::FromInt(Id)); }));
+	}
 }
 
 void SZ1Menus::BuildSettings(SVerticalBox& Box)
