@@ -4,6 +4,7 @@
 #include "Core/Z1Art.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
+#include "Core/Z1Shapes.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -67,11 +68,6 @@ namespace
 		return What == Surface::WallWood || What == Surface::WallBrick || What == Surface::WallPlaster || What == Surface::WallConcrete;
 	}
 
-	// --- placeholder trees: stacked tiers, sized like the art slots expect (metres at scale 1)
-	struct FTier { double Bottom, Height, Width, Offset; };
-	const FTier PineTiers[] = {{3.6, 5.2, 5.2, 0.0}, {6.2, 4.6, 4.2, 0.0}, {8.7, 4.0, 3.1, 0.0}, {11.0, 4.0, 1.9, 0.0}};
-	const FTier FirTiers[] = {{2.4, 5.6, 4.6, 0.0}, {5.2, 5.2, 3.8, 0.0}, {8.2, 4.8, 2.9, 0.0}, {11.3, 5.2, 1.8, 0.0}};
-	const FTier LeafTiers[] = {{5.0, 5.4, 7.0, 0.0}, {7.2, 4.4, 4.6, 1.6}, {6.0, 3.8, 4.2, -1.8}};
 	const double TreeHeight[4] = {15.0, 16.5, 12.0, 9.0};
 }
 
@@ -86,6 +82,7 @@ void AZ1DressingModule::InitModule(UZ1GameSubsystem& Game)
 	if (!Map || !Game.IsWorldLoaded()) return;
 	FlatMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	GrassMaterial = Z1Graphics::Generated(TEXT("M_Z1_Grass"));
+	LeafMaterial = Z1Graphics::Generated(TEXT("M_Z1_Leaves"));
 
 	static const TCHAR* const TreeSlots[4] = {TEXT("SM_tree_pine"), TEXT("SM_tree_fir"), TEXT("SM_tree_broadleaf"), TEXT("SM_tree_dead")};
 	for (int32 K = 0; K < 4; ++K) Z1Graphics::SlotMeshes(TEXT("Trees"), TreeSlots[K], TreeArt[K].Meshes);
@@ -101,6 +98,7 @@ void AZ1DressingModule::InitModule(UZ1GameSubsystem& Game)
 		bCanPaint = Z1Graphics::SlotMaterial(UTF8_TO_TCHAR(z1::look::SlotCategory(What)), UTF8_TO_TCHAR(z1::look::SlotName(What))) != nullptr;
 	}
 
+	FillOwnShapes();
 	BuildTrees();
 	TakeOverRocks();
 	Repaint();
@@ -235,72 +233,89 @@ UInstancedStaticMeshComponent* AZ1DressingModule::NewInstances(UStaticMesh* Mesh
 	return Component;
 }
 
+UMaterialInterface* AZ1DressingModule::LeafLook(const FLinearColor& Tint)
+{
+	UMaterialInterface* Master = LeafMaterial ? LeafMaterial.Get() : GrassMaterial.Get();
+	if (!Master) return Z1Art::Color(this, Tint);
+	UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Master, this);
+	Made->SetVectorParameterValue(TEXT("Tint"), Tint);
+	return Made;
+}
+
+void AZ1DressingModule::FillOwnShapes()
+{
+	using z1::models::TreeKind;
+	const FLinearColor Bark(0.07f, 0.042f, 0.024f);
+	const FLinearColor Crown[3] = {FLinearColor(0.040f, 0.095f, 0.040f), FLinearColor(0.022f, 0.068f, 0.036f), FLinearColor(0.075f, 0.140f, 0.028f)};
+	UMaterialInterface* BarkLook = MaterialFor(Surface::Bark, Bark, FString());
+	if (!BarkLook) BarkLook = Z1Art::Color(this, Bark);
+	for (int32 K = 0; K < 4; ++K)
+	{
+		FZ1Variants& Art = TreeArt[K];
+		if (Art.Meshes.Num() > 0) continue;
+		for (int32 V = 0; V < (K == 3 ? 2 : 3); ++V) Art.Meshes.Add(Z1Shapes::Tree(static_cast<TreeKind>(K), V));
+		Art.First = BarkLook;
+		if (K < 3) Art.Second = LeafLook(Crown[K]);
+	}
+
+	FZ1Variants& Bushes = CoverArt[static_cast<int32>(z1::scatter::Kind::Bush)];
+	if (Bushes.Meshes.Num() == 0)
+	{
+		for (int32 V = 0; V < 3; ++V) Bushes.Meshes.Add(Z1Shapes::Bush(V));
+		Bushes.First = LeafLook(FLinearColor(0.060f, 0.115f, 0.030f));
+	}
+	FZ1Variants& Ferns = CoverArt[static_cast<int32>(z1::scatter::Kind::Fern)];
+	if (Ferns.Meshes.Num() == 0)
+	{
+		for (int32 V = 0; V < 3; ++V) Ferns.Meshes.Add(Z1Shapes::Fern(V));
+		Ferns.First = LeafLook(FLinearColor(0.070f, 0.145f, 0.032f));
+	}
+
+	if (RockArt.Meshes.Num() == 0)
+	{
+		const FLinearColor Stone(0.16f, 0.15f, 0.14f);
+		for (int32 V = 0; V < 3; ++V) RockArt.Meshes.Add(Z1Shapes::Rock(V));
+		RockArt.First = MaterialFor(Surface::Stone, Stone, FString());
+		if (!RockArt.First) RockArt.First = Z1Art::Color(this, Stone);
+	}
+}
+
+UInstancedStaticMeshComponent* AZ1DressingModule::NewInstances(const FZ1Variants& Art, int32 Variant, bool bShadows)
+{
+	UInstancedStaticMeshComponent* Component = NewInstances(Art.Meshes[Variant].Get(), bShadows);
+	if (Art.First) Component->SetMaterial(0, Art.First);
+	if (Art.Second) Component->SetMaterial(1, Art.Second);
+	return Component;
+}
+
 void AZ1DressingModule::BuildTrees()
 {
 	const z1::World& Rules = GameState()->Rules();
-	const FLinearColor Bark(0.07f, 0.04f, 0.02f), Pine(0.018f, 0.06f, 0.028f), Fir(0.012f, 0.042f, 0.024f), Leaf(0.055f, 0.115f, 0.022f);
-
 	// gather every transform per component, then add them in one go
 	TArray<UInstancedStaticMeshComponent*> Components;
 	TArray<TArray<FTransform>> Pending;
-	auto Track = [&Components, &Pending](UInstancedStaticMeshComponent* Component)
-	{
-		Pending.AddDefaulted();
-		return Components.Add(Component);
-	};
-	auto Placeholder = [this, &Track](UStaticMesh* Mesh, const FLinearColor& Colour, Surface What)
-	{
-		UInstancedStaticMeshComponent* Component = NewInstances(Mesh, true);
-		UMaterialInterface* Look = MaterialFor(What, Colour, FString());
-		if (!Look) Look = Z1Art::Color(Component, Colour);
-		Component->SetMaterial(0, Look);
-		return Track(Component);
-	};
-	const int32 Trunks = Placeholder(Z1Art::Cylinder(), Bark, Surface::Bark);
-	const int32 Pines = Placeholder(Z1Art::Cone(), Pine, Surface::Needles);
-	const int32 Firs = Placeholder(Z1Art::Cone(), Fir, Surface::Needles);
-	const int32 Crowns = Placeholder(Z1Art::Sphere(), Leaf, Surface::Leaves);
-
-	TArray<int32> Art[4];
+	TArray<int32> Kinds[4];
 	for (int32 K = 0; K < 4; ++K)
 	{
-		for (UStaticMesh* Mesh : TreeArt[K].Meshes) Art[K].Add(Track(NewInstances(Mesh, true)));
+		for (int32 V = 0; V < TreeArt[K].Meshes.Num(); ++V)
+		{
+			Kinds[K].Add(Components.Add(NewInstances(TreeArt[K], V, true)));
+			Pending.AddDefaulted();
+		}
 	}
-
-	auto Put = [this, &Components, &Pending](int32 Tree, int32 Into, const FTransform& At)
-	{
-		TreeParts.FindOrAdd(Tree).Add({Components[Into], Pending[Into].Num(), At});
-		Pending[Into].Add(At);
-	};
 
 	for (const z1::Tree& T : Rules.Trees)
 	{
 		const int32 Kind = FMath::Clamp<int32>(T.Kind, 0, 3);
-		const double S = T.S;
-		const double Yaw = Z1Coords::YawToUE(T.Rot);
-		if (Art[Kind].Num() > 0)
-		{
-			// scaled to the slot's height, whatever size the pack made it
-			const int32 Variant = static_cast<int32>((static_cast<uint32>(T.Id) * 2654435761u >> 16) % static_cast<uint32>(Art[Kind].Num()));
-			const UStaticMesh* Mesh = TreeArt[Kind].Meshes[Variant];
-			const double Scale = TreeHeight[Kind] * Z1Coords::CM * S / FMath::Max(1.0, static_cast<double>(Mesh->GetBoundingBox().Max.Z));
-			Put(T.Id, Art[Kind][Variant], FTransform(FRotator(0.0, Yaw, 0.0), Z1Coords::ToUE(T.X, T.Y, T.Z), FVector(Scale)));
-			continue;
-		}
-
-		const double Trunk = (Kind == 3 ? 8.0 : (Kind == 2 ? 6.5 : 11.0)) * S;
-		Put(T.Id, Trunks, Z1Art::Box(FVector(T.X, T.Y + Trunk * 0.5 - 0.3, T.Z), FVector(0.45 * S, Trunk, 0.45 * S)));
-		if (Kind == 3) continue;
-		const FTier* Tiers = Kind == 0 ? PineTiers : (Kind == 1 ? FirTiers : LeafTiers);
-		const int32 Count = Kind == 2 ? 3 : 4;
-		const int32 Into = Kind == 0 ? Pines : (Kind == 1 ? Firs : Crowns);
-		const double Turn = FMath::DegreesToRadians(Yaw);
-		for (int32 I = 0; I < Count; ++I)
-		{
-			const FTier& Tier = Tiers[I];
-			const FVector Centre(T.X + FMath::Cos(Turn) * Tier.Offset * S, T.Y + (Tier.Bottom + Tier.Height * 0.5) * S, T.Z + FMath::Sin(Turn) * Tier.Offset * S);
-			Put(T.Id, Into, Z1Art::Box(Centre, FVector(Tier.Width * S, Tier.Height * S, Tier.Width * S), Yaw + I * 37.0));
-		}
+		if (Kinds[Kind].Num() == 0) continue;
+		// scaled to the slot's height, whatever size the mesh was made
+		const int32 Variant = static_cast<int32>((static_cast<uint32>(T.Id) * 2654435761u >> 16) % static_cast<uint32>(Kinds[Kind].Num()));
+		const UStaticMesh* Mesh = TreeArt[Kind].Meshes[Variant];
+		const double Scale = TreeHeight[Kind] * Z1Coords::CM * T.S / FMath::Max(1.0, static_cast<double>(Mesh->GetBoundingBox().Max.Z));
+		const int32 Into = Kinds[Kind][Variant];
+		const FTransform At(FRotator(0.0, Z1Coords::YawToUE(T.Rot), 0.0), Z1Coords::ToUE(T.X, T.Y, T.Z), FVector(Scale));
+		TreeParts.FindOrAdd(T.Id).Add({Components[Into], Pending[Into].Num(), At});
+		Pending[Into].Add(At);
 	}
 
 	for (int32 I = 0; I < Components.Num(); ++I)
@@ -358,9 +373,9 @@ void AZ1DressingModule::TakeOverRocks()
 	}
 	TArray<UInstancedStaticMeshComponent*> Components;
 	TArray<TArray<FTransform>> Pending;
-	for (UStaticMesh* Mesh : RockArt.Meshes)
+	for (int32 V = 0; V < RockArt.Meshes.Num(); ++V)
 	{
-		Components.Add(NewInstances(Mesh, true));
+		Components.Add(NewInstances(RockArt, V, true));
 		Pending.AddDefaulted();
 	}
 	int32 I = 0;

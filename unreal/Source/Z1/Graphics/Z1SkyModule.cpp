@@ -80,15 +80,13 @@ void AZ1SkyModule::InitModule(UZ1GameSubsystem& Game)
 		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/MPC_Z1_Weather.MPC_Z1_Weather"));
 	}
 
-	UMaterialInterface* CloudLook = Z1Graphics::Generated(TEXT("M_Z1_Cloud"));
-	bOwnClouds = CloudLook != nullptr;
-	if (!CloudLook) CloudLook = EngineCloud;
-	if (CloudLook)
+	// the engine's cloud material: our own blacked out the view
+	if (EngineCloud)
 	{
 		Clouds = NewObject<UVolumetricCloudComponent>(this);
 		Clouds->SetupAttachment(RootComponent);
 		Clouds->RegisterComponent();
-		Clouds->SetMaterial(CloudLook);
+		Clouds->SetMaterial(EngineCloud);
 		Clouds->SetLayerBottomAltitude(1.5f);  // km
 		Clouds->SetLayerHeight(3.0f);
 	}
@@ -103,11 +101,12 @@ void AZ1SkyModule::ApplyQuality(int32 NewLevel)
 	Level = NewLevel;
 	// shadows, resolution, anti-aliasing and view distance stay with the menu's own settings
 	static const int32 Lighting[] = {1, 2, 2, 3};   // below 2 Unreal turns Lumen off
-	static const int32 Effects[] = {1, 2, 3, 3};    // below 2 there is no volumetric fog
-	static const int32 Detail[] = {1, 2, 3, 3};
+	static const int32 Reflections[] = {1, 1, 1, 3}; // Lumen reflections only on epic: they cost a lot
+	static const int32 Effects[] = {1, 2, 2, 3};    // below 2 there is no volumetric fog
+	static const int32 Detail[] = {1, 2, 2, 3};
 	const int32 L = FMath::Clamp(Level, 0, 3);
 	SetScalability(TEXT("sg.GlobalIlluminationQuality"), Lighting[L]);
-	SetScalability(TEXT("sg.ReflectionQuality"), Lighting[L]);
+	SetScalability(TEXT("sg.ReflectionQuality"), Reflections[L]);
 	SetScalability(TEXT("sg.EffectsQuality"), Effects[L]);
 	SetScalability(TEXT("sg.PostProcessQuality"), Detail[L]);
 	SetScalability(TEXT("sg.ShadingQuality"), Detail[L]);
@@ -200,7 +199,7 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 	{
 		const float Pitch = static_cast<float>(Now.LightPitch), Yaw = static_cast<float>(Now.LightYaw);
 		// turning a light redraws every shadow, so only in visible steps
-		if (FMath::Abs(Pitch - SetPitch) > 0.3f || FMath::Abs(FMath::FindDeltaAngleDegrees(SetYaw, Yaw)) > 0.3f)
+		if (FMath::Abs(Pitch - SetPitch) > 0.7f || FMath::Abs(FMath::FindDeltaAngleDegrees(SetYaw, Yaw)) > 0.7f)
 		{
 			SetPitch = Pitch;
 			SetYaw = Yaw;
@@ -255,8 +254,8 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 	S.bOverride_LumenFinalGatherQuality = true;
 	S.LumenFinalGatherQuality = Level >= 3 ? 2.0f : 1.0f;
 
-	// the engine's stand-in cloud can't thin out, so it only shows when the sky is clouding over
-	if (Clouds) Clouds->SetVisibility(Level >= 1 && (bOwnClouds || Sky.Cloud > 0.35));
+	// the engine's cloud can't thin out, so it only shows when the sky is clouding over
+	if (Clouds) Clouds->SetVisibility(Level >= 1 && Sky.Cloud > 0.35);
 
 	if (WeatherValues)
 	{

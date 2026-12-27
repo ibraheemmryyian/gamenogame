@@ -3,6 +3,7 @@
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
+#include "Core/Z1Shapes.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Dom/JsonObject.h"
@@ -66,7 +67,12 @@ AZ1PlayerPawn::AZ1PlayerPawn()
 	ArmRight->SetupAttachment(Hands);
 	ArmLeft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ArmLeft"));
 	ArmLeft->SetupAttachment(Hands);
-	for (UStaticMeshComponent* Part : { Torso.Get(), Head.Get(), ArmRight.Get(), ArmLeft.Get() }) Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// legs and hair ride on the torso and head, so they hide with them in first person
+	UStaticMeshComponent* Legs = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Legs"));
+	Legs->SetupAttachment(Torso);
+	UStaticMeshComponent* Hair = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Hair"));
+	Hair->SetupAttachment(Head);
+	for (UStaticMeshComponent* Part : { Torso.Get(), Head.Get(), Legs, Hair, ArmRight.Get(), ArmLeft.Get() }) Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 UZ1GameSubsystem* AZ1PlayerPawn::Game() const { return UZ1GameSubsystem::Get(this); }
@@ -75,7 +81,23 @@ void AZ1PlayerPawn::BeginPlay()
 {
 	Super::BeginPlay(); // registers this as Game.LocalPlayer
 
-	Torso->SetStaticMesh(Z1Art::Cylinder());
+	Torso->SetStaticMesh(Z1Shapes::Person(z1::models::Figure::Upper));
+	for (USceneComponent* Child : Torso->GetAttachChildren())
+	{
+		if (UStaticMeshComponent* Legs = Cast<UStaticMeshComponent>(Child))
+		{
+			Legs->SetStaticMesh(Z1Shapes::Person(z1::models::Figure::Lower));
+			Legs->SetMaterial(0, Z1Art::Color(Legs, FLinearColor(0.025f, 0.028f, 0.035f)));
+		}
+	}
+	for (USceneComponent* Child : Head->GetAttachChildren())
+	{
+		if (UStaticMeshComponent* Hair = Cast<UStaticMeshComponent>(Child))
+		{
+			Hair->SetStaticMesh(Z1Shapes::Hair());
+			Hair->SetMaterial(0, Z1Art::Color(Hair, FLinearColor(0.02f, 0.012f, 0.006f)));
+		}
+	}
 	Torso->SetRelativeLocation(FVector(0, 0, 75));
 	Torso->SetRelativeScale3D(FVector(0.4, 0.5, 1.5));
 	Torso->SetMaterial(0, Z1Art::Color(Torso, FLinearColor(0.05f, 0.07f, 0.04f)));
@@ -83,8 +105,8 @@ void AZ1PlayerPawn::BeginPlay()
 	Head->SetRelativeLocation(FVector(0, 0, 163));
 	Head->SetRelativeScale3D(FVector(0.24));
 	Head->SetMaterial(0, Z1Art::Color(Head, FLinearColor(0.33f, 0.18f, 0.12f)));
-	ArmRight->SetStaticMesh(Z1Art::Cube());
-	ArmLeft->SetStaticMesh(Z1Art::Cube());
+	ArmRight->SetStaticMesh(Z1Shapes::Arm());
+	ArmLeft->SetStaticMesh(Z1Shapes::Arm());
 	ArmRight->SetCastShadow(false);
 	ArmLeft->SetCastShadow(false);
 	ArmRight->SetMaterial(0, Z1Art::Color(ArmRight, FLinearColor(0.035f, 0.036f, 0.028f)));
