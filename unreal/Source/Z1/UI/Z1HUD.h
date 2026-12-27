@@ -45,6 +45,12 @@ public:
 	void Hurt(float Dx, float Dz, float Damage);
 	void HitMark(bool bHead, bool bKill) { Model.HitMark(bHead, bKill); }
 
+	// the next rank, kept on screen; empty shows nothing
+	FString GoalTitle;
+	TArray<FString> GoalLines;
+	/** a title card over the middle of the screen for a few seconds: a new rank, a new chapter */
+	void ShowCard(const FString& Title, const FString& Line, const FString& Extra = TEXT(""));
+
 	TSharedPtr<SZ1Menus> Menus;
 	void TogglePause();
 	void OpenChat();
@@ -89,5 +95,8 @@ private:
 	void DrawLeft(float H, float U);
 	void DrawBelt(float W, float H, float U);
 	void DrawCentre(float W, float H, float U);
+	void DrawRoad(float W, float H, float U);
+	FString CardTitle, CardLine, CardExtra;
+	float CardLeft = 0.f;
 
 };

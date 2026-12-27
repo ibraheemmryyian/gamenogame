@@ -46,6 +46,8 @@ std::string UZ1SettingsSubsystem::KeyToCode(const FKey& Key)
 void UZ1SettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	FString Version;
+	const bool bLighterSaved = GConfig->GetString(Z1SettingsSection, TEXT("picture_version"), Version, GGameUserSettingsIni);
 	// the preset first, so single values saved after it win
 	TArray<FString> Keys;
 	Keys.Add(TEXT("quality"));
@@ -54,6 +56,8 @@ void UZ1SettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		FString Saved;
 		if (!GConfig->GetString(Z1SettingsSection, *Key, Saved, GGameUserSettingsIni)) continue;
+		// files saved before the lighter defaults hold the old, heavy values: leave those two behind
+		if (!bLighterSaved && (Key == TEXT("render_scale") || Key == TEXT("shadows"))) continue;
 		const std::string Id = TCHAR_TO_UTF8(*Key);
 		if (z1::settings::Default(Id).IsText) Store.Set(Id, z1::settings::Value(std::string(TCHAR_TO_UTF8(*Saved))));
 		else Store.Set(Id, z1::settings::Value(FCString::Atod(*Saved)));
@@ -114,6 +118,7 @@ void UZ1SettingsSubsystem::Save() const
 	{
 		GConfig->SetString(Z1KeysSection, UTF8_TO_TCHAR(Row.Action), UTF8_TO_TCHAR(Store.KeyFor(Row.Action).c_str()), GGameUserSettingsIni);
 	}
+	GConfig->SetString(Z1SettingsSection, TEXT("picture_version"), TEXT("2"), GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 

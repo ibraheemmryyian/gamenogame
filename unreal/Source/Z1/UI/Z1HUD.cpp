@@ -483,6 +483,7 @@ void AZ1HUD::DrawHUD()
 	DrawLeft(H, U);
 	DrawBelt(W, H, U);
 	DrawCentre(W, H, U);
+	DrawRoad(W, H, U);
 
 	float Y = U * 1.7f;
 	for (const z1::hud::Line& T : Model.Toasts)
@@ -493,6 +494,45 @@ void AZ1HUD::DrawHUD()
 		Y += U * 1.7f;
 	}
 	Text(NetText, W - U * 1.7f, U * 1.7f, U * 0.9f, Z1HudStyle::Dim(), 1.f);
+}
+
+void AZ1HUD::ShowCard(const FString& Title, const FString& Line, const FString& Extra)
+{
+	CardTitle = Title;
+	CardLine = Line;
+	CardExtra = Extra;
+	CardLeft = 7.f;
+}
+
+// the goal under the net status at the top right, and the card for a new rank
+void AZ1HUD::DrawRoad(float W, float H, float U)
+{
+	using namespace Z1HudStyle;
+	// not over the pause, death or chat screens
+	if (Menus.IsValid() && Menus->Current() != EZ1Screen::None) return;
+	if (!GoalTitle.IsEmpty())
+	{
+		const float Right = W - U * 1.7f;
+		float Y = U * 3.4f;
+		Text(GoalTitle, Right, Y, U * 0.95f, Tape(0.95f), 1.f, true);
+		for (const FString& Line : GoalLines)
+		{
+			Y += U * 1.25f;
+			Text(Line, Right, Y, U * 0.85f, Chalk(0.8f), 1.f);
+		}
+	}
+	if (CardLeft > 0.f)
+	{
+		// fades in over half a second and out over the last second and a half
+		const float Alpha = FMath::Clamp(FMath::Min((7.f - CardLeft) * 2.f, CardLeft / 1.5f), 0.f, 1.f);
+		CardLeft -= GetWorld()->GetDeltaSeconds();
+		const float Y = H * 0.24f;
+		Rect(W * 0.3f, Y - U * 0.6f, W * 0.4f, 2.f, Tape(Alpha));
+		Text(CardTitle, W / 2, Y, U * 2.4f, Chalk(Alpha), 0.5f, true);
+		Text(CardLine, W / 2, Y + U * 3.f, U, Chalk(Alpha * 0.9f), 0.5f);
+		Text(CardExtra, W / 2, Y + U * 4.5f, U * 0.85f, Dim(Alpha), 0.5f);
+		Rect(W * 0.3f, Y + U * 6.f, W * 0.4f, 2.f, Tape(Alpha));
+	}
 }
 
 void AZ1HUD::DrawCompass(float W, float U)

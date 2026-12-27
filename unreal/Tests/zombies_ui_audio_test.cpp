@@ -237,7 +237,7 @@ static void Settings()
 	Store S;
 	OK(S.Number("fov") == 70 && S.Text("view") == "third" && S.Text("quality") == "high");
 	S.Set("quality", "low");
-	OK(S.Text("shadows") == "low" && !S.Flag("ssao") && S.Number("render_scale") == 0.75);
+	OK(S.Text("shadows") == "low" && !S.Flag("ssao") && S.Number("render_scale") == 0.5);
 	OK(S.Set("fov", "wide").empty() && S.Set("nonsense", 1.0).empty());
 	OK(S.KeyFor("forward") == "KeyW" && S.KeyFor("pack") == "Tab");
 	const std::string Lost = S.Rebind("forward", "KeyE");

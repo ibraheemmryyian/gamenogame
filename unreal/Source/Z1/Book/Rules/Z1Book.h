@@ -88,6 +88,9 @@ int LevelOf(const Catalog& C, double Xp);
 double ToNext(const Catalog& C, double Xp);
 struct MilestoneView { std::string Text; bool Done = false; int Have = 0, Goal = 1; };
 std::vector<MilestoneView> Progress(const Catalog& C, int Stage, const Record& R);
+// what to do next, for the HUD: the next rank's unfinished milestones. Rank is empty at the end of the road.
+struct Goal { std::string Rank; int Done = 0, Total = 0; std::vector<MilestoneView> Open; };
+Goal NextGoal(const Catalog& C, const Record& R, int Max = 3);
 
 // --- trade: what is offered, as index -> count
 using Pile = std::map<int, int>;

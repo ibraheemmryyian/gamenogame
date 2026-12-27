@@ -229,6 +229,21 @@ std::vector<MilestoneView> Progress(const Catalog& C, int Stage, const Record& R
 	return Out;
 }
 
+Goal NextGoal(const Catalog& C, const Record& R, int Max)
+{
+	Goal Out;
+	const int Stage = RankOf(C, R.Done) + 1;
+	if (Stage >= static_cast<int>(C.Stages.size())) return Out;
+	Out.Rank = C.Stages[Stage].Rank;
+	for (const MilestoneView& M : Progress(C, Stage, R))
+	{
+		++Out.Total;
+		if (M.Done) ++Out.Done;
+		else if (static_cast<int>(Out.Open.size()) < Max) Out.Open.push_back(M);
+	}
+	return Out;
+}
+
 void Offer(Pile& P, int Index, int Count)
 {
 	const auto It = P.find(Index);

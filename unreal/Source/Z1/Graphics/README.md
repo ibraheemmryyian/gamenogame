@@ -8,8 +8,14 @@ Look only: nothing here changes the rules or the server. **Not compiled yet.**
   so it is worked out from the world seed and the clock, and every player sees the same.
 - Colour grade, exposure, bloom, vignette and grain.
 - Real materials for ground, walls, water and foliage, made by `Plugins/Z1Graphics/Content/Python/init_unreal.py`
-  the first time the editor opens. Without them the flat placeholder colours stay.
-- Grass near the viewer, fuller placeholder trees, and pack art when a slot is filled.
+  when the editor starts. Without them the flat placeholder colours stay.
+- Our own trees (three levels of detail), bushes, ferns, rocks and grass, built in code (`Core/Rules/Z1Models`).
+  The same file has the stand-in people, corpses, arms and cars (`Core/Z1Shapes.h`). A pack in a slot replaces ours.
+
+## Speed
+
+Defaults render at 67% and upscale (TSR), with medium shadows and no Lumen reflections below epic. Settings saved
+before this keep their other choices but take the new render scale and shadows. `stat unit` or F3 shows the cost.
 
 ## Quality
 
@@ -33,7 +39,7 @@ As in `docs/unreal/ASSETS.md`: `Content/Z1/Art/<Category>/` first, then `Content
 | Rocks | `SM_rock_01..` | resized to the map's rocks |
 | Foliage | `SM_grass_01..`, `SM_fern_01..`, `SM_bush_01..`, `SM_pebble_01..`, `SM_deadfall_01..` | new names, not in ASSETS.md; used at their own size |
 
-A pack's meshes keep their own materials. Turn on Nanite for rocks and trees in the editor (select them, right-click,
+A pack's meshes keep their own materials and replace ours. Turn on Nanite for rocks and trees in the editor (select them, right-click,
 Nanite, Enable). Restart Play after adding art.
 
 Without a building type's own `M_wall_<type>`, four stand-ins are tried by colour: `M_wall_cabin` (wood),
