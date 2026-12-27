@@ -425,7 +425,7 @@ def rain(b, material):
 MATERIALS = [
     ("M_Z1_Surface", surface, True),
     ("M_Z1_Canopy", canopy, True),
-    ("M_Z1_Grass", grass, False),
+    ("M_Z1_Grass", grass, True),
     ("M_Z1_Leaves", leaves, True),
     ("M_Z1_Glass", glass, True),
     ("M_Z1_Water", water, False),
@@ -542,4 +542,6 @@ def _when_ready(delta):
         unreal.log_error("z1 graphics: %s" % traceback.format_exc())
 
 
-_waiting = unreal.register_slate_post_tick_callback(_when_ready)
+# -game runs this script too, but has no editor: making assets there can crash. It uses the saved materials.
+if "-game" not in unreal.SystemLibrary.get_command_line().lower().split():
+    _waiting = unreal.register_slate_post_tick_callback(_when_ready)
