@@ -129,7 +129,7 @@ Look Compose(double Hour, const Conditions& C)
 	{
 		L.LightYaw = 60.0;
 		L.LightPitch = -38.0;
-		L.LightIntensity = 0.22 * Smooth(6.0, 14.0, -L.Elevation) * Lerp(1.0, 0.25, Grey);
+		L.LightIntensity = 0.6 * Smooth(6.0, 14.0, -L.Elevation) * Lerp(1.0, 0.25, Grey);
 		L.LightColor[0] = 0.45;
 		L.LightColor[1] = 0.58;
 		L.LightColor[2] = 0.90;
@@ -138,21 +138,29 @@ Look Compose(double Hour, const Conditions& C)
 	L.Volumetric = 1.0 + 2.5 * Golden + 1.5 * C.Fog;
 
 	// well above 1 so the side away from the sun is shaded, not black
-	L.SkyLight = Lerp(0.9, 1.5, Day) * Lerp(1.0, 1.35, Grey * Day);
+	// the night sky is drawn dim, so moonlit ground is not lost against it; the sky light makes that dimness back
+	L.SkyGlow = Lerp(0.4, 1.0, Day);
+	L.SkyLight = Lerp(2.6, 1.6, Day) * Lerp(1.0, 1.35, Grey * Day);
 
 	// fog thickens at night, around dawn and with the weather
 	const double Dawn = std::exp(-std::pow((Hour - 6.2) / 1.4, 2.0));
-	L.FogDensity = 0.009 + 0.075 * C.Fog * C.Fog + 0.014 * Dawn + 0.006 * L.Night + 0.012 * C.Rain;
-	L.FogFalloff = Lerp(0.14, 0.035, C.Fog);
+	L.FogDensity = 0.010 + 0.075 * C.Fog * C.Fog + 0.014 * Dawn + 0.002 * L.Night + 0.012 * C.Rain;
+	L.FogFalloff = Lerp(0.08, 0.035, C.Fog);
 	// the sky atmosphere already tints the fog; this adds the grey of cloud and mist
 	const double Haze = Clamp01(0.25 * Grey + 0.75 * C.Fog) * Lerp(0.02, 0.45, Day);
-	L.FogColor[0] = Haze * 0.90;
-	L.FogColor[1] = Haze * 0.96;
-	L.FogColor[2] = Haze * 1.05;
+	// clear air has its own blue haze, so near and far read apart; warm when the sun is low
+	const double ByDay[3] = {0.10, 0.16, 0.26}, ByNight[3] = {0.008, 0.015, 0.032}, Low[3] = {0.26, 0.17, 0.13};
+	const double Weathered[3] = {0.90, 0.96, 1.05};
+	for (int I = 0; I < 3; ++I)
+	{
+		const double Air = Lerp(Lerp(ByNight[I], ByDay[I], Day), Low[I], 0.6 * Golden);
+		L.FogColor[I] = Air * (1.0 - 0.5 * Grey) + Haze * Weathered[I];
+	}
 
 	L.ExposureMin = Lerp(0.03, 0.15, Day);
 	L.ExposureMax = Lerp(0.30, 4.0, Day);
-	L.ExposureBias = -0.35 * C.Cloud * Day - 0.25 * L.Night + 0.1 * Golden;
+	L.ExposureBias = -0.35 * C.Cloud * Day + 0.5 * L.Night + 0.25 * Golden;
+	L.FilmToe = Lerp(0.42, 0.30, L.Night);
 	L.WhiteTemp = Lerp(6500.0, 6100.0, Golden) - 900.0 * L.Night - 300.0 * Grey * Day;
 	// muted greens and a cold, flat look in bad weather and at night
 	L.Saturation = 0.92 - 0.02 * Golden - 0.18 * Grey - 0.20 * L.Night;

@@ -25,8 +25,10 @@ static void Sky()
 	Ok(std::fabs(sky::SunElevation(sky::SUNRISE)) < 1e-6 && std::fabs(sky::SunElevation(sky::SUNSET)) < 1e-6, "horizon at rise and set");
 	const sky::Conditions Clear = sky::Preset(sky::Weather::Clear);
 	Ok(sky::Compose(13.0, Clear).LightIntensity > 6.0, "bright noon");
-	Ok(sky::Compose(1.0, Clear).Moon && sky::Compose(1.0, Clear).LightIntensity < 0.4, "moonlight");
+	Ok(sky::Compose(1.0, Clear).Moon && sky::Compose(1.0, Clear).LightIntensity < 1.0, "moonlight");
 	Ok(sky::Compose(1.0, Clear).LightPitch < 0.0, "moon shines down");
+	Ok(sky::Compose(1.0, Clear).SkyGlow < 0.6 && sky::Compose(13.0, Clear).SkyGlow > 0.99, "dim night sky");
+	Ok(sky::Compose(13.0, Clear).FogColor[2] > 0.1 && sky::Compose(1.0, Clear).FogColor[2] > 0.01, "haze in clear weather");
 	// no jumps: walk a whole day in small steps in every weather
 	for (int W = 0; W < static_cast<int>(sky::Weather::Count); ++W)
 	{

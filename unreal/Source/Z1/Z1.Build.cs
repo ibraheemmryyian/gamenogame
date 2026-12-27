@@ -17,7 +17,7 @@ public class Z1 : ModuleRules
 			"Core", "CoreUObject", "Engine", "InputCore",
 			"Json", "WebSockets", "ProceduralMeshComponent",
 			"UMG", "Slate", "SlateCore", "AudioMixer", "ImageWrapper",
-			"MeshDescription", "StaticMeshDescription", "RenderCore", "RHI", "HTTP"
+			"MeshDescription", "StaticMeshDescription", "RenderCore", "RHI", "HTTP", "AssetRegistry"
 		});
 	}
 }

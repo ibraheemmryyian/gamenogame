@@ -48,6 +48,14 @@ public:
 	// the next rank, kept on screen; empty shows nothing
 	FString GoalTitle;
 	TArray<FString> GoalLines;
+	// the story, above the rank goal; empty shows nothing. StoryHoldEnd is in world seconds, 0 for no countdown.
+	FString StoryTitle;
+	TArray<FString> StoryLines;
+	double StoryHoldEnd = 0.0;
+	// where the story wants you, marked on the compass (server metres)
+	FString StoryMark;
+	float StoryMarkX = 0.f, StoryMarkZ = 0.f;
+
 	/** a title card over the middle of the screen for a few seconds: a new rank, a new chapter */
 	void ShowCard(const FString& Title, const FString& Line, const FString& Extra = TEXT(""));
 
@@ -98,7 +106,8 @@ private:
 	void DrawBelt(float W, float H, float U);
 	void DrawCentre(float W, float H, float U);
 	void DrawRoad(float W, float H, float U);
-	FString CardTitle, CardLine, CardExtra;
+	FString CardTitle, CardExtra;
+	TArray<FString> CardLines;
 	float CardLeft = 0.f;
 
 };

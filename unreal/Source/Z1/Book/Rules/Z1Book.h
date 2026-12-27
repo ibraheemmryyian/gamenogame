@@ -92,6 +92,11 @@ std::vector<MilestoneView> Progress(const Catalog& C, int Stage, const Record& R
 struct Goal { std::string Rank; int Done = 0, Total = 0; std::vector<MilestoneView> Open; };
 Goal NextGoal(const Catalog& C, const Record& R, int Max = 3);
 
+// --- the story: the server says where the next step is; the client only needs to know when you stand in it
+struct Place { double X = 0, Y = 0, Z = 0, W = 0, D = 0; };   // middle, floor height, footprint in metres
+bool AtPlace(const Place& P, double X, double Y, double Z);
+std::string Countdown(double Seconds);                         // "4:05"
+
 // --- trade: what is offered, as index -> count
 using Pile = std::map<int, int>;
 void Offer(Pile& P, int Index, int Count);       // a click adds a tenth of the stack, a full one clears

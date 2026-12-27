@@ -425,7 +425,7 @@ def rain(b, material):
 MATERIALS = [
     ("M_Z1_Surface", surface, True),
     ("M_Z1_Canopy", canopy, True),
-    ("M_Z1_Grass", grass, False),
+    ("M_Z1_Grass", grass, True),
     ("M_Z1_Leaves", leaves, True),
     ("M_Z1_Glass", glass, True),
     ("M_Z1_Water", water, False),
@@ -500,7 +500,12 @@ def build():
         return
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     note_write("z1_material_running.txt", "MPC_Z1_Weather")
-    weather = make_weather(tools)
+    try:
+        weather = make_weather(tools)
+    except Exception:
+        # an ordinary error, not a crash: don't skip it for good at the next start
+        note_write("z1_material_running.txt", "")
+        raise
     made = 0
     for name, recipe, instanced in missing:
         note_write("z1_material_running.txt", name)
@@ -537,4 +542,6 @@ def _when_ready(delta):
         unreal.log_error("z1 graphics: %s" % traceback.format_exc())
 
 
-_waiting = unreal.register_slate_post_tick_callback(_when_ready)
+# -game runs this script too, but has no editor: making assets there can crash. It uses the saved materials.
+if "-game" not in unreal.SystemLibrary.get_command_line().lower().split():
+    _waiting = unreal.register_slate_post_tick_callback(_when_ready)
