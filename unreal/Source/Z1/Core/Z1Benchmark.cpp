@@ -15,6 +15,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -108,7 +109,12 @@ void AZ1Benchmark::Tick(float DeltaSeconds)
 	const double Turn = FMath::Max(0.0, Time - Warmup) / Measured * 360.0;
 	Camera->SetActorLocationAndRotation(Z1Coords::ToUE(View.Eye), FRotator(View.Pitch, 90.0 + Turn, 0.0));
 	Game->ViewerOverride = View.Eye;  // ground, interiors and grass follow the camera, not the player
-	if (Time > Warmup) Frames[Current].Add(DeltaSeconds * 1000.0f);
+	// with -z1shots, one picture of each view once it has settled (Saved/Screenshots/z1-<view>.png)
+	if (Time > Warmup && Time - DeltaSeconds <= Warmup && FParse::Param(FCommandLine::Get(), TEXT("z1shots")))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Screenshots") / FString::Printf(TEXT("z1-%s.png"), View.Name), false, false);
+	}
+	else if (Time > Warmup) Frames[Current].Add(DeltaSeconds * 1000.0f);
 	if (Time < Warmup + Measured) return;
 	Time = 0.0;
 	if (++Current >= Views.Num()) Finish();
