@@ -1,6 +1,7 @@
 #include "UI/Z1HUD.h"
 #include "UI/Z1Menus.h"
 #include "UI/Z1SettingsSubsystem.h"
+#include "Book/Rules/Z1Book.h"
 #include "UI/Rules/Z1HudExtras.h"
 #include "Z1Constants.h"
 #include "Core/Z1Coords.h"
@@ -499,9 +500,19 @@ void AZ1HUD::DrawHUD()
 void AZ1HUD::ShowCard(const FString& Title, const FString& Line, const FString& Extra)
 {
 	CardTitle = Title;
-	CardLine = Line;
+	// broken by words so a long line stays between the rules
+	CardLines.Reset();
+	TArray<FString> Words;
+	Line.ParseIntoArray(Words, TEXT(" "));
+	FString Row;
+	for (const FString& Word : Words)
+	{
+		if (!Row.IsEmpty() && Row.Len() + Word.Len() > 62) { CardLines.Add(Row); Row.Reset(); }
+		Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Word;
+	}
+	if (!Row.IsEmpty()) CardLines.Add(Row);
 	CardExtra = Extra;
-	CardLeft = 7.f;
+	CardLeft = 9.f;
 }
 
 // the goal under the net status at the top right, and the card for a new rank
@@ -510,10 +521,28 @@ void AZ1HUD::DrawRoad(float W, float H, float U)
 	using namespace Z1HudStyle;
 	// not over the pause, death or chat screens
 	if (Menus.IsValid() && Menus->Current() != EZ1Screen::None) return;
+	const float Right = W - U * 1.7f;
+	float Top = U * 3.4f;
+	if (!StoryTitle.IsEmpty())
+	{
+		Text(StoryTitle, Right, Top, U * 1.05f, Chalk(), 1.f, true);
+		for (const FString& Line : StoryLines)
+		{
+			Top += U * 1.25f;
+			Text(Line, Right, Top, U * 0.85f, Chalk(0.85f), 1.f);
+		}
+		const double Left = StoryHoldEnd - GetWorld()->GetTimeSeconds();
+		if (StoryHoldEnd > 0 && Left > -1)
+		{
+			Top += U * 1.4f;
+			Text(Str(z1::book::Countdown(Left)), Right, Top, U * 2.2f, Left < 60 ? Warn() : Amber(), 1.f, true);
+			Top += U * 1.4f;
+		}
+		Top += U * 2.f;
+	}
 	if (!GoalTitle.IsEmpty())
 	{
-		const float Right = W - U * 1.7f;
-		float Y = U * 3.4f;
+		float Y = Top;
 		Text(GoalTitle, Right, Y, U * 0.95f, Tape(0.95f), 1.f, true);
 		for (const FString& Line : GoalLines)
 		{
@@ -524,14 +553,19 @@ void AZ1HUD::DrawRoad(float W, float H, float U)
 	if (CardLeft > 0.f)
 	{
 		// fades in over half a second and out over the last second and a half
-		const float Alpha = FMath::Clamp(FMath::Min((7.f - CardLeft) * 2.f, CardLeft / 1.5f), 0.f, 1.f);
+		const float Alpha = FMath::Clamp(FMath::Min((9.f - CardLeft) * 2.f, CardLeft / 1.5f), 0.f, 1.f);
 		CardLeft -= GetWorld()->GetDeltaSeconds();
 		const float Y = H * 0.24f;
 		Rect(W * 0.3f, Y - U * 0.6f, W * 0.4f, 2.f, Tape(Alpha));
 		Text(CardTitle, W / 2, Y, U * 2.4f, Chalk(Alpha), 0.5f, true);
-		Text(CardLine, W / 2, Y + U * 3.f, U, Chalk(Alpha * 0.9f), 0.5f);
-		Text(CardExtra, W / 2, Y + U * 4.5f, U * 0.85f, Dim(Alpha), 0.5f);
-		Rect(W * 0.3f, Y + U * 6.f, W * 0.4f, 2.f, Tape(Alpha));
+		float Below = Y + U * 3.f;
+		for (const FString& Line : CardLines)
+		{
+			Text(Line, W / 2, Below, U, Chalk(Alpha * 0.9f), 0.5f);
+			Below += U * 1.35f;
+		}
+		Text(CardExtra, W / 2, Below + U * 0.2f, U * 0.85f, Dim(Alpha), 0.5f);
+		Rect(W * 0.3f, Below + U * 1.7f, W * 0.4f, 2.f, Tape(Alpha));
 	}
 }
 
@@ -558,6 +592,18 @@ void AZ1HUD::DrawCompass(float W, float U)
 	const float Mid = Left + Width / 2, Top = U * 1.5f;
 	DrawLine(Mid - U * 0.3f, Top, Mid, Top + U * 0.45f, Chalk(), 2);
 	DrawLine(Mid, Top + U * 0.45f, Mid + U * 0.3f, Top, Chalk(), 2);
+
+	const UZ1GameSubsystem* Game = Session();
+	if (!StoryMark.IsEmpty() && Game)
+	{
+		const FVector Me = Game->ViewerGamePos();
+		const float X = FMath::Clamp(At(z1::hud::BearingTo(Me.X, Me.Z, StoryMarkX, StoryMarkZ)), Left + Width * 0.03f, Left + Width * 0.97f);
+		const float S = U * 0.4f, Mark = Y - U * 0.1f;
+		DrawLine(X, Mark - S, X + S, Mark, Tape(), 3); DrawLine(X + S, Mark, X, Mark + S, Tape(), 3);
+		DrawLine(X, Mark + S, X - S, Mark, Tape(), 3); DrawLine(X - S, Mark, X, Mark - S, Tape(), 3);
+		const float Away = static_cast<float>(FVector2D(StoryMarkX - Me.X, StoryMarkZ - Me.Z).Size());
+		Text(FString::Printf(TEXT("%s  %d m"), *StoryMark, FMath::RoundToInt(Away)), X, Y - U * 2.9f, U * 0.8f, Tape(), 0.5f);
+	}
 
 	TArray<FVector2D> Used;   // label centre and width, so names don't pile up
 	for (auto It = Model.Compass.Marks.rbegin(); It != Model.Compass.Marks.rend(); ++It)
