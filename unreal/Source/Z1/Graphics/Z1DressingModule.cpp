@@ -101,6 +101,7 @@ void AZ1DressingModule::InitModule(UZ1GameSubsystem& Game)
 	FillOwnShapes();
 	BuildTrees();
 	TakeOverRocks();
+	BuildStreets();
 	Repaint();
 
 	Game.OnTreeFelled.AddUObject(this, &AZ1DressingModule::HandleTree);
@@ -199,7 +200,8 @@ UMaterialInterface* AZ1DressingModule::MaterialFor(Surface What, const FLinearCo
 		if (UMaterialInterface* Master = Finish.Master ? Z1Graphics::Generated(Finish.Master) : nullptr)
 		{
 			UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Master, this);
-			Made->SetVectorParameterValue(TEXT("Tint"), Flat);
+			// the paving slabs glare next to the road at their flat colour
+			Made->SetVectorParameterValue(TEXT("Tint"), What == Surface::Pavement ? Flat * 0.65f : Flat);
 			Made->SetScalarParameterValue(TEXT("Roughness"), Finish.Roughness);
 			Made->SetScalarParameterValue(TEXT("Pattern"), Finish.Pattern);
 			Made->SetScalarParameterValue(TEXT("Variation"), Finish.Variation);

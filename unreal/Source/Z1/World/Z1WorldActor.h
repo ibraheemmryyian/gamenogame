@@ -17,6 +17,7 @@ struct FZ1BuildingView
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Floors;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Glass;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Doors;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Frames;  // around the windows
 	bool bDetail = false;  // interiors built
 };
 
