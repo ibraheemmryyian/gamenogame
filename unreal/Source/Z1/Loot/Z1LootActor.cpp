@@ -3,6 +3,7 @@
 #include "Loot/Rules/Z1LootRules.h"
 #include "Building/Z1BuildingActor.h"
 #include "Core/Z1Art.h"
+#include "Core/Z1Shapes.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Components/InputComponent.h"
@@ -64,8 +65,8 @@ namespace
 void AZ1LootActor::InitModule(UZ1GameSubsystem& Game)
 {
 	const FLinearColor Tiers[4] = {FLinearColor(0.35f, 0.33f, 0.28f), FLinearColor(0.15f, 0.4f, 0.2f), FLinearColor(0.1f, 0.25f, 0.6f), FLinearColor(0.75f, 0.5f, 0.05f)};
-	for (const FLinearColor& C : Tiers) Finds.Add(Z1Art::Instances(this, Z1Art::Cube(), C, false, false));
-	Corpses = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.09f, 0.05f, 0.045f));
+	for (const FLinearColor& C : Tiers) Finds.Add(Z1Art::Instances(this, Z1Shapes::SoftBox(), C, false, false));
+	Corpses = Z1Art::Instances(this, Z1Shapes::Lying(), FLinearColor(0.09f, 0.05f, 0.045f));
 	Game.OnMessage.AddUObject(this, &AZ1LootActor::HandleMessage);
 }
 

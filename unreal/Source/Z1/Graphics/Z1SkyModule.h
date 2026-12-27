@@ -51,5 +51,4 @@ private:
 	float FlashIn = 9.0f, FlashLeft = 0.0f;
 	float SetPitch = 0.0f, SetYaw = 0.0f;
 	int32 Level = -1;
-	bool bOwnClouds = false;
 };

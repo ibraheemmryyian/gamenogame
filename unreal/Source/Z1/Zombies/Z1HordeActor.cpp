@@ -1,5 +1,6 @@
 #include "Zombies/Z1HordeActor.h"
 #include "Core/Z1Art.h"
+#include "Core/Z1Shapes.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Net/Z1NetSubsystem.h"
@@ -43,11 +44,11 @@ UInstancedStaticMeshComponent* AZ1HordeActor::MakeBatch(UStaticMesh* Mesh, const
 void AZ1HordeActor::InitModule(UZ1GameSubsystem& Game)
 {
 	const FLinearColor Cloth(0.09f, 0.11f, 0.08f), Skin(0.22f, 0.27f, 0.18f);
-	NearBodies = MakeBatch(Z1Art::Cylinder(), Cloth, true);
+	NearBodies = MakeBatch(Z1Shapes::Person(z1::models::Figure::Whole), Cloth, true);
 	NearHeads = MakeBatch(Z1Art::Sphere(), Skin, true);
-	FarBodies = MakeBatch(Z1Art::Cylinder(), Cloth, false);
+	FarBodies = MakeBatch(Z1Shapes::Person(z1::models::Figure::Whole), Cloth, false);
 	FarHeads = MakeBatch(Z1Art::Sphere(), Skin, false);
-	CrowdBodies = MakeBatch(Z1Art::Cylinder(), Cloth, false);
+	CrowdBodies = MakeBatch(Z1Shapes::Person(z1::models::Figure::Whole), Cloth, false);
 	CrowdHeads = MakeBatch(Z1Art::Sphere(), Skin, false);
 
 	Game.Net()->OnZombies.AddUObject(this, &AZ1HordeActor::HandleZombies);

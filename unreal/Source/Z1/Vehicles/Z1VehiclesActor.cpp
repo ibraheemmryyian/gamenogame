@@ -1,5 +1,6 @@
 #include "Vehicles/Z1VehiclesActor.h"
 #include "Core/Z1Art.h"
+#include "Core/Z1Shapes.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Z1Rng.h"
@@ -13,9 +14,9 @@ void AZ1VehiclesActor::InitModule(UZ1GameSubsystem& Game)
 	if (!Game.IsWorldLoaded()) return;
 	for (const std::array<double, 3>& P : z1::cars::Paint())
 	{
-		Bodies.Add(Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(static_cast<float>(P[0] * 0.5), static_cast<float>(P[1] * 0.5), static_cast<float>(P[2] * 0.5))));
+		Bodies.Add(Z1Art::Instances(this, Z1Shapes::CarBody(), FLinearColor(static_cast<float>(P[0] * 0.5), static_cast<float>(P[1] * 0.5), static_cast<float>(P[2] * 0.5))));
 	}
-	Glass = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.02f, 0.03f, 0.035f));
+	Glass = Z1Art::Instances(this, Z1Shapes::CarCab(), FLinearColor(0.02f, 0.03f, 0.035f));
 	Wheels = Z1Art::Instances(this, Z1Art::Cylinder(), FLinearColor(0.008f, 0.008f, 0.008f));
 
 	const TArray<FZ1Car>& Parked = Game.Data().Cars;
@@ -47,7 +48,7 @@ void AZ1VehiclesActor::InitModule(UZ1GameSubsystem& Game)
 		const double CabLength = bVan ? Length * 0.7 : bPickup ? Length * 0.32 : Length * 0.48;
 		const double CabAt = bVan ? -Length * 0.08 : bPickup ? Length * 0.05 : -Length * 0.06;
 		Glass->AddInstance(FTransform(Turned, At(0, (Belt + Height * 0.93) / 2, CabAt), FVector(CabLength, Wide * 0.9, Height * 0.93 - Belt)));
-		Body->AddInstance(FTransform(Turned, At(0, Height * 0.96, CabAt), FVector(CabLength * 0.9, Wide * 0.92, Height * 0.07)));
+		Body->AddInstance(FTransform(Turned, At(0, Height * 0.95, CabAt - CabLength * 0.07), FVector(CabLength * 0.64, Wide * 0.77, Height * 0.07)));
 		const FQuat OnSide = FRotationMatrix::MakeFromZX(Right, Forward).ToQuat();
 		for (const double Side : {-1.0, 1.0})
 		{

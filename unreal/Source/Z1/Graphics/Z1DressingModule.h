@@ -16,12 +16,14 @@ class UProceduralMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 
-/** the mesh variants one slot holds */
+/** the mesh variants one slot holds. The materials are set only for our own shapes: a pack keeps its own */
 USTRUCT()
 struct FZ1Variants
 {
 	GENERATED_BODY()
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;
+	UPROPERTY() TObjectPtr<UMaterialInterface> First;
+	UPROPERTY() TObjectPtr<UMaterialInterface> Second;
 };
 
 UCLASS()
@@ -45,6 +47,9 @@ private:
 	// trees and rocks
 	void BuildTrees();
 	void TakeOverRocks();
+	void FillOwnShapes();
+	UMaterialInterface* LeafLook(const FLinearColor& Tint);
+	UInstancedStaticMeshComponent* NewInstances(const FZ1Variants& Art, int32 Variant, bool bShadows);
 	void HandleTree(int32 TreeId);
 	void HandleReset();
 	UInstancedStaticMeshComponent* NewInstances(UStaticMesh* Mesh, bool bShadows);
@@ -64,6 +69,7 @@ private:
 	UPROPERTY() TObjectPtr<AActor> Map;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FlatMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GrassMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> LeafMaterial;
 	UPROPERTY() TMap<FString, TObjectPtr<UMaterialInterface>> Looks;
 	UPROPERTY() TArray<TObjectPtr<UMeshComponent>> MapMeshes;
 	UPROPERTY() FZ1Variants TreeArt[4];   // pine, fir, broadleaf, dead
