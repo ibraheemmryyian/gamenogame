@@ -240,11 +240,17 @@ FString AZ1PlayerPawn::GetHeldItem() const { return Play.IsValid() ? FString(UTF
 bool AZ1PlayerPawn::IsAiming() const { return Play.IsValid() && Play->motor.aim; }
 int32 AZ1PlayerPawn::GetAmmo() const { return Play.IsValid() ? Play->ammo : 0; }
 
-void AZ1PlayerPawn::SetCarried(double Slow, bool bHandsBusy)
+void AZ1PlayerPawn::AddShake(double Amount)
+{
+	if (Play.IsValid()) Play->motor.shake = FMath::Min(1.6, Play->motor.shake + Amount);
+}
+
+void AZ1PlayerPawn::SetCarried(double Slow, bool bHandsBusy, double Load)
 {
 	if (!Play.IsValid()) return;
 	Play->extraSlow = Slow;
 	Play->handsBusy = bHandsBusy;
+	Play->motor.load = Load;
 }
 
 bool AZ1PlayerPawn::GetViewRay(FVector& OutStart, FVector& OutDir) const
