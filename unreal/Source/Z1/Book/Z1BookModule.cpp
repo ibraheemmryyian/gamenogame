@@ -199,6 +199,7 @@ void AZ1BookModule::LoadCatalog(UZ1GameSubsystem& Game)
 
 void AZ1BookModule::ReadProg(const FJsonObject& Prog)
 {
+	bGoalDirty = true;
 	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
 	if (Prog.TryGetArrayField(TEXT("known"), List))
 	{
@@ -330,7 +331,14 @@ void AZ1BookModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 	else if (Type == TEXT("rank"))
 	{
 		const FString Name = Text(M, TEXT("name"));
-		Game->OnToast.Broadcast(FString::Printf(TEXT("You are now a %s. Fresh starts get more kit"), *Name), TEXT("good"));
+		const int32 Rank = static_cast<int32>(Number(M, TEXT("rank")));
+		AZ1HUD* H = Hud(GetWorld());
+		if (H && Rank > 0 && Rank < static_cast<int32>(Catalog.Stages.size()))
+		{
+			const z1::book::Stage& S = Catalog.Stages[Rank];
+			H->ShowCard(FString::Printf(TEXT("You are now a %s"), *Name), Str(S.About), KitLine(S));
+		}
+		else Game->OnToast.Broadcast(FString::Printf(TEXT("You are now a %s. Fresh starts get more kit"), *Name), TEXT("good"));
 		Log(TEXT("rank"), TEXT("You became a ") + Name);
 		Sound(TEXT("toll"));
 	}
@@ -636,6 +644,7 @@ void AZ1BookModule::Tick(float DeltaSeconds)
 			};
 		}
 	}
+	if (bGoalDirty) ShowGoal();
 	// redrawn here, never from inside the click that asked for it
 	if (bDirty && Body.IsValid())
 	{
@@ -644,6 +653,36 @@ void AZ1BookModule::Tick(float DeltaSeconds)
 		else if (View == EView::Trade) Body->SetContent(BuildTrade());
 		else Body->SetContent(BuildBook());
 		FSlateApplication::Get().SetKeyboardFocus(Panel);
+	}
+}
+
+FString AZ1BookModule::KitLine(const z1::book::Stage& S) const
+{
+	FString Kit;
+	for (const z1::book::Need& K : S.Kit)
+	{
+		const z1::book::ItemDef* D = Catalog.Item(K.Id);
+		Kit += (Kit.IsEmpty() ? TEXT("") : TEXT(" and "));
+		if (K.N > 1) Kit += FString::Printf(TEXT("%d "), K.N);
+		Kit += Str(D ? D->Name : K.Id).ToLower();
+	}
+	return Kit.IsEmpty() ? Kit : TEXT("Fresh starts also get ") + Kit;
+}
+
+// the next rank's open milestones, kept at the side of the screen so the road is never out of sight
+void AZ1BookModule::ShowGoal()
+{
+	AZ1HUD* H = Hud(GetWorld());
+	if (!H) return;
+	bGoalDirty = false;
+	const z1::book::Goal Next = z1::book::NextGoal(Catalog, Record);
+	H->GoalLines.Reset();
+	H->GoalTitle = Next.Rank.empty() ? FString() : FString::Printf(TEXT("Next: %s  %d/%d"), *Str(Next.Rank), Next.Done, Next.Total);
+	for (const z1::book::MilestoneView& M : Next.Open)
+	{
+		FString Line = Str(M.Text);
+		if (M.Goal > 1) Line += FString::Printf(TEXT("  %d/%d"), M.Have, M.Goal);
+		H->GoalLines.Add(Line);
 	}
 }
 
