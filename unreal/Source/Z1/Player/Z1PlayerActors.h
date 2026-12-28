@@ -10,7 +10,6 @@
 #include "Rules/Z1Gesture.h"
 #include "Z1PlayerActors.generated.h"
 
-class UInstancedStaticMeshComponent;
 class UZ1BodyComponent;
 class UZ1HeldItemComponent;
 
@@ -52,9 +51,7 @@ private:
 	TMap<int32, TArray<FSample>> Samples;           // by actor id, oldest first
 	TMap<int32, z1::ZombieRec> Zombies;
 	TMap<int32, FMotion> Motions;
-	struct FShouldered { bool bPlank = false; int32 Quarters = 4; };
-	TMap<int32, TArray<FShouldered>> Loads;                 // timber on each person's shoulder, by actor id
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CarriedLogs;
+	TSet<int32> Loaded;                             // who has timber on their shoulder, by actor id
 	double Offset = 0;                              // server time minus ours
 	bool bHaveOffset = false;
 	bool bProviderSet = false;
@@ -66,6 +63,6 @@ private:
 	FZ1PersonView MakePerson(const z1::ActorRec& Rec);
 	void RemovePerson(int32 Id);
 	void HandleTimber(const TSharedPtr<class FJsonObject>& Message);
-	/** the figure's gesture for this frame, then its body, hands and load */
-	void Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec& Rec, const FVector& GamePos, double Yaw, double DeltaSeconds);
+	/** the figure's gesture for this frame, then its body and hands */
+	void Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec& Rec, const FVector& GamePos, double DeltaSeconds);
 };

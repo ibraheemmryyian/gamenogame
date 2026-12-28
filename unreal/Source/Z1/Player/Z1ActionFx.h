@@ -1,5 +1,5 @@
-// What a blow leaves behind, for anyone's blows: chips out of the wood, and a felled tree that comes down
-// instead of vanishing. Placeholder shapes; the server has already decided everything shown here.
+// What a blow on a standing tree leaves behind, for anyone's blows: chips out of the trunk, and a felled tree
+// that comes down instead of vanishing. (Cut timber's chips are the timber actor's.) Placeholder shapes; the server has already decided everything shown here.
 #pragma once
 #include "CoreMinimal.h"
 #include "Core/Z1ModuleActor.h"

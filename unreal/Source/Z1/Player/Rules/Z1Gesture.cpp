@@ -146,7 +146,6 @@ namespace z1::player
 					At(.66, E::Smooth, hoist, { .25, .15, .16, -2.5, 1.5, -1.5, .10, .35 }),
 					At(.84, E::Out, up, { -.04, .1, .02, 1.2, 0, -2.0, .02, 0 }),
 				};
-				g.sounds = { { .30, "loot" }, { .84, "place" } };
 				g.seconds = .72; g.impact = .84; g.kick = .5; g.hideItem = true;
 			}
 			// setting the load down: shrug it forward off the shoulder
@@ -184,7 +183,7 @@ namespace z1::player
 					At(.56, E::Smooth, pull, { -.10, .15, .08, 1.5, 1.0, -1.2, .03, .45 }),
 					At(.82, E::Out, up, { -.02, .08, .02, .5, 0, -1.6, .01, 0 }),
 				};
-				g.sounds = { { .28, "loot" }, { .56, "place" } };
+				g.sounds = { { .28, "loot" } };
 				g.seconds = .65; g.impact = .82; g.kick = .4; g.hideItem = true;
 			}
 			// marking out a blueprint

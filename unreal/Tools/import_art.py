@@ -170,6 +170,7 @@ def make_material(folder, name, build):
     material = tools().create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
     build(Graph(material), material)
     lib.set_material_usage(material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    lib.set_material_usage(material, unreal.MaterialUsage.MATUSAGE_NANITE)
     lib.recompile_material(material)
     assets.save_asset(path, only_if_is_dirty=False)
     done.append(name)
@@ -271,11 +272,15 @@ def trees():
 
     def leaf(name):
         def build(g, material):
+            cards = texture(os.path.join(folder, name + ".png"), "colour")
+            # without this the leaves thin away to nothing in the distance
+            cards.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+            cards.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.33))
+            assets.save_loaded_asset(cards)
             material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
             material.set_editor_property("two_sided", True)
             material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
-            sample = g.sample(texture(os.path.join(folder, name + ".png"), "colour"),
-                              unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+            sample = g.sample(cards, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
             g.out(sample, "MP_BASE_COLOR", "RGB")
             g.out(sample, "MP_SUBSURFACE_COLOR", "RGB")
             g.out(sample, "MP_OPACITY_MASK", "A")
@@ -285,6 +290,7 @@ def trees():
         return build
 
     shared = ART + "/_Trees"
+    nanite = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     looks = {"bark": make_material(shared, "M_z1_bark", bark)}
     for name in ("needles", "leaves"):
         looks[name] = make_material(shared, "M_z1_" + name, leaf(name))
@@ -298,6 +304,17 @@ def trees():
             for key, material in looks.items():
                 if key in label:
                     mesh.set_material(index, material)
+        # Nanite draws each tree with as much detail as its size on screen needs
+        try:
+            settings = mesh.get_editor_property("nanite_settings")
+            settings.set_editor_property("enabled", True)
+            try:
+                settings.set_editor_property("shape_preservation", unreal.NaniteShapePreservation.PRESERVE_AREA)
+            except Exception:
+                settings.set_editor_property("preserve_area", True)
+            nanite.set_nanite_settings(mesh, settings, apply_changes=True)
+        except Exception:
+            unreal.log_warning("z1 art: no Nanite on this tree\n" + traceback.format_exc())
         assets.save_asset(mesh.get_path_name(), only_if_is_dirty=False)
 
 

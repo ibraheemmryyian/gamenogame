@@ -10,8 +10,30 @@
 #include "Engine/StaticMesh.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
+#include "Misc/PackageName.h"
 #include "Z1Constants.h"
-#include "Z1PlayerPawn.h"
+
+namespace
+{
+	/** the imported trees, if any: the same slots and order as the map's own (Graphics/Z1Graphics SlotMeshes) */
+	TArray<UStaticMesh*> Z1SlotTrees(int32 Kind)
+	{
+		static const TCHAR* const Names[4] = {TEXT("SM_tree_pine"), TEXT("SM_tree_fir"), TEXT("SM_tree_broadleaf"), TEXT("SM_tree_dead")};
+		TArray<UStaticMesh*> Found;
+		for (const TCHAR* Root : {TEXT("/Game/Z1/Art/Trees/"), TEXT("/Game/Z1/Open/Trees/")})
+		{
+			for (int32 Variant = 0; Variant <= 10; ++Variant)
+			{
+				const FString Asset = Variant == 0 ? FString(Names[Kind]) : FString::Printf(TEXT("%s_%02d"), Names[Kind], Variant);
+				const FString Package = FString(Root) + Asset;
+				if (!FPackageName::DoesPackageExist(Package)) continue;
+				if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + Asset))) Found.Add(Mesh);
+			}
+			if (Found.Num() > 0) break;
+		}
+		return Found;
+	}
+}
 
 void AZ1ActionFx::InitModule(UZ1GameSubsystem& Game)
 {
@@ -29,13 +51,7 @@ void AZ1ActionFx::HandleMessage(const FString& Type, const TSharedPtr<FJsonObjec
 		return Message->TryGetNumberField(Name, Value) ? Value : Default;
 	};
 
-	if (Type == TEXT("tcutfx"))
-	{
-		// the last blow of a cut throws more
-		const bool bThrough = Num(TEXT("of")) > 0 && Num(TEXT("n")) >= Num(TEXT("of"));
-		Burst(FVector(Num(TEXT("x")), Num(TEXT("y")), Num(TEXT("z"))), bThrough ? 22 : 9, bThrough ? 1.4 : 1.0);
-	}
-	else if (Type == TEXT("treehit"))
+	if (Type == TEXT("treehit"))
 	{
 		const int32 Id = static_cast<int32>(Num(TEXT("id"), -1));
 		const std::vector<z1::Tree>& Trees = State->Rules().Trees;
@@ -66,7 +82,7 @@ void AZ1ActionFx::Burst(const FVector& GamePos, int32 Count, double Force)
 	}
 }
 
-// the same tree the map draws (our own shapes, the same variant and size), hinged at the foot
+// the same tree the map draws (imported or our own shape, the same variant and size), hinged at the foot
 void AZ1ActionFx::Fell(int32 TreeId, double Dir)
 {
 	UZ1GameSubsystem* State = GameState();
@@ -75,8 +91,10 @@ void AZ1ActionFx::Fell(int32 TreeId, double Dir)
 	const z1::Tree& Tree = Trees[TreeId];
 	const int32 Kind = FMath::Clamp<int32>(Tree.Kind, 0, 3);
 	static const double Heights[4] = {15.0, 16.5, 12.0, 9.0}; // as Graphics/Z1DressingModule scales them
-	const uint32 Variant = (static_cast<uint32>(Tree.Id) * 2654435761u >> 16) % static_cast<uint32>(Kind == 3 ? 2 : 3);
-	UStaticMesh* Mesh = Z1Shapes::Tree(static_cast<z1::models::TreeKind>(Kind), static_cast<int32>(Variant));
+	const TArray<UStaticMesh*> Imported = Z1SlotTrees(Kind);
+	const int32 Shapes = Imported.Num() > 0 ? Imported.Num() : (Kind == 3 ? 2 : 3);
+	const uint32 Variant = (static_cast<uint32>(Tree.Id) * 2654435761u >> 16) % static_cast<uint32>(Shapes);
+	UStaticMesh* Mesh = Imported.Num() > 0 ? Imported[Variant] : Z1Shapes::Tree(static_cast<z1::models::TreeKind>(Kind), static_cast<int32>(Variant));
 	if (!Mesh) return;
 
 	FZ1FallingTree Fall;
@@ -89,10 +107,19 @@ void AZ1ActionFx::Fell(int32 TreeId, double Dir)
 	Fall.Pivot->RegisterComponent();
 	Fall.Pivot->SetWorldLocation(Z1Coords::ToUE(Fall.Base));
 
-	const FLinearColor Crown[3] = {FLinearColor(0.040f, 0.095f, 0.040f), FLinearColor(0.022f, 0.068f, 0.036f), FLinearColor(0.075f, 0.140f, 0.028f)};
-	UStaticMeshComponent* Falls = Z1Art::Part(this, Mesh, FLinearColor(0.07f, 0.042f, 0.024f));
-	if (Kind < 3) Falls->SetMaterial(1, Z1Art::Color(Falls, Crown[Kind]));
-	Falls->AttachToComponent(Fall.Pivot, FAttachmentTransformRules::KeepRelativeTransform);
+	// an imported tree keeps its own materials; our shapes need theirs painted
+	UStaticMeshComponent* Falls = NewObject<UStaticMeshComponent>(this);
+	Falls->SetMobility(EComponentMobility::Movable);
+	Falls->SetStaticMesh(Mesh);
+	Falls->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Falls->SetupAttachment(Fall.Pivot);
+	Falls->RegisterComponent();
+	if (Imported.Num() == 0)
+	{
+		const FLinearColor Crown[3] = {FLinearColor(0.040f, 0.095f, 0.040f), FLinearColor(0.022f, 0.068f, 0.036f), FLinearColor(0.075f, 0.140f, 0.028f)};
+		Falls->SetMaterial(0, Z1Art::Color(Falls, FLinearColor(0.07f, 0.042f, 0.024f)));
+		if (Kind < 3) Falls->SetMaterial(1, Z1Art::Color(Falls, Crown[Kind]));
+	}
 	const double Scale = Fall.Height * Z1Coords::CM / FMath::Max(1.0, static_cast<double>(Mesh->GetBoundingBox().Max.Z));
 	Falls->SetRelativeRotation(FRotator(0.0, Z1Coords::YawToUE(Tree.Rot), 0.0));
 	Falls->SetRelativeScale3D(FVector(Scale));
@@ -146,7 +173,7 @@ void AZ1ActionFx::Tick(float DeltaSeconds)
 			State->OnLocalSound.Broadcast(TEXT("body_fall"), Crown);
 			Burst(Crown + FVector(0, 0.2, 0), 30, 1.3);
 			const double Far = FVector::Dist(State->ViewerGamePos(), Crown);
-			if (AZ1PlayerPawn* Pawn = Cast<AZ1PlayerPawn>(State->LocalPlayer.Get())) Pawn->ShakeCamera(FMath::Clamp(1.0 - Far / 18.0, 0.0, 1.0) * 1.6);
+			if (State->LocalPlayer.IsValid()) State->LocalPlayer->AddShake(FMath::Clamp(1.0 - Far / 18.0, 0.0, 1.0) * 1.2);
 		}
 		if (U >= 1.3)
 		{

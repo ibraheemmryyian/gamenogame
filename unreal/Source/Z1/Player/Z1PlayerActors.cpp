@@ -1,5 +1,4 @@
 #include "Z1PlayerActors.h"
-#include "Components/InstancedStaticMeshComponent.h"
 #include "Art/Rules/Z1ArtClips.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -21,7 +20,6 @@
 namespace
 {
 	constexpr double Z1RenderDelay = 0.12; // seconds behind the newest snapshot
-	constexpr double Z1Quarter = 0.8;      // metres in a quarter of a log (z1::timber::QL, the building folder's)
 }
 
 void AZ1PlayerActors::InitModule(UZ1GameSubsystem& Game)
@@ -30,7 +28,6 @@ void AZ1PlayerActors::InitModule(UZ1GameSubsystem& Game)
 	Game.Net()->OnActors.AddUObject(this, &AZ1PlayerActors::HandleActors);
 	Game.Net()->OnZombies.AddUObject(this, &AZ1PlayerActors::HandleZombies);
 	Game.OnMessage.AddUObject(this, &AZ1PlayerActors::HandleMessage);
-	CarriedLogs = Z1Art::Instances(this, Z1Art::Cylinder(), FLinearColor(0.10f, 0.055f, 0.025f));
 }
 
 FZ1PersonView AZ1PlayerActors::MakePerson(const z1::ActorRec& Rec)
@@ -115,7 +112,7 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		People.GetKeys(All);
 		for (const int32 Key : All) RemovePerson(Key);
 		Zombies.Reset();
-		Loads.Reset();
+		Loaded.Reset();
 		bHaveOffset = false;
 	}
 	else if (Type == TEXT("timber")) HandleTimber(Message);
@@ -145,20 +142,9 @@ void AZ1PlayerActors::HandleTimber(const TSharedPtr<FJsonObject>& Message)
 		for (const auto& Pair : (*Carry)->Values)
 		{
 			const int32 Who = FCString::Atoi(*FString(*Pair.Key));
-			TArray<FShouldered>& Load = Loads.FindOrAdd(Who);
-			Load.Reset();
 			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
-			if (!Pair.Value.IsValid() || !Pair.Value->TryGetArray(List)) continue;
-			for (const TSharedPtr<FJsonValue>& Value : *List)
-			{
-				const TSharedPtr<FJsonObject> Wood = Value->AsObject();
-				if (!Wood.IsValid()) continue;
-				FString Kind;
-				double Quarters = 4;
-				Wood->TryGetStringField(TEXT("k"), Kind);
-				Wood->TryGetNumberField(TEXT("q"), Quarters);
-				Load.Add({ Kind == TEXT("plank"), static_cast<int32>(Quarters) });
-			}
+			if (Pair.Value.IsValid() && Pair.Value->TryGetArray(List) && List->Num() > 0) Loaded.Add(Who);
+			else Loaded.Remove(Who);
 		}
 	}
 
@@ -176,7 +162,7 @@ void AZ1PlayerActors::HandleTimber(const TSharedPtr<FJsonObject>& Message)
 	Motion.ToldAt = GetWorld()->GetTimeSeconds();
 }
 
-void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec& Rec, const FVector& GamePos, double Yaw, double DeltaSeconds)
+void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec& Rec, const FVector& GamePos, double DeltaSeconds)
 {
 	using z1::player::GestureKind;
 	const UZ1GameSubsystem* State = GameState();
@@ -210,7 +196,6 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 	std::vector<z1::player::GestureEvent> Unheard; // the server sends their sounds
 	Gesture.Update(DeltaSeconds, Unheard);
 	const z1::player::GesturePose Pose = Gesture.Pose();
-	const TArray<FShouldered>* Load = Loads.Find(Id);
 
 	z1::player::RigInput In;
 	In.speed = Motion.Speed;
@@ -219,7 +204,7 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 	In.pitch = Rec.Pitch;
 	In.kind = z1::player::PoseKindOf(Def);
 	In.aim = (Rec.Flags & z1::Af::AIMING) || Rec.Anim == z1::Anim::AIM || Rec.Anim == z1::Anim::FIRE;
-	In.carrying = Load && Load->Num() > 0;
+	In.carrying = Loaded.Contains(Id); // the logs themselves are drawn by the building folder
 	In.down = Rec.Anim == z1::Anim::DOWN || Rec.Anim == z1::Anim::DEAD;
 	if (Gesture.Active())
 	{
@@ -243,22 +228,6 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 		}
 		View.Held->SetItem(Shown);
 		if (!bModel) View.Held->SetRelativeLocationAndRotation(UZ1BodyComponent::Local(Rig.handR), UZ1BodyComponent::ItemRotation(Rig.tool));
-	}
-
-	if (In.carrying)
-	{
-		const double S = FMath::Sin(Yaw), C = FMath::Cos(Yaw);
-		const double Low = Pose.carry * Gesture.Weight();
-		for (int32 I = 0; I < Load->Num(); I++)
-		{
-			const FShouldered& Timber = (*Load)[I];
-			const double Half = Timber.Quarters * Z1Quarter / 2;
-			const double Y = GamePos.Y + 1.55 - Motion.Crouch * 0.45 - Low + I * (Timber.bPlank ? 0.07 : 0.33);
-			const double X = GamePos.X - C * 0.3, Z = GamePos.Z + S * 0.3;
-			const FVector A = Z1Coords::ToUE(X - S * Half, Y, Z - C * Half), B = Z1Coords::ToUE(X + S * Half, Y, Z + C * Half);
-			const double Thick = Timber.bPlank ? 0.08 : 0.3;
-			if (CarriedLogs) CarriedLogs->AddInstance(FTransform(FRotationMatrix::MakeFromZ(B - A).ToQuat(), (A + B) * 0.5, FVector(Thick, Thick, Half * 2)), true);
-		}
 	}
 }
 
@@ -296,7 +265,6 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 	}
 
 	const double At = GetWorld()->GetTimeSeconds() + Offset - Z1RenderDelay;
-	if (CarriedLogs) CarriedLogs->ClearInstances();
 	for (auto& Pair : People)
 	{
 		const TArray<FSample>* Track = Samples.Find(Pair.Key);
@@ -322,6 +290,6 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 			View.Body.Component->SetRelativeRotation(FRotator(0.0, Z1Characters::MeshYaw(), 0.0));
 		}
 		// the placeholder figure's gestures, what is in the hand and the load on the shoulder
-		Animate(Pair.Key, View, B.Rec, FVector(X, Y, Z), Yaw, DeltaSeconds);
+		Animate(Pair.Key, View, B.Rec, FVector(X, Y, Z), DeltaSeconds);
 	}
 }
