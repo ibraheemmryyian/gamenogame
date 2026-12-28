@@ -7,8 +7,6 @@
 #include "Core/Z1Shapes.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
-#include "Engine/Texture2D.h"
-#include "Materials/MaterialInstance.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
@@ -104,6 +102,7 @@ void AZ1DressingModule::InitModule(UZ1GameSubsystem& Game)
 	BuildTrees();
 	TakeOverRocks();
 	Repaint();
+	BuildSea();
 
 	Game.OnTreeFelled.AddUObject(this, &AZ1DressingModule::HandleTree);
 	Game.OnWorldReset.AddUObject(this, &AZ1DressingModule::HandleReset);
@@ -116,6 +115,7 @@ void AZ1DressingModule::Tick(float DeltaSeconds)
 	// the world folder rebuilds ground chunks as the viewer moves, each time with fresh flat materials
 	Repaint();
 	UpdateGround();
+	UpdateSea();
 }
 
 // ------------------------------------------------------------------------------------------------ materials
@@ -192,19 +192,8 @@ UMaterialInterface* AZ1DressingModule::MaterialFor(Surface What, const FLinearCo
 	if (!Category.IsEmpty())
 	{
 		// a pack's material wins: first the one for this building type, then the one for the kind of surface
-		FString Slot = UTF8_TO_TCHAR(z1::look::SlotName(What));
-		if (IsWall(What) && !Building.IsEmpty())
-		{
-			Slot = TEXT("M_wall_") + Building;
-			Result = Z1Graphics::SlotMaterial(*Category, Slot);
-		}
+		if (IsWall(What) && !Building.IsEmpty()) Result = Z1Graphics::SlotMaterial(*Category, TEXT("M_wall_") + Building);
 		if (!Result) Result = Z1Graphics::SlotMaterial(*Category, UTF8_TO_TCHAR(z1::look::SlotName(What)));
-		// Packs hand out material instances. The plain materials import_art.py makes for the photo textures give way
-		// to our own, which reads the same textures and also knows rain, occlusion and how not to look tiled.
-		if (!Cast<UMaterialInstance>(Result))
-		{
-			if (UMaterialInterface* Photo = PhotoLook(What, Flat, Slot)) Result = Photo;
-		}
 	}
 	if (!Result)
 	{
@@ -223,39 +212,6 @@ UMaterialInterface* AZ1DressingModule::MaterialFor(Surface What, const FLinearCo
 	}
 	Looks.Add(Key, Result);
 	return Result;
-}
-
-UMaterialInterface* AZ1DressingModule::PhotoLook(Surface What, const FLinearColor& Flat, const FString& Slot)
-{
-	UMaterialInterface* Master = Z1Graphics::Generated(TEXT("M_Z1_Photo"));
-	const z1::look::Photo* Set = z1::look::PhotoFor(TCHAR_TO_UTF8(*Slot));
-	if (!Master || !Set) return nullptr;
-	const FString Asset = UTF8_TO_TCHAR(Set->Asset);
-	UTexture2D* Colour = Z1Graphics::PhotoTexture(*Asset, TEXT("Color"));
-	UTexture2D* Normal = Z1Graphics::PhotoTexture(*Asset, TEXT("NormalDX"));
-	UTexture2D* Rough = Z1Graphics::PhotoTexture(*Asset, TEXT("Roughness"));
-	if (!Colour || !Normal || !Rough) return nullptr;
-	UTexture2D* Occlusion = Z1Graphics::PhotoTexture(*Asset, TEXT("AmbientOcclusion"));
-
-	UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Master, this);
-	Made->SetTextureParameterValue(TEXT("ColourMap"), Colour);
-	Made->SetTextureParameterValue(TEXT("NormalMap"), Normal);
-	Made->SetTextureParameterValue(TEXT("RoughMap"), Rough);
-	if (Occlusion) Made->SetTextureParameterValue(TEXT("AOMap"), Occlusion);
-	Made->SetScalarParameterValue(TEXT("AOStrength"), Occlusion ? 1.0f : 0.0f);
-	Made->SetScalarParameterValue(TEXT("Tile"), static_cast<float>(Set->TileCm));
-	// walls keep a little of the game's colour, so two brick blocks side by side are not the same brick
-	FLinearColor Tint = FLinearColor::White;
-	if (IsWall(What))
-	{
-		const float Light = FMath::Max(0.05f, Flat.GetLuminance());
-		Tint = FMath::Lerp(FLinearColor::White, FLinearColor(Flat.R / Light, Flat.G / Light, Flat.B / Light), 0.3f);
-	}
-	Made->SetVectorParameterValue(TEXT("Tint"), Tint);
-	Made->SetScalarParameterValue(TEXT("Metal"), Asset.StartsWith(TEXT("CorrugatedSteel")) ? 0.6f : 0.0f);
-	// only the ground collects puddles
-	Made->SetScalarParameterValue(TEXT("Puddles"), Slot.StartsWith(TEXT("M_ground_")) ? 1.0f : 0.0f);
-	return Made;
 }
 
 // ------------------------------------------------------------------------------------------------ trees and rocks

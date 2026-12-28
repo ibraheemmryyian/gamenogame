@@ -5,7 +5,6 @@
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
-#include "Engine/Texture2D.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/PackageName.h"
 
@@ -56,13 +55,7 @@ namespace Z1Graphics
 	UMaterialInterface* Generated(const TCHAR* Name)
 	{
 		// the folder number is VERSION in init_unreal.py
-		return LoadIfThere<UMaterialInterface>(FString(TEXT("/Z1Graphics/Materials/V3/")) + Name, Name);
-	}
-
-	UTexture2D* PhotoTexture(const TCHAR* Asset, const TCHAR* Map)
-	{
-		const FString Name = FString::Printf(TEXT("T_%s_2K_JPG_%s"), Asset, Map);
-		return LoadIfThere<UTexture2D>(FString(TEXT("/Game/Z1/Art/_Textures/")) + Name, Name);
+		return LoadIfThere<UMaterialInterface>(FString(TEXT("/Z1Graphics/Materials/V4/")) + Name, Name);
 	}
 
 	int32 Quality()
