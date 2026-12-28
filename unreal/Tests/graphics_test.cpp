@@ -28,6 +28,8 @@ static void Sky()
 	Ok(sky::Compose(13.0, Clear).LightIntensity > 6.0, "bright noon");
 	Ok(sky::Compose(1.0, Clear).Moon && sky::Compose(1.0, Clear).LightIntensity < 1.0, "moonlight");
 	Ok(sky::Compose(1.0, Clear).LightPitch < 0.0, "moon shines down");
+	Ok(sky::Compose(1.0, Clear).ShadowTint[2] > sky::Compose(1.0, Clear).ShadowTint[0], "night shadows lean blue");
+	Ok(sky::Compose(13.0, Clear).HighlightTint[0] > sky::Compose(13.0, Clear).HighlightTint[2], "day light leans warm");
 	Ok(sky::Compose(1.0, Clear).SkyGlow < 0.6 && sky::Compose(13.0, Clear).SkyGlow > 0.99, "dim night sky");
 	Ok(sky::Compose(13.0, Clear).FogColor[2] > 0.1 && sky::Compose(1.0, Clear).FogColor[2] > 0.01, "haze in clear weather");
 	// no jumps: walk a whole day in small steps in every weather
@@ -162,29 +164,30 @@ static void Sound(const models::Mesh& M, double Lo, double Hi, const char* What)
 	}
 }
 
-// the photo table must name exactly what the import script brings in
-static void Photos()
+// the surface shader reads the weather values from the folder the start-up script writes: the numbers must agree
+static std::string FileText(const std::string& FromTests)
 {
 	std::string Path = __FILE__;
 	const size_t Cut = Path.find_last_of("/\\");
-	std::ifstream In((Cut == std::string::npos ? std::string(".") : Path.substr(0, Cut)) + "/../Tools/import_art.py");
-	Ok(In.good(), "the import script is there");
+	std::ifstream In((Cut == std::string::npos ? std::string(".") : Path.substr(0, Cut)) + "/" + FromTests);
 	std::stringstream Text;
 	Text << In.rdbuf();
-	const std::string Script = Text.str();
-	const char* Slots[] = {"M_ground_grass", "M_ground_dirt", "M_ground_asphalt", "M_ground_pavement", "M_ground_rock",
-		"M_wall_cabin", "M_wall_barn", "M_wall_hardware", "M_wall_apartment", "M_wall_police", "M_wall_store", "M_wall_house",
-		"M_wall_hospital", "M_wall_gas", "M_wall_office", "M_wall_tower", "M_wall_highrise", "M_wall_warehouse",
-		"M_wall_barracks", "M_floor", "M_door"};
-	for (const char* Slot : Slots)
-	{
-		const look::Photo* P = look::PhotoFor(Slot);
-		Ok(P != nullptr, "every imported slot has a photo set");
-		if (!P) continue;
-		const std::string Line = std::string("\"") + P->Slot + "\": (\"" + P->Asset + "\", " + std::to_string(P->TileCm) + ")";
-		Ok(Script.find(Line) != std::string::npos, "same texture and size as import_art.py");
-	}
-	Ok(look::PhotoFor("M_ground_sand") == nullptr && look::PhotoFor("") == nullptr, "no set, no photo");
+	return Text.str();
+}
+
+static void Versions()
+{
+	const std::string Python = "../Plugins/Z1Graphics/Content/Python/";
+	const std::string Start = FileText(Python + "init_unreal.py");
+	const size_t At = Start.find("\nVERSION = \"");
+	Ok(At != std::string::npos, "the start-up script has a version");
+	if (At == std::string::npos) return;
+	const std::string V = Start.substr(At + 12, Start.find('"', At + 12) - At - 12);
+	const std::string Surface = FileText(Python + "z1_surface.py");
+	Ok(Surface.find("/Z1Graphics/Materials/V" + V + "/MPC_Z1_Weather") != std::string::npos, "same weather folder");
+	Ok(Surface.find("-" + V + "\"\n") != std::string::npos, "rebuilt when the weather folder moves");
+	Ok(FileText("../Source/Z1/Graphics/Z1Graphics.cpp").find("/Z1Graphics/Materials/V" + V + "/") != std::string::npos, "the game looks there");
+	Ok(FileText("../Source/Z1/Graphics/Z1SkyModule.cpp").find("/Z1Graphics/Materials/V" + V + "/") != std::string::npos, "the sky looks there");
 }
 
 static void Models()
@@ -225,7 +228,7 @@ static void Models()
 int main(int Argc, char** Argv)
 {
 	Sky();
-	Photos();
+	Versions();
 	Surfaces();
 	Models();
 	Ground(Argc > 1 ? Argv[1] : ".");

@@ -39,6 +39,9 @@ struct Look
 	double SkyGlow = 1;                        // how bright the sky itself is drawn
 	double FilmToe = 0.4;                      // lower lifts the darkest parts (Unreal's own is 0.55)
 	double WhiteTemp = 6500, Saturation = 1, Contrast = 1;
+	// the grade: what the dark and the bright parts of the picture are multiplied by
+	double ShadowTint[3] = {1, 1, 1};
+	double HighlightTint[3] = {1, 1, 1};
 };
 
 Conditions Preset(Weather W);
