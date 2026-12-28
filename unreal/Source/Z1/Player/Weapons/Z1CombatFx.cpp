@@ -1,4 +1,4 @@
-#include "Weapons/Z1CombatFx.h"
+#include "Z1CombatFx.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
