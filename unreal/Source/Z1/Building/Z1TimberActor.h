@@ -83,6 +83,10 @@ private:
 	void OnHands();
 	void OnSlotKey();
 	void OnDemolish();
+	/** Z: with wood on your shoulder, mark the ghost out for later; with empty hands, rub a mark out */
+	void OnMark();
+	/** the marked-out piece under the crosshair, within arm's reach, or null */
+	const z1::Piece* MarkUnder(const FZ1Aim& A) const;
 	void Put();
 	void Drop(bool bAll, const FVector* Throw = nullptr);
 
@@ -90,6 +94,8 @@ private:
 	std::unordered_map<int, z1::Loose> Loose;
 	std::vector<z1::Carried> Mine;
 	std::unordered_map<int, std::vector<z1::Carried>> Others;
+	/** wood marked out but not built (the server's "plans") */
+	std::vector<z1::Piece> Marks;
 
 	struct FPerson { FVector At, To; double Yaw = 0, ToYaw = 0; };
 	TMap<int32, FPerson> People;
@@ -136,6 +142,7 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> ChipBits;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DustBits;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CutLines;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MarkLines;
 	/** the pale sawn ends of every log: placed or lying, moving, on your shoulder and on theirs */
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> EndGrain;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingEnds;

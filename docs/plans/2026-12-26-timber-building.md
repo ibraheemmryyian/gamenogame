@@ -20,6 +20,9 @@ Steps: two logs leaned side by side from the ground (a low wall or a platform to
 Stand: in the ground, palisade beside a post, on top of a beam or post (next storey, gable post).
 The client sends the resulting piece, not the click; the server runs `check(piece)`: length, reach, overlap, support, ground, people in the way.
 
+## Plans: marked out, filled later
+With the right wood on your shoulder, Z marks the ghost out (`tplan {p}`) instead of laying it. A plan is judged like a real piece, except that other plans may hold it up, and costs no wood. It holds nothing, stops nobody and the dead ignore it. Anyone holding matching wood who looks at it is offered "Fill the plan" (refused until what is under it is built). Its owner, allies or crew rub it out with Z and empty hands (`tunplan {id}`). A real piece standing where a plan was marked removes the plan. At most 80 a player, 1500 in all; saved with the world. Messages: `timber {plans, pgone}`. Unreal only; the web client ignores them.
+
 ## Support
 Contacts come from geometry: P rests on S when their surfaces meet and S is lower, or either one is upright and P's end touches (lashed). Grounded = an end in the soil, or lying on it.
 From the ground up, a piece stands when its contacts lie on both sides of its middle (or one contact under the middle; one contact at the foot for uprights). What the pass does not reach creaks for a second, then falls, becomes loose logs and hurts what is beneath. A brace is another contact, and its post takes 40 % less damage.

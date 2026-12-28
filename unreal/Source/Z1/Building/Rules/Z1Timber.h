@@ -107,6 +107,8 @@ struct Look
 	Vec3 o, d; // eye and unit view direction
 	double yaw = 0, turn = 0;
 	std::optional<Body> feet;
+	/** wood that is marked out but not built; the ghost snaps to it and on top of it */
+	const std::vector<Piece>* plans = nullptr;
 };
 struct Plan
 {
@@ -114,6 +116,8 @@ struct Plan
 	std::string label;
 	const char* why = nullptr; // null when it may stand there
 	double cost = 0;
+	int plan = 0;      // the mark this would fill
+	bool mark = false; // may be marked out, even where it cannot be built yet
 };
 
 /** ground the dead-proof settlement keeps free of timber (cells) */
@@ -187,6 +191,19 @@ public:
 	std::vector<Piece> Openings(const Vec3& A);
 	/** what would the held piece do here */
 	std::optional<Plan> Propose(const Look& look);
+	/** run fn as though the plans stood, so that a plan can rest on a plan */
+	template <class F> auto WithPlans(const std::vector<Piece>& plans, F&& fn)
+	{
+		std::vector<int> added;
+		for (const Piece& p : plans)
+			if (!Find(p.id)) { Insert(p, false); added.push_back(p.id); }
+		auto result = fn();
+		for (auto it = added.rbegin(); it != added.rend(); ++it) Remove(*it, false);
+		Stood_ = nullptr;
+		return result;
+	}
+	/** the plan under the eye that the held wood would fill, or null */
+	const Piece* PlanAt(const std::vector<Piece>& plans, const z1::Held& held, const Vec3& o, const Vec3& d);
 
 	World& Rules() { return World_; }
 	timberworld::Map Map() const { return {World_, this}; }
@@ -223,6 +240,7 @@ private:
 	unsigned Stamp_ = 0;
 	Piece* Stood_ = nullptr;
 	std::optional<KeepClear> Clear_;
+	std::optional<Plan> ProposeBuilt(const Look& look);
 	bool MapOnly_ = false;
 	bool HasBox_ = false;
 	double Box_[5] = {};

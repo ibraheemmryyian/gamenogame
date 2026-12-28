@@ -73,6 +73,8 @@ export const npcAi = {
     const t = this.sim.time; if (a.missing) return; if (this.asleep(a) && (kind === 'scream' || GUNS.has(kind)) && d < 120) a.task = null;
     if (GUNS.has(kind)) {
       if (a.faction === 'haven' && !a.boss) { if (a.role === 'guard' && this.sim.society.inHaven(x, z, 20)) a.check = { x, z, until: t + 25 }; } else if (a.faction === 'dogs') { const b = by && this.sim.actors.get(by); if (!(b && b.faction === 'dogs')) { if (a.role === 'patrol' && d < 260 && !a.check) a.check = { x, z, until: t + 90 }; this.intel(x, z, kind); } } else if (a.faction === 'survivors' && !a.boss) { if (a.dispo === 'treacherous' && d < 160 && !a.check) a.check = { x, z, until: t + 60 }; else if (a.dispo === 'wary' && d < 60 && by !== a.id) this.flee(a, x, z); }
+    } else if (kind === 'birds_up') { // somebody put those birds up
+      if (d < 130 && !a.check && !a.te && ((a.faction === 'dogs' && a.role === 'patrol') || (a.faction === 'survivors' && !a.boss && !a.party && a.dispo === 'treacherous'))) a.check = { x, z, until: t + 45 };
     } else if (kind === 'scream') { if (a.faction === 'haven' && !a.boss && d < 60) a.check = { x, z, until: t + 20 }; } else if (BASE_SOUNDS.has(kind)) { if (a.faction === 'dogs') this.intel(x, z, kind); else if (a.faction === 'survivors' && !a.boss && a.dispo === 'treacherous' && !a.tip) a.tip = { x, z, kind, at: t + 240 }; }
   },
   intel(x, z, kind) { const C = this.camp(), c = this.sim.world.city; if (hyp(x, z, C.x, C.z) < 90 || (GUNS.has(kind) && x + HALF > c.x0 && x + HALF < c.x0 + c.size && z + HALF > c.z0 && z + HALF < c.z0 + c.size)) return; const I = this.dogs.intel, q = I.find(o => hyp(o.x, o.z, x, z) < 60); if (q) { q.at = this.sim.time; q.n++; if (BASE_SOUNDS.has(kind)) q.kind = kind; } else { I.push({ x, z, kind, at: this.sim.time, n: 1 }); if (I.length > 12) I.shift(); } },
@@ -150,6 +152,7 @@ export const npcAi = {
 
   // --- people on the road
   roamThink(a) {
+    if (a.party && this.sim.happen.walkWith(a)) return; // on the road with others (happenings.js)
     const sim = this.sim, t = sim.time; if (a.tip && t > a.tip.at) { this.intel(a.tip.x, a.tip.z, a.tip.kind); a.tip = null; } // word of a loud base is worth something to the Dogs
     for (const p of sim.players.online()) {
       const d = hyp(a.x, a.z, p.x, p.z); if (d > 16 || !this.sees(a, p, 16)) continue; const at = Math.abs(((Math.atan2(a.x - p.x, a.z - p.z) - p.yaw + 9.4248) % 6.2832) - 3.1416), op = a.op[p.id] || 0, seen = a.met[p.id];

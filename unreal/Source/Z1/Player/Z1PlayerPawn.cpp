@@ -24,6 +24,8 @@
 #include "Weapons/Z1CombatFx.h"
 #include "Weapons/Z1HeldItemComponent.h"
 #include "Z1BodyComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Weapons/Z1HitMarker.h"
 
 namespace

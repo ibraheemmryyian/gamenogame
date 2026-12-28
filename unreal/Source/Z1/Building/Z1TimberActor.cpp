@@ -90,11 +90,14 @@ namespace
 		return Made;
 	}
 
-	const TCHAR* CutWords(const z1::Cut& C, const int32 Quarters)
+	/** what the wood will be once the axe is done with it */
+	FString CutWords(const z1::Cut& C, const z1::Wood K, const int32 Quarters)
 	{
-		if (C.m == 's') return TEXT("Split it into planks");
-		if (C.m == 'k') return TEXT("Sharpen it");
-		return Quarters == 4 && C.at == 2 ? TEXT("Cut it in half") : TEXT("Cut a length off");
+		if (C.m == 's') return Quarters == 4 ? TEXT("Split it into four planks") : TEXT("Split it into four short planks");
+		if (C.m == 'k') return TEXT("Sharpen it into a stake");
+		const FString First = Str(z1::SizeWord(K, C.at)), Rest = Str(z1::SizeWord(K, Quarters - C.at));
+		if (C.at * 2 == Quarters) return FString::Printf(TEXT("Cut it into two %ss"), *First);
+		return FString::Printf(TEXT("Cut it into a %s and a %s"), *First, *Rest);
 	}
 }
 
@@ -124,6 +127,7 @@ void AZ1TimberActor::InitModule(UZ1GameSubsystem& Game)
 	ChipBits = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.62f, 0.42f, 0.22f), false, false);
 	DustBits = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.3f, 0.24f, 0.17f), false, false);
 	CutLines = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.9f, 0.04f, 0.02f), false, false);
+	MarkLines = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.20f, 0.52f, 0.95f), false, false);
 
 	const FLinearColor Pale(0.50f, 0.32f, 0.15f);
 	EndGrain = Z1Art::Instances(this, Z1Art::Cylinder(), Pale, false, false);
@@ -175,6 +179,7 @@ void AZ1TimberActor::HandleReset()
 	Loose.clear();
 	Mine.clear();
 	Others.clear();
+	Marks.clear();
 	Moving.clear();
 	Shaking.clear();
 	CutDashes.clear();
@@ -449,6 +454,18 @@ void AZ1TimberActor::Apply(const TSharedPtr<FJsonObject>& M)
 		Sound(TEXT("splinter"), Source);
 		Bits.Chips(Source, 26);
 	}
+	if (M->TryGetArrayField(TEXT("pgone"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *List)
+		{
+			const int32 Id = static_cast<int32>(V->AsNumber());
+			std::erase_if(Marks, [Id](const z1::Piece& Mark) { return Mark.id == Id; });
+		}
+	}
+	if (M->TryGetArrayField(TEXT("plans"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *List) Marks.push_back(ReadPiece(V->AsObject()));
+	}
 	const TSharedPtr<FJsonObject>* Carry = nullptr;
 	if (M->TryGetObjectField(TEXT("carry"), Carry))
 	{
@@ -623,7 +640,18 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 			if (C.d < Best && FMath::Sqrt(FMath::Square(C.x.x - A.Feet.X) + FMath::Square(C.x.z - A.Feet.Z)) < 2.3) { Best = C.d; L = &Q; S = C.s * Q.q * z1::timber::QL; }
 		}
 		if (L && (bAxe || (bBusy && !Fits(L->k)))) L = nullptr;
-		if (!L) return false;
+		if (!L)
+		{
+			const z1::Piece* Mark = bBusy ? nullptr : MarkUnder(A);
+			if (!Mark) return false;
+			Out.Key = FString::Printf(TEXT("mark:%d"), Mark->id);
+			Out.Point = (ToGameVec(Mark->a) + ToGameVec(Mark->b)) * 0.5;
+			Out.Score = 0.9;
+			Out.bSight = false;
+			Out.bCanAct = false;
+			Out.Text = FString::Printf(TEXT("Marked out: shoulder a %s to fill it. Z rubs it out"), *Str(z1::SizeWord(Mark->k, Mark->q)));
+			return true;
+		}
 	}
 
 	const int32 Id = P ? P->id : L->id;
@@ -673,8 +701,8 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 			}
 			bCutHasChoices = bWall || bSharpen;
 			bCutting = true;
-			const TCHAR* Words = C->m == 'd' ? TEXT("Cut a doorway") : C->m == 'w' ? TEXT("Cut a window") : CutWords(*C, Quarters);
-			Out.Text = FString::Printf(TEXT("%s (swing the axe)%s"), Words, bCutHasChoices ? TEXT(". Right mouse for another cut") : TEXT(""));
+			const FString Words = C->m == 'd' ? FString(TEXT("Cut a doorway")) : C->m == 'w' ? FString(TEXT("Cut a window")) : CutWords(*C, Kind, Quarters);
+			Out.Text = FString::Printf(TEXT("%s (swing the axe)%s"), *Words, bCutHasChoices ? TEXT(". Right mouse for another cut") : TEXT(""));
 			Out.bCanAct = false;
 			return true;
 		}
@@ -739,9 +767,11 @@ FString AZ1TimberActor::GhostText() const
 {
 	if (Mine.empty()) return FString();
 	if (!Plan) return TEXT("On your shoulder. Look where it should go. G puts it down");
-	return Plan->why ? FString::Printf(TEXT("%s: %s"), *Str(Plan->label), *Str(Plan->why))
-		: FString::Printf(TEXT("%s (click). R %s, wheel turns it, G puts it down"), *Str(Plan->label),
-			Mine.back().k == z1::Wood::Plank ? TEXT("turns") : bStand ? TEXT("lays it down") : TEXT("stands it up"));
+	// a plan already there is filled, not marked again
+	const TCHAR* Later = Plan->mark ? TEXT(". Z marks it out for later") : TEXT("");
+	if (Plan->why) return FString::Printf(TEXT("%s: %s%s"), *Str(Plan->label), *Str(Plan->why), Later);
+	return FString::Printf(TEXT("%s (click). R %s, wheel turns it, G puts it down%s"), *Str(Plan->label),
+		Mine.back().k == z1::Wood::Plank ? TEXT("turns") : bStand ? TEXT("lays it down") : TEXT("stands it up"), Later);
 }
 
 void AZ1TimberActor::UpdateGhost()
@@ -762,10 +792,15 @@ void AZ1TimberActor::UpdateGhost()
 	Look.yaw = A.Yaw;
 	Look.turn = Turn;
 	Look.feet = z1::Body{A.Feet.X, A.Feet.Y, A.Feet.Z};
+	Look.plans = &Marks;
 	Plan = Timber->Propose(Look);
 	if (!Plan) return;
 	const z1::Vec3 Low{A.Feet.X, A.Feet.Y + 0.8, A.Feet.Z}, High{A.Feet.X, A.Feet.Y + 1.6, A.Feet.Z};
-	if (!Plan->why && z1::SegSeg(Plan->piece.a, Plan->piece.b, Low, High).d > z1::timber::Reach - 0.15) Plan->why = "Too far away";
+	if (z1::SegSeg(Plan->piece.a, Plan->piece.b, Low, High).d > z1::timber::Reach - 0.15)
+	{
+		Plan->mark = false;
+		if (!Plan->why) Plan->why = "Too far away";
+	}
 	Plan->piece.sp = Top.sp;
 }
 
@@ -891,6 +926,28 @@ void AZ1TimberActor::Redraw()
 	{
 		if (!Moving.count(Pair.first)) DrawWood(Pair.first, {}, true);
 	}
+	// what is marked out: its outline, in pencil blue
+	MarkLines->ClearInstances();
+	for (const z1::Piece& Mark : Marks)
+	{
+		const z1::Vec3 Along = z1::Norm(z1::Sub(Mark.b, Mark.a));
+		const z1::Vec3 Side = z1::Norm(z1::Cross(std::fabs(Along.y) > 0.9 ? z1::Vec3{1, 0, 0} : z1::Vec3{0, 1, 0}, Along)), Up = z1::Cross(Along, Side);
+		const bool bLog = Mark.k == z1::Wood::Log;
+		const double Wide = bLog ? z1::timber::R : z1::timber::PlankW / 2, Tall = bLog ? z1::timber::R : z1::timber::PlankT / 2;
+		const z1::Vec3 Across = Mark.hasU ? z1::Norm(z1::Cross(Mark.u, Along)) : Side, Over = Mark.hasU ? Mark.u : Up;
+		z1::Vec3 Corner[4][2];
+		for (int32 I = 0; I < 4; I++)
+		{
+			const double X = I == 0 || I == 3 ? -Wide : Wide, Y = I < 2 ? -Tall : Tall;
+			Corner[I][0] = z1::Add(z1::Add(Mark.a, Across, X), Over, Y);
+			Corner[I][1] = z1::Add(z1::Add(Mark.b, Across, X), Over, Y);
+			MarkLines->AddInstance(Span(Corner[I][0], Corner[I][1], 0.012, 0.012));
+		}
+		for (int32 I = 0; I < 4; I++)
+		{
+			for (int32 End = 0; End < 2; End++) MarkLines->AddInstance(Span(Corner[I][End], Corner[(I + 1) % 4][End], 0.012, 0.012));
+		}
+	}
 }
 
 void AZ1TimberActor::DrawMoving()
@@ -1007,6 +1064,7 @@ void AZ1TimberActor::BindKeys()
 	// drawing a weapon: the logs go down first, and the player still gets the key
 	for (const TCHAR* Slot : {TEXT("Slot1"), TEXT("Slot2"), TEXT("Slot3"), TEXT("Slot4"), TEXT("Slot5"), TEXT("Slot6")}) Bind(Slot, IE_Pressed, &AZ1TimberActor::OnSlotKey);
 	Bind(TEXT("Demolish"), IE_Pressed, &AZ1TimberActor::OnDemolish);
+	Bind(TEXT("Mark"), IE_Pressed, &AZ1TimberActor::OnMark);
 }
 
 void AZ1TimberActor::UpdateKeyConsume()
@@ -1054,6 +1112,48 @@ void AZ1TimberActor::OnDemolish()
 {
 	UZ1GameSubsystem* State = GameState();
 	if (State && TargetPiece && !IsCarrying() && !bSuspended) State->Send(TEXT("ttake"), WithId(TargetPiece));
+}
+
+const z1::Piece* AZ1TimberActor::MarkUnder(const FZ1Aim& A) const
+{
+	const z1::Vec3 O = RayStart(A), End = z1::Add(O, Z1Build::ToRules(A.Dir), 5);
+	const z1::Vec3 Low{A.Feet.X, A.Feet.Y + 0.7, A.Feet.Z}, High{A.Feet.X, A.Feet.Y + 1.6, A.Feet.Z};
+	const z1::Piece* Best = nullptr;
+	double Nearest = 2;
+	for (const z1::Piece& Mark : Marks)
+	{
+		const z1::SegHit Hit = z1::SegSeg(Mark.a, Mark.b, O, End);
+		if (Hit.d < 0.35 && Hit.t < Nearest && z1::SegSeg(Mark.a, Mark.b, Low, High).d < z1::timber::Reach - 0.15) { Best = &Mark; Nearest = Hit.t; }
+	}
+	return Best;
+}
+
+void AZ1TimberActor::OnMark()
+{
+	UZ1GameSubsystem* State = GameState();
+	FZ1Aim A;
+	if (!State || bSuspended || !Aim(A)) return;
+	if (!IsCarrying())
+	{
+		if (const z1::Piece* Mark = MarkUnder(A)) State->Send(TEXT("tunplan"), WithId(Mark->id));
+		return;
+	}
+	if (!Plan || !Plan->mark || (Plan->piece.k != z1::Wood::Log && Plan->piece.k != z1::Wood::Plank))
+	{
+		State->OnToast.Broadcast(Plan && Plan->why ? Str(Plan->why) : FString(TEXT("It cannot be marked out there")), TEXT("warn"));
+		return;
+	}
+	const z1::Piece& P = Plan->piece;
+	TSharedPtr<FJsonObject> Piece = MakeShared<FJsonObject>();
+	Piece->SetStringField(TEXT("k"), Str(z1::WoodName(P.k)));
+	Piece->SetNumberField(TEXT("q"), P.q);
+	Piece->SetArrayField(TEXT("a"), JsonVec(P.a));
+	Piece->SetArrayField(TEXT("b"), JsonVec(P.b));
+	if (P.hasU) Piece->SetArrayField(TEXT("u"), JsonVec(P.u));
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetObjectField(TEXT("p"), Piece);
+	if (State->Send(TEXT("tplan"), Body)) OwnSound(TEXT("pencil"));
+	Tick_ = 0;
 }
 
 void AZ1TimberActor::Drop(bool bAll, const FVector* Throw)

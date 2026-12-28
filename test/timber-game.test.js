@@ -67,3 +67,19 @@ test('nobody is safe on a raised floor: they tear out the foot and it comes down
   const sim = world(dead(F.wx, F.wz, 40, 12)), p = spawn(sim, 'Ann'), d = deck(sim, p.id, F.wx, F.wz); stand(sim, p, F.wx, F.wz, d.y); p.connected = true; let bitUp = 0, down = 0; for (let i = 0; i < 20 * 120 && !down; i++) { if (i % 160 === 0) sim.noise(p.x, p.y + 1, p.z, 'pistol', { by: p.id }); sim.tick(.05); if (p.y > d.y - .1 && p.hp < 99) bitUp++; if (p.y < d.y - 2) down = sim.time; } console.log(`deck: down after ${down.toFixed(1)} s`); assert.equal(bitUp, 0); assert.ok(down > 6, `down at ${down}`);
   const quiet = world([]), q = spawn(quiet, 'Bob'), e = deck(quiet, q.id, F.wx, F.wz); stand(quiet, q, F.wx, F.wz, e.y); q.connected = true; run(quiet, 5); assert.equal(q.y, e.y);
 });
+
+test('a wall marked out on bare ground is filled log by log, by someone else, in order', () => {
+  const sim = makeSim(), a = spawn(sim, 'Ann'), b = spawn(sim, 'Ben'), g = G(sim, F.wx, F.wz); teleport(sim, a, F.wx, F.wz - 2.5); teleport(sim, b, F.wx + .5, F.wz - 2.5);
+  const P = k => L(F.wx - 1.6, g + R + k * D, F.wz, F.wx + 1.6, g + R + k * D, F.wz), mark = k => { a.carry = [{ k: 'log', q: 4 }]; const e = sim.timber.handle(a, { t: 'tplan', p: P(k) }); step(sim, .3); return e; };
+  assert.match(sim.timber.handle(a, { t: 'tplan', p: P(0) }), /Shoulder/); assert.match(mark(2), /holds/, 'nothing under it yet, not even a plan'); ok(mark(0)); ok(mark(1)); ok(mark(2)); assert.match(mark(1), /Another/); assert.equal(sim.timber.plans.size, 3); assert.equal(a.carry.length, 1, 'no wood moved'); assert.equal(sim.timber.T.pieces.size, 0); assert.equal(sim.timber.T.grid.size, 0, 'a plan leaves nothing behind in the rules');
+  assert.equal(sim.timber.T.surface(F.wx, F.wz, g + 3), -Infinity, 'nobody stands on a plan'); assert.equal(sim.timber.snapshot().plans.length, 3); a.carry = [];
+  const plans = [...sim.timber.plans.values()], o = [F.wx, G(sim, F.wx, F.wz - 2.5) + 1.62, F.wz - 2.5], aim = k => { const to = [F.wx, g + R + k * D - .05, F.wz], d = to.map((v, i) => v - o[i]), l = Math.hypot(...d); return sim.timber.T.propose({ held: { k: 'log', q: 4, n: 1 }, mode: 'lay', o, d: d.map(v => v / l), yaw: 0, plans: [...sim.timber.plans.values()] }); };
+  const high = aim(2); assert.equal(high.label, 'Fill the plan'); assert.match(high.why, /under it first/); assert.equal(high.plan, plans[2].id); assert.equal(sim.timber.T.pieces.size, 0, 'looking leaves the rules as they were');
+  for (let k = 0; k < 3; k++) { const r = aim(k); assert.equal(r.label, 'Fill the plan'); assert.equal(r.why, null, r.why); ok(lay(sim, b, r.piece)); assert.equal(sim.timber.plans.size, 2 - k, 'the mark is gone'); }
+  assert.equal(sim.timber.T.pieces.size, 3); assert.equal(sim.sent.filter(m => m.t === 'timber' && m.pgone).length, 3);
+});
+test('a plan can be rubbed out by its owner, not by a stranger, and survives a save', () => {
+  const sim = makeSim(), a = spawn(sim, 'Ann'), e = spawn(sim, 'Eve'), g = G(sim, F.wx, F.wz); teleport(sim, a, F.wx, F.wz - 2.5); teleport(sim, e, F.wx, F.wz - 2.5); a.carry = [{ k: 'log', q: 4 }]; ok(sim.timber.handle(a, { t: 'tplan', p: L(F.wx - 1.6, g + R, F.wz, F.wx + 1.6, g + R, F.wz) })); const [id] = sim.timber.plans.keys();
+  const saved = JSON.parse(JSON.stringify(sim.timber.serialize())); assert.equal(saved.plans.length, 1); assert.match(sim.timber.handle(e, { t: 'tunplan', id }), /not your plan/); ok(sim.timber.handle(a, { t: 'tunplan', id })); assert.equal(sim.timber.plans.size, 0); sim.timber.restore(saved); assert.equal(sim.timber.plans.size, 1);
+  assert.ok(parse(JSON.stringify({ t: 'tunplan', id: 'x' })).err); assert.ok(parse(JSON.stringify({ t: 'tplan', p: L(0, 0, 0, 1, 1, 1) })).msg);
+});

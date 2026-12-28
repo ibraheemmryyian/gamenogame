@@ -3,6 +3,7 @@
 // usage: node tools/unreal-export-audio.mjs
 import fs from 'node:fs';
 import { RECIPES, render, SR } from '../client/src/audio/synth.js';
+import { WILD, renderWild } from './lib/wild-sounds.mjs';
 
 const out = new URL('../unreal/Content/Data/audio/', import.meta.url);
 fs.mkdirSync(out, { recursive: true });
@@ -22,6 +23,14 @@ for (const name of Object.keys(RECIPES)) {
     // 'loop:horde_far' variant 0 -> loop_horde_far_0.wav
     const data = wav16(render(name, v));
     fs.writeFileSync(new URL(`${name.replace(/[^a-z0-9_]/gi, '_')}_${v}.wav`, out), data);
+    files++; size += data.length;
+  });
+}
+// animals, birds and the small noises of a place
+for (const name of Object.keys(WILD)) {
+  WILD[name].forEach((_, v) => {
+    const data = wav16(renderWild(name, v));
+    fs.writeFileSync(new URL(`${name}_${v}.wav`, out), data);
     files++; size += data.length;
   });
 }

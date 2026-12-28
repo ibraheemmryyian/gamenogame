@@ -38,7 +38,57 @@ Piece Trial(Wood k, int q, const Vec3& a, const Vec3& b, const PutOpt& o)
 }
 }
 
+const Piece* Timber::PlanAt(const std::vector<Piece>& plans, const z1::Held& held, const Vec3& o, const Vec3& d)
+{
+	const Vec3 end = Add(o, d, 6.2);
+	const auto wall = Hit(o, end);
+	const Piece* best = nullptr;
+	double bc = 1e9;
+	for (const Piece& p : plans)
+	{
+		if (p.k != held.k || p.q != held.q) continue;
+		const SegHit c = SegSeg(p.a, p.b, o, end);
+		const double score = c.d + c.t * 0.7;
+		if (c.d < 0.4 && score < bc && !(wall && wall->f < c.t - 0.06)) { best = &p; bc = score; }
+	}
+	return best;
+}
+
 std::optional<Plan> Timber::Propose(const Look& look)
+{
+	std::vector<Piece> near;
+	if (look.plans)
+		for (const Piece& p : *look.plans)
+			if (Hypot(p.a.x - look.o.x, p.a.z - look.o.z) < 11) near.push_back(p);
+	if (near.empty())
+	{
+		std::optional<Plan> built = ProposeBuilt(look);
+		if (built) built->mark = !built->why && built->piece.k != Wood::Door;
+		return built;
+	}
+	auto why = [this](Piece p) -> const char*
+	{
+		const char* e = Check(p);
+		return e && std::string(e) == "Nothing holds it up there" ? "Build what is under it first" : e;
+	};
+	if (const Piece* P = PlanAt(near, look.held, look.o, look.d))
+	{
+		Plan out;
+		out.piece.k = P->k; out.piece.q = P->q; out.piece.a = P->a; out.piece.b = P->b; out.piece.hasU = P->hasU; out.piece.u = P->u;
+		out.piece.sp = look.held.sp;
+		out.label = "Fill the plan";
+		out.why = look.feet && BlocksBody(out.piece, *look.feet) ? "You are standing there" : why(out.piece);
+		out.plan = P->id;
+		return out;
+	}
+	std::optional<Plan> r = WithPlans(near, [&] { return ProposeBuilt(look); });
+	if (!r) return r;
+	r->mark = !r->why && r->piece.k != Wood::Door; // it may be marked out on top of a plan before it can be built
+	if (!r->why) r->why = why(r->piece);
+	return r;
+}
+
+std::optional<Plan> Timber::ProposeBuilt(const Look& look)
 {
 	World& w = World_;
 	const Held& held = look.held;

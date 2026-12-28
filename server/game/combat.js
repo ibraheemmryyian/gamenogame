@@ -6,6 +6,7 @@ import { RNG, hash32 } from '../../shared/rng.js';
 import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
 import { clamp, hyp, angDiff } from './util.js';
+import { PREY0 } from './wildlife.js';
 
 export const REWIND = 0.12, EYE = 1.62, EYE_CROUCH = 1.1;
 const FISTS = { dmg: 9, reach: 1.4, rate: .6, stamina: 4, arc: .8 };
@@ -67,10 +68,12 @@ export class Combat {
       let dist = W.range * sim.world.raycast(o[0], o[1], o[2], o[0] + dx * W.range, o[1] + dy * W.range, o[2] + dz * W.range), what = dist < W.range * .999 ? 'wall' : 'none';
       const ob = this._walk(o[0], o[1], o[2], dx, dy, dz, dist); if (ob.dist < dist) { dist = ob.dist; what = 'wall'; }
       const z = sim.horde.hitscan(o[0], o[1], o[2], dx, dy, dz, dist, back), ac = this.firstActor(o[0], o[1], o[2], dx, dy, dz, z ? z.dist : dist, a.id, back);
-      const end = ac ? ac.dist : z ? z.dist : dist; if (ac) what = 'actor'; else if (z) what = 'zombie';
+      const beast = sim.wild.ray(o[0], o[1], o[2], dx, dy, dz, ac ? ac.dist : z ? z.dist : dist);
+      const end = beast ? beast.dist : ac ? ac.dist : z ? z.dist : dist; if (beast || ac) what = 'actor'; else if (z) what = 'zombie';
       const hx = o[0] + dx * end, hy = o[1] + dy * end, hz = o[2] + dz * end, dmg = W.dmg * scale * (1 - 0.5 * clamp((end / W.range - 0.5) * 2, 0, 1));
       for (const [t, n, q] of ob.glass) if (t <= end) sim.loot.breakGlass(n, q, a.id);
-      if (ac) { this.hurt(ac.a, dmg * (ac.head ? 2.2 : 1), { by: a.id, kind: 'bullet', dx, dz, head: ac.head }); this._blood(hx, hy, hz, dx, dz, ac.head); mark = { head: !!(mark?.head || ac.head), kill: !!(mark?.kill || !ac.a.alive) }; }
+      if (beast) { sim.wild.hurt(beast.a, dmg * (beast.head ? 3 : 1), a.id); this._blood(hx, hy, hz, dx, dz, beast.head); mark = { head: !!(mark?.head || beast.head), kill: !!(mark?.kill || !beast.a.alive) }; }
+      else if (ac) { this.hurt(ac.a, dmg * (ac.head ? 2.2 : 1), { by: a.id, kind: 'bullet', dx, dz, head: ac.head }); this._blood(hx, hy, hz, dx, dz, ac.head); mark = { head: !!(mark?.head || ac.head), kill: !!(mark?.kill || !ac.a.alive) }; }
       else if (z) { const r = sim.horde.damage(z.id, z.head ? dmg * 4 : dmg, { from: a.id, head: !!z.head, knock: W.pellets ? 0.4 : 0, dirX: dx, dirZ: dz }); this._blood(hx, hy, hz, dx, dz, z.head); if (r && r.killed) this.killedZombie(a, hx, hz); mark = { head: !!(mark?.head || z.head), kill: !!(mark?.kill || r?.killed) }; }
       else if (ob.car !== undefined) sim.loot.alarm(ob.car, a.id); else if (what === 'wall') { const s = ob.struct || this._structAt(hx, hy, hz, dx, dz); if (s) sim.structs.damage(s, dmg * 0.18, a.id); }
       if (id === 'bow' && what !== 'none' && rng.chance(.6)) sim.loot.drop('arrow', 1, null, hx - dx * .4, hy, hz - dz * .4);
@@ -107,9 +110,11 @@ export class Combat {
     const h = sim.horde, ey = eyeY(a) - .2, list = [], reach = W.reach + .35, cone = W.arc / 2 + .15, back = a.kind === 'player' ? REWIND : 0; // a player swung at what their screen showed, a moment ago
     h.queryRadius(a.x, a.z, reach + (back ? .8 : 0), i => { if (h.state[i] === ZS.DEAD || Math.abs(h.y[i] - a.y) > 1.6) return; const X = h.x[i] - (h.mx?.[i] || 0) * back, Z = h.z[i] - (h.mz?.[i] || 0) * back, d = hyp(X, Z, a.x, a.z), dir = Math.atan2(X - a.x, Z - a.z); if (d > reach || (d > .5 && Math.abs(angDiff(dir, yaw)) > cone)) return; if (sim.sees(a.x, ey, a.z, h.x[i], h.y[i] + 1.1, h.z[i])) list.push({ d, i, dir }); });
     for (const b of sim.actors.values()) { if (b === a || !b.alive || Math.abs(b.y - a.y) > 1.6 || (a.kind === 'npc' && !sim.people.hostile(a, b))) continue; const q = this._actorAt(b, back), d = hyp(q.x, q.z, a.x, a.z), dir = Math.atan2(q.x - a.x, q.z - a.z); if (d < reach && Math.abs(angDiff(dir, yaw)) < cone && sim.sees(a.x, ey, a.z, b.x, b.y + 1.1, b.z)) list.push({ d, b, dir }); }
+    if (a.kind === 'player') list.push(...sim.wild.reach(a, reach, yaw, cone));
     list.sort((p, q) => p.d - q.d); const max = W.arc >= 1 ? 3 : 1; let loud = 'melee';
     list.slice(0, max).forEach((e, k) => {
       const dx = Math.sin(e.dir), dz = Math.cos(e.dir), dmg = W.dmg * bonus * (k ? .6 : 1);
+      if (e.w) { sim.wild.hurt(e.w, dmg, a.id); if (k === 0) this._mark(a, { kill: !e.w.alive, melee: true }); return this._blood(e.w.x, e.w.y + e.w.S.h * .6, e.w.z, dx, dz, false); }
       if (e.b) { this.hurt(e.b, dmg * .8, { by: a.id, kind: 'melee', dx, dz }); if (k === 0) this._mark(a, { kill: !e.b.alive, melee: true }); return this._blood(e.b.x, e.b.y + 1.2, e.b.z, dx, dz, false); }
       const i = e.i, st = h.state[i], back = Math.abs(angDiff(h.yaw[i], e.dir)) < 1.2, stealth = W.stealthKill && k === 0 && (st === ZS.DORMANT || (st === ZS.WANDER && back)); if (stealth) { loud = 'sneak'; this.stats.stealth++; }
       // a player's blow finds the head when they aim at it; NPCs keep their luck
@@ -152,13 +157,14 @@ export class Combat {
     const sim = this.sim, w = sim.world; sim.out.near(x, z, 600, { t: 'boom', x, y, z, r }); sim.horde.explode(x, y + .3, z, r, dmg);
     for (const a of [...sim.actors.values()]) { const d = Math.hypot(a.x - x, a.y - y, a.z - z); if (a.alive && d < r && sim.sees(x, y + .5, z, a.x, a.y + 1, a.z)) this.hurt(a, dmg * (1 - d / r), { by, kind: 'blast', dx: (a.x - x) / (d || 1), dz: (a.z - z) / (d || 1) }); }
     for (const s of [...sim.structs.all.values()]) { const c = sim.structs.pos(s), d = Math.hypot(c.x - x, c.z - z); if (d < r && Math.abs(s.y - y) < 4) sim.structs.damage(s, dmg * 2 * (1 - d / r), by); }
-    sim.timber.blast(x, y, z, r, dmg * 2, by);
+    sim.timber.blast(x, y, z, r, dmg * 2, by); for (const b of [...sim.wild.beasts.values()]) { const d = hyp(b.x, b.z, x, z); if (d < r) sim.wild.hurt(b, dmg * (1 - d / r), by); }
     const n = w.nodeAt(x, z, y), seen = new Set([n]), q = [n]; for (let i = 0; i < q.length && i < 400; i++) for (let d = 0; d < 4; d++) { if (w.edge(q[i], d) === EDGE.WINDOW) sim.loot.breakGlass(q[i], d, by); const m = w.neighbor(q[i], d); if (m >= 0 && !seen.has(m) && w.edge(q[i], d) !== EDGE.WALL && hyp(w.worldX(m), w.worldZ(m), x, z) < r) { seen.add(m); q.push(m); } }
     sim.noise(x, y, z, 'explosion', { by });
   }
 
   // --- damage and death
   bite({ zombie, actorId, dmg }) {
+    if (actorId >= PREY0) return this.sim.wild.bitten(actorId, dmg, zombie); // a wounded animal
     if (this.sim.timber.bite({ zombie, actorId, dmg })) return; // it hit the log in between, or the post you stand on
     const a = this.sim.actors.get(actorId), h = this.sim.horde; if (!a || !a.alive || a.perch) return; const dx = a.x - h.x[zombie], dz = a.z - h.z[zombie], l = Math.hypot(dx, dz) || 1;
     this.hurt(a, dmg, { kind: 'bite', dx: dx / l, dz: dz / l }); if (a.alive && a.kind === 'player' && !a.infection && this.sim.rng.chance(.12)) { a.infection = 3; this.sim.out.to(a.id, { t: 'toast', text: 'The bite burns. You need antibiotics', tone: 'bad' }); }
@@ -166,7 +172,7 @@ export class Combat {
   hurt(a, dmg, { by = 0, kind = 'other', dx = 0, dz = 0 } = {}) {
     if (!a.alive || !(dmg > 0)) return; const src = by && by !== a.id ? this.sim.actors.get(by) : null; if (a.kind === 'npc') { if (src && src.kind === 'npc' && !this.sim.people.hostile(src, a) && ((src.faction === a.faction && a.faction !== 'survivors') || (src.boss && src.boss === a.boss))) return; dmg *= src ? .85 : kind === 'bite' ? (a.faction === 'dogs' ? .28 : .45) : 1; } if (a.kind === 'player' && src?.kind === 'player' && this.sim.events?.blocks(src, a)) return; // a radio ceasefire holds
     a.hp -= dmg; a.lastHurt = this.sim.time; if (!INNER.has(kind)) a.busy = null; a.lastBy = by; a.lastKind = kind;
-    if (a.kind === 'player') { this.sim.out.to(a.id, { t: 'hurt', dmg: Math.round(dmg), dx: +dx.toFixed(2), dz: +dz.toFixed(2), by }); const ch = { bullet: .5, bite: .28, melee: .3, blast: .4, spikes: .5 }[kind] || 0; if (this.sim.rng.chance(ch)) a.bleed = Math.min(3, a.bleed + 1); }
+    if (a.kind === 'player') { this.sim.out.to(a.id, { t: 'hurt', dmg: Math.round(dmg), dx: +dx.toFixed(2), dz: +dz.toFixed(2), by }); const ch = { bullet: .5, bite: .28, melee: .3, beast: .35, blast: .4, spikes: .5 }[kind] || 0; if (this.sim.rng.chance(ch)) a.bleed = Math.min(3, a.bleed + 1); }
     if (src) this.sim.society.assaulted(src, a, dmg, a.hp <= 0); if (a.kind === 'npc') this.sim.people.onHurt(a, src, kind); if (a.hp <= 0) this.kill(a, { by, kind });
   }
   kill(a, { by = 0, kind = 'other' } = {}) {

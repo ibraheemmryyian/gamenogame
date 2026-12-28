@@ -95,16 +95,26 @@ int main(int argc, char** argv)
 	std::ifstream file(dir + "/timber.trace");
 	std::optional<Plan> plan;
 	int looks = 0, scenes = 0;
+	std::vector<Piece> plans;
 	while (std::getline(file, Line))
 	{
 		LineNo++;
 		In in(Line);
 		const std::string op = in.word();
 		if (op == "scene") { scenes++; continue; }
-		if (op == "clear") { T.Clear(); continue; }
-		if (op == "look")
+		if (op == "clear") { T.Clear(); plans.clear(); continue; }
+		if (op == "mark") { const int id = in.i(); Piece p = ReadPiece(in); p.id = id; plans.push_back(p); continue; }
+		if (op == "unmark") { const int id = in.i(); std::erase_if(plans, [id](const Piece& p) { return p.id == id; }); continue; }
+		if (op == "marked")
+		{
+			const int id = in.i(), mark = in.i();
+			Expect(plan && plan->plan == id && plan->mark == (mark != 0), "marked", "plan " + std::to_string(plan ? plan->plan : -1) + " wanted " + std::to_string(id));
+			continue;
+		}
+		if (op == "look" || op == "planned")
 		{
 			Look l;
+			if (op == "planned") l.plans = &plans;
 			l.held.k = WoodFromName(in.word()); l.held.q = in.i(); l.held.n = in.i(); l.held.sp = in.i() != 0;
 			l.mode = in.word() == "stand" ? LayMode::Stand : LayMode::Lay;
 			l.o = in.v(); l.d = in.v(); l.yaw = in.num(); l.turn = in.num();
