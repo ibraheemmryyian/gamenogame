@@ -55,6 +55,7 @@ Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `c
 | `Source/Z1/Events` (new) | the "everything left" task | world events, server joining, gaps nobody else has |
 | `Source/Z1/City` (new), `Plugins/Z1Graphics/Content/Python/z1_city.py`, `tools/unreal-preview` | downtown task | the outsides of downtown's buildings, kerbs, street clutter. Rooms, floors and stairs stay in `World/Z1Buildings.cpp` |
 | `docs/unreal/ASSETS.md`, `unreal/Content/Z1/`, `ArtSource/`, `Tools/`, `Source/Z1/Art`, `CREDITS-assets.md` | assets task | art. The repository is public: only CC0, MIT (with its notice) or our own files may be committed |
+| `Source/Z1/Wildlife` (new), `Plugins/Z1Graphics/Content/Python/z1_wild.py`, `tools/lib/wild-sounds.mjs`, `tools/unreal-wild-preview` | living world task | animals, birds, camps and graves, blood, insects, the quiet sounds of a place. See its `OWNER.md` |
 | `Source/Z1/Zombies`, `UI`, `Audio` | zombies task | the horde (`Net.OnZombies`, `OnSwarm`), HUD, menus, map, chat, all sound |
 
 ## How the folders meet

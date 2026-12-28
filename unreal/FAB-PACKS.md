@@ -10,6 +10,7 @@ free scanned models for most things (see CREDITS-assets.md), so this is only whe
 | 3 | [Sandbag Pile](https://www.fab.com/listings/5bb343d3-f805-4a3b-bced-d3cb7e5692e2) | the sandbag positions, today made by code | free | its page |
 | 4 | [Megaplants: Baltic Pine](https://www.fab.com/listings/a2b04e81-5075-479f-a9d2-4940022f330a) | the pines, today made by my script | free | its page. It needs Nanite Foliage, which Epic calls experimental. It may be too heavy for the laptop's chip |
 | 5 | [Decayed Zombies Pack](https://www.fab.com/listings/e0840ca2-3698-4e02-a1eb-7703639c077b) | five more detailed zombies (8,000 to 16,000 polygons, 4K textures) | paid, price not shown to me | its page. Uses Epic's skeleton, so our zombie movements would have to be moved over by hand |
+| 6 | [Animal Variety Pack](https://www.fab.com/listings/2dd7964c-a601-4264-a53d-465dcae1644c) | **the animals**, today shapes made by code: a stag, a doe, a pig (as the boar), a fox and a wolf (as the dogs), all with movement. Its crow is not used yet | free when I looked on 28 Dec 2026 | its page. Leave it where Fab puts it (`Content/AnimalVarietyPack`): the game looks there by itself |
 
 No free source I found has zombies, people or cars of top quality. Our people and zombies are Microsoft's Rocketbox
 avatars: properly rigged and free, but plainer than a paid pack.

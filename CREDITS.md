@@ -51,7 +51,7 @@ Archivo Narrow, Nanum Pen Script and Stardos Stencil, packaged by Fontsource. Th
 ## Made for this project
 
 Cars, firearms other than the pistol and bolt-action rifle, bow, bottles, medicine, food pack, street lamp, mattresses, tree growth and foliage
-layout, blood, dirt and wounds are produced by the code in `tools/` (some of it on Poly Haven textures and parts). All sound is synthesised by `client/src/audio`.
+layout, blood, dirt and wounds are produced by the code in `tools/` (some of it on Poly Haven textures and parts). All sound is synthesised by `client/src/audio` and `tools/lib/wild-sounds.mjs`. The Unreal client's animals, birds, camps and graves are shapes made by `unreal/Source/Z1/Wildlife/Rules`.
 
 ## Licence note to check before a commercial release
 

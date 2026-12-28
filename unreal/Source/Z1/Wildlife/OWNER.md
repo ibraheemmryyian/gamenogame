@@ -1,0 +1,26 @@
+# Wildlife
+
+Animals, birds, what people left behind, blood, insects, and the quiet sounds of a place. **Not yet compiled in Unreal.**
+The plan and the rules of play: `docs/plans/2026-12-28-living-world.md`.
+
+| File | What |
+|---|---|
+| `Rules/Z1Wild` | where each animal and bird is between server messages, and how it holds itself |
+| `Rules/Z1WildAir` | which small sounds and insects belong to a place, an hour and the weather |
+| `Rules/Z1WildModels`, `Z1WildScenes`, `Z1WildShape` | the shapes, made in code |
+| `Z1WildModule` | messages, the E key, drawing |
+| `Z1WildMeshes` | shapes to static meshes, the material, finished animals |
+| `Plugins/Z1Graphics/Content/Python/z1_wild.py` | the material. After changing it raise `REVISION` there and the `_r1` in `Z1WildMeshes.cpp` |
+| `tools/lib/wild-sounds.mjs` | the sounds, written by `node tools/unreal-export-audio.mjs` |
+
+Console: `z1.WildDemo 1` shows one of each animal walking and running in front of you, with a flock (only you see
+them). `z1.Wild 0` hides everything here, to see what it costs. `z1.WildYaw` turns imported animals (default -90).
+
+`sh tools/unreal-wild-preview/run.sh out.ppm 1500 700 beasts` draws the shapes without Unreal (needs g++). Its light is not the game's.
+
+## Better animals
+
+The shapes here are ours and plain. If Fab's Animal Variety Pack is in the project (`/Game/AnimalVarietyPack`), or
+rigged animals are in `Content/Z1/Art/Animals`, they are used instead, found by the words in their names: stag, doe, pig
+or boar, fox, wolf or dog, rabbit, rat. Each needs an idle, a walk and a death animation. The rabbit and the rat stay
+ours with that pack, and so do the birds. Never commit the pack: the repository is public.
