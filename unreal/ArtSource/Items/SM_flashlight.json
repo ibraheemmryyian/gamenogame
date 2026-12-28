@@ -1,0 +1,12 @@
+{
+ "M0_small_plastic_torch": {
+  "colour": "T_small_plastic_torch_small_plastic_torch_c_512.jpg",
+  "normal": "T_small_plastic_torch_small_plastic_torch_n_512.jpg",
+  "orm": "T_small_plastic_torch_small_plastic_torch_orm_512.jpg"
+ },
+ "M1_small_plastic_torch_glass": {
+  "colour": "T_small_plastic_torch_small_plastic_torch_glass_c_512.png",
+  "masked": true,
+  "orm": "T_small_plastic_torch_small_plastic_torch_glass_orm_512.jpg"
+ }
+}
