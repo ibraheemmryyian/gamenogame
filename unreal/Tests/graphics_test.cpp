@@ -30,6 +30,10 @@ static void Sky()
 	Ok(sky::Compose(1.0, Clear).LightPitch < 0.0, "moon shines down");
 	Ok(sky::Compose(1.0, Clear).ShadowTint[2] > sky::Compose(1.0, Clear).ShadowTint[0], "night shadows lean blue");
 	Ok(sky::Compose(13.0, Clear).HighlightTint[0] > sky::Compose(13.0, Clear).HighlightTint[2], "day light leans warm");
+	const sky::Conditions Heavy = sky::Preset(sky::Weather::Overcast);
+	Ok(sky::Compose(13.0, Clear).CloudHeightKm < sky::Compose(13.0, Heavy).CloudHeightKm, "more cloud, deeper layer");
+	Ok(sky::Compose(13.0, Clear).CloudBottomKm > sky::Compose(13.0, Heavy).CloudBottomKm, "more cloud, lower layer");
+	Ok(sky::Compose(19.8, Clear).MieScale > sky::Compose(13.0, Clear).MieScale, "a glow around the low sun");
 	Ok(sky::Compose(1.0, Clear).SkyGlow < 0.6 && sky::Compose(13.0, Clear).SkyGlow > 0.99, "dim night sky");
 	Ok(sky::Compose(13.0, Clear).FogColor[2] > 0.1 && sky::Compose(1.0, Clear).FogColor[2] > 0.01, "haze in clear weather");
 	// no jumps: walk a whole day in small steps in every weather
