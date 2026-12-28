@@ -1,9 +1,9 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { makeSim, run, spawn, teleport, give, flat, count } from '../server/game/testkit.mjs'; import { EDGE, NF, HALF, N } from '../shared/constants.js'; import { BUILDABLES } from '../shared/buildables.js';
+import { makeSim, run, spawn, teleport, give, flat, count } from '../server/game/testkit.mjs'; import { EDGE, NF, HALF, GROWN, N } from '../shared/constants.js'; import { BUILDABLES } from '../shared/buildables.js';
 const sim = makeSim(), F = flat(sim, 100, 535, 8), P = spawn(sim, 'Ann'); let last;
 const at = (dx, dz) => teleport(sim, P, F.wx + dx, F.wz + dz), clearInv = p => p.inv.fill(null), msgs = t => sim.sent.filter(m => m.t === t);
 const st = (p, x, z, o = {}) => sim.players.state(p, { x, y: p.y, z, yaw: 0, pitch: 0, mv: 2, ...o });
-test('fresh spawn has the promised kit and stands on the west road', () => { const q = sim.players.join('Bob', null).p; for (const i of ['knife', 'bandage', 'water', 'flashlight']) assert.equal(count(q.inv, i), 1); assert.ok(Math.hypot(q.x - (60 - HALF), q.z - (735 - HALF)) < 20); assert.ok(sim.players.join('x', q.token).p === q); assert.ok(sim.players.join('x', 'stolen').p !== q); sim.players.leave(q); });
+test('fresh spawn has the promised kit and stands on the west road', () => { const q = sim.players.join('Bob', null).p; for (const i of ['knife', 'bandage', 'water', 'flashlight']) assert.equal(count(q.inv, i), 1); assert.ok(Math.hypot(q.x - (60 + GROWN - HALF), q.z - (735 + GROWN - HALF)) < 20); assert.ok(sim.players.join('x', q.token).p === q); assert.ok(sim.players.join('x', 'stolen').p !== q); sim.players.leave(q); });
 test('movement: honest running is accepted, teleporting is not', () => {
   at(0, 0); run(sim, 1); const x0 = P.x; sim.sent.length = 0; run(sim, 1, i => st(P, x0 + (i + 1) * .28, P.z)); assert.ok(Math.abs(P.x - x0 - 5.6) < .1, `moved ${P.x - x0}`); assert.equal(msgs('pos').length, 0);
   st(P, P.x + 60, P.z); assert.ok(P.x - x0 < 11); assert.ok(msgs('pos').length >= 1); assert.ok(P.speed > 4); assert.ok(sim.horde.heard.some(h => h.kind === 'run'));

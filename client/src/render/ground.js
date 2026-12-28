@@ -80,7 +80,7 @@ void lay(float id, float w, vec2 p, vec3 n0, float broken){
 }
 float lineAt(float x, float c, float w, float aa){ return 1.0 - smoothstep(w*0.5 - aa, w*0.5 + aa, abs(x - c)); }`,
       fragColor: /* glsl */`
-vec2 cp = vWP.xz + 768.0; vec4 c1 = texture2D(uC1, cp / 1536.0), c2 = texture2D(uC2, cp / 1536.0); if (length(c1.ba) < 0.9) c1.r = 40.0; // sign is only meaningful near a highway
+vec2 cp = vWP.xz + ${HALF}.0; vec4 c1 = texture2D(uC1, cp / ${N}.0), c2 = texture2D(uC2, cp / ${N}.0); if (length(c1.ba) < 0.9) c1.r = 40.0; // sign is only meaningful near a highway
 vec3 n1 = texture2D(uNoise, cp * 0.021).rgb, n2 = texture2D(uNoise, cp * 0.0043).rgb, n3 = texture2D(uNoise, cp * 0.17).rgb;
 vec3 gN = normalize(transpose(mat3(viewMatrix)) * normalize(vNormal)); float slope = 1.0 - gN.y; float dist = length(vWP - cameraPosition), aa = max(0.015, dist * 0.0012);
 float edge = (n3.r - 0.5) * 0.9 + (n1.r - 0.5) * 0.7;

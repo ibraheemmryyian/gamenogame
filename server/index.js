@@ -2,7 +2,7 @@
 //   Settings: hush.config.json (see docs/hosting.md), overridden by PORT  SAVE_DIR  SEED  HUSH_NAME  HUSH_PASSWORD ...   flags: --dev  --fresh
 import http from 'node:http'; import fs from 'node:fs'; import fsp from 'node:fs/promises'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url'; import { promisify } from 'node:util';
-import { TICK_HZ, WORLD_SEED } from '../shared/constants.js';
+import { N, TICK_HZ, WORLD_SEED } from '../shared/constants.js';
 import { Sim } from './game/sim.js'; import { Net } from './game/net.js'; import { Store } from './game/persist.js'; import { log, warn, errText } from './game/util.js';
 import { loadConfig, DEFAULTS } from './hosting/config.js'; import { serverInfo } from './hosting/info.js'; import { Announcer } from './hosting/announce.js';
 
@@ -27,7 +27,8 @@ function staticHandler(roots) {
 export async function startServer({ port = 3000, saveDir = path.join(ROOT, 'save'), seed, fresh = false, dev = false, Horde, host = {}, fetch } = {}) {
   const cfg = { ...DEFAULTS, maxPlayers: 0, ...host, port }; // no player cap unless the host set one
   if (!Horde) ({ Horde } = await import('./sim/horde.js')); const store = new Store(saveDir); if (fresh) { const to = store.archive(); if (to) log('save', `old world kept as ${to}`); }
-  const data = store.load(), t0 = performance.now(), net = new Net(), sim = new Sim({ seed: seed ?? (data ? data.seed : WORLD_SEED), Horde, out: net.out, data, clock: () => performance.now() / 1000 }); net.attach(sim); if (cfg.password || cfg.maxPlayers) net.gate = { password: cfg.password, maxPlayers: cfg.maxPlayers };
+  let data = store.load(); if (data && (data.size ?? 1536) !== N) { log('save', `the map is now ${N} m a side, so the old world is kept as ${store.archive()} and a new one starts`); data = null; }
+  const t0 = performance.now(), net = new Net(), sim = new Sim({ seed: seed ?? (data ? data.seed : WORLD_SEED), Horde, out: net.out, data, clock: () => performance.now() / 1000 }); net.attach(sim); if (cfg.password || cfg.maxPlayers) net.gate = { password: cfg.password, maxPlayers: cfg.maxPlayers };
   log('sim', `${data ? 'world restored' : 'new world'} seed ${sim.seed} in ${Math.round(performance.now() - t0)} ms: ${sim.horde.alive} dead walking, ${sim.people.npcs.size} people alive, day ${sim.day}`);
   const ring = new Float64Array(TICK_HZ * 60); let ticks = 0, late = 0, tickErrors = 0, streak = 0, stopped = false, timer = null, lastSave = null;
   const health = () => { const n = Math.min(ticks, ring.length), a = Float64Array.from(ring.subarray(0, n)).sort(), h = sim.horde.stats(); return { ok: !stopped, tick: { avg: n ? +(a.reduce((s, v) => s + v, 0) / n).toFixed(2) : 0, p99: n ? +a[Math.min(n - 1, Math.floor(n * .99))].toFixed(2) : 0, max: n ? +a[n - 1].toFixed(2) : 0, count: ticks, late, errors: tickErrors }, alive: h.alive, awake: h.awake, horde: h, players: sim.players.onlineCount(), npcs: sim.people.npcs.size, structs: sim.structs.all.size, day: sim.day, hour: +sim.hour.toFixed(2), net: net.stats, lastSave, uptime: Math.round(process.uptime()), rssMb: Math.round(process.memoryUsage().rss / 1048576) }; };

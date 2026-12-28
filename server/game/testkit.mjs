@@ -1,4 +1,5 @@
 // Shared by test/game*.test.js: a horde stub with the contract's surface, and a sim whose outgoing messages are recorded.
+import { N, HALF } from '../../shared/constants.js';
 import { Sim } from './sim.js'; import { setQuiet } from './util.js'; import * as Inv from './inv.js';
 setQuiet(true);
 export class StubHorde {
@@ -22,8 +23,8 @@ export function teleport(sim, p, x, z) { const n = sim.nav.free(sim.world.nodeAt
 export function give(p, ...items) { for (const [id, n, meta] of items) if (Inv.add(p.inv, id, n, meta, Infinity)) throw new Error(`cannot give ${id}`); return p; }
 /** an open flat square of size r around some place near x,z: returns the centre cell */
 export function flat(sim, x, z, r = 6) {
-  const w = sim.world, N = 1536, c = w.groundCell(x, z), cx = c % N, cz = c / N | 0;
-  for (let k = 0; k < 90; k++) for (let a = 0; a < 16; a++) { const X = cx + Math.round(Math.cos(a / 16 * 6.283) * k), Z = cz + Math.round(Math.sin(a / 16 * 6.283) * k); let ok = true, lo = 1e9, hi = -1e9; for (let j = -r; j <= r && ok; j++) for (let i = -r; i <= r; i++) { const n = (Z + j) * N + X + i; if ((w.flags[n] & (1 | 64)) || w.bOf[n] >= 0) { ok = false; break; } const h = w.heightAt(w.worldX(n), w.worldZ(n)); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (ok && hi - lo < 1.2) return { x: X, z: Z, wx: X + .5 - 768, wz: Z + .5 - 768, node: Z * N + X }; }
+  const w = sim.world, c = w.groundCell(x, z), cx = c % N, cz = c / N | 0;
+  for (let k = 0; k < 90; k++) for (let a = 0; a < 16; a++) { const X = cx + Math.round(Math.cos(a / 16 * 6.283) * k), Z = cz + Math.round(Math.sin(a / 16 * 6.283) * k); let ok = true, lo = 1e9, hi = -1e9; for (let j = -r; j <= r && ok; j++) for (let i = -r; i <= r; i++) { const n = (Z + j) * N + X + i; if ((w.flags[n] & (1 | 64)) || w.bOf[n] >= 0) { ok = false; break; } const h = w.heightAt(w.worldX(n), w.worldZ(n)); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (ok && hi - lo < 1.2) return { x: X, z: Z, wx: X + .5 - HALF, wz: Z + .5 - HALF, node: Z * N + X }; }
   throw new Error('no flat ground');
 }
 export const count = Inv.count;

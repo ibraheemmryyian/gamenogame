@@ -88,7 +88,7 @@ export class Sim {
   removeBlock(n) { this.world.flags[n] &= ~NF.BLOCKED; this.navChanged(n); }
 
   serialize() {
-    return { version: SAVE_VERSION, seed: this.seed, time: this.time, rng: this.rng.s, nextId: this.nextId, nextActor: this.nextActor,
+    return { version: SAVE_VERSION, size: N, seed: this.seed, time: this.time, rng: this.rng.s, nextId: this.nextId, nextActor: this.nextActor,
       felled: this.world.trees.filter(t => t.felled).map(t => t.id), edges: [...this.edgeDelta.values()], structs: this.structs.serialize(), timber: this.timber.serialize(), horde: this.horde.serialize(),
       society: this.society.serialize(), loot: this.loot.serialize(), players: this.players.serialize(), crews: this.players.serializeCrews(), people: this.people.serialize(), events: this.events.serialize(), story: this.story.serialize() };
   }
