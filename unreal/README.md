@@ -34,6 +34,8 @@ Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,
 
 The console variable `z1.City` is read when Play starts: `0` the old plain boxes, `1` (default) the finished block (buildings 4 to 7) among plain ones, `2` all of downtown. The log line `z1 city: ...` says how many pieces were made and whether the materials were found. They are made, like the other graphics materials, a few seconds after the editor opens; `import_art.py` then adds photo brick, concrete, plaster and metal under the same paint and dirt. After changing shader text in `z1_city.py`, raise `REVISION` there and in `City/Z1CityModule.cpp`.
 
+For pictures of the block, run the game with `-game -z1bench -z1shots`: it saves one picture per view, eight of them of buildings 4 to 7, to `unreal/Saved/Screenshots/z1-<view>.png`, writes the frame rates to `unreal/Saved/z1-benchmark-<date>.txt` and quits.
+
 `tools/unreal-preview/run.sh` draws the same meshes with the same shader text, without Unreal (needs clang). Its light, ground and cars are stand-ins.
 
 ## Who owns what
