@@ -29,12 +29,14 @@ struct Cue
 	EBus Bus = EBus::Sfx;
 	ETier Tier = ETier::Near;
 	float Weight = 1;                            // for stealing voices when all are busy
+	float LowPass = 0;                           // Hz, on top of the tier's: how dull the way here made it. 0 = none
 };
 
-struct Path { float Distance = 0, Gain = 0; ETier Tier = ETier::Near; bool Blocked = false; Vec3 From; };   // From: where it seems to come from
-// how a sound got here through buildings (Z1Acoustics.h). Indoors false = open air, nothing to say
-struct Travelled { bool Indoors = false, Reached = false; float Length = 0, Through = 1; Vec3 From; };
-struct Loop { std::string Name; Vec3 At; float Radius = 0, Level = 0, Gain = 0, Target = 0; double Until = 0, Next = 0; ETier Tier = ETier::Far; };
+struct Path { float Distance = 0, Gain = 0; ETier Tier = ETier::Near; bool Blocked = false; Vec3 From; float LowPass = 0; };   // From: where it seems to come from
+// how a sound got here through and round buildings (Z1Acoustics.h). Shaped false = open air, nothing to say
+struct Travelled { bool Shaped = false, Reached = false; float Length = 0, Through = 1, Clear = 1; Vec3 From; };
+struct EchoAt { Vec3 At; float Length = 0; };    // a reflection off a building front
+struct Loop { std::string Name; Vec3 At; float Radius = 0, Level = 0, Gain = 0, Target = 0; double Until = 0, Next = 0; ETier Tier = ETier::Far; float LowPass = 0; };
 struct Bed { float Level = 0, Target = 0, Tau = 1; EBus Bus = EBus::Ambience; bool Positional = false, Muffled = false; Vec3 At; };
 
 struct Zombie { int32_t Id; float X, Y, Z; int State; int Type; };   // shared/constants.js ZS, ZT
@@ -61,15 +63,16 @@ class Mixer
 public:
 	// world hooks, both optional. Raycast returns how far along a->b the ray gets (1 = clear).
 	std::function<float(const Vec3&, const Vec3&)> Raycast;
-	// (source, ears, radius, how far the player could hear it)
-	std::function<Travelled(const Vec3&, const Vec3&, float, float)> Route;
+	// (source, ears, radius, how far the player could hear it, what kind of noise)
+	std::function<Travelled(const Vec3&, const Vec3&, float, float, const std::string&)> Route;
+	std::function<std::vector<EchoAt>(const Vec3&, const Vec3&)> Echo;   // (source, ears)
 	std::function<std::string(const Vec3&)> RoomAt;    // "" outdoors, "room", "hall"
 	std::function<bool(const std::string&)> HasSound;  // unset = assume yes
 
 	explicit Mixer(uint32_t Seed = 0x5eed5eedU) : Random(Seed ? Seed : 1) {}
 
 	void Listener(const Vec3& Pos, const std::string& Room);
-	Path PathTo(const Vec3& Pos, float Radius) const;
+	Path PathTo(const Vec3& Pos, float Radius, const std::string& Name = std::string()) const;
 
 	void Sound(const ServerSound& M);
 	void Shot(const std::string& Noise);
@@ -102,6 +105,7 @@ private:
 	float Rand();                                        // [0, 1)
 	float Rand(float A, float B) { return A + Rand() * (B - A); }
 	void DuckTo(float Depth, float Release);
+	void Reflect(const std::string& Name, const Vec3& From, float Gain, float Delay);
 	void Ring(float Amount);
 	void StartLoop(const std::string& Key, const std::string& Name, const Vec3& At, float Radius, float Ttl, float Gain);
 	void SetBed(const std::string& Name, float Target, EBus Bus, float Tau, const Vec3* At = nullptr, bool Muffled = false);

@@ -81,7 +81,7 @@ export class People {
   witnesses(faction, who, x, y, z, victim) { const out = []; for (const a of this.npcs.values()) { if (!a.alive || a.faction !== faction || a.boss || a.id === who.id) continue; if (a === victim) { if (hyp(a.x, a.z, who.x, who.z) < 90) out.push(a); continue; } if (hyp(a.x, a.z, x, z) < 60 && this.sees(a, who)) out.push(a); } return out; }
   factionEyes(faction, x, z, r) { for (const a of this.npcs.values()) if (a.faction === faction && !a.missing && !this.asleep(a) && hyp(a.x, a.z, x, z) < r && this.sim.sees(a.x, a.y + 1.6, a.z, x, this.sim.world.heightAt(x, z) + 1.4, z)) return true; return false; }
   hear(x, y, z, r, kind, node, by) {
-    if (!(r > 0)) return; const w = this.sim.world, through = soundAt(w, x, y, z, node, r);
+    if (!(r > 0)) return; const w = this.sim.world, through = soundAt(w, x, y, z, node, r, r, kind);
     for (const a of this.npcs.values()) { if (a.id === by) continue; const d = hyp(a.x, a.z, x, z); if (d > r) continue; const got = through(a.x, a.y, a.z, a.node); if (!got || got.len >= r * got.T) continue; this.heard(a, x, z, kind, d, by); }
   }
   /** will a attack b on sight? */

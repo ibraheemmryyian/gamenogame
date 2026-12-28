@@ -37,7 +37,7 @@ export const senses = {
     this._emit(this.x[i], this.y[i], this.z[i], radius * (smash ? SMASH_REACH : kind === 'moan' ? 1 : CALL_REACH), this.node[i], kind, this.heat[i], true, s, s >= 0 ? this.slots[s].gen : 0, -1, this.hop[i] + 1);
   },
   _emit(x, y, z, r, node, kind, heat, relay, slot, gen, src, hop) {
-    const W = this.world, bs = W.bOf[node], S = this.sp, reach = r * KEENEST, far2 = reach * reach, hear = soundAt(W, x, y, z, node, r, reach); let q = -1, stirred = 0;
+    const W = this.world, bs = W.bOf[node], S = this.sp, reach = r * KEENEST, far2 = reach * reach, hear = soundAt(W, x, y, z, node, r, reach, kind); let q = -1, stirred = 0;
     const a0 = Math.max(0, Math.floor((x - reach + HALF) / CH)), a1 = Math.min(CHN - 1, Math.floor((x + reach + HALF) / CH)), b0 = Math.max(0, Math.floor((z - reach + HALF) / CH)), b1 = Math.min(CHN - 1, Math.floor((z + reach + HALF) / CH));
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) for (let i = S.cHead[b * CHN + a]; i >= 0; i = S.cNext[i]) {
       const dx = this.x[i] - x, dz = this.z[i] - z, dy = this.y[i] - y, d2 = dx * dx + dy * dy + dz * dz; if (d2 > far2) continue;

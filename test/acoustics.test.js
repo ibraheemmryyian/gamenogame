@@ -41,3 +41,12 @@ test('a door eased from a crouch makes no noise; opened standing it does', () =>
 test('jogging and sneaking are silent; wading and sprinting are not', () => {
   assert.equal(NOISE.walk, 0); assert.equal(NOISE.sneak, 0); assert.ok(NOISE.wade > 0 && NOISE.run > 0);
 });
+test('low notes come through a wall better than high ones, and arrive dull', () => {
+  const [a, b] = across(EDGE.WALL), at2 = k => soundAt(w, ...at(a), a, 17, 17, k)(...at(b), b), thud = at2('body_fall'), tT = thud.T, tc = thud.clear, glass = at2('glass'); assert.ok(tT > glass.T * 1.3, `${tT} ${glass.T}`); assert.ok(tc < 1 && glass.clear < 1);
+});
+test('a building in the street casts a sound shadow: longer way round, much weaker, the high notes most', () => {
+  const b = w.buildings.find(q => q.type === 'tower'), z = b.z - HALF + b.d / 2, west = w.groundCell(b.x - HALF - 5, z), east = w.groundCell(b.x - HALF + b.w + 5, z), y = w.heightAt(b.x - HALF - 5, z) + 1;
+  const got = soundAt(w, w.worldX(west), y, w.worldZ(west), west, 45, 45, 'scream')(w.worldX(east), y, w.worldZ(east), east);
+  assert.ok(got.len > b.w + 10 + 5, 'round the corner: ' + got.len); assert.ok(got.T < 0.3, 'weaker: ' + got.T); assert.ok(got.clear < 0.8, 'duller: ' + got.clear);
+  const south = w.groundCell(b.x - HALF - 5, z + 8), open = soundAt(w, w.worldX(west), y, w.worldZ(west), west, 45, 45, 'scream')(w.worldX(south), y, w.worldZ(south), south); assert.equal(open.T > 0.999, true);
+});

@@ -33,15 +33,27 @@ int main(int argc, char** argv)
 	int Cases = 0, Bad = 0, Unheard = 0, Muffled = 0;
 	std::ifstream F(Dir + "/sound.txt");
 	audio::SoundPoint S, L;
-	double R, Len, T;
-	while (F >> S.X >> S.Y >> S.Z >> S.Node >> L.X >> L.Y >> L.Z >> L.Node >> R >> Len >> T)
+	double R, Len, T, Clear;
+	std::string Kind;
+	int Shadowed = 0;
+	while (F >> S.X >> S.Y >> S.Z >> S.Node >> L.X >> L.Y >> L.Z >> L.Node >> R >> Kind >> Len >> T >> Clear)
 	{
-		const audio::Heard Got = audio::Trace(W, S, R, R * 1.27, L);
+		const audio::Heard Got = audio::Trace(W, S, R, R * 1.27, L, Kind);
+		if (Got.Reached && Got.Shaped && W.BOf[S.Node] < 0 && W.BOf[L.Node] < 0) ++Shadowed;
 		++Cases;
-		const bool Ok = Len < 0 ? !Got.Reached : Got.Reached && std::fabs(Got.Length - Len) < 0.01 && std::fabs(Got.Through - T) < 0.001;
+		const bool Ok = Len < 0 ? !Got.Reached : Got.Reached && std::fabs(Got.Length - Len) < 0.01 && std::fabs(Got.Through - T) < 0.001 && std::fabs(Got.Clear - Clear) < 0.001;
 		if (!Ok && ++Bad <= 10) std::printf("FAIL case %d: js %.4f %.4f, c++ %.4f %.4f\n", Cases, Len, T, Got.Reached ? Got.Length : -1.0, Got.Reached ? Got.Through : -1.0);
 		if (Len < 0) ++Unheard; else if (T < 0.9) ++Muffled;
 	}
-	std::printf("acoustics: %d cases (%d unheard, %d muffled), %d failed\n", Cases, Unheard, Muffled, Bad);
-	return Bad || Cases < 600 ? 1 : 0;
+	// an echo: two people in the street west of a tower hear the sound again off its wall
+	int Echoed = 0;
+	for (const Building& B : W.Buildings)
+	{
+		if (B.Type != "tower") continue;
+		const double X = B.Cx - MAP_HALF - 12.0, Z = B.Cz - MAP_HALF + B.D / 2.0, Y = B.BaseY + 1.2;
+		const audio::SoundPoint A{X, Y, Z - 2, W.NodeAt(X, Z - 2, Y - 1)}, C{X, Y, Z + 2, W.NodeAt(X, Z + 2, Y - 1)};
+		for (const audio::Echo& E : audio::Echoes(W, A, C)) { if (E.Length < 4 + 17 || E.Length > 200) ++Bad; ++Echoed; }
+	}
+	std::printf("acoustics: %d cases (%d unheard, %d muffled, %d round a building), %d echoes off towers, %d failed\n", Cases, Unheard, Muffled, Shadowed, Echoed, Bad);
+	return Bad || Cases < 1000 || Shadowed < 20 || Echoed < 3 ? 1 : 0;
 }

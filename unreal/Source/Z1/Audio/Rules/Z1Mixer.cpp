@@ -32,6 +32,19 @@ namespace detail
 	}
 }
 
+namespace detail
+{
+	// the noise a sound recipe stands for, so that it gets that noise's mix of low and high
+	std::string NoiseOf(const std::string& Name)
+	{
+		if (Name == "z_scream") return "scream";
+		if (Name.rfind("z_", 0) == 0) return "moan";
+		if (Name == "loop:heli") return "helicopter";
+		if (Name.rfind("loop:", 0) == 0) return Name.substr(5);
+		return Name;
+	}
+}
+
 float TierLowPassHz(ETier Tier)
 {
 	switch (Tier)
@@ -96,14 +109,14 @@ void Mixer::Listener(const Vec3& Pos, const std::string& InRoom)
 	Indoor = !InRoom.empty();
 }
 
-Path Mixer::PathTo(const Vec3& Pos, float Radius) const
+Path Mixer::PathTo(const Vec3& Pos, float Radius, const std::string& Name) const
 {
 	Path P;
 	P.Distance = detail::Dist(Pos, Ears);
 	P.From = Pos;
 	const float Reach = Radius * 1.35f + 6;
-	const Travelled Way = Route && P.Distance > 1.2f && P.Distance < Reach ? Route(Pos, Ears, Radius, Reach) : Travelled();
-	if (Way.Indoors)
+	const Travelled Way = Route && P.Distance > 1.2f && P.Distance < Reach ? Route(Pos, Ears, Radius, Reach, detail::NoiseOf(Name)) : Travelled();
+	if (Way.Shaped)
 	{
 		if (!Way.Reached) return P;            // Gain 0: the walls and floors swallowed it
 		P.Distance = Way.Length;               // round the corner and up the stairs, not as the crow flies
@@ -111,8 +124,9 @@ Path Mixer::PathTo(const Vec3& Pos, float Radius) const
 	}
 	P.Gain = std::pow(std::clamp(1.f - P.Distance / Reach, 0.f, 1.f), 1.6f) * std::pow(1.f / (1.f + P.Distance / 60.f), 0.35f);
 	P.Tier = P.Distance < 60 ? ETier::Near : (P.Distance < 180 ? ETier::Far : ETier::Distant);
-	if (Way.Indoors)
+	if (Way.Shaped)
 	{
+		if (Way.Clear < 0.98f) P.LowPass = 500.f + 15000.f * Way.Clear * Way.Clear;   // the high notes did not make it
 		P.Gain *= std::pow(Way.Through, 1.5f);
 		P.Blocked = Way.Through < 0.9f;
 		if (Way.Through < 0.45f) P.Tier = ETier::Blocked;
@@ -136,14 +150,14 @@ Path Mixer::PathTo(const Vec3& Pos, float Radius) const
 void Mixer::Play(const std::string& Name, const Vec3& At, float Radius, float Gain, EBus Bus, float Priority, float Delay, bool Travel, float Rate)
 {
 	if (HasSound && !HasSound(Name)) return;
-	const Path P = PathTo(At, Radius);
+	const Path P = PathTo(At, Radius, Name);
 	const float G = P.Gain * Gain;
 	if (G < 0.004f) return;
 	Cue C;
 	C.Name = Name; C.Positional = true; C.At = P.From; C.Gain = G;
 	C.Rate = Rate * Rand(0.95f, 1.05f);
 	C.Delay = Delay + (Travel && P.Distance > 12 ? P.Distance / detail::SpeedOfSound : 0.f);
-	C.Bus = Bus; C.Tier = P.Tier; C.Weight = G + Priority;
+	C.Bus = Bus; C.Tier = P.Tier; C.Weight = G + Priority; C.LowPass = P.LowPass;
 	Cues.push_back(C);
 }
 
@@ -159,11 +173,28 @@ void Mixer::Own(const std::string& Name, float Gain, EBus Bus, float Delay, floa
 
 void Mixer::DuckTo(float Depth, float Release) { Duck = Depth; DuckRelease = Release; DuckHold = Now + 0.12; }
 
+// the same crack again off the fronts around you: later, quieter, duller, from the wall that threw it back
+void Mixer::Reflect(const std::string& Name, const Vec3& From, float Gain, float Delay)
+{
+	if (!Echo || (HasSound && !HasSound(Name))) return;
+	for (const EchoAt& E : Echo(From, Ears))
+	{
+		const float G = Gain * 0.4f / (1.f + E.Length / 50.f);
+		if (G < 0.004f) continue;
+		Cue C;
+		C.Name = Name; C.Positional = true; C.At = E.At; C.Gain = G; C.Rate = Rand(0.95f, 1.05f);
+		C.Delay = Delay + E.Length / detail::SpeedOfSound;
+		C.Bus = EBus::Sfx; C.Tier = ETier::Far; C.LowPass = 2500; C.Weight = G;
+		Cues.push_back(C);
+	}
+}
+
 void Mixer::Shot(const std::string& Noise)
 {
 	const bool Quiet = Noise.find("suppressed") != std::string::npos || Noise == "bow";
 	const bool Big = Noise != "pistol" && !Quiet;
 	Own(Noise, Quiet ? 0.5f : (Big ? 1.15f : 1.f));
+	if (!Quiet) Reflect(Noise, Ears, Big ? 1.15f : 1.f, 0);
 	if (Quiet) { DuckTo(0.75f, 0.2f); return; }
 	const float Pan = Rand(-0.4f, 0.4f);
 	Own(Big ? "tail_big" : "tail_small", Indoor ? 0.22f : (Big ? 0.62f : 0.45f), EBus::Sfx, 0.05f, Pan);
@@ -212,6 +243,7 @@ void Mixer::Sound(const ServerSound& M)
 	{
 		const float Near = std::clamp(1.f - D / 220.f, 0.12f, 1.f);
 		Play(K, M.At, R, 1.2f * Near, EBus::Sfx, 1);
+		if (K.find("suppressed") == std::string::npos && K != "bow") Reflect(K, M.At, Near, 0);
 		if (K.find("suppressed") == std::string::npos && K != "bow")
 		{
 			Play(K == "pistol" ? "tail_small" : "tail_big", M.At, R * 1.3f, 0.55f + 0.5f * std::clamp(D / 150.f, 0.f, 1.f), EBus::Sfx, 1, 0.04f);
@@ -222,6 +254,7 @@ void Mixer::Sound(const ServerSound& M)
 	if (K == "explosion")
 	{
 		Play("explosion", M.At, R, 1.5f, EBus::Sfx, 2);
+		Reflect("explosion", M.At, std::clamp(1.f - D / 420.f, 0.2f, 1.f), 0);
 		if (D < 90) DuckTo(0.15f, 1.6f);
 		if (D < 14) Ring(1.f - D / 14.f);
 		return;
@@ -296,9 +329,10 @@ void Mixer::Update(double Dt, const Environment& Env)
 		else if (Now > L.Next)
 		{
 			L.Next = Now + 0.25;
-			const Path P = PathTo(L.At, L.Radius);
+			const Path P = PathTo(L.At, L.Radius, L.Name);
 			L.Target = P.Gain * L.Gain;
 			L.Tier = P.Tier == ETier::Near ? ETier::Far : P.Tier;
+			L.LowPass = P.LowPass;
 		}
 		L.Level += (L.Target - L.Level) * (1.f - std::exp(-D / 0.12f));
 		++It;

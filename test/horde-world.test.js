@@ -30,12 +30,12 @@ test('a pistol at the lumber camp stirs a handful; in the hospital lobby, hundre
 test('excitement percolates in dense rooms and dies out in the open', () => {
   // the same small sound, everything else emergent
   const w = new World(1337), a = new Horde(w, { seed: 3 }), H = hosp(w), A = everAwake(), n = free(w, H, 2, 26, 13), hear = (h, m) => { let c = 0; h.queryRadius(w.worldX(m), w.worldZ(m), 18, i => { if (Math.abs(h.y[i] - w.nodeY(m, w.worldX(m), w.worldZ(m))) < 2) c++; }); return c; };
-  // loud enough to make them call out: a few more wake than the noise itself could reach through the walls and floors, and it stops there
-  const px = w.worldX(n), pz = w.worldZ(n), py = w.nodeY(n, px, pz) + 1, through = soundAt(w, px, py, pz, n, 40); let direct = 0; for (let i = 0; i < a.count; i++) { const g = through(a.x[i], a.y[i], a.z[i], a.node[i]); if (g && g.len < 40 * 1.27 * g.T) direct++; } // 1.27: the keenest ear
+  // loud enough to make them call out: some wake who could never have heard it through the walls and floors, and it stops there
+  const px = w.worldX(n), pz = w.worldZ(n), py = w.nodeY(n, px, pz) + 1, through = soundAt(w, px, py, pz, n, 40); const could = new Set(); for (let i = 0; i < a.count; i++) { const g = through(a.x[i], a.y[i], a.z[i], a.node[i]); if (g && g.len < 40 * [1, 1.15, 0.85][a.type[i]] * (0.9 + 0.2 * a.rand[i]) * g.T) could.add(i); } // each by its own ear, as senses.js has it
   a.noise(px, py, pz, 40, { kind: 'melee', node: n }); run(a, 45, () => A.look(a));
-  assert.ok(A.s.size > direct && A.s.size < direct * 2, `dense: ${direct} could hear it, ${A.s.size} woke`);
+  const passedOn = [...A.s].filter(i => !could.has(i)).length; console.log(`dense: ${could.size} could hear it, ${A.s.size} woke, ${passedOn} by hearsay`); assert.ok(passedOn >= 5 && A.s.size < could.size * 2, `dense: ${could.size} could hear it, ${A.s.size} woke, ${passedOn} by hearsay`);
   const b = new Horde(w, { seed: 3 }); let tot = 0, near = 0; for (let i = 0, k = 0; i < b.count && k < 12; i += 1) { const m = b.node[i]; if (m >= N * N || w.bOf[m] >= 0 || Math.hypot(b.x[i], b.z[i]) < 350 || (w.flags[m] & NF.ROAD) || Math.hypot(b.x[i] + HALF - 1240, b.z[i] + HALF - 1130) < 110) continue; k++; i += 7; const h = new Horde(w, { seed: 3, place: Array.from({ length: b.count }, (_, q) => ({ x: b.x[q], z: b.z[q], y: b.y[q], type: b.type[q] })).filter(p => Math.hypot(p.x - b.x[i - 7], p.z - b.z[i - 7]) < 160) }), B = everAwake(); near += hear(h, m); h.noise(b.x[i - 7], b.y[i - 7], b.z[i - 7], 18, { kind: 'melee', node: m }); run(h, 20, () => B.look(h)); tot += B.s.size; }
-  console.log(`dense ${direct} -> ${A.s.size}; woods ${near} -> ${tot}`); assert.ok(tot <= near * 1.6 + 6, `woods: ${near} in earshot, ${tot} woke`);
+  console.log(`woods ${near} -> ${tot}`); assert.ok(tot <= near * 1.6 + 6, `woods: ${near} in earshot, ${tot} woke`);
 });
 test('conservation, and the dead stay dead through a save', () => {
   const w = new World(1337); let deaths = 0; const h = new Horde(w, { seed: 1, on: k => { if (k === 'death') deaths++; } }), H = hosp(w), n = free(w, H, 0, 26, 20); shoot(h, w, n);

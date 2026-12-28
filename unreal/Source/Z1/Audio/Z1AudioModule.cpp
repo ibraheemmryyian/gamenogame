@@ -64,15 +64,16 @@ void AZ1AudioModule::InitModule(UZ1GameSubsystem& Game)
 	};
 
 	// round corners, through doorways and up stairs, the same way the server decides what the dead hear
-	Mixer.Route = [Session](const z1::audio::Vec3& From, const z1::audio::Vec3& Ears, float Radius, float Reach) -> z1::audio::Travelled
+	Mixer.Route = [Session](const z1::audio::Vec3& From, const z1::audio::Vec3& Ears, float Radius, float Reach, const std::string& Kind) -> z1::audio::Travelled
 	{
 		z1::audio::Travelled Out;
 		if (!Session.IsValid() || !Session->IsWorldLoaded()) return Out;
 		const z1::World& Map = Session->Rules();
 		const z1::audio::SoundPoint Source{From.X, From.Y, From.Z, Map.NodeAt(From.X, From.Z, From.Y - 1.0)};
 		const z1::audio::SoundPoint Listener{Ears.X, Ears.Y, Ears.Z, Map.NodeAt(Ears.X, Ears.Z, Ears.Y - 1.5)};
-		const z1::audio::Heard Got = z1::audio::Trace(Map, Source, Radius, Reach, Listener);
-		Out.Indoors = Got.Indoors;
+		const z1::audio::Heard Got = z1::audio::Trace(Map, Source, Radius, Reach, Listener, Kind);
+		Out.Shaped = Got.Shaped;
+		Out.Clear = static_cast<float>(Got.Clear);
 		Out.Reached = Got.Reached;
 		Out.Length = static_cast<float>(Got.Length);
 		Out.Through = static_cast<float>(Got.Through);
@@ -81,6 +82,19 @@ void AZ1AudioModule::InitModule(UZ1GameSubsystem& Game)
 	};
 
 	People.ShortAt = 0.8f;
+	// gunshots and blasts come back off the building fronts
+	Mixer.Echo = [Session](const z1::audio::Vec3& From, const z1::audio::Vec3& Ears) -> std::vector<z1::audio::EchoAt>
+	{
+		std::vector<z1::audio::EchoAt> Out;
+		if (!Session.IsValid() || !Session->IsWorldLoaded()) return Out;
+		const z1::World& Map = Session->Rules();
+		const z1::audio::SoundPoint Source{From.X, From.Y, From.Z, Map.NodeAt(From.X, From.Z, From.Y - 1.0)};
+		const z1::audio::SoundPoint Listener{Ears.X, Ears.Y, Ears.Z, Map.NodeAt(Ears.X, Ears.Z, Ears.Y - 1.5)};
+		for (const z1::audio::Echo& E : z1::audio::Echoes(Map, Source, Listener))
+			Out.push_back({{static_cast<float>(E.X), static_cast<float>(E.Y), static_cast<float>(E.Z)}, static_cast<float>(E.Length)});
+		return Out;
+	};
+
 	Game.Net()->OnZombies.AddUObject(this, &AZ1AudioModule::HandleZombies);
 	Game.Net()->OnActors.AddUObject(this, &AZ1AudioModule::HandleActors);
 	Game.Net()->OnSwarm.AddUObject(this, &AZ1AudioModule::HandleSwarm);
@@ -493,6 +507,7 @@ void AZ1AudioModule::Start(const z1::audio::Cue& Cue)
 	C->SetVolumeMultiplier(FMath::Max(Volume, 0.0001f));
 	C->SetPitchMultiplier(Cue.Rate);
 	float LowPass = z1::audio::TierLowPassHz(Cue.Tier);
+	if (Cue.LowPass > 0) LowPass = LowPass > 0 ? FMath::Min(LowPass, Cue.LowPass) : Cue.LowPass;
 	if (Mixer.WorldLowPassHz() < 19000.f && Cue.Bus != z1::audio::EBus::Ui)
 		LowPass = LowPass > 0 ? FMath::Min(LowPass, Mixer.WorldLowPassHz()) : Mixer.WorldLowPassHz();
 	if (LowPass > 0)
@@ -588,7 +603,8 @@ void AZ1AudioModule::Tick(float DeltaSeconds)
 	{
 		const z1::audio::Loop& L = Pair.second;
 		const std::string Key = "loop/" + Pair.first;
-		const float Tier = z1::audio::TierLowPassHz(L.Tier);
+		float Tier = z1::audio::TierLowPassHz(L.Tier);
+		if (L.LowPass > 0) Tier = Tier > 0 ? FMath::Min(Tier, L.LowPass) : L.LowPass;
 		UpdateLoop(Key, L.Name, L.Level * BusGain(z1::audio::EBus::Sfx), true, Z1Coords::ToUE(L.At.X, L.At.Y, L.At.Z),
 			Deaf > 0 && (Tier == 0 || Deaf < Tier) ? Deaf : Tier);
 		Wanted.Add(UTF8_TO_TCHAR(Key.c_str()));
