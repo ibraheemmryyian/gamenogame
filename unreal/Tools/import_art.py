@@ -12,8 +12,9 @@ Running it again is safe: only what is missing, or has changed in git since the 
 
  1. Zombies, survivors and trees from unreal/ArtSource go to Content/Z1/Art, with materials of our own.
  2. Surface photo textures are downloaded from ambientCG.com (CC0) into Content/Z1/Art/_Textures as
-    T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}, the ground and wall slots get plain materials,
-    and graphics' photo material (init_unreal.build) is made from them.
+    T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}, and the ground and wall slots get materials,
+    shaded by Plugins/Z1Graphics/Content/Python/z1_surface.py (plain_surface below if that is missing). Graphics'
+    other materials (init_unreal.build) are made in the same run.
  3. Loose .fbx or .glb files in unreal/ArtDrop/<Category>/<SlotName>.glb are imported under that slot.
 """
 import glob
@@ -27,6 +28,7 @@ import subprocess
 import traceback
 import urllib.request
 import zipfile
+import zlib
 
 import unreal
 
@@ -222,6 +224,23 @@ def texture(path, folder, name, kind, source):
     return assets.load_asset(target)
 
 
+def plain_occlusion():
+    """a white picture stands in as occlusion for the sets that have none, so shaders can always sample one"""
+    target = ART + "/_Textures/T_white_AO"
+    if assets.does_asset_exist(target):
+        return assets.load_asset(target)
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    path = os.path.join(DOWNLOADS, "white.png")
+    os.makedirs(DOWNLOADS, exist_ok=True)
+    rows = (b"\x00" + b"\xff" * 8 * 3) * 8
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return texture(path, ART + "/_Textures", "T_white_AO", "data", "white")
+
+
 def download(asset):
     """the unpacked folder of one ambientCG material, downloaded once"""
     folder = os.path.join(DOWNLOADS, asset)
@@ -246,14 +265,14 @@ def download(asset):
 
 
 def surface_textures(wanted):
-    """{'color', 'normal', 'roughness', 'ao' or None} for one surface set, importing what is missing"""
+    """{'color', 'normal', 'roughness', 'ao'} for one surface set, importing what is missing"""
     folder = ART + "/_Textures"
     paths = {key: "%s/T_%s_2K_JPG_%s" % (folder, wanted, map_name)
              for key, map_name in (("color", "Color"), ("normal", "NormalDX"), ("roughness", "Roughness"),
                                    ("ao", "AmbientOcclusion"))}
     if all(assets.does_asset_exist(paths[key]) for key in ("color", "normal", "roughness")):
         note("ALREADY", "surface " + wanted)
-        return {key: assets.load_asset(p) if assets.does_asset_exist(p) else None for key, p in paths.items()}
+        return {key: assets.load_asset(p) if assets.does_asset_exist(p) else plain_occlusion() for key, p in paths.items()}
     errors = []
     for asset in (wanted,) + FALLBACKS.get(wanted, ()):
         try:
@@ -270,7 +289,11 @@ def surface_textures(wanted):
             out = {"color": one("Color", "colour"), "normal": one("NormalDX", "normal"),
                    "roughness": one("Roughness", "data"), "ao": one("AmbientOcclusion", "data")}
             stand_in = "" if asset == wanted else " (%s stands in)" % asset
-            note("IMPORTED", "surface " + wanted, stand_in.strip() + ("" if out["ao"] else " no occlusion map in this set"))
+            text = stand_in.strip()
+            if not out["ao"]:
+                out["ao"] = plain_occlusion()
+                text = (text + " no occlusion map in this set").strip()
+            note("IMPORTED", "surface " + wanted, text)
             return out
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
@@ -286,14 +309,18 @@ def plain_surface(g, material, textures, tile_cm):
     masks = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
     g.out(g.sample(textures["color"], unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, uv), "MP_BASE_COLOR", "RGB")
     g.out(g.sample(textures["roughness"], masks, uv), "MP_ROUGHNESS", "R")
-    if textures["ao"]:
-        g.out(g.sample(textures["ao"], masks, uv), "MP_AMBIENT_OCCLUSION", "R")
+    g.out(g.sample(textures["ao"], masks, uv), "MP_AMBIENT_OCCLUSION", "R")
     material.set_editor_property("tangent_space_normal", False)
     bumps = g.sample(textures["normal"], unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, uv)
     g.out(g.code(PLANAR_NORMAL, 3, [("N", face, ""), ("M", bumps, "RGB")]), "MP_NORMAL")
 
 
 def surfaces():
+    try:
+        import z1_surface  # the graphics folder's shader, when it has one
+        shade, version = z1_surface.build, MATERIAL_VERSION + "-" + str(z1_surface.VERSION)
+    except ImportError:
+        shade, version = plain_surface, MATERIAL_VERSION
     textures = {}
     for category, table in (("Ground", GROUND), ("Buildings", BUILDINGS)):
         for slot, (asset, tile) in table.items():
@@ -304,23 +331,24 @@ def surfaces():
                     note("FAILED", slot, "no %s textures" % asset)
                     continue
                 make_material("%s/%s" % (ART, category), slot,
-                              lambda g, m, t=textures[asset], size=tile: plain_surface(g, m, t, size),
-                              ("MATUSAGE_INSTANCED_STATIC_MESHES",))
+                              lambda g, m, t=textures[asset], size=tile: shade(g, m, t, size),
+                              ("MATUSAGE_INSTANCED_STATIC_MESHES",), version)
             except Exception as error:
                 unreal.log_warning(traceback.format_exc())
                 note("FAILED", slot, str(error))
 
 
 def graphics_materials():
-    """graphics' own materials, the photo one among them, made now so that no second editor start is needed"""
+    """graphics' own materials (sky, water, trees), made now so that no second editor start is needed"""
     if "-game" in unreal.SystemLibrary.get_command_line().lower().split():
         return  # making materials under -game has crashed the editor
     import init_unreal
     init_unreal.build()
-    if init_unreal.on_disk("M_Z1_Photo"):
-        note("ALREADY", "M_Z1_Photo", "graphics' photo material is there")
+    missing = [name for name, *_ in init_unreal.MATERIALS if not init_unreal.on_disk(name)]
+    if missing:
+        note("WARNING", "graphics materials", "not made: %s (see 'z1 graphics' in the log)" % ", ".join(missing))
     else:
-        note("WARNING", "M_Z1_Photo", "not made: see 'z1 graphics' in the log; the plain materials are used")
+        note("ALREADY", "graphics materials", "all %d are there" % len(init_unreal.MATERIALS))
 
 
 # ------------------------------------------------------------------------------------------------ characters
