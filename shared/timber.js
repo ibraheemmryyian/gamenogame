@@ -230,9 +230,33 @@ export class Timber {
     for (const S of this.around(P)) if (this.overlap(P, S)) return 'Another piece is there'; return this.wouldStand(P) ? null : 'Nothing holds it up there';
   }
 
+  // --- planned wood: marked out but not built. It holds nothing and stops nobody
+  /** run fn as though the plans stood, so that a plan can rest on a plan */
+  withPlans(plans, fn) {
+    const added = [];
+    for (const p of plans) if (!this.pieces.has(p.id)) { const q = { ...p }; this.add(q, { raster: false }); added.push(q); }
+    try { return fn(); } finally { while (added.length) this.remove(added.pop(), { raster: false }); }
+  }
+  /** does this real piece stand where P was marked out? */
+  taken(q, P) { const C = shape({ ...P }); return this.overlap(C, q); }
+  /** the plan under the eye that the held wood would fill, or null */
+  planAt(plans, held, o, d) {
+    const end = add(o, d, 6.2), wall = this.hit(...o, ...end); let best = null, bc = 1e9;
+    for (const p of plans) { if (p.k !== held.k || p.q !== held.q) continue; const c = segSeg(p.a, p.b, o, end), score = c.d + c.t * .7; if (c.d < .4 && score < bc && !(wall && wall.f < c.t - .06)) { best = p; bc = score; } }
+    return best;
+  }
+
   // --- what would the held piece do here
   /** held {k,q,n}, mode 'lay'|'stand', o eye, d unit view direction, yaw, turn (radians added by the player) -> {piece,label,why,ends} */
-  propose({ held, mode, o, d, yaw, turn = 0, feet = null }) {
+  propose(look) {
+    const near = (look.plans || []).filter(p => H(p.a[0] - look.o[0], p.a[2] - look.o[2]) < 11); if (!near.length) { const r = this._propose(look); if (r) r.mark = !r.why && r.piece.k !== 'door'; return r; }
+    const why = P => { const e = this.check({ ...P }); return e === 'Nothing holds it up there' ? 'Build what is under it first' : e; }, P = this.planAt(near, look.held, look.o, look.d);
+    if (P) { const piece = { k: P.k, q: P.q, a: P.a, b: P.b, ...(P.u ? { u: P.u } : {}), ...(look.held.sp ? { sp: 1 } : {}) }; return { piece, label: 'Fill the plan', why: look.feet && this.blocksBody({ ...piece }, look.feet) ? 'You are standing there' : why(piece), cost: 0, plan: P.id, mark: false }; }
+    const r = this.withPlans(near, () => this._propose(look)); if (!r) return r;
+    r.mark = !r.why && r.piece.k !== 'door'; if (!r.why) r.why = why(r.piece); // it may be marked out on top of a plan before it can be built
+    return r;
+  }
+  _propose({ held, mode, o, d, yaw, turn = 0, feet = null }) {
     const w = this.world, far = 7, hit = this.hit(...o, ...add(o, d, far)); let f = w._raycast(...o, ...add(o, d, far)); if (f < .999) f = this._soil(o, d, far, f); if (hit) f = Math.min(f, hit.f); let A = add(o, d, far * f), open = f >= .999; const px = o[0], pz = o[2], rp = held.k === 'log' ? R : PT / 2; { const dx = A[0] - px, dz = A[2] - pz, l = H(dx, dz); if (l > 4.4 || open) { const k = Math.min(l, 4.4) / (l || 1); A = [px + dx * k, 0, pz + dz * k]; A[1] = floorBelow(w, A[0], o[1] - 1, A[2]).y; } }
     const onPeg = hit && hit.f <= f + 1e-6 && hit.p.peg; let face = !open && (!(hit && hit.f <= f + 1e-6) || onPeg) ? faceAt(w, A, o) : null; if (!face || !isOpening(face.k)) { const t = openingThrough(w, o, d, Math.min(4.6, far * f)); if (t && !(hit && hit.f * far < H(...sub(t.p, o)))) { face = t.F; A = t.p; } } let fw = [Math.sin(yaw + turn), Math.cos(yaw + turn)], want = [-fw[1], fw[0]];
     if (face) { const off = T2 + rp + .015; if (face.d === 1 || face.d === 3) A[0] = face.line + face.nx * off; else A[2] = face.line + face.nz * off; if (!turn) want = [face.ux, face.uz]; } // a wall of the map: work along its face

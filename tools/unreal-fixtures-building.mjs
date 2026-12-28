@@ -146,6 +146,28 @@ function stairs(cx, cz, yaw) {
   probe(); collapse(); T.clear(); emit('clear');
 }
 { let made = 0; for (let k = 0; k < 400 && made < 12; k++) { const x = rng.range(-700, 700), z = rng.range(-700, 700), n = w.groundCell(x, z); let flat = w.bOf[n] < 0; for (let j = -5; j <= 5 && flat; j++) for (let i = -5; i <= 5; i++) { const m = w.groundCell(x + i, z + j); if (w.flags[m] & 3 || w.bOf[m] >= 0 || Math.abs(w.heightAt(x + i, z + j) - w.heightAt(x, z)) > .4) { flat = false; break; } } if (flat) { made++; stairs(x, z, rng.range(0, 6.28)); } } }
+// plans: wood marked out on open ground, snapped onto itself, then filled in by whoever has it
+function planned(cx, cz) {
+  emit('scene', 'plans');
+  const plans = [], y = T.ground(cx, cz);
+  const wood = () => { const k = rng.chance(.75) ? 'log' : 'plank'; return { k, q: rng.weighted([[2, 2], [4, 6]]), n: rng.int(1, 8), sp: 0 }; };
+  let held = wood();
+  for (let i = 0; i < 90; i++) {
+    if (rng.chance(.2)) held = wood();
+    let to = [cx + jit(2), y + rng.range(-.2, 1.8), cz + jit(2)];
+    if (plans.length && rng.chance(.6)) { const p = rng.pick(plans), s = rng.next(); to = [p.a[0] + (p.b[0] - p.a[0]) * s + jit(.2), p.a[1] + (p.b[1] - p.a[1]) * s + rng.range(-.1, .5), p.a[2] + (p.b[2] - p.a[2]) * s + jit(.2)]; }
+    const eye = [cx + jit(1), y + 1.62 + (rng.chance(.2) ? rng.range(0, 1.5) : 0), cz - 3.4 + jit(.8)], d0 = to.map((v, j) => v - eye[j]), l = Math.hypot(...d0), d = d0.map(v => v / l), yaw = Math.atan2(d[0], d[2]), mode = held.k === 'log' && rng.chance(.3) ? 'stand' : 'lay', turn = rng.chance(.2) ? rng.int(-5, 5) * Math.PI / 12 : 0;
+    const r = T.propose({ held, mode, o: eye, d, yaw, turn, feet: null, plans });
+    emit('planned', held.k, held.q, held.n, held.sp, mode, nums(eye), nums(d), yaw, turn, 0, '0 0 0');
+    if (!r) { emit('nothing'); continue; }
+    emit('gives', esc(r.label), esc(r.why), r.cost ?? 0, piece(r.piece)); emit('marked', r.plan || 0, r.mark ? 1 : 0);
+    const P = { k: r.piece.k, q: r.piece.q, a: [...r.piece.a], b: [...r.piece.b], id: nextId++, hp: 300 }; if (r.piece.u) P.u = [...r.piece.u];
+    if (r.plan && !r.why && rng.chance(.6)) { plans.splice(plans.findIndex(p => p.id === r.plan), 1); emit('unmark', r.plan); const changed = T.add(P); emit('add', P.id, P.hp, piece(P), changed.length, ...changed); state(P); }
+    else if (r.mark && rng.chance(.7)) { plans.push(P); emit('mark', P.id, piece(P)); }
+  }
+  probe(); T.clear(); emit('clear');
+}
+{ let made = 0; for (let k = 0; k < 400 && made < 10; k++) { const x = rng.range(-700, 700), z = rng.range(-700, 700), n = w.groundCell(x, z); if (w.bOf[n] < 0 && !(w.flags[n] & 3) && !(made && rng.chance(.3))) { made++; planned(x, z); } } }
 writeFileSync(`${out}/timber.trace`, lines.join('\n') + '\n');
 const count = t => lines.filter(l => l.startsWith(t)).length;
 if (process.env.TRACE_STATS) console.log(`${count('look ')} looks, ${count('add ')} pieces placed, ${count('gives ')} answers, ${count('edge ')} edge checks, ${lines.length} lines`);
