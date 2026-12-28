@@ -3,6 +3,8 @@
 #pragma once
 #include "CoreMinimal.h"
 
+class AActor;
+class UInstancedStaticMeshComponent;
 class UStaticMesh;
 
 namespace Z1Models3D
@@ -13,4 +15,6 @@ namespace Z1Models3D
 	UStaticMesh* Item(const FString& Id);
 	/** how an item lies on the ground: guns and tools on their side, small things big enough to be spotted */
 	FTransform OnGround(const UStaticMesh& Mesh, const FVector& Where, double Yaw);
+	/** a registered, collisionless set of copies that keeps the model's own materials */
+	UInstancedStaticMeshComponent* Instances(AActor* Owner, UStaticMesh* Mesh, bool bShadows);
 }

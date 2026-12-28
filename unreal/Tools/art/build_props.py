@@ -68,7 +68,7 @@ SPECS = {
     "pistol": item("weapons/service_pistol", parts=r"(pistol_a|hammer_a)$", turn=SAME, origin=("grip", 0.22, 0.34)),
     "rifle": item("weapons/bolt_action_rifle_7_62", parts=r"^(?!.*(bolt_b|bullet))", turn=SAME, origin=("grip", 0.285, 0.34), tris=12000),
     "shotgun": item("mc:shotgun", turn=turn(Y, Z), origin="keep", tris=8000),
-    "carbine": item("mc:smg", turn=turn(Y, Z), origin="keep", tris=9000),
+    "carbine": item("mc:smg", turn=turn(Y, Z), origin="keep", length=0.66, back=0.075, tris=9000),
     "knife": item("weapons/fish_knife", turn=TOOL, origin=("handle", 0.05), tris=2800),
     "machete": item("weapons/machete", turn=TOOL, origin=("handle", 0.07), tris=3100),
     "bat": item("leisure/baseball_bat", turn=TOOL, origin=("handle", 0.09), length=0.86, tris=2700),
@@ -80,14 +80,14 @@ SPECS = {
     "grenade": item("weapons/stick_grenade", turn=TOOL, origin=("handle", 0.10), tris=3000),
     "noisemaker": small("electronics-and-appliances/alarm_clock_01", turn=FRONT, origin="centre", tris=3000),
     # ---------------------------------------------------------------- things carried and found
-    "medkit": small("apparel-and-personal-items/medical_box", parts=r"^(?!.*lid_open)", turn=FRONT, length=0.30, tris=2500),
+    "medkit": small("apparel-and-personal-items/medical_box", parts=r"^(?!.*lid_open)", turn=FRONT, length=0.22, tris=2500),
     "bandage": small("apparel-and-personal-items/medical_tape", turn=SAME, length=0.09, tris=600),
     "beans": small("food-and-kitchen/russian_food_cans_01", parts=r"can_cond", turn=SAME, tris=700),
     "soda": small("food-and-kitchen/russian_food_cans_01", parts=r"can_fish", turn=SAME, tris=700),
-    "tin": small("containers-and-storage/can_rusted", turn=SAME, tris=900, parts=r".", one=True),
+    "tin": small("containers-and-storage/can_rusted", turn=SAME, length=0.11, tris=900, parts=r".", one=True),
     "apple": small("food-and-kitchen/food_apple_01", turn=SAME, tris=1600),
     "potato": small("food-and-kitchen/sweet_potato", turn=turn(Z, Y), tris=600),
-    "water": small("food-and-kitchen/plastic_thermos", turn=SAME, tris=1500, one=True),
+    "water": small("food-and-kitchen/plastic_thermos", turn=SAME, length=0.22, tris=1500, one=True),
     "ammo": small("containers-and-storage/ammo_box", turn=FRONT, tris=1800),
     "fuel": small("containers-and-storage/metal_jerrycan", turn=FRONT, tris=2500),
     "repair_kit": small("tools-and-equipment/metal_toolbox", turn=FRONT, tris=2000),
@@ -217,6 +217,15 @@ def place(obj, spec):
     else:  # ("grip", fraction along, fraction up)
         at = Vector((lo.x + (hi.x - lo.x) * origin[1], mid.y, lo.z + (hi.z - lo.z) * origin[2]))
     me.transform(Matrix.Translation(-at))
+    if "back" in spec:  # cut off what reaches further back than this: a stock in the player's face
+        cut = bmesh.new()
+        cut.from_mesh(me)
+        bmesh.ops.bisect_plane(cut, geom=cut.verts[:] + cut.edges[:] + cut.faces[:], plane_co=(-spec["back"], 0, 0),
+                               plane_no=(1, 0, 0), clear_inner=True)
+        edges = [e for e in cut.edges if e.is_boundary and all(abs(v.co.x + spec["back"]) < 1e-5 for v in e.verts)]
+        bmesh.ops.holes_fill(cut, edges=edges)
+        cut.to_mesh(me)
+        cut.free()
 
 
 def triangles(obj):

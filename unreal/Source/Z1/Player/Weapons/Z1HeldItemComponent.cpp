@@ -1,5 +1,6 @@
 #include "Z1HeldItemComponent.h"
 #include "Art/Z1ModelArt.h"
+#include "Art/Rules/Z1ItemModels.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
 #include "Engine/StaticMesh.h"
@@ -49,6 +50,19 @@ void UZ1HeldItemComponent::Rod(double Radius, double Back, double Front, double 
 	Top = FMath::Max(Top, Up + Radius);
 }
 
+// arms posed around the item, riding with it (Tools/art/build_arms.py); only the first-person copy hides its stock
+void UZ1HeldItemComponent::AddArms(const FString& Id)
+{
+	if (!bHideStock) return;
+	const char* Model = Id.IsEmpty() ? "fists" : z1::art::ModelFor(TCHAR_TO_UTF8(*Id));
+	if (!Model) return;
+	if (UStaticMesh* Arms = Z1Models3D::Find(TEXT("Items"), TEXT("arms_") + FString(UTF8_TO_TCHAR(Model))))
+	{
+		Add(Arms, FVector::ZeroVector, FRotator::ZeroRotator, FVector::OneVector, FLinearColor::Black);
+		bArms = true;
+	}
+}
+
 void UZ1HeldItemComponent::SetItem(const FString& Id)
 {
 	if (Id == Current) return;
@@ -58,6 +72,8 @@ void UZ1HeldItemComponent::SetItem(const FString& Id)
 	Parts.Reset();
 	Top = 0.02; Tip = 0.05;
 	const bool bStock = !bHideStock;
+	bArms = false;
+	AddArms(Id);
 
 	if (Id.IsEmpty()) return;
 	// a real model, when it has been imported, keeps its own materials; the shapes below are the stand-in

@@ -1,6 +1,8 @@
 #include "Art/Z1ModelArt.h"
 #include "Art/Rules/Z1ItemModels.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "GameFramework/Actor.h"
 #include "Misc/PackageName.h"
 
 namespace Z1Models3D
@@ -14,6 +16,18 @@ namespace Z1Models3D
 			if (FPackageName::DoesPackageExist(Package)) return LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + Asset));
 		}
 		return nullptr;
+	}
+
+	UInstancedStaticMeshComponent* Instances(AActor* Owner, UStaticMesh* Mesh, bool bShadows)
+	{
+		UInstancedStaticMeshComponent* Made = NewObject<UInstancedStaticMeshComponent>(Owner);
+		Made->SetMobility(EComponentMobility::Movable);
+		Made->SetStaticMesh(Mesh);
+		Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Made->SetCastShadow(bShadows);
+		Made->SetupAttachment(Owner->GetRootComponent());
+		Made->RegisterComponent();
+		return Made;
 	}
 
 	UStaticMesh* Item(const FString& Id)
