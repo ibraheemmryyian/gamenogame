@@ -31,7 +31,9 @@ struct Cue
 	float Weight = 1;                            // for stealing voices when all are busy
 };
 
-struct Path { float Distance = 0, Gain = 0; ETier Tier = ETier::Near; bool Blocked = false; };
+struct Path { float Distance = 0, Gain = 0; ETier Tier = ETier::Near; bool Blocked = false; Vec3 From; };   // From: where it seems to come from
+// how a sound got here through buildings (Z1Acoustics.h). Indoors false = open air, nothing to say
+struct Travelled { bool Indoors = false, Reached = false; float Length = 0, Through = 1; Vec3 From; };
 struct Loop { std::string Name; Vec3 At; float Radius = 0, Level = 0, Gain = 0, Target = 0; double Until = 0, Next = 0; ETier Tier = ETier::Far; };
 struct Bed { float Level = 0, Target = 0, Tau = 1; EBus Bus = EBus::Ambience; bool Positional = false, Muffled = false; Vec3 At; };
 
@@ -57,6 +59,8 @@ class Mixer
 public:
 	// world hooks, both optional. Raycast returns how far along a->b the ray gets (1 = clear).
 	std::function<float(const Vec3&, const Vec3&)> Raycast;
+	// (source, ears, radius, how far the player could hear it)
+	std::function<Travelled(const Vec3&, const Vec3&, float, float)> Route;
 	std::function<std::string(const Vec3&)> RoomAt;    // "" outdoors, "room", "hall"
 	std::function<bool(const std::string&)> HasSound;  // unset = assume yes
 

@@ -1,4 +1,5 @@
 #include "Audio/Z1AudioModule.h"
+#include "Rules/Z1Acoustics.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Net/Z1NetSubsystem.h"
@@ -38,6 +39,23 @@ void AZ1AudioModule::InitModule(UZ1GameSubsystem& Game)
 	{
 		if (!Session.IsValid() || !Session->IsWorldLoaded()) return 1.f;
 		return static_cast<float>(Session->Rules().Raycast(A.X, A.Y, A.Z, B.X, B.Y, B.Z));
+	};
+
+	// round corners, through doorways and up stairs, the same way the server decides what the dead hear
+	Mixer.Route = [Session](const z1::audio::Vec3& From, const z1::audio::Vec3& Ears, float Radius, float Reach) -> z1::audio::Travelled
+	{
+		z1::audio::Travelled Out;
+		if (!Session.IsValid() || !Session->IsWorldLoaded()) return Out;
+		const z1::World& Map = Session->Rules();
+		const z1::audio::SoundPoint Source{From.X, From.Y, From.Z, Map.NodeAt(From.X, From.Z, From.Y - 1.0)};
+		const z1::audio::SoundPoint Listener{Ears.X, Ears.Y, Ears.Z, Map.NodeAt(Ears.X, Ears.Z, Ears.Y - 1.5)};
+		const z1::audio::Heard Got = z1::audio::Trace(Map, Source, Radius, Reach, Listener);
+		Out.Indoors = Got.Indoors;
+		Out.Reached = Got.Reached;
+		Out.Length = static_cast<float>(Got.Length);
+		Out.Through = static_cast<float>(Got.Through);
+		Out.From = {static_cast<float>(Got.FromX), static_cast<float>(Got.FromY), static_cast<float>(Got.FromZ)};
+		return Out;
 	};
 
 	Game.Net()->OnZombies.AddUObject(this, &AZ1AudioModule::HandleZombies);
@@ -297,7 +315,19 @@ void AZ1AudioModule::Tick(float DeltaSeconds)
 	if (PC && PC->PlayerCameraManager)
 	{
 		const FVector Ears = Z1Coords::ToGame(PC->PlayerCameraManager->GetCameraLocation());
-		Mixer.Listener({static_cast<float>(Ears.X), static_cast<float>(Ears.Y), static_cast<float>(Ears.Z)}, std::string());
+		// indoors the room itself answers: big halls ring longer than rooms
+		std::string Room;
+		if (Game->IsWorldLoaded())
+		{
+			const z1::World& Map = Game->Rules();
+			const int32 InBuilding = Map.BOf[Map.NodeAt(Ears.X, Ears.Z, Ears.Y - 1.5)];
+			if (InBuilding >= 0)
+			{
+				const std::string& Type = Map.Buildings[InBuilding].Type;
+				Room = Type == "hospital" || Type == "warehouse" || Type == "barn" ? "hall" : "room";
+			}
+		}
+		Mixer.Listener({static_cast<float>(Ears.X), static_cast<float>(Ears.Y), static_cast<float>(Ears.Z)}, Room);
 	}
 	VolumeTimer -= DeltaSeconds;
 	if (VolumeTimer <= 0) { VolumeTimer = 0.25; ReadVolumes(); }

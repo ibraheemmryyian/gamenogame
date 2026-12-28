@@ -7,7 +7,7 @@ export const ITEMS = Object.fromEntries([
   I('carbine', 'Patrol Carbine', 'weapon', 3.4, 1, 'carbine', { ammo: 'ammo_556', mag: 30, dmg: 46, rpm: 680, range: 220, spread: .009, noise: 'rifle', reload: 2.5, hands: 2, auto: 1, recoil: .016, suppressible: 1, wear: .12 }),
   I('shotgun', 'Pump Shotgun', 'weapon', 3.6, 1, 'shotgun', { ammo: 'ammo_12g', mag: 6, dmg: 19, pellets: 9, rpm: 70, range: 38, spread: .055, noise: 'shotgun', reload: 3.4, hands: 2, recoil: .07, wear: .45 }),
   I('bow', 'Hunting Bow', 'weapon', 1.5, 1, 'bow', { ammo: 'arrow', mag: 1, dmg: 75, rpm: 40, range: 70, spread: .006, noise: 'bow', reload: .9, hands: 2, recoil: 0, wear: .15 }),
-  I('knife', 'Survival Knife', 'melee', .4, 1, 'knife', { dmg: 26, reach: 1.7, rate: .5, stamina: 5, arc: .7, stealthKill: 1, silent: 1, wear: .5 }),
+  I('knife', 'Survival Knife', 'melee', .4, 1, 'knife', { dmg: 26, reach: 1.7, rate: .5, stamina: 5, arc: .7, stealthKill: 1, wear: .5 }),
   I('machete', 'Machete', 'melee', .8, 1, 'machete', { dmg: 48, reach: 2, rate: .65, stamina: 9, arc: 1.1, wear: .6 }),
   I('bat', 'Baseball Bat', 'melee', 1, 1, 'baseball_bat', { dmg: 36, reach: 2.1, rate: .7, stamina: 9, arc: 1.2, knock: 1, wear: .7 }),
   I('crowbar', 'Crowbar', 'melee', 1.8, 1, 'crowbar', { dmg: 38, reach: 1.9, rate: .75, stamina: 11, arc: 1, pry: 1, wear: .3 }),
