@@ -238,7 +238,7 @@ void AZ1BookModule::HandleStruct(const FJsonObject& S)
 	{
 		// its middle: 2 x 1 cells from the corner, turned a quarter for odd rot
 		const bool bTurned = (static_cast<int32>(Number(S, TEXT("rot"))) & 1) != 0;
-		Benches.Add(Id, {Number(S, TEXT("x")) + (bTurned ? 0.5 : 1.0) - 768.0, Number(S, TEXT("z")) + (bTurned ? 1.0 : 0.5) - 768.0});
+		Benches.Add(Id, {Number(S, TEXT("x")) + (bTurned ? 0.5 : 1.0) - z1::MAP_HALF, Number(S, TEXT("z")) + (bTurned ? 1.0 : 0.5) - z1::MAP_HALF});
 	}
 }
 

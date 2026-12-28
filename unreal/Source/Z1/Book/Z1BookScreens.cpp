@@ -450,7 +450,7 @@ void AZ1BookModule::MakeSheet()
 {
 	UZ1GameSubsystem* Game = GameState();
 	if (Sheet || !Game || !Game->IsWorldLoaded()) return;
-	constexpr int32 Size = 768;
+	constexpr int32 Size = z1::MAP_N / 2;  // 2 m a pixel
 	const TArray<uint8>& Ground = Game->Data().Surface;
 	const std::vector<uint8_t> Surface(Ground.GetData(), Ground.GetData() + Ground.Num());
 	const std::vector<uint8_t> Pixels = z1::book::DrawMap(Game->Rules(), Surface, Size);

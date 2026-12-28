@@ -71,5 +71,5 @@ Mesh Pane();
 /** the teeth of glass left round a broken one */
 Mesh Shards(int32_t Variant);
 
-constexpr int32_t CityX0 = 606, CityZ0 = 526, CityBlock = 64, CityStreet = 12, CityBlocks = 5;  // shared/worldgen.js CITY
+constexpr int32_t CityX0 = 606 + 256, CityZ0 = 526 + 256, CityBlock = 64, CityStreet = 12, CityBlocks = 5;  // shared/worldgen.js CITY
 }

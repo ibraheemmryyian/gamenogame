@@ -1,11 +1,12 @@
 #include "Book/Z1Map.h"
+#include "Core/Rules/Z1Constants.h"
 #include "Online/Z1Panel.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 
 namespace
 {
-	constexpr double MapMetres = 1536.0, Half = MapMetres / 2;
+	constexpr double MapMetres = z1::MAP_N, Half = MapMetres / 2;
 }
 
 void SZ1Map::Construct(const FArguments&, const FSlateBrush* InSheet, FZ1MapView* InView)

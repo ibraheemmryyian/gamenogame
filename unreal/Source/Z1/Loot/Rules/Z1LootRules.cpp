@@ -19,7 +19,10 @@ std::string ZoneOf(const LootBuilding& b)
 	}
 	if (b.site == "suburb") return "suburb";
 	if (FindZone(b.site)) return b.site;
-	for (const char* wild : {"cabin", "lumber", "farm", "camp", "gas1", "gas2"})
+	if (b.site == "millbrook" || b.site == "motel") return "suburb";  // shared/loot.js LIKE
+	if (b.site == "airfield" || b.site == "station") return "military";
+	if (b.site == "ironworks") return "city";
+	for (const char* wild : {"cabin", "lumber", "farm", "camp", "gas1", "gas2", "orchard", "blackwater", "quarry"})
 		if (b.site == wild) return "wild";
 	return "city";
 }
