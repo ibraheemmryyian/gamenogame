@@ -413,7 +413,7 @@ namespace
 			for (int32_t I = 0; I < Long; ++I)
 			{
 				const char One[2] = {Words[I], 0};
-				const double At = I == 0 ? 0.0 : Start(Words, I, Tall);
+				const double At = I == 0 ? 0.0 : LetterAt(Words, I, Tall);
 				if (Words[I] == ' ') continue;
 				if (I == Lost)
 				{
@@ -425,7 +425,7 @@ namespace
 				B.Text(One, S + At, I == Slipped ? Y - Tall * 0.24 : Y, O, O + 0.045, Tall, Tall * 0.17, Lod == 0);
 			}
 		}
-		static double Start(const char* Words, int32_t Upto, double Tall)
+		static double LetterAt(const char* Words, int32_t Upto, double Tall)
 		{
 			double At = 0;
 			for (int32_t I = 0; I < Upto; ++I) At += (Words[I] == ' ' ? 3.2 : Words[I] == 'I' || Words[I] == '\'' || Words[I] == '.' ? 3.8 : 5.6) * Tall / 6.0;
@@ -439,7 +439,7 @@ namespace
 			static const Rgb Papers[] = {{0.33f, 0.31f, 0.25f}, {0.30f, 0.29f, 0.26f}, {0.32f, 0.25f, 0.09f}, {0.27f, 0.10f, 0.07f}};
 			const double W = 0.36, H1 = 0.5, Tilt = ((Seed >> 3) % 9 - 4.0) * 0.004;
 			const char* Head = Heads[Seed % std::size(Heads)];
-			Solid(Skin::Stucco, Papers[(Seed >> 7) % std::size(Papers)], 0.7);
+			Solid(Skin::Cloth, Papers[(Seed >> 7) % std::size(Papers)], 0.7);
 			// one corner has come away
 			B.Quad({S, Y - Tilt, O}, {S + W, Y + Tilt, O}, {S + W, Y + H1 + Tilt, O + (Seed & 64 ? 0.05 : 0.0)}, {S, Y + H1 - Tilt, O + (Seed & 64 ? 0.0 : 0.012)}, {0, 0, 1});
 			Solid(Skin::Paint, {0.02f, 0.02f, 0.02f}, 0.2);
@@ -517,6 +517,7 @@ namespace
 			if (P.Type == "highrise" && P.Floors > 6) for (int32_t F = 6; F < P.Floors; F += 5) Course(F * FLOOR_H, 0.22, 0.07);
 			if (P.Type == "hospital" && bFront) HospitalFront();
 			if (P.Type == "police" && bFront) PoliceFront();
+			if ((P.Type == "tower" || P.Type == "highrise") && bFront) Lobby();
 			if (Lod == 0) Pipes();
 			if (Lod == 0 && !bFront && L.How != Facade::Curtain) Tags();
 		}
@@ -693,6 +694,20 @@ namespace
 				B.Rod({S, Y + 0.3, T + Deep - 0.35}, {S, Y + 0.3 + Deep * 0.55, T}, 0.03, 6);
 				B.Box(S - 0.1, Y + 0.3 + Deep * 0.55 - 0.1, T, S + 0.1, Y + 0.3 + Deep * 0.55 + 0.1, T + 0.03, NoBack);
 			}
+		}
+
+		/** a name and a canopy over a tall building's way in */
+		void Lobby()
+		{
+			static const char* const Names[] = {"MERIDIAN TRUST", "ALDER HOUSE", "THE CARLOW", "NORTHGATE", "HARBOR POINT", "UNION TOWER", "THE LINDEN", "KESTREL COURT"};
+			const double M = std::clamp(DoorMiddle(), 3.0, N - 3.0);
+			Canopy(M, 2.4, 1.9, 3.24);
+			if (Lod > 1) return;
+			const char* Name = Names[Hash(P.Seed, 73) % std::size(Names)];
+			const double Tall = 0.36, W = Brush::TextWidth(Name, Tall);
+			Solid(Skin::Metal, {0.19f, 0.15f, 0.085f}, 0.45, 0.8);
+			B.Box(M - 2.3, 3.29, T + 1.9, M + 2.3, 3.33, T + 1.92);
+			B.Text(Name, M - W * 0.5, 3.58, T + 1.82, T + 1.87, Tall, 0.06, Lod == 0);
 		}
 
 		void HospitalFront()

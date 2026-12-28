@@ -53,7 +53,7 @@ static Style Dress(const Plan& P)
 	Style L;
 	const uint32_t H = Hash(P.Seed, 11), H2 = Hash(P.Seed, 12), H3 = Hash(P.Seed, 13);
 	L.Frame = Pick(Frames, H >> 4);
-	L.Accent = Pick(Accents, H >> 8);
+	L.Accent = Pick(Accents, static_cast<uint32_t>(P.Id) * 2u + (H >> 8 & 1u));  // neighbours differ
 	L.Trim = {Skin::Stone, Pick(Stones, H >> 12)};
 	L.Base = {Skin::Stone, Pick(Stones, H >> 16)};
 	if (P.Type == "apartment")

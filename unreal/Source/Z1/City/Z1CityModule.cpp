@@ -12,32 +12,33 @@
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "UObject/UnrealType.h"
 
-using namespace z1::city;
+namespace city = z1::city;
 
 namespace
 {
 	constexpr int32 REVISION = 1;  // as in Plugins/Z1Graphics/Content/Python/z1_city.py
 
-	UMaterialInterface* Look(const TCHAR* Name) { return Z1CityMeshes::Generated(*FString::Printf(TEXT("%s_r%d"), Name, REVISION)); }
+	UMaterialInterface* OurLook(const TCHAR* Name) { return Z1CityMeshes::Generated(*FString::Printf(TEXT("%s_r%d"), Name, REVISION)); }
 
 	TAutoConsoleVariable<int32> CVarZ1City(TEXT("z1.City"), 1,
 		TEXT("Read when Play starts. 0: old plain buildings, 1: the first finished block, 2: all of downtown."));
 
 	/** the photo wall made by unreal/Tools/import_art.py for one kind of surface */
-	const TCHAR* PhotoName(Skin Kind)
+	const TCHAR* PhotoName(city::Skin Kind)
 	{
 		switch (Kind)
 		{
-		case Skin::Brick:    return TEXT("M_city_brick");
-		case Skin::Concrete: return TEXT("M_city_concrete");
-		case Skin::Stucco:   return TEXT("M_city_stucco");
-		case Skin::Ribbed:   return TEXT("M_city_ribbed");
+		case city::Skin::Brick:    return TEXT("M_city_brick");
+		case city::Skin::Concrete: return TEXT("M_city_concrete");
+		case city::Skin::Stucco:   return TEXT("M_city_stucco");
+		case city::Skin::Ribbed:   return TEXT("M_city_ribbed");
 		default:             return nullptr;
 		}
 	}
 
-	FTransform At(const Placed& P)
+	FTransform PlaceOf(const city::Placed& P)
 	{
 		return FTransform(FRotator(0.0, P.Yaw, 0.0), Z1Coords::ToUE(P.X, P.Y, P.Z), FVector(P.Sx, P.Sy, P.Sz));
 	}
@@ -50,20 +51,20 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 	if (HowMuch <= 0) return;
 	const double Start = FPlatformTime::Seconds();
 	z1::World& Rules = Game.Rules();
-	const Area Within = HowMuch == 1 ? FirstBlock() : WholeCity();
+	const city::Area Within = HowMuch == 1 ? city::FirstBlock() : city::WholeCity();
 	for (int32 K = 0; K < 2; ++K)
 	{
 		Rules.DressedLo[K] = Within.Lo[K];
 		Rules.DressedHi[K] = Within.Hi[K];
 	}
 
-	std::vector<Plan> Neighbours;
+	std::vector<city::Plan> Neighbours;
 	HouseOf.Init(-1, static_cast<int32>(Rules.Buildings.size()));
 	for (z1::Building& B : Rules.Buildings)
 	{
 		B.OwnShell = false;
-		if (!Draws(B.Type) || !WholeCity().Holds(B.Cx, B.Cz)) continue;
-		Neighbours.push_back(Survey(Rules, B));
+		if (!city::Draws(B.Type) || !city::WholeCity().Holds(B.Cx, B.Cz)) continue;
+		Neighbours.push_back(city::Survey(Rules, B));
 		if (!Within.Holds(B.Cx, B.Cz)) continue;
 		B.OwnShell = true;
 		HouseOf[B.Id] = static_cast<int32>(Plans.size());
@@ -72,40 +73,40 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 	LoadLooks();
 
 	Houses.SetNum(static_cast<int32>(Plans.size()));
-	std::vector<Placed> All;
+	std::vector<city::Placed> Everything;
 	for (int32 I = 0; I < Houses.Num(); ++I)
 	{
 		BuildShell(I);
 		BuildPanes(I);
-		DressBuilding(Plans[I], All);
+		city::DressBuilding(Plans[I], Everything);
 	}
 
-	std::vector<Prop> Props;
+	std::vector<city::Prop> Props;
 	for (const FZ1Prop& P : Game.Data().Props)
 	{
-		Prop Out{Part::Barrier, P.Pos.X, P.Pos.Y, P.Pos.Z, P.Rot};
+		city::Prop Out{city::Part::Barrier, P.Pos.X, P.Pos.Y, P.Pos.Z, P.Rot};
 		const FString Slot = TEXT("SM_") + P.Model;
-		for (uint8 K = 0; K < static_cast<uint8>(Part::Count); ++K)
+		for (uint8 K = 0; K < static_cast<uint8>(city::Part::Count); ++K)
 		{
-			if (Slot == UTF8_TO_TCHAR(Info(static_cast<Part>(K)).Slot)) Out.What = static_cast<Part>(K);
+			if (Slot == UTF8_TO_TCHAR(city::Info(static_cast<city::Part>(K)).Slot)) Out.What = static_cast<city::Part>(K);
 		}
 		Props.push_back(Out);
 	}
-	DressStreets(Rules, Within, Game.Data().Surface.GetData(), Neighbours, Props, All);
-	BuildPieces(All);
+	city::DressStreets(Rules, Within, Game.Data().Surface.GetData(), Neighbours, Props, Everything);
+	BuildPieces(Everything);
 	BuildDoors();
 
 	Game.OnWorldReset.AddUObject(this, &AZ1CityModule::HandleReset);
 	Game.OnEdgeChanged.AddUObject(this, &AZ1CityModule::HandleEdge);
 	bReady = true;
-	UE_LOG(LogZ1, Log, TEXT("z1 city: %d buildings and %d pieces in %.1f s, materials %s"), Houses.Num(), static_cast<int32>(All.size()),
+	UE_LOG(LogZ1, Log, TEXT("z1 city: %d buildings and %d pieces in %.1f s, materials %s"), Houses.Num(), static_cast<int32>(Everything.size()),
 		FPlatformTime::Seconds() - Start, CityLook ? TEXT("found") : TEXT("missing, using flat colours"));
 }
 
 void AZ1CityModule::LoadLooks()
 {
-	CityLook = Look(TEXT("M_Z1_City"));
-	if (UMaterialInterface* Glass = Look(TEXT("M_Z1_CityGlass")))
+	CityLook = OurLook(TEXT("M_Z1_City"));
+	if (UMaterialInterface* Glass = OurLook(TEXT("M_Z1_CityGlass")))
 	{
 		WholeLook = Glass;
 		UMaterialInstanceDynamic* Gone = UMaterialInstanceDynamic::Create(Glass, this);
@@ -118,12 +119,12 @@ void AZ1CityModule::LoadLooks()
 		BrokenLook = Z1Art::Color(this, FLinearColor(0.004f, 0.004f, 0.004f));
 	}
 	// without it the panes near the viewer are simply left out, which shows the room just as well
-	ClearLook = Look(TEXT("M_Z1_CityPane"));
+	ClearLook = OurLook(TEXT("M_Z1_CityPane"));
 
-	TArray<Mesh> One;
-	One.Add(Pane());
+	TArray<city::Mesh> One;
+	One.Add(city::Pane());
 	PaneMesh = Z1CityMeshes::Make(One, 0.0, 0.0);
-	One[0] = Shards(0);
+	One[0] = city::Shards(0);
 	TeethMesh = Z1CityMeshes::Make(One, 0.0, 0.0);
 }
 
@@ -131,50 +132,106 @@ void AZ1CityModule::LoadLooks()
 
 void AZ1CityModule::BuildShell(int32 House)
 {
-	const Plan& P = Plans[House];
-	TArray<Mesh> Levels;
-	for (int32 L = 0; L < 3; ++L) Levels.Add(Shell(P, L));
+	const city::Plan& P = Plans[House];
+	TArray<city::Mesh> Levels;
+	for (int32 L = 0; L < 3; ++L) Levels.Add(city::Shell(P, L));
 	const double Size = FMath::Max(P.W, P.D) * 50.0;  // half the footprint, cm
 
 	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this);
 	Component->SetMobility(EComponentMobility::Movable);
 	Component->SetStaticMesh(Z1CityMeshes::Make(Levels, Size + 5500.0, Size + 20000.0));
 	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	const Style& L = P.Look;
+	const city::Style& L = P.Look;
 	UMaterialInterface* Trim = CityLook ? CityLook.Get() : Z1Art::Color(this, FLinearColor(L.Trim.Tint.R, L.Trim.Tint.G, L.Trim.Tint.B));
 	// the wall: a photo surface that still takes our colour and dirt, else a pack's own wall, else ours
 	UMaterialInterface* Wall = CityLook && PhotoName(L.Wall.Kind) ? Z1CityMeshes::SlotMaterial(PhotoName(L.Wall.Kind)) : nullptr;
 	if (!Wall && !CityLook) Wall = Z1CityMeshes::SlotMaterial(TEXT("M_wall_") + FString(UTF8_TO_TCHAR(P.Type.c_str())));
 	if (!Wall) Wall = CityLook ? CityLook.Get() : Z1Art::Color(this, FLinearColor(L.Wall.Tint.R, L.Wall.Tint.G, L.Wall.Tint.B));
-	Component->SetMaterial(SlotWall, Wall);
-	Component->SetMaterial(SlotTrim, Trim);
+	Component->SetMaterial(city::SlotWall, Wall);
+	Component->SetMaterial(city::SlotTrim, Trim);
 	Component->SetupAttachment(RootComponent);
 	Component->RegisterComponent();
 	Component->SetWorldLocation(Z1Coords::ToUE(P.X0, P.BaseY, P.Z0));
 	Houses[House].Shell = Component;
+	BuildBulk(House);
+}
+
+void AZ1CityModule::BuildBulk(int32 House)
+{
+	// Lumen's light bounces off distance fields, which meshes made while playing do not have. Plain boxes in the same
+	// place, never drawn, stand in for the walls there, or daylight would pour through them into the rooms.
+	const FBoolProperty* WhileHidden = FindFProperty<FBoolProperty>(UPrimitiveComponent::StaticClass(), TEXT("bAffectIndirectLightingWhileHidden"));
+	if (!WhileHidden) return;
+	const city::Plan& P = Plans[House];
+	const city::Rgb& Tint = P.Look.Wall.Tint;
+	UInstancedStaticMeshComponent* Boxes = NewObject<UInstancedStaticMeshComponent>(this);
+	Boxes->SetMobility(EComponentMobility::Movable);
+	Boxes->SetStaticMesh(Z1Art::Cube());
+	Boxes->SetMaterial(0, Z1Art::Color(this, FLinearColor(Tint.R, Tint.G, Tint.B)));
+	Boxes->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Boxes->SetCastShadow(false);
+	WhileHidden->SetPropertyValue_InContainer(Boxes, true);
+	Boxes->SetHiddenInGame(true);
+	Boxes->SetupAttachment(RootComponent);
+	Boxes->RegisterComponent();
+
+	TArray<FTransform> List;
+	for (int32 Side = 0; Side < 4; ++Side)
+	{
+		const city::Frame F = P.Side(Side);
+		const int32 Length = P.Len(Side);
+		auto Slab = [&](double S0, double S1, double Y0, double Y1)
+		{
+			const city::V3 Mid = F.At((S0 + S1) * 0.5, (Y0 + Y1) * 0.5, 0.03);
+			const double Long = S1 - S0;
+			const FVector Size = Side & 1 ? FVector(0.26, Y1 - Y0, Long) : FVector(Long, Y1 - Y0, 0.26);
+			List.Add(Z1Art::Box(FVector(P.X0 + Mid.X, P.BaseY + Mid.Y, P.Z0 + Mid.Z), Size));
+		};
+		for (int32 Floor = 0; Floor < P.Floors; ++Floor)
+		{
+			// runs of wall, of windows and of doors, as the shell has them
+			const double Y = Floor * z1::FLOOR_H;
+			auto ClassOf = [&](int32 S) { const uint8 K = P.Kind(Side, Floor, S); return city::IsWindow(K) ? 1 : city::IsDoor(K) ? 2 : 0; };
+			for (int32 S = 0; S < Length;)
+			{
+				const int32 Class = ClassOf(S);
+				int32 End = S + 1;
+				while (End < Length && ClassOf(End) == Class) ++End;
+				if (Class == 0) Slab(S, End, Y, Y + z1::FLOOR_H);
+				else
+				{
+					if (Class == 1) Slab(S, End, Y, Y + z1::SILL_H);
+					Slab(S, End, Y + (Class == 1 ? z1::WIN_TOP : z1::DOOR_H), Y + z1::FLOOR_H);
+				}
+				S = End;
+			}
+		}
+	}
+	List.Add(Z1Art::Box(FVector(P.X0 + P.W * 0.5, P.BaseY + P.Top() - 0.1, P.Z0 + P.D * 0.5), FVector(P.W, 0.24, P.D)));
+	Boxes->AddInstances(List, false, true, false);
 }
 
 void AZ1CityModule::BuildPanes(int32 House)
 {
 	const z1::World& Rules = GameState()->Rules();
-	const Plan& P = Plans[House];
+	const city::Plan& P = Plans[House];
 	const z1::Building& B = Rules.Buildings[P.Id];
 	FZ1CityHouse& View = Houses[House];
 	TArray<FTransform> Whole, Broken, Clear, Teeth;
 	for (int32 Side = 0; Side < 4; ++Side)
 	{
-		const Frame F = P.Side(Side);
+		const city::Frame F = P.Side(Side);
 		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(F.Oz, F.Ox));
 		for (int32 Floor = 0; Floor < P.Floors; ++Floor)
 		{
 			const bool bNear = View.ClearFloor >= 0 && FMath::Abs(Floor - View.ClearFloor) <= 1;
 			for (int32 S = 0; S < P.Len(Side); ++S)
 			{
-				if (!IsWindow(P.Kind(Side, Floor, S))) continue;
+				if (!city::IsWindow(P.Kind(Side, Floor, S))) continue;
 				int32 X, Z;
 				P.Cell(Side, S, X, Z);
 				const uint8 Now = Rules.EdgeKind(Rules.BNode(B, Floor, X, Z), Side);
-				const V3 Spot = F.At(S + 0.5, Floor * z1::FLOOR_H, P.Look.Glass);
+				const city::V3 Spot = F.At(S + 0.5, Floor * z1::FLOOR_H, P.Look.Glass);
 				const FTransform Place(FRotator(0.0, Yaw, 0.0), Z1Coords::ToUE(P.X0 + Spot.X, P.BaseY + Spot.Y, P.Z0 + Spot.Z));
 				const bool bGlass = Now == z1::Edge::WINDOW;
 				if (bNear) { if (bGlass) Clear.Add(Place); }
@@ -209,7 +266,7 @@ void AZ1CityModule::Tick(float DeltaSeconds)
 	const FVector Viewer = Game->ViewerGamePos();
 	for (int32 I = 0; I < Houses.Num(); ++I)
 	{
-		const Plan& P = Plans[I];
+		const city::Plan& P = Plans[I];
 		const double Dx = FMath::Max3(P.X0 - Viewer.X, 0.0, Viewer.X - P.X0 - P.W), Dz = FMath::Max3(P.Z0 - Viewer.Z, 0.0, Viewer.Z - P.Z0 - P.D);
 		const double Reach = Houses[I].ClearFloor >= 0 ? 30.0 : 24.0;
 		const int32 Want = Dx * Dx + Dz * Dz < Reach * Reach
@@ -264,48 +321,48 @@ UInstancedStaticMeshComponent* AZ1CityModule::NewCopies(UStaticMesh* Mesh, UMate
 	return Component;
 }
 
-FZ1CityPiece& AZ1CityModule::PieceFor(Part What)
+FZ1CityPiece& AZ1CityModule::PieceFor(city::Part What)
 {
-	FZ1CityPiece& Piece = Pieces.FindOrAdd(static_cast<uint8>(What));
-	if (Piece.Meshes.Num() > 0) return Piece;
-	const PartInfo& About = Info(What);
+	FZ1CityPiece& Kit = Pieces.FindOrAdd(static_cast<uint8>(What));
+	if (Kit.Meshes.Num() > 0) return Kit;
+	const city::PartInfo& About = city::Info(What);
 	TArray<UStaticMesh*> Pack;
 	Z1CityMeshes::Slot(About.Category, About.Slot, Pack);
-	Piece.bOurs = Pack.Num() == 0;
-	if (Piece.bOurs)
+	Kit.bOurs = Pack.Num() == 0;
+	if (Kit.bOurs)
 	{
 		for (int32 V = 0; V < About.Variants; ++V)
 		{
-			TArray<Mesh> Levels;
-			for (int32 L = 0; L < 3; ++L) Levels.Add(z1::city::Piece(What, V, L));
+			TArray<city::Mesh> Levels;
+			for (int32 L = 0; L < 3; ++L) Levels.Add(city::Piece(What, V, L));
 			// small things coarsen sooner
 			const double Near = FMath::Clamp(About.Seen * 12.0, 1400.0, 5500.0);
 			Pack.Add(Z1CityMeshes::Make(Levels, Near, Near * 3.0));
 		}
 	}
-	for (UStaticMesh* Mesh : Pack) Piece.Meshes.Add(Mesh);
-	Piece.Copies.SetNum(Piece.Meshes.Num());
-	return Piece;
+	for (UStaticMesh* Mesh : Pack) Kit.Meshes.Add(Mesh);
+	Kit.Copies.SetNum(Kit.Meshes.Num());
+	return Kit;
 }
 
-UInstancedStaticMeshComponent* AZ1CityModule::Copies(FZ1CityPiece& Piece, Part What, int32 Variant)
+UInstancedStaticMeshComponent* AZ1CityModule::Copies(FZ1CityPiece& Kit, city::Part What, int32 Variant)
 {
-	if (!Piece.Copies[Variant])
+	if (!Kit.Copies[Variant])
 	{
-		const PartInfo& About = Info(What);
-		UMaterialInterface* Look = !Piece.bOurs ? nullptr : CityLook ? CityLook.Get() : Z1Art::Color(this, FLinearColor(0.12f, 0.115f, 0.105f));
-		Piece.Copies[Variant] = NewCopies(Piece.Meshes[Variant], Look, About.Shadow, About.Seen);
+		const city::PartInfo& About = city::Info(What);
+		UMaterialInterface* Look = !Kit.bOurs ? nullptr : CityLook ? CityLook.Get() : Z1Art::Color(this, FLinearColor(0.12f, 0.115f, 0.105f));
+		Kit.Copies[Variant] = NewCopies(Kit.Meshes[Variant], Look, About.Shadow, About.Seen);
 	}
-	return Piece.Copies[Variant];
+	return Kit.Copies[Variant];
 }
 
-void AZ1CityModule::BuildPieces(const std::vector<Placed>& All)
+void AZ1CityModule::BuildPieces(const std::vector<city::Placed>& Everything)
 {
 	TMap<UInstancedStaticMeshComponent*, TArray<FTransform>> Pending;
-	for (const Placed& P : All)
+	for (const city::Placed& P : Everything)
 	{
-		FZ1CityPiece& Piece = PieceFor(P.What);
-		Pending.FindOrAdd(Copies(Piece, P.What, P.Variant % Piece.Meshes.Num())).Add(At(P));
+		FZ1CityPiece& Kit = PieceFor(P.What);
+		Pending.FindOrAdd(Copies(Kit, P.What, P.Variant % Kit.Meshes.Num())).Add(PlaceOf(P));
 	}
 	for (const TPair<UInstancedStaticMeshComponent*, TArray<FTransform>>& Pair : Pending) Pair.Key->AddInstances(Pair.Value, false, true, false);
 }
@@ -313,14 +370,14 @@ void AZ1CityModule::BuildPieces(const std::vector<Placed>& All)
 void AZ1CityModule::BuildDoors()
 {
 	bDoorsDirty = false;
-	for (const Part What : {Part::DoorShop, Part::DoorPanel, Part::DoorSteel})
+	for (const city::Part What : {city::Part::DoorShop, city::Part::DoorPanel, city::Part::DoorSteel})
 	{
-		if (FZ1CityPiece* Piece = Pieces.Find(static_cast<uint8>(What)))
+		if (FZ1CityPiece* Kit = Pieces.Find(static_cast<uint8>(What)))
 		{
-			for (UInstancedStaticMeshComponent* Component : Piece->Copies) if (Component) Component->ClearInstances();
+			for (UInstancedStaticMeshComponent* Component : Kit->Copies) if (Component) Component->ClearInstances();
 		}
 	}
-	std::vector<Placed> Leaves;
-	for (const Plan& P : Plans) DoorLeaves(P, GameState()->Rules(), Leaves);
+	std::vector<city::Placed> Leaves;
+	for (const city::Plan& P : Plans) city::DoorLeaves(P, GameState()->Rules(), Leaves);
 	BuildPieces(Leaves);
 }

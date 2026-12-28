@@ -647,7 +647,7 @@ namespace
 		{
 			const double S = D.Range(-1.3, 1.3), O = D.Range(-1.3, 1.3), T = D.Range(0, Pi), W = D.Range(0.05, 0.13), L = W * D.Range(1.1, 1.5), Curl = D.Range(0.0, 0.05);
 			static const Rgb Tones[] = {{0.27f, 0.255f, 0.215f}, {0.22f, 0.195f, 0.145f}, {0.13f, 0.092f, 0.055f}, {0.15f, 0.05f, 0.035f}, {0.24f, 0.235f, 0.215f}};
-			B.Use(Skin::Stucco, Tones[D.Int(0, 9) % 5], 0.6);
+			B.Use(Skin::Cloth, Tones[D.Int(0, 9) % 5], 0.6);
 			const V3 A{std::cos(T), 0, std::sin(T)}, C{-std::sin(T), 0, std::cos(T)};
 			auto At = [&](double P, double Q, double Y) { return V3{S + A.X * P + C.X * Q, 0.026 + Y, O + A.Z * P + C.Z * Q}; };
 			B.Quad(At(-L, -W, Curl), At(0, -W, 0), At(0, W, 0), At(-L, W, Curl * 0.4), {0, 1, 0});
@@ -703,7 +703,7 @@ namespace
 			{
 				const double S = D.Range(-0.5, 0.5), O = D.Range(-0.5, 0.5), T = D.Range(0, Pi), W = D.Range(0.25, 0.5), Y = 0.03 + I * 0.018;
 				const float Tone = static_cast<float>(D.Range(0.7, 1.1));
-				B.Use(Skin::Stucco, {0.23f * Tone, 0.15f * Tone, 0.08f * Tone}, 0.6);
+				B.Use(Skin::Cloth, {0.23f * Tone, 0.15f * Tone, 0.08f * Tone}, 0.6);
 				const double C = std::cos(T) * W, Q = std::sin(T) * W;
 				B.Quad({S - C, Y, O - Q}, {S - Q * 0.7, Y + 0.03, O + C * 0.7}, {S + C, Y, O + Q}, {S + Q * 0.7, Y + 0.012, O - C * 0.7}, {0, 1, 0});
 			}

@@ -48,11 +48,12 @@ public:
 private:
 	void LoadLooks();
 	void BuildShell(int32 House);
+	void BuildBulk(int32 House);
 	void BuildPanes(int32 House);
 	void BuildDoors();
 	void BuildPieces(const std::vector<z1::city::Placed>& All);
 	FZ1CityPiece& PieceFor(z1::city::Part What);
-	UInstancedStaticMeshComponent* Copies(FZ1CityPiece& Piece, z1::city::Part What, int32 Variant);
+	UInstancedStaticMeshComponent* Copies(FZ1CityPiece& Kit, z1::city::Part What, int32 Variant);
 	UInstancedStaticMeshComponent* NewCopies(UStaticMesh* Mesh, UMaterialInterface* Look, bool bShadow, double SeenMetres);
 	void HandleReset();
 	void HandleEdge(int32 Node, int32 Dir);
