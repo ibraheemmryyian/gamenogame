@@ -80,6 +80,18 @@ void AZ1Benchmark::Start()
 	Views.Add({TEXT("forest"), At(Densest.X * 64.0 + 32.0, Densest.Y * 64.0 + 32.0, 2.5), 0.0});
 	Views.Add({TEXT("lake"), At(Game->Data().LakeCentre.X, Game->Data().LakeCentre.Y, 14.0), -8.0});
 	Views.Add({TEXT("whole map"), FVector(0.0, 360.0, -520.0), -35.0});
+	// with -z1shots, also still pictures of the downtown block of buildings 4 to 7 (x -147..-89, z -151..-93)
+	if (FParse::Param(FCommandLine::Get(), TEXT("z1shots")))
+	{
+		Views.Add({TEXT("block nw corner"), At(-156.0, -160.0, 1.7), 10.0, 45.0, false});
+		Views.Add({TEXT("block ne corner"), At(-80.0, -160.0, 1.7), 10.0, 135.0, false});
+		Views.Add({TEXT("block se corner"), At(-80.0, -84.0, 1.7), 10.0, -135.0, false});
+		Views.Add({TEXT("block sw corner"), At(-156.0, -84.0, 1.7), 10.0, -45.0, false});
+		Views.Add({TEXT("block shop"), At(-80.0, -142.0, 1.7), 4.0, 180.0, false});
+		Views.Add({TEXT("block hardware"), At(-80.0, -101.0, 1.7), 4.0, 180.0, false});
+		Views.Add({TEXT("block wall close"), At(-153.0, -143.0, 1.7), 15.0, 0.0, false});
+		Views.Add({TEXT("block above"), At(-60.0, -60.0, 45.0), -28.0, -133.0, false});
+	}
 	Frames.Reset();
 	Frames.SetNum(Views.Num());
 
@@ -112,8 +124,8 @@ void AZ1Benchmark::Tick(float DeltaSeconds)
 	if (!bRunning || !Game || !Camera) return;
 	const FView& View = Views[Current];
 	Time += DeltaSeconds;
-	const double Turn = FMath::Max(0.0, Time - Warmup) / Measured * 360.0;
-	Camera->SetActorLocationAndRotation(Z1Coords::ToUE(View.Eye), FRotator(View.Pitch, 90.0 + Turn, 0.0));
+	const double Turn = View.bTurn ? FMath::Max(0.0, Time - Warmup) / Measured * 360.0 : 0.0;
+	Camera->SetActorLocationAndRotation(Z1Coords::ToUE(View.Eye), FRotator(View.Pitch, View.Yaw + Turn, 0.0));
 	Game->ViewerOverride = View.Eye;  // ground, interiors and grass follow the camera, not the player
 	// with -z1shots, one picture of each view once it has settled (Saved/Screenshots/z1-<view>.png)
 	if (Time > Warmup && Time - DeltaSeconds <= Warmup && FParse::Param(FCommandLine::Get(), TEXT("z1shots")))
