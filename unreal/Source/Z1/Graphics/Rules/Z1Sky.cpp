@@ -165,6 +165,16 @@ Look Compose(double Hour, const Conditions& C)
 	// muted greens and a cold, flat look in bad weather and at night
 	L.Saturation = 1.02 - 0.02 * Golden - 0.18 * Grey - 0.20 * L.Night;
 	L.Contrast = 1.06 - 0.05 * C.Fog + 0.03 * L.Night;
+	// by day cool shadows under warm light; a stronger split when the sun is low; a blue night; bad weather stays flat
+	const double ShadowDay[3] = {0.95, 1.00, 1.05}, ShadowLow[3] = {0.91, 0.98, 1.10}, ShadowNight[3] = {0.90, 0.97, 1.12};
+	const double LightDay[3] = {1.03, 1.00, 0.95}, LightLow[3] = {1.08, 1.00, 0.90}, LightNight[3] = {0.96, 0.99, 1.06};
+	for (int I = 0; I < 3; ++I)
+	{
+		const double Shadow = Lerp(Lerp(ShadowDay[I], ShadowLow[I], Golden), ShadowNight[I], L.Night);
+		const double Light = Lerp(Lerp(LightDay[I], LightLow[I], Golden), LightNight[I], L.Night);
+		L.ShadowTint[I] = Lerp(Shadow, 1.0, 0.7 * Grey);
+		L.HighlightTint[I] = Lerp(Light, 1.0, 0.7 * Grey);
+	}
 	return L;
 }
 

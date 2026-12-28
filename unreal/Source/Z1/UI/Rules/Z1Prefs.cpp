@@ -10,7 +10,7 @@ namespace detail
 		static const std::map<std::string, Value> D = {
 			{"name", ""}, {"sens", 1.0}, {"fov", 70.0}, {"volume", 0.8}, {"music", 0.8}, {"invert", 0.0}, {"quality", "high"}, {"view", "third"},
 			{"window", "fullscreen"}, {"vsync", 1.0}, {"fps_cap", 0.0}, {"render_scale", 0.67}, {"msaa", 2.0}, {"fxaa", 1.0}, {"shadows", "medium"},
-			{"ssao", 1.0}, {"glow", 1.0}, {"view_distance", 1.0}, {"brightness", 1.0},
+			{"ssao", 1.0}, {"glow", 1.0}, {"motion_blur", 1.0}, {"view_distance", 1.0}, {"brightness", 1.0},
 			{"head_bob", 1.0}, {"shoulder", "right"}, {"aim_sens", 0.7},
 			{"sfx", 1.0}, {"ambience", 1.0}, {"ui_volume", 0.5}, {"mute_unfocused", 1.0},
 			{"toggle_crouch", 1.0}, {"toggle_aim", 0.0},
@@ -20,7 +20,7 @@ namespace detail
 
 	std::map<std::string, Value> Preset(const std::string& Quality)
 	{
-		if (Quality == "low") return {{"render_scale", 0.5}, {"msaa", 0.0}, {"fxaa", 1.0}, {"shadows", "low"}, {"ssao", 0.0}, {"glow", 0.0}, {"view_distance", 0.5}};
+		if (Quality == "low") return {{"render_scale", 0.5}, {"msaa", 0.0}, {"fxaa", 1.0}, {"shadows", "low"}, {"ssao", 0.0}, {"glow", 0.0}, {"motion_blur", 0.0}, {"view_distance", 0.5}};
 		if (Quality == "medium") return {{"render_scale", 0.59}, {"msaa", 2.0}, {"fxaa", 1.0}, {"shadows", "low"}, {"ssao", 1.0}, {"glow", 1.0}, {"view_distance", 0.75}};
 		if (Quality == "high") return {{"render_scale", 0.67}, {"msaa", 2.0}, {"fxaa", 1.0}, {"shadows", "medium"}, {"ssao", 1.0}, {"glow", 1.0}, {"view_distance", 1.0}};
 		return {};
