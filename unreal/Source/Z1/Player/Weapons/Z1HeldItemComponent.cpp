@@ -1,4 +1,6 @@
 #include "Z1HeldItemComponent.h"
+#include "Art/Z1ModelArt.h"
+#include "Art/Rules/Z1ItemModels.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
 #include "Engine/StaticMesh.h"
@@ -22,7 +24,8 @@ void UZ1HeldItemComponent::Add(UStaticMesh* Mesh, const FVector& LocationCm, con
 	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(GetOwner());
 	Part->SetMobility(EComponentMobility::Movable);
 	Part->SetStaticMesh(Mesh);
-	Part->SetMaterial(0, Z1Art::Color(Part, Color));
+	// only the engine's shapes are painted a flat colour
+	if (Mesh == Z1Art::Cube() || Mesh == Z1Art::Cylinder()) Part->SetMaterial(0, Z1Art::Color(Part, Color));
 	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Part->SetCastShadow(bCastShadows);
 	Part->SetupAttachment(this);
@@ -47,6 +50,19 @@ void UZ1HeldItemComponent::Rod(double Radius, double Back, double Front, double 
 	Top = FMath::Max(Top, Up + Radius);
 }
 
+// arms posed around the item, riding with it (Tools/art/build_arms.py); only the first-person copy hides its stock
+void UZ1HeldItemComponent::AddArms(const FString& Id)
+{
+	if (!bHideStock) return;
+	const char* Model = Id.IsEmpty() ? "fists" : z1::art::ModelFor(TCHAR_TO_UTF8(*Id));
+	if (!Model) return;
+	if (UStaticMesh* Arms = Z1Models3D::Find(TEXT("Items"), TEXT("arms_") + FString(UTF8_TO_TCHAR(Model))))
+	{
+		Add(Arms, FVector::ZeroVector, FRotator::ZeroRotator, FVector::OneVector, FLinearColor::Black);
+		bArms = true;
+	}
+}
+
 void UZ1HeldItemComponent::SetItem(const FString& Id)
 {
 	if (Id == Current) return;
@@ -56,8 +72,19 @@ void UZ1HeldItemComponent::SetItem(const FString& Id)
 	Parts.Reset();
 	Top = 0.02; Tip = 0.05;
 	const bool bStock = !bHideStock;
+	bArms = false;
+	AddArms(Id);
 
 	if (Id.IsEmpty()) return;
+	// a real model, when it has been imported, keeps its own materials; the shapes below are the stand-in
+	if (UStaticMesh* Model = Z1Models3D::Item(Id))
+	{
+		Add(Model, FVector::ZeroVector, FRotator::ZeroRotator, FVector::OneVector, FLinearColor::Black);
+		const FBox Box = Model->GetBoundingBox();
+		Tip = FMath::Max(Tip, Box.Max.X / 100.0);
+		Top = FMath::Max(Top, Box.Max.Z / 100.0);
+		return;
+	}
 	if (Id == TEXT("pistol")) { Box(0.045, 0.03, 0.11, -0.01, -0.03, Z1Dark); Box(0.2, 0.032, 0.04, 0.07, 0.035, Z1Metal); }
 	else if (Id == TEXT("rifle")) { Rod(0.012, 0.25, 0.95, 0.04, Z1Metal); Box(0.55, 0.05, 0.07, 0.08, 0.02, Z1Wood); Rod(0.018, 0.05, 0.3, 0.1, Z1Dark); if (bStock) Box(0.22, 0.045, 0.11, -0.27, -0.02, Z1Wood); }
 	else if (Id == TEXT("carbine")) { Box(0.42, 0.05, 0.08, 0.12, 0.03, Z1Metal); Rod(0.011, 0.33, 0.62, 0.04, Z1Dark); Box(0.06, 0.035, 0.14, 0.12, -0.06, Z1Dark); Box(0.01, 0.006, 0.03, 0.58, 0.07, Z1Dark); if (bStock) Box(0.2, 0.04, 0.1, -0.2, 0.0, Z1Dark); }

@@ -17,6 +17,7 @@ namespace timber
 {
 constexpr double R = 0.175, D = R * 2, QL = 0.8, Sink = 0.4, PlankW = 0.3, PlankT = 0.06; // log radius, course height, a quarter of a log, post depth, plank
 constexpr double Reach = 5.6, Step = 0.46, Span = QL * 4 - 0.4;
+constexpr double Stair = 0.3, StairLift = 0.08; // rise from one step to the next (well within Step), and the first step's extra height
 constexpr int CarryLogs = 2, CarryPlanks = 8;
 constexpr double HpLog = 480, HpPlank = 90, HpDoor = 460;
 constexpr int BlowsCross = 3, BlowsSplit = 3, BlowsSpike = 3, BlowsOpen = 2;

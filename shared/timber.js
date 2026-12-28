@@ -4,7 +4,7 @@ import { N, HALF, EDGE, NF, DX, DZ } from './constants.js';
 import { solid, floorBelow, buildingsNear, faceAt, openingsOn, openingThrough, bands, isOpening, T2 } from './timber-world.js';
 
 export const R = .175, D = R * 2, QL = .8, SINK = .4, PW = .3, PT = .06; // log radius, course height, a quarter of a log, how deep a post stands, plank width and thickness
-export const CARRY = { log: 2, plank: 8 }, REACH = 5.6, STEP = .46, SPAN = QL * 4 - .4; // SPAN: posts this far apart take one full log with .2 over each end
+export const CARRY = { log: 2, plank: 8 }, REACH = 5.6, STEP = .46, STAIR = .3, STAIR_LIFT = .08, SPAN = QL * 4 - .4; // STAIR: rise from one step to the next, well within STEP // SPAN: posts this far apart take one full log with .2 over each end
 export const HP = { log: 480, plank: 90, door: 460 }, BLOWS = { cross: 3, split: 3, spike: 3, open: 2 };
 const TOL = .07, GTOL = .26, EXT = .2, B = 2, BN = N / B, NOTCH = .2;
 /** how shut an edge is: timber may only make the map's edges more shut, never less */
@@ -282,7 +282,11 @@ export class Timber {
       const topped = p => { for (const id of p.under) { const q = this.pieces.get(id); if (q && !q.up && q.k === 'log' && Math.abs(dot(q.dir, p.dir)) > .97) return true; } return false; }, beams = pool.filter(p => p.k === 'log' && !p.up && !topped(p)); for (let i = 0; i < beams.length; i++) for (let j = i + 1; j < beams.length; j++) {
         const S = beams[i], T0 = beams[j], sg = dot(S.dir, T0.dir); if (Math.abs(sg) < .97) continue; const c = segSeg(S.a, S.b, ...ray), ta = clamp(dot(sub(c.x, T0.a), T0.dir), 0, T0.len), tp = add(T0.a, T0.dir, ta), gap = sub(tp, c.x), hz = norm(cross(S.dir, [0, 1, 0])), sep = Math.abs(dot(gap, hz)); if (sep < .5) continue;
         const side = Math.sign(dot(gap, hz)), v = norm(sub(gap, S.dir.map(x => x * dot(gap, S.dir)))), span = H(...sub(gap, S.dir.map(x => x * dot(gap, S.dir))));
-        if (Math.abs(v[1]) < .16 && span < len - .06 && span > len * .28) { // across two: floor, joist or roof cover
+        const bridged = Math.abs(v[1]) < .16 && span < len - .06 && span > len * .28;
+        if (bridged && !S.flat && !T0.flat && S.earth && T0.earth && Math.abs(S.dir[1]) < .85 && Math.abs(Math.sin(turn)) < .7) { // two logs leaned up side by side from the ground: steps across them. Turned a quarter, a board lies along the slope instead
+          const up = S.a[1] <= S.b[1], low = up ? S.a : S.b, dir = up ? S.dir : S.dir.map(x => -x), drop = R * .6 / H(S.dir[0], S.dir[2]), /* notched into the two logs, not perched on them */ foot = gy(low[0], low[2], 0), hz2 = norm([v[0], 0, v[2]]), at = Math.round((segSeg(low, add(low, dir, S.len), ...ray).x[1] - foot - STAIR_LIFT) / STAIR);
+          for (const q of [0, -1, 1]) { const k = at + q, s = (foot + STAIR_LIFT + k * STAIR - rp - drop - low[1]) / dir[1]; if (k < 1 || s < .15 || s > S.len - .1) continue; const on1 = add(low, dir, s), far1 = dot(sub(add(on1, v, span), T0.a), T0.dir); if (far1 < 0 || far1 > T0.len) continue; const m = add(add(on1, v, span / 2), [0, drop, 0]); put(add(m, hz2, -len / 2), add(m, hz2, len / 2), 'Set it as a step', q ? .1 : -.04, { lo: .2, hi: .8, extra: held.k === 'plank' ? { u: [0, 1, 0] } : {} }); }
+        } else if (bridged) { // across two: floor, joist or roof cover
           const n = norm(cross(S.dir, v)), up = n[1] < 0 ? n.map(x => -x) : n; const s0 = Math.max(0, Math.min(dot(sub(T0.a, S.a), S.dir), dot(sub(T0.b, S.a), S.dir))), s1 = Math.min(S.len, Math.max(dot(sub(T0.a, S.a), S.dir), dot(sub(T0.b, S.a), S.dir))); if (s1 - s0 < wide * .8) continue;
           const kk = Math.floor((s1 - s0 + .02) / wide), pad = (s1 - s0 - kk * wide) / 2, mr = segSeg(add(S.a, v, span / 2), add(S.b, v, span / 2), ...ray); for (const q of [0, -1, 1]) { const k = clamp(Math.floor((mr.s * S.len - s0 - pad) / wide) + q, 0, kk - 1), m = add(add(add(S.a, S.dir, s0 + pad + (k + .5) * wide), v, span / 2), up, R + rp); put(add(m, v, -len / 2), add(m, v, len / 2), S.flat ? (held.k === 'plank' ? 'Peg it down as floor' : 'Lay it across the beams') : 'Peg it on the rafters', q ? .12 : .03, { lo: .1, hi: .9, extra: held.k === 'plank' ? { u: up.map(r3) } : {} }); }
         }

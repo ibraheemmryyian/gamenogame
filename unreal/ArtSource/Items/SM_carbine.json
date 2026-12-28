@@ -1,0 +1,34 @@
+{
+ "M0_Vector": {
+  "colour": "T_smg_Vector_c_1024.jpg",
+  "normal": "T_smg_Vector_n_1024.jpg",
+  "orm": "T_smg_Vector_orm_1024.jpg"
+ },
+ "M1_Magazine": {
+  "colour": "T_smg_Magazine_c_1024.jpg",
+  "normal": "T_smg_Magazine_n_1024.jpg",
+  "orm": "T_smg_Magazine_orm_1024.jpg"
+ },
+ "M2_Grip": {
+  "colour": "T_smg_Grip_c_1024.jpg",
+  "normal": "T_smg_Grip_n_1024.jpg",
+  "orm": "T_smg_Grip_orm_1024.jpg"
+ },
+ "M3_Dot": {
+  "colour": "T_smg_Dot_c_1024.png",
+  "masked": true,
+  "metallic": 0.4,
+  "roughness": 0.229
+ },
+ "M4_Glass": {
+  "colour": "T_smg_Glass_c_1024.png",
+  "masked": true,
+  "metallic": 0.0,
+  "roughness": 0.05
+ },
+ "M5_Holosight": {
+  "colour": "T_smg_Holosight_c_1024.jpg",
+  "normal": "T_smg_Holosight_n_1024.jpg",
+  "orm": "T_smg_Holosight_orm_1024.jpg"
+ }
+}

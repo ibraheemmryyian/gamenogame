@@ -1,4 +1,7 @@
 #include "Loot/Z1LootActor.h"
+#include "Art/Z1ModelArt.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Loot/Z1PackWidget.h"
 #include "Loot/Rules/Z1LootRules.h"
 #include "Building/Z1BuildingActor.h"
@@ -67,6 +70,7 @@ void AZ1LootActor::InitModule(UZ1GameSubsystem& Game)
 	const FLinearColor Tiers[4] = {FLinearColor(0.35f, 0.33f, 0.28f), FLinearColor(0.15f, 0.4f, 0.2f), FLinearColor(0.1f, 0.25f, 0.6f), FLinearColor(0.75f, 0.5f, 0.05f)};
 	for (const FLinearColor& C : Tiers) Finds.Add(Z1Art::Instances(this, Z1Shapes::SoftBox(), C, false, false));
 	Corpses = Z1Art::Instances(this, Z1Shapes::Lying(), FLinearColor(0.09f, 0.05f, 0.045f));
+	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, CorpseArt);
 	Game.OnMessage.AddUObject(this, &AZ1LootActor::HandleMessage);
 }
 
@@ -179,14 +183,39 @@ void AZ1LootActor::Redraw()
 {
 	for (UInstancedStaticMeshComponent* C : Finds) C->ClearInstances();
 	Corpses->ClearInstances();
+	for (const auto& Pair : Models) Pair.Value->ClearInstances();
 	for (const auto& Pair : Items)
 	{
+		if (UStaticMesh* Mesh = Z1Models3D::Item(Pair.Value.Item))
+		{
+			TObjectPtr<UInstancedStaticMeshComponent>& Copies = Models.FindOrAdd(Mesh);
+			if (!Copies) Copies = Z1Models3D::Instances(this, Mesh, false);
+			const FTransform At = Z1Models3D::OnGround(*Mesh, Z1Coords::ToUE(Pair.Value.At), static_cast<double>(Pair.Key * 47 % 360));
+			Copies->AddInstance(At, true);
+			continue;
+		}
 		const int32 Tier = FMath::Clamp(z1::loot::TierOf(Std(Pair.Value.Item)), 0, Finds.Num() - 1);
 		Finds[Tier]->AddInstance(Z1Art::Box(Pair.Value.At + FVector(0, 0.08, 0), FVector(0.28, 0.14, 0.2), static_cast<double>(Pair.Key * 47 % 360)));
 	}
+	int32 Shown = 0;
 	for (const auto& Pair : Bodies)
 	{
-		Corpses->AddInstance(Z1Art::Box(Pair.Value.At + FVector(0, 0.14, 0), FVector(1.7, 0.28, 0.55), Z1Coords::YawToUE(Pair.Value.Yaw)));
+		if (CorpseArt.Num() == 0)
+		{
+			Corpses->AddInstance(Z1Art::Box(Pair.Value.At + FVector(0, 0.14, 0), FVector(1.7, 0.28, 0.55), Z1Coords::YawToUE(Pair.Value.Yaw)));
+			continue;
+		}
+		if (Shown == CorpseViews.Num()) CorpseViews.AddDefaulted();
+		FZ1CharacterBody& Body = CorpseViews[Shown++];
+		Z1Characters::Wear(this, Body, CorpseArt, FMath::Abs(Pair.Key) % CorpseArt.Num());
+		Z1Characters::Pose(Body, CorpseArt, "dead", 1.f);
+		Body.Component->SetVisibility(true);
+		Body.Component->SetWorldLocationAndRotation(Z1Coords::ToUE(Pair.Value.At),
+			FRotator(0.0, Z1Coords::YawToUE(Pair.Value.Yaw) + Z1Characters::MeshYaw(), 0.0));
+	}
+	for (int32 I = Shown; I < CorpseViews.Num(); ++I)
+	{
+		if (CorpseViews[I].Component) CorpseViews[I].Component->SetVisibility(false);
 	}
 }
 

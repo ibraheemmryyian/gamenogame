@@ -7,6 +7,7 @@
 #include "Art/Z1CharacterArt.h"
 #include "Core/Z1ModuleActor.h"
 #include "Rules/Z1Horde.h"
+#include "Rules/Z1Motion.h"
 #include <vector>
 #include "Z1HordeActor.generated.h"
 
@@ -46,7 +47,7 @@ private:
 	void HandleSwarm(const z1::SwarmFrame& Frame);
 	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
 	UInstancedStaticMeshComponent* MakeBatch(class UStaticMesh* Mesh, const FLinearColor& Color, bool bShadows);
-	void Add(const z1::HordeInstance& I, FBatch& Body, FBatch& Head) const;
+	void Add(const z1::HordeInstance& I, const z1::Motion& M, FBatch& Body, FBatch& Head) const;
 	static void Flush(UInstancedStaticMeshComponent* Component, FBatch& Batch);
 	void TickDemo(double Now, const FVector& Camera, const FVector& Forward);
 	// the nearest bodies as real animated zombies, when art is imported; takes them out of Near
@@ -69,6 +70,9 @@ private:
 	TMap<int32, FWorn> Worn;                      // by zombie id
 	z1::HordeSim Sim;
 	std::vector<z1::HordeInstance> Instances, Crowd;
+	z1::MotionSim BodyLanguage;                          // how each body carries itself on top of its clip
+	std::vector<z1::Motion> Motions;              // one for each of Instances
+	double ForgetAt = 0;
 	double CrowdTimer = 0;
 	double DemoTimer = 0;
 	int32 Shown = 0;
