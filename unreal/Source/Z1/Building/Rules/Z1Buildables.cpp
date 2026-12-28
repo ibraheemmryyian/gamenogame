@@ -58,8 +58,9 @@ std::vector<std::array<int, 3>> EdgeRun(const Buildable& def, int x, int z, int 
 
 int NoiseRadius(const std::string& kind)
 {
-	if (kind == "sneak") return 2;
-	if (kind == "walk") return 7;
+	if (kind == "sneak") return 0;
+	if (kind == "walk") return 0;
+	if (kind == "wade") return 7;
 	if (kind == "run") return 16;
 	if (kind == "land") return 12;
 	if (kind == "loot") return 5;
