@@ -1,0 +1,103 @@
+"""The shader for the photo textures of ground and walls. Tools/import_art.py calls build() for every slot material.
+
+On top of the plain textures: rain darkens and glosses them, puddles collect on flat ground, large soft patches borrow
+the texture at another size so the repeat does not show, and walls differ a little from block to block.
+Raise VERSION after a change here: the import script then rebuilds the materials in place on its next run.
+"""
+import os
+
+import unreal
+
+# the number after the dash is VERSION in init_unreal.py, whose weather values these materials read
+VERSION = "1-4"
+WEATHER = "/Z1Graphics/Materials/V4/MPC_Z1_Weather"
+
+lib = unreal.MaterialEditingLibrary
+
+UV = """
+float3 an = abs(N);
+float2 uv = an.z > 0.7 ? P.xy : (an.x > an.y ? float2(P.y, -P.z) : float2(P.x, -P.z));
+return uv / max(Tile, 1.0);
+"""
+UV_FAR = """
+return At * 0.317 + float2(0.37, 0.61);
+"""
+SHARED = """
+struct FP
+{
+    float H2(float2 p) { float3 q = frac(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+    float N2(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return lerp(lerp(H2(i), H2(i + float2(1, 0)), f.x), lerp(H2(i + float2(0, 1)), H2(i + float2(1, 1)), f.x), f.y);
+    }
+};
+FP o;
+float2 m = (P.xy + P.zz * 0.7) * 0.01;
+float puddle = saturate((o.N2(m / 4.3 + 31.0) - 0.55) * 8.0) * saturate(Wet * 1.5 - 0.5) * step(0.97, N.z) * Puddles;
+"""
+COLOUR = SHARED + """
+float blot = o.N2(m / 3.1);
+float wide = o.N2(m / 11.0 + 19.0);
+float3 c = lerp(Near, Far, 0.6 * saturate((blot - 0.45) * 3.0)) * Shade;
+c *= 0.82 + 0.36 * wide;
+c *= lerp(1.0, AO, 0.35);
+return c * lerp(1.0, 0.6, Wet);
+"""
+ROUGH = SHARED + """
+return lerp(lerp(Rough, Rough * 0.4, Wet), 0.04, puddle);
+"""
+NORMAL = SHARED + """
+float3 an = abs(N);
+float3 t = an.z > 0.7 ? float3(1, 0, 0) : (an.x > an.y ? float3(0, 1, 0) : float3(1, 0, 0));
+float3 b = an.z > 0.7 ? float3(0, 1, 0) : float3(0, 0, -1);
+float fade = saturate(1.2 - length(P - Eye) / 6000.0) * (1.0 - puddle);
+return normalize(N + (t * M.x + b * M.y) * fade);
+"""
+
+
+def weather_values():
+    """the weather collection, made first if this runs before the editor's start-up script has"""
+    path = str(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_plugins_dir()))
+    path = path.rstrip("/") + "/Z1Graphics/Content/Materials/V4/MPC_Z1_Weather.uasset"
+    if not os.path.isfile(path):
+        import init_unreal
+        init_unreal.make_weather(unreal.AssetToolsHelpers.get_asset_tools())
+    return unreal.load_asset(WEATHER)
+
+
+def build(graph, material, textures, tile_cm):
+    slot = str(material.get_name())
+    ground = slot.startswith("M_ground_")
+    material.set_editor_property("tangent_space_normal", False)
+    weather = weather_values()
+
+    position = graph.node(unreal.MaterialExpressionWorldPosition, -1400)
+    face = graph.node(unreal.MaterialExpressionVertexNormalWS, -1400)
+    eye = graph.node(unreal.MaterialExpressionCameraPositionWS, -1400)
+    wet = graph.node(unreal.MaterialExpressionCollectionParameter, -1400)
+    wet.set_editor_property("collection", weather)
+    wet.set_editor_property("parameter_name", "Wetness")
+    puddles = graph.constant(1.0 if ground else 0.0)
+
+    uv = graph.code(UV, 2, [("P", position, ""), ("N", face, ""), ("Tile", graph.constant(tile_cm), "")])
+    far_uv = graph.code(UV_FAR, 2, [("At", uv, "")])
+    colour_kind = unreal.MaterialSamplerType.SAMPLERTYPE_COLOR
+    masks = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+    near = graph.sample(textures["color"], colour_kind, uv)
+    far = graph.sample(textures["color"], colour_kind, far_uv)
+    rough = graph.sample(textures["roughness"], masks, uv)
+    occlusion = graph.sample(textures["ao"], masks, uv)
+    bumps = graph.sample(textures["normal"], unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, uv)
+
+    # the pale paving glares beside the road at its own brightness
+    shade = graph.constant(0.75 if slot == "M_ground_pavement" else 1.0)
+    shared = [("P", position, ""), ("N", face, ""), ("Wet", wet, ""), ("Puddles", puddles, "")]
+    graph.out(graph.code(COLOUR, 3, shared + [("Near", near, "RGB"), ("Far", far, "RGB"), ("Shade", shade, ""),
+                                              ("AO", occlusion, "R")]), "MP_BASE_COLOR")
+    graph.out(graph.code(ROUGH, 1, shared + [("Rough", rough, "R")]), "MP_ROUGHNESS")
+    graph.out(graph.code(NORMAL, 3, shared + [("Eye", eye, ""), ("M", bumps, "RGB")]), "MP_NORMAL")
+    graph.out(occlusion, "MP_AMBIENT_OCCLUSION", "R")
+    if slot in ("M_wall_warehouse", "M_wall_barracks"):
+        graph.out(graph.constant(0.6), "MP_METALLIC")

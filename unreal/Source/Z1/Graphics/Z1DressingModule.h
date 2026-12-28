@@ -40,7 +40,6 @@ private:
 	// materials
 	void Repaint();
 	void Paint(UMeshComponent* Component, int32 Slot, UMaterialInstanceDynamic* Flat);
-	UMaterialInterface* PhotoLook(z1::look::Surface What, const FLinearColor& Flat, const FString& Slot);
 	UMaterialInterface* MaterialFor(z1::look::Surface What, const FLinearColor& Flat, const FString& Building);
 	z1::look::Surface SurfaceOf(const UMeshComponent* Component, const FLinearColor& Flat) const;
 	FString BuildingAt(const UMeshComponent* Component) const;
@@ -49,6 +48,8 @@ private:
 	void BuildTrees();
 	void TakeOverRocks();
 	void BuildStreets();  // Z1Street.cpp
+	void BuildSea();   // Z1Water.cpp
+	void UpdateSea();
 	void FillOwnShapes();
 	UMaterialInterface* LeafLook(const FLinearColor& Tint);
 	UInstancedStaticMeshComponent* NewInstances(const FZ1Variants& Art, int32 Variant, bool bShadows);
@@ -69,6 +70,7 @@ private:
 	struct FTreePart { TObjectPtr<UInstancedStaticMeshComponent> Component; int32 Index; FTransform Transform; };
 
 	UPROPERTY() TObjectPtr<AActor> Map;
+	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sea;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FlatMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GrassMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LeafMaterial;

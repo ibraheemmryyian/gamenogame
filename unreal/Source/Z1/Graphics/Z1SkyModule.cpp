@@ -75,9 +75,9 @@ void AZ1SkyModule::InitModule(UZ1GameSubsystem& Game)
 	Post->SetupAttachment(RootComponent);
 	Post->RegisterComponent();
 
-	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/V3/MPC_Z1_Weather")))
+	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/V4/MPC_Z1_Weather")))
 	{
-		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/V3/MPC_Z1_Weather.MPC_Z1_Weather"));
+		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/V4/MPC_Z1_Weather.MPC_Z1_Weather"));
 	}
 
 	// the engine's cloud material: our own blacked out the view
