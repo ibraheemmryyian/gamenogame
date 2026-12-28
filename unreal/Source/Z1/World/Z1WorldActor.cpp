@@ -1,4 +1,4 @@
-// Water, rocks, props and fences. Terrain is in Z1Terrain.cpp, buildings in Z1Buildings.cpp, sky and trees in Graphics/.
+// Water, rocks, props and fences. Terrain and roads are in Z1Terrain.cpp, buildings in Z1Buildings.cpp, sky and trees in Graphics/.
 #include "World/Z1WorldActor.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Coords.h"
@@ -25,6 +25,7 @@ void AZ1WorldActor::InitModule(UZ1GameSubsystem& Game)
 	const int32 ChunkCount = FMath::Square(z1::MAP_N / 64);
 	Chunks.SetNum(ChunkCount);
 	ChunkNear.Init(0, ChunkCount);
+	BuildRoads();
 	for (int32 I = 0; I < ChunkCount; ++I) BuildChunk(I, false);
 
 	BuildWater();
