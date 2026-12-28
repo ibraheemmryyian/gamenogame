@@ -4,6 +4,8 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 
 **State: not yet compiled.** The cloud workspaces have no Unreal. Only the plain C++ rules are built and tested there (`sh unreal/Tests/run.sh`).
 
+**Which commit to build, with exact steps: [BUILD.md](BUILD.md).**
+
 ## Open and build it on Windows
 
 1. Install **Visual Studio 2022 17.14 or newer** (or Visual Studio 2026), with the workloads **Desktop development with C++**, **Game development with C++** and **.NET desktop development**, plus a **Windows 10 or 11 SDK** (10.0.22621 or newer). The compiler must be MSVC 14.44 or newer; **14.51 does not work with Unreal 5.8**, 14.50 is the recommended one.

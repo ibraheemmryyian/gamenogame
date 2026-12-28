@@ -9,6 +9,7 @@
 #include "Z1PlayerActors.generated.h"
 
 class USceneComponent;
+class USpotLightComponent;
 class UZ1HeldItemComponent;
 
 USTRUCT()
@@ -19,6 +20,8 @@ struct FZ1PersonView
 	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> Held;
 	UPROPERTY() FZ1CharacterBody Body;  // the imported survivor, in place of the placeholder shapes
 	float Phase = 0.f;
+	/** their flashlight, made the first time they switch it on */
+	UPROPERTY() TObjectPtr<USpotLightComponent> Torch;
 };
 
 UCLASS()
@@ -48,4 +51,5 @@ private:
 	void CollectBodies(std::vector<z1::player::Target>& Out) const;
 	FZ1PersonView MakePerson(const z1::ActorRec& Rec);
 	void RemovePerson(int32 Id);
+	void DrawExtras(FZ1PersonView& View, const FVector& At, double Yaw, double Pitch, uint8 Flags);
 };

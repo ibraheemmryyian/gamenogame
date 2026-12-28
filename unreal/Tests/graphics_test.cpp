@@ -1,4 +1,5 @@
 // Checks the graphics rules (sun, weather, surfaces, ground cover). Not part of the Unreal build.
+#include "Z1Budget.h"
 #include "Z1Sky.h"
 #include "Z1Surface.h"
 #include "Z1Scatter.h"
@@ -194,6 +195,27 @@ static void Versions()
 	Ok(FileText("../Source/Z1/Graphics/Z1SkyModule.cpp").find("/Z1Graphics/Materials/V" + V + "/") != std::string::npos, "the sky looks there");
 }
 
+static void Budget()
+{
+	for (int Level = 1; Level < 4; ++Level)
+	{
+		const budget::Extras Less = budget::For(Level - 1), More = budget::For(Level);
+		Ok(More.StreetLights > Less.StreetLights && More.RoomLights > Less.RoomLights && More.Litter > Less.Litter, "a higher level gets more");
+	}
+	budget::Governor G;
+	Ok(G.Step(budget::TARGET, 0.67) == 0.67, "starts at what was asked");
+	for (int I = 0; I < 600; ++I) G.Step(1.0 / 40.0, 0.67);
+	Ok(G.Scale() < 0.6 && G.Scale() >= budget::LOWEST_SCALE, "long frames lower the resolution");
+	for (int I = 0; I < 3000; ++I) G.Step(1.0 / 30.0, 0.67);
+	Ok(G.Scale() == budget::LOWEST_SCALE, "never below the floor");
+	for (int I = 0; I < 20000; ++I) G.Step(1.0 / 70.0, 0.67);
+	Ok(G.Scale() == 0.67, "comes back, and no further than asked");
+	const double Before = G.Scale();
+	G.Step(2.0, 0.67);
+	Ok(G.Scale() == Before, "a hitch is ignored");
+	Ok(G.Step(1.0 / 30.0, 0.4) == 0.4, "a lower choice of the player's is left alone");
+}
+
 static void Models()
 {
 	using models::TreeKind;
@@ -232,6 +254,7 @@ static void Models()
 int main(int Argc, char** Argv)
 {
 	Sky();
+	Budget();
 	Versions();
 	Surfaces();
 	Models();
