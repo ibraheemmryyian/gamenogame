@@ -6,6 +6,8 @@
 #include "Z1Prefs.h"
 #include "Z1Mixer.h"
 #include "Z1HudExtras.h"
+#include "Z1Icons.h"
+#include "Z1HudData.gen.h"
 #include "Z1Soundscape.h"
 
 #include <algorithm>
@@ -315,6 +317,20 @@ static void Extras()
 	OK(WakeLabel("Log Shelter", 260, 90).rfind("log shelter, ", 0) == 0);
 }
 
+static void Icons()
+{
+	// every item the server knows has a picture, and every stroke stays inside its square
+	for (const auto& Row : z1::data::Items)
+	{
+		const auto Strokes = z1::hud::Icon(Row.Id, Row.Kind);
+		bool Inside = !Strokes.empty();
+		for (const z1::hud::Stroke& S : Strokes)
+			for (const float V : {S.X0, S.Y0, S.X1, S.Y1, S.Width}) Inside = Inside && V >= 0 && V <= 1;
+		OK(Inside);
+	}
+	OK(!z1::hud::Icon("something_new", "").empty());
+}
+
 static void Soundscape()
 {
 	using namespace z1::audio;
@@ -366,7 +382,7 @@ int main()
 	const std::string Make = "mkdir -p \"" + Out + "\" && node \"" + Root + "/tools/unreal-fixtures-zombies.mjs\" \"" + Out + "\"";
 	OK(std::system(Make.c_str()) == 0);
 
-	Horde(); Timing(); AgainstWeb(Out + "/ui_cases.tsv"); Hud(); Settings(); Audio(); Extras(); Soundscape();
+	Horde(); Timing(); AgainstWeb(Out + "/ui_cases.tsv"); Hud(); Settings(); Audio(); Extras(); Icons(); Soundscape();
 	std::printf("zombies/ui/audio: %d passed, %d failed\n", Passed, Failed);
 	return Failed ? 1 : 0;
 }
