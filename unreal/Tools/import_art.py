@@ -563,6 +563,9 @@ def slot_mesh(path, category, slot):
     exists = assets.does_asset_exist(target)
     if exists and tag(assets.load_asset(target)) == source:
         return assets.load_asset(target), "ALREADY"
+    if exists and not tag(assets.load_asset(target)):  # ours carry a tag: this one was put there by hand
+        note("ALREADY", slot, "something of your own is in this slot; kept")
+        return None, "ALREADY"
     staging = "%s/_Import/%s_%s" % (ART, slot, source[:8])
     if not has_assets(staging):
         import_file(path, staging)
