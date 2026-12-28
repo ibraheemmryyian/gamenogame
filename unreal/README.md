@@ -1,6 +1,6 @@
 # z1 in Unreal Engine 5.8 (C++)
 
-The Unreal client, being ported from the Godot client on `claude/z1-godot-main`. It talks to the same Node server as the web game, with the same messages and the same rules. **`server/` and `shared/` are the truth and are not changed from here.** The web client stays untouched.
+The Unreal client, being ported from the Godot client on `claude/z1-godot-main`. It talks to the same Node server as the web game, with the same messages and the same rules. **`server/` and `shared/` are the truth.** One change from here: on this branch `shared/worldgen.js` wears the hills with rain erosion (`shared/erosion.js`), and `Content/Data` is exported from it.
 
 **State: not yet compiled.** The cloud workspaces have no Unreal. Only the plain C++ rules are built and tested there (`sh unreal/Tests/run.sh`).
 
@@ -8,30 +8,35 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 
 1. Install **Visual Studio 2022 17.14 or newer** (or Visual Studio 2026), with the workloads **Desktop development with C++**, **Game development with C++** and **.NET desktop development**, plus a **Windows 10 or 11 SDK** (10.0.22621 or newer). The compiler must be MSVC 14.44 or newer; **14.51 does not work with Unreal 5.8**, 14.50 is the recommended one.
 2. Get the code: `git fetch` then `git checkout claude/z1-unreal-main` and `git pull`.
-3. Start the server in the repository folder: `npm install` (first time) then `npm start`.
+3. Start the server in the repository folder: `npm install` (first time) then `npm start`. Start it from this branch: a server from `main` has the old hills, and you would float above or sink into the ground.
 4. Double-click `unreal/Z1.uproject`. Say **Yes** when it offers to rebuild the `Z1` module. The first build takes a while.
 5. If it only says the module could not be compiled: right-click `Z1.uproject`, choose **Generate Visual Studio project files**, open the `.sln`, build **Development Editor / Win64**, and send the first error from the Output window.
 6. In the editor press **Play**. The map is empty until then: everything is spawned from C++. In the editor Esc stops the game, so press **P** for the menu.
 
 To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server. Or write `unreal/z1.cfg` with `server=ws://...` and `name=...` lines. To measure speed, open the console (the ` key) in Play and type `z1.Bench`: it looks round from six places and writes `unreal/Saved/z1-benchmark-<date>.txt`. F3 shows frame rate and frame time; a gamepad works (the right stick turns the camera).
 
-## Real art (zombies, survivors, trees, surfaces)
+## Real art (zombies, survivors, trees, surface textures): the order of steps
 
-Run `unreal/Tools/import_art.py` once after each pull. No clicks, from a command line:
+After each pull, in this order. Nothing needs a click.
 
-```
-UnrealEditor.exe "<repo>\unreal\Z1.uproject" -ExecutePythonScript="<repo>\unreal\Tools\import_art.py" -unattended -stdout
-```
+1. **Build** the editor target, so the project opens with no rebuild prompt:
+   `"<engine>\Engine\Build\BatchFiles\Build.bat" Z1Editor Win64 Development -Project="<repo>\unreal\Z1.uproject" -WaitMutex`
+2. **Import** (the editor opens, imports, makes the materials and closes by itself):
+   `UnrealEditor.exe "<repo>\unreal\Z1.uproject" -ExecutePythonScript="<repo>\unreal\Tools\import_art.py" -unattended -stdout`
+3. **Read** `unreal/Saved/z1-art-import.txt`. Its last line starts `Z1 ART IMPORT:` and counts what was imported and what failed.
+4. **Play or take pictures** (`-game` works straight after step 2; no second editor start). For zombies with no horde nearby add `-hordedemo=40`.
 
-or in an open editor with Play stopped: **Tools > Execute Python Script**. It imports the zombies, survivors and trees from `ArtSource/`, downloads the surface photo textures, and ends with a list of what was imported and what failed (also in `unreal/Saved/z1-art-import.txt`; the last line starts `Z1 ART IMPORT:`). Without it the game draws the placeholder shapes.
+In an open editor, step 2 is **Tools > Execute Python Script** with Play stopped. Without the import the game draws the placeholder shapes. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
 
-For zombie pictures with no horde nearby, add `-hordedemo=40` to the game's command line. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
+Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}` (2048 px, DirectX normals; occlusion only where the set has one). Which asset goes on which wall and ground slot is the table in the script; `Plugins/Z1Graphics/Content/Python/z1_surface.py` shades them.
 
-Surface textures for materials: `/Game/Z1/Art/Surfaces/T_<surface>_{Color,Normal,Roughness,AO}` for `asphalt pavement brick concrete plaster metal wood grass dirt rock` (2048 px, DirectX normals). The script makes plain materials in the ground and wall slots; to shade them differently, add `z1_surface.py` (a `VERSION` string and `build(graph, material, textures, tile_cm)`) to `Plugins/Z1Graphics/Content/Python/`.
+Free Fab downloads that only the owner can make: [FAB-PACKS.md](FAB-PACKS.md).
 
 ## Downtown
 
 The console variable `z1.City` is read when Play starts: `0` the old plain boxes, `1` (default) the finished block (buildings 4 to 7) among plain ones, `2` all of downtown. The log line `z1 city: ...` says how many pieces were made and whether the materials were found. They are made, like the other graphics materials, a few seconds after the editor opens; `import_art.py` then adds photo brick, concrete, plaster and metal under the same paint and dirt. After changing shader text in `z1_city.py`, raise `REVISION` there and in `City/Z1CityModule.cpp`.
+
+For pictures of the block, run the game with `-game -z1bench -z1shots`: it saves one picture per view, eight of them of buildings 4 to 7, to `unreal/Saved/Screenshots/z1-<view>.png`, writes the frame rates to `unreal/Saved/z1-benchmark-<date>.txt` and quits.
 
 `tools/unreal-preview/run.sh` draws the same meshes with the same shader text, without Unreal (needs clang). Its light, ground and cars are stand-ins.
 
