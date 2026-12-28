@@ -3,12 +3,17 @@
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Core/Z1PlayerPawnBase.h"
+#include "Graphics/Z1Graphics.h"
 #include "Net/Z1NetSubsystem.h"
 #include "Z1Protocol.h"
 #include "Components/InputComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "UObject/UObjectGlobals.h"
 #include "GameFramework/PlayerController.h"
 
 using namespace Z1Build;
@@ -62,6 +67,28 @@ namespace
 		return K == z1::Wood::Log ? z1::timber::HpLog : K == z1::Wood::Plank ? z1::timber::HpPlank : z1::timber::HpDoor;
 	}
 
+	/** a sawn end: a thin disc just proud of the log */
+	void AddEnd(UInstancedStaticMeshComponent* Into, const z1::Vec3& At, const z1::Vec3& Out)
+	{
+		const double D = z1::timber::R * 1.98;
+		Into->AddInstance(Span(z1::Add(At, Out, -0.01), z1::Add(At, Out, 0.006), D, D));
+	}
+
+	/** graphics' own surface shader in a wood's colour; null before its materials are made */
+	UMaterialInterface* WoodSurface(UObject* Outer, const FLinearColor& Tint, const float Pattern, const float Bump)
+	{
+		UMaterialInterface* Master = Z1Graphics::Generated(TEXT("M_Z1_Surface"));
+		if (!Master) return nullptr;
+		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Master, Outer);
+		Made->SetVectorParameterValue(TEXT("Tint"), Tint);
+		Made->SetScalarParameterValue(TEXT("Roughness"), 0.9f);
+		Made->SetScalarParameterValue(TEXT("Pattern"), Pattern);
+		Made->SetScalarParameterValue(TEXT("Variation"), 0.45f);
+		Made->SetScalarParameterValue(TEXT("Bump"), Bump);
+		Made->SetScalarParameterValue(TEXT("Metal"), 0.f);
+		return Made;
+	}
+
 	const TCHAR* CutWords(const z1::Cut& C, const int32 Quarters)
 	{
 		if (C.m == 's') return TEXT("Split it into planks");
@@ -97,10 +124,40 @@ void AZ1TimberActor::InitModule(UZ1GameSubsystem& Game)
 	DustBits = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.3f, 0.24f, 0.17f), false, false);
 	CutLines = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.9f, 0.04f, 0.02f), false, false);
 
+	const FLinearColor Pale(0.50f, 0.32f, 0.15f);
+	EndGrain = Z1Art::Instances(this, Z1Art::Cylinder(), Pale, false, false);
+	MovingEnds = Z1Art::Instances(this, Z1Art::Cylinder(), Pale, false, false);
+	CarriedEnds = Z1Art::Instances(this, Z1Art::Cylinder(), Pale, false, false);
+	TheirEnds = Z1Art::Instances(this, Z1Art::Cylinder(), Pale, false, false);
+	Dress();
+
 	Game.OnMessage.AddUObject(this, &AZ1TimberActor::HandleMessage);
 	Game.Net()->OnActors.AddUObject(this, &AZ1TimberActor::HandleActors);
 	Game.OnWorldReset.AddUObject(this, &AZ1TimberActor::HandleReset);
 	Game.Net()->OnZombies.AddUObject(this, &AZ1TimberActor::HandleZombies);
+}
+
+void AZ1TimberActor::Dress()
+{
+	auto Wear = [](UMaterialInterface* Look, std::initializer_list<UInstancedStaticMeshComponent*> On)
+	{
+		if (!Look) return;
+		for (UInstancedStaticMeshComponent* Component : On) Component->SetMaterial(0, Look);
+	};
+	// the trees' photographed bark and the floors' photographed boards, once Tools/import_art.py has brought them in
+	UMaterialInterface* Bark = nullptr;
+	if (FPackageName::DoesPackageExist(TEXT("/Game/Z1/Art/_Trees/M_z1_bark")))
+	{
+		Bark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Z1/Art/_Trees/M_z1_bark.M_z1_bark"));
+	}
+	if (!Bark) Bark = WoodSurface(this, FLinearColor(0.085f, 0.050f, 0.028f), 4.f, 2.f);
+	UMaterialInterface* Boards = Z1Graphics::SlotMaterial(TEXT("Buildings"), TEXT("M_floor"));
+	if (!Boards) Boards = WoodSurface(this, FLinearColor(0.33f, 0.20f, 0.09f), 1.f, 1.f);
+	Wear(Bark, {Logs, MovingLogs, Carried, TheirLoads});
+	Wear(Boards, {Planks, MovingPlanks, Doors, Spikes});
+	Wear(WoodSurface(this, FLinearColor(0.045f, 0.028f, 0.018f), 4.f, 2.5f), {WornLogs});
+	Wear(WoodSurface(this, FLinearColor(0.13f, 0.08f, 0.04f), 1.f, 1.5f), {WornPlanks});
+	Wear(WoodSurface(this, FLinearColor(0.50f, 0.32f, 0.15f), 0.f, 0.6f), {EndGrain, MovingEnds, CarriedEnds, TheirEnds});
 }
 
 void AZ1TimberActor::EndPlay(const EEndPlayReason::Type Reason)
@@ -225,7 +282,7 @@ z1::Vec3 AZ1TimberActor::Shoulder(const FVector& Feet, const double Yaw, const i
 	return {Feet.X - C * 0.3, Feet.Y + 1.55 + Index * (Kind == z1::Wood::Log ? 0.33 : 0.07), Feet.Z + S * 0.3};
 }
 
-void AZ1TimberActor::AddLoad(UInstancedStaticMeshComponent* Into, const FVector& Feet, const double Yaw, const std::vector<z1::Carried>& Load)
+void AZ1TimberActor::AddLoad(UInstancedStaticMeshComponent* Into, UInstancedStaticMeshComponent* Ends, const FVector& Feet, const double Yaw, const std::vector<z1::Carried>& Load)
 {
 	const double S = FMath::Sin(Yaw), C = FMath::Cos(Yaw);
 	for (int32 I = 0; I < static_cast<int32>(Load.size()); I++)
@@ -233,7 +290,13 @@ void AZ1TimberActor::AddLoad(UInstancedStaticMeshComponent* Into, const FVector&
 		const z1::Carried& Q = Load[I];
 		const double Half = Q.q * z1::timber::QL / 2, D = Q.k == z1::Wood::Log ? 0.3 : 0.08;
 		const z1::Vec3 Mid = Shoulder(Feet, Yaw, I, Q.k);
-		Into->AddInstance(Span({Mid.x - S * Half, Mid.y, Mid.z - C * Half}, {Mid.x + S * Half, Mid.y, Mid.z + C * Half}, D, D));
+		const z1::Vec3 Back{Mid.x - S * Half, Mid.y, Mid.z - C * Half}, Front{Mid.x + S * Half, Mid.y, Mid.z + C * Half};
+		Into->AddInstance(Span(Back, Front, D, D));
+		if (Q.k == z1::Wood::Log)
+		{
+			AddEnd(Ends, Back, {-S, 0, -C});
+			if (!Q.sp) AddEnd(Ends, Front, {S, 0, C});
+		}
 	}
 }
 
@@ -701,6 +764,7 @@ void AZ1TimberActor::DrawGhost()
 	GhostGood->ClearInstances();
 	GhostBad->ClearInstances();
 	Carried->ClearInstances();
+	CarriedEnds->ClearInstances();
 	FZ1Aim A;
 	if (!Aim(A)) return;
 	if (Plan)
@@ -715,7 +779,7 @@ void AZ1TimberActor::DrawGhost()
 		}
 		else Into->AddInstance(Span(P.a, P.b, Thick, Thick));
 	}
-	AddLoad(Carried, A.Feet, A.Yaw, Mine);
+	AddLoad(Carried, CarriedEnds, A.Feet, A.Yaw, Mine);
 }
 
 void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool bLoose)
@@ -723,12 +787,20 @@ void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool
 	const bool bMoves = Moving.count(Id) || Shaking.count(Id);
 	UInstancedStaticMeshComponent* LogsInto = bMoves ? MovingLogs.Get() : Logs.Get();
 	UInstancedStaticMeshComponent* PlanksInto = bMoves ? MovingPlanks.Get() : Planks.Get();
+	UInstancedStaticMeshComponent* EndsInto = bMoves ? MovingEnds.Get() : EndGrain.Get();
+	auto Ends_ = [EndsInto](const z1::Vec3& A, const z1::Vec3& B, bool bSharp)
+	{
+		const z1::Vec3 Along = z1::Norm(z1::Sub(B, A));
+		AddEnd(EndsInto, A, z1::Scale(Along, -1));
+		if (!bSharp) AddEnd(EndsInto, B, Along);
+	};
 	auto Draw = [&](z1::Wood K, const z1::Vec3& A, const z1::Vec3& B, const z1::Vec3* Side, bool bSharp)
 	{
 		const double D = z1::timber::R * 2;
 		if (K == z1::Wood::Log)
 		{
 			LogsInto->AddInstance(Span(A, B, D, D));
+			Ends_(A, B, bSharp);
 			if (bSharp)
 			{
 				const z1::Vec3 Out = z1::Norm(z1::Sub(B, A));
@@ -762,7 +834,11 @@ void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool
 	else if (!bMoves && P->hp < FullHp(P->k) * 0.45)
 	{
 		// split and battered: darker wood
-		if (P->k == z1::Wood::Log) WornLogs->AddInstance(Span(From, To, z1::timber::R * 2, z1::timber::R * 2));
+		if (P->k == z1::Wood::Log)
+		{
+			WornLogs->AddInstance(Span(From, To, z1::timber::R * 2, z1::timber::R * 2));
+			Ends_(From, To, P->sp);
+		}
 		else WornPlanks->AddInstance(Span(From, To, z1::timber::PlankW, z1::timber::PlankT, P->hasU ? &P->u : nullptr));
 	}
 	else Draw(P->k, From, To, P->hasU ? &P->u : nullptr, P->sp);
@@ -770,7 +846,7 @@ void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool
 
 void AZ1TimberActor::Redraw()
 {
-	for (UInstancedStaticMeshComponent* C : {Logs.Get(), Planks.Get(), Doors.Get(), Spikes.Get(), WornLogs.Get(), WornPlanks.Get()}) C->ClearInstances();
+	for (UInstancedStaticMeshComponent* C : {Logs.Get(), Planks.Get(), Doors.Get(), Spikes.Get(), WornLogs.Get(), WornPlanks.Get(), EndGrain.Get()}) C->ClearInstances();
 	for (const int Id : Timber->Order())
 	{
 		if (!Moving.count(Id) && !Shaking.count(Id)) DrawWood(Id, {}, false);
@@ -785,6 +861,7 @@ void AZ1TimberActor::DrawMoving()
 {
 	MovingLogs->ClearInstances();
 	MovingPlanks->ClearInstances();
+	MovingEnds->ClearInstances();
 	const double Now = GetWorld()->GetTimeSeconds();
 	for (const auto& Pair : Moving)
 	{
@@ -822,6 +899,7 @@ void AZ1TimberActor::StepEffects(const float DeltaSeconds)
 	for (const z1::timberfx::Dash& D : CutDashes) CutLines->AddInstance(Span(D.first, D.second, 0.018, 0.018));
 	// other people's loads, following them smoothly
 	TheirLoads->ClearInstances();
+	TheirEnds->ClearInstances();
 	const double Ease = 1 - FMath::Exp(-DeltaSeconds * 12);
 	for (auto& Pair : People)
 	{
@@ -829,7 +907,7 @@ void AZ1TimberActor::StepEffects(const float DeltaSeconds)
 		P.At = FMath::Lerp(P.At, P.To, Ease);
 		P.Yaw += FMath::FindDeltaAngleRadians(P.Yaw, P.ToYaw) * Ease;
 		const auto It = Others.find(Pair.Key);
-		if (It != Others.end()) AddLoad(TheirLoads, P.At, P.Yaw, It->second);
+		if (It != Others.end()) AddLoad(TheirLoads, TheirEnds, P.At, P.Yaw, It->second);
 	}
 }
 
