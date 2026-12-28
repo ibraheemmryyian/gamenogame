@@ -1,0 +1,12 @@
+{
+ "M0_metal_trash_can_rust": {
+  "colour": "T_metal_trash_can_metal_trash_can_rust_c_1024.jpg",
+  "normal": "T_metal_trash_can_metal_trash_can_rust_n_1024.jpg",
+  "orm": "T_metal_trash_can_metal_trash_can_rust_orm_1024.jpg"
+ },
+ "M1_metal_trash_can_rust_001": {
+  "colour": "T_metal_trash_can_metal_trash_can_rust_001_c_1024.jpg",
+  "normal": "T_metal_trash_can_metal_trash_can_rust_001_n_1024.jpg",
+  "orm": "T_metal_trash_can_metal_trash_can_rust_001_orm_1024.jpg"
+ }
+}

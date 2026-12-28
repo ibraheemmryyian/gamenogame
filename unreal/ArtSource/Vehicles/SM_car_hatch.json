@@ -1,0 +1,12 @@
+{
+ "M0_covered_car_001": {
+  "colour": "T_covered_car_covered_car_001_c_1024.jpg",
+  "normal": "T_covered_car_covered_car_001_n_1024.jpg",
+  "orm": "T_covered_car_covered_car_001_orm_1024.jpg"
+ },
+ "M1_covered_car": {
+  "colour": "T_covered_car_covered_car_c_1024.jpg",
+  "normal": "T_covered_car_covered_car_n_1024.jpg",
+  "orm": "T_covered_car_covered_car_orm_1024.jpg"
+ }
+}

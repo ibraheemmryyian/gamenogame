@@ -9,8 +9,8 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, MAX_VOICES = 30, C_SOUND =
 const LOOPS = { car_alarm: ['loop:car_alarm', 2.7, .5], generator: ['loop:generator', 4.6, .55], sawmill: ['loop:sawmill', 4.6, .5], radio: ['loop:radio', 9, .35], noisemaker: ['loop:noisemaker', 2.6, .5], flare: ['loop:flare', 4.8, .5], siren: ['loop:car_alarm', 2.6, .6] };
 const GUNS = new Set(['pistol', 'rifle', 'shotgun', 'pistol_suppressed', 'rifle_suppressed', 'bow']);
 /** sounds the player hears at once from prediction; the server echo of these is ignored */
-export const PREDICTED = new Set(['sneak', 'walk', 'run', 'land', 'melee', ...GUNS]);
-const FEET = new Set(['sneak', 'walk', 'run']); // other people's steps are driven by watching them move
+export const PREDICTED = new Set(['sneak', 'walk', 'wade', 'run', 'land', 'melee', ...GUNS]);
+const FEET = new Set(['sneak', 'walk', 'wade', 'run']); // other people's steps are driven by watching them move
 const LEVEL = { glass: .8, door: .4, door_bash: .8, chop: .75, tree_fall: 1, hammer: .7, loot: .35, place: .5, tin_alarm: .7, body_fall: .55, melee: .35, moan: .75, scream: 1, land: .5, explosion: 1.4, crate_pry: .6, herd: .9 };
 const NAME = { moan: 'z_idle', scream: 'z_scream' };
 
@@ -112,7 +112,7 @@ export class AudioEngine {
     }
     if (m.k === 'explosion') { this.play('explosion', { ...m, gain: 1.5, priority: 2 }); if (d < 90) this._duck(.15, 1.6); if (d < 14) this.ring(1 - d / 14); return; }
     const name = NAME[m.k] || m.k; if (!RECIPES[name]) { console.warn('[audio] no sound for', m.k); return; }
-    this.play(name, { ...m, r: Math.max(m.r, 14), gain: LEVEL[m.k] ?? .6, priority: m.k === 'scream' || m.k === 'glass' ? .5 : 0 });
+    this.play(name, { ...m, r: Math.max(m.r, 14), gain: (LEVEL[m.k] ?? .6) * (m.r === 0 ? .4 : 1), priority: m.k === 'scream' || m.k === 'glass' ? .5 : 0 });
   }
   ring(k) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.frequency.value = 5900; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05 * k, t + .05); g.gain.setTargetAtTime(0, t + .4, 1.3); o.connect(g).connect(this.master); o.start(t); o.stop(t + 6); this.deaf.frequency.cancelScheduledValues(t); this.deaf.frequency.setValueAtTime(20000 - 18900 * k, t + .03); this.deaf.frequency.exponentialRampToValueAtTime(20000, t + 4.5); }
   loop(key, name, m, ttl, gain) {

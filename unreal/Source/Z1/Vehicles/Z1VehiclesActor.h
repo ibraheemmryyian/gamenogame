@@ -8,6 +8,7 @@
 #include "Z1VehiclesActor.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UStaticMesh;
 
 UCLASS()
 class AZ1VehiclesActor : public AZ1ModuleActor
@@ -24,4 +25,6 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Bodies;  // one per paint colour
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Glass;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Wheels;
+	// real cars, when imported: one set of copies per model, in place of the three sets above
+	UPROPERTY() TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>> Models;
 };

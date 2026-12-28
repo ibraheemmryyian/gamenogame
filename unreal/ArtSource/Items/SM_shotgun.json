@@ -1,0 +1,22 @@
+{
+ "M0_MagazineTube": {
+  "colour": "T_shotgun_MagazineTube_c_1024.jpg",
+  "normal": "T_shotgun_MagazineTube_n_1024.jpg",
+  "orm": "T_shotgun_MagazineTube_orm_1024.jpg"
+ },
+ "M1_Stock": {
+  "colour": "T_shotgun_Stock_c_1024.jpg",
+  "normal": "T_shotgun_Stock_n_1024.jpg",
+  "orm": "T_shotgun_Stock_orm_1024.jpg"
+ },
+ "M2_Mossberg500": {
+  "colour": "T_shotgun_Mossberg500_c_1024.jpg",
+  "normal": "T_shotgun_Mossberg500_n_1024.jpg",
+  "orm": "T_shotgun_Mossberg500_orm_1024.jpg"
+ },
+ "M3_Forend": {
+  "colour": "T_shotgun_Forend_c_1024.jpg",
+  "normal": "T_shotgun_Forend_n_1024.jpg",
+  "orm": "T_shotgun_Forend_orm_1024.jpg"
+ }
+}

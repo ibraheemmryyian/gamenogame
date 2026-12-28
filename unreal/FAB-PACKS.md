@@ -1,34 +1,38 @@
-# Free Fab downloads only you can make
+# Downloads only you can make
 
-Each needs your Epic account, so it is your step. Best first. All are single street props by Quixel Megascans.
-The listings showed them as **Free** when read on 2026-12-28 (some stored copies date from October 2026).
+Each needs your Epic account, so it is your step. Ranked by how much each would change the look. The game already has
+free scanned models for most things (see CREDITS-assets.md), so this is only where they are weak or missing.
 
-| # | Listing | Improves | Object size | Move it to `Content/Z1/Art/Props/` as |
+| # | What | Improves | Price | Read on |
 |---|---|---|---|---|
-| 1 | [Bricks Rubble](https://www.fab.com/listings/ca994674-c975-4d18-beee-214543276be6) | the broken brick lying around the block | 0.55 x 0.78 x 0.18 m | `SM_rubble_01` |
-| 2 | [Trash Bag](https://www.fab.com/listings/fb92e2f3-efaf-457d-873a-d25eaf6e42b6) | the rubbish bags on the pavement | 0.41 x 0.73 x 0.61 m | `SM_trashbag_01` |
-| 3 | [Concrete Barrier](https://www.fab.com/listings/744d1b41-3633-4bc4-8bda-a389eed26de1) | the road blocks | 0.49 x 1.7 x 0.65 m (ours is 2.4 m long, so expect small gaps) | `SM_road_barrier` |
-| 4 | [Fire Hydrant](https://www.fab.com/listings/3db88dde-1d41-4905-adca-a22832738e68) | the hydrants | 0.47 x 0.42 x 0.79 m | `SM_hydrant` |
-| 5 | [Sandbag Pile](https://www.fab.com/listings/5bb343d3-f805-4a3b-bced-d3cb7e5692e2) | the sandbag positions | 0.61 x 0.59 x 0.59 m | `SM_sandbags` |
+| 1 | [City Sample Vehicles](https://www.fab.com/listings/2909157b-ddfa-4cef-a925-69dc2467021f) | **the cars**, today all the same scanned car under a tarpaulin, stretched four ways | free, Unreal only | [CG Channel](https://www.cgchannel.com/2022/04/download-epic-games-free-city-sample-assets-for-ue5/); the Fab page did not load for me |
+| 2 | [Bricks Rubble](https://www.fab.com/listings/ca994674-c975-4d18-beee-214543276be6) | the broken brick on the ground, today made by code | free | its page |
+| 3 | [Sandbag Pile](https://www.fab.com/listings/5bb343d3-f805-4a3b-bced-d3cb7e5692e2) | the sandbag positions, today made by code | free | its page |
+| 4 | [Megaplants: Baltic Pine](https://www.fab.com/listings/a2b04e81-5075-479f-a9d2-4940022f330a) | the pines, today made by my script | free | its page. It needs Nanite Foliage, which Epic calls experimental. It may be too heavy for the laptop's chip |
+| 5 | [Decayed Zombies Pack](https://www.fab.com/listings/e0840ca2-3698-4e02-a1eb-7703639c077b) | five more detailed zombies (8,000 to 16,000 polygons, 4K textures) | paid, price not shown to me | its page. Uses Epic's skeleton, so our zombie movements would have to be moved over by hand |
 
-Fab's pages show the object's size, not the download size. Where Fab asks for a quality, take the middle one:
-the laptop's graphics chip is small.
+No free source I found has zombies, people or cars of top quality. Our people and zombies are Microsoft's Rocketbox
+avatars: properly rigged and free, but plainer than a paid pack.
 
 ## How
 
-1. In the Unreal editor open the **Fab** window, sign in, and add each one to the project.
-2. In the Content Browser drag its static mesh into `Content/Z1/Art/Props/` (**Move here**) and rename it as above.
-   Move and rename inside the editor, not in Explorer.
-3. Play. The game uses whatever is in a slot and draws its own shape for the rest. If one faces the wrong way, say so.
+1. In the Unreal editor open the **Fab** window, sign in, and add the item to the project.
+2. Move it **inside the editor** (not in Explorer) into the slot, under `Content/Z1/Art/`. If our model is already
+   there, delete ours first. The import script keeps anything in a slot that it did not put there.
+3. Play.
+
+| Item | Slot |
+|---|---|
+| Vehicles | `Vehicles/SM_car_sedan`, `SM_car_hatch`, `SM_car_van`, `SM_car_pickup` (4.65, 4.05, 5.1 and 5.45 m long, facing +X) |
+| Bricks Rubble | `Props/SM_rubble_01` |
+| Sandbag Pile | `Props/SM_sandbags` |
+| Baltic Pine | `Trees/SM_tree_pine_01` |
+
+City Sample's cars have separate moving parts. Each needs turning into one static mesh first: drop it in a level,
+select it, and use **Convert to Static Mesh**. If that fights you, add the pack and tell me.
 
 ## Licence
 
-The listings leave the licence field blank. Epic's [announcement](https://forums.unrealengine.com/t/megascans-starter-content-on-fab/2255322)
-puts Megascans under the [Fab Standard License](https://www.fab.com/eula): you can ship them inside the game, but not
-hand the files out. This repository is public, so **never commit them** (`unreal/Content/.gitignore` already keeps them out).
-
-## Skipped for now
-
-- **City Sample Buildings:** its page shows no price or size, and its wall modules have no place in our buildings.
-- **Game Animation Sample:** free, but made for Epic's skeleton. Our people would need the moves transferred by hand.
-- **Zombie packs:** not needed. Ten zombies are already in the repository.
+Fab content goes under the [Fab Standard License](https://www.fab.com/eula) or the licence its page names: you can
+ship it inside the game, but not hand the files out. This repository is public, so **never commit them**
+(`unreal/Content/.gitignore` already keeps them out).
