@@ -1,5 +1,5 @@
-// What makes a street read as a street: lane markings, kerbs and trees along the pavement, all read from the map's
-// surface grid. Looks only: nothing here collides, so the server's rules are unchanged.
+// What makes a street read as a street: kerbs and trees along the pavement, read from the map's surface grid (the
+// lane markings are on the road ribbons, World/Rules/Z1Roads; the dashes here are only for a map without road lines). Looks only: nothing here collides, so the server's rules are unchanged.
 #include "Graphics/Z1DressingModule.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Coords.h"
@@ -20,6 +20,7 @@ void AZ1DressingModule::BuildStreets()
 {
 	const z1::World& Rules = GameState()->Rules();
 	const TArray<uint8>& Surface = GameState()->Data().Surface;
+	const bool bRibbons = GameState()->Data().Roads.Num() > 0;
 	if (Surface.Num() < z1::MAP_N * z1::MAP_N) return;
 
 	auto At = [&Surface](int32 X, int32 Z) -> uint8
@@ -46,6 +47,7 @@ void AZ1DressingModule::BuildStreets()
 			const uint8 Here = At(X, Z);
 			if (Here == 1 || Here == 2)
 			{
+				if (bRibbons) continue;
 				// how far the asphalt goes each way: narrow one way and long the other is a straight piece of road
 				int32 West = 0, East = 0, North = 0, South = 0;
 				while (West <= WidestRoad && Road(X - West - 1, Z)) ++West;
@@ -66,11 +68,12 @@ void AZ1DressingModule::BuildStreets()
 			}
 			if (Here != 4) continue;  // pavement
 
+			const bool bKerbs = !Rules.Dressed(X, Z);  // City/ lays its own
 			const bool bSides[4] = {Road(X - 1, Z), Road(X + 1, Z), Road(X, Z - 1), Road(X, Z + 1)};
-			if (bSides[0]) KerbAt.Add(Z1Art::Box(Ground(X + 0.08, Z + 0.5, 0.05), FVector(0.16, 0.12, 1.0)));
-			if (bSides[1]) KerbAt.Add(Z1Art::Box(Ground(X + 0.92, Z + 0.5, 0.05), FVector(0.16, 0.12, 1.0)));
-			if (bSides[2]) KerbAt.Add(Z1Art::Box(Ground(X + 0.5, Z + 0.08, 0.05), FVector(1.0, 0.12, 0.16)));
-			if (bSides[3]) KerbAt.Add(Z1Art::Box(Ground(X + 0.5, Z + 0.92, 0.05), FVector(1.0, 0.12, 0.16)));
+			if (bKerbs && bSides[0]) KerbAt.Add(Z1Art::Box(Ground(X + 0.08, Z + 0.5, 0.05), FVector(0.16, 0.12, 1.0)));
+			if (bKerbs && bSides[1]) KerbAt.Add(Z1Art::Box(Ground(X + 0.92, Z + 0.5, 0.05), FVector(0.16, 0.12, 1.0)));
+			if (bKerbs && bSides[2]) KerbAt.Add(Z1Art::Box(Ground(X + 0.5, Z + 0.08, 0.05), FVector(1.0, 0.12, 0.16)));
+			if (bKerbs && bSides[3]) KerbAt.Add(Z1Art::Box(Ground(X + 0.5, Z + 0.92, 0.05), FVector(1.0, 0.12, 0.16)));
 
 			// a tree one step in from the kerb, evenly spaced along it
 			const bool bAlongZ = bSides[0] || bSides[1], bAlongX = bSides[2] || bSides[3];

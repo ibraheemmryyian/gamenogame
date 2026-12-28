@@ -68,7 +68,7 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 			for (int32 Line = 0; Line <= Lines; ++Line)
 			{
 				const bool bOuter = Line == 0 || Line == Lines;
-				if (!bOuter && !bDetail) continue;
+				if (bOuter ? B.OwnShell : !bDetail) continue;
 				auto KindAt = [&](int32 Along) -> uint8
 				{
 					const int32 Across = Line < Lines ? Line : Lines - 1;
@@ -160,6 +160,7 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 	}
 
 	// --- roof
+	if (B.OwnShell) return;
 	const double Top = B.BaseY + B.Floors * z1::FLOOR_H;
 	const double Pitch = RoofPitch(B.Type);
 	View.Floors->AddInstance(Z1Art::Box(FVector(X0 + B.W * 0.5, Top - 0.1, Z0 + B.D * 0.5), FVector(B.W + 0.2, 0.2, B.D + 0.2)), true);

@@ -20,6 +20,8 @@ write('nav.bin', Buffer.concat([bytes(w.edges), bytes(w.flags), bytes(w.ramp), b
 write('buildings.txt', w.buildings.map(b => [b.id, b.type, b.x, b.z, b.w, b.d, b.floors, b.baseY, b.nodeBase].join(' ')).join('\n'));
 write('trees.txt', w.trees.map(t => [t.id, t.x, t.y, t.z, t.s].join(' ')).join('\n'));
 write('links.txt', [...w.links].map(([k, v]) => `${k} ${v}`).join('\n'));
+// road centre lines in game x, z: kind, half width, then the points
+write('roads.txt', w.roads.map(o => [o.kind, o.half, o.pts.length, ...o.pts.flatMap(([x, z]) => [x - HALF, z - HALF])].join(' ')).join('\n'));
 
 // frames and what they decode to
 const zs = Array.from({ length: 40 }, (_, i) => ({ id: i * 37, x: r.range(-700, 700), y: r.range(0, 90), z: r.range(-700, 700), yaw: r.range(0, 6.28), state: i % 10, type: i % 3, speed: r.range(0, 5), flags: i % 8 }));
