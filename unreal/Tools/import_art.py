@@ -446,6 +446,18 @@ def measure(slot, mesh):
         note("WARNING", slot, "facing not checked (%s)" % error)
 
 
+def body_levels(slot, mesh):
+    """lower levels of detail for bodies further off: dozens of zombies can be on screen, on a small GPU"""
+    try:
+        editor = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
+        if editor.get_lod_count(mesh) < 3:
+            if not editor.regenerate_lod(mesh, 3):
+                note("WARNING", slot, "no lower levels of detail")
+            assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+    except Exception as error:
+        note("WARNING", slot, "no lower levels of detail (%s)" % error)
+
+
 def characters():
     files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb")))
     if not files:
@@ -470,6 +482,7 @@ def characters():
                 status = "UPDATED" if again else "IMPORTED"
             dress(slot[3:], folder, meshes[0], masters)
             measure(slot, meshes[0])
+            body_levels(slot, meshes[0])
             note(status, slot, "%d animations" % len(clips))
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
@@ -579,7 +592,15 @@ def tree_materials(folder):
 
     bark_colour, bark_normal = picture("bark.jpg", "colour"), picture("bark_normal.jpg", "normal")
 
+    # wind comes from the graphics folder's shader file; without it the trees stand still
+    try:
+        import z1_surface
+        sway, moving = z1_surface.sway, "%s-sway%s" % (MATERIAL_VERSION, z1_surface.SWAY)
+    except ImportError:
+        sway, moving = (lambda g, material: None), MATERIAL_VERSION
+
     def bark(g, material):
+        sway(g, material)
         g.out(g.sample(bark_colour, colour), "MP_BASE_COLOR", "RGB")
         g.out(g.sample(bark_normal, normal_map), "MP_NORMAL", "RGB")
         g.out(g.constant(0.9), "MP_ROUGHNESS")
@@ -589,6 +610,7 @@ def tree_materials(folder):
             material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
             material.set_editor_property("two_sided", True)
             material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+            sway(g, material)
             sample = g.sample(cards, colour)
             g.out(sample, "MP_BASE_COLOR", "RGB")
             g.out(sample, "MP_SUBSURFACE_COLOR", "RGB")
@@ -597,14 +619,14 @@ def tree_materials(folder):
         return build
 
     usage = ("MATUSAGE_INSTANCED_STATIC_MESHES",)
-    looks = {"bark": make_material(shared, "M_z1_bark", bark, usage)}
+    looks = {"bark": make_material(shared, "M_z1_bark", bark, usage, moving)}
     for name in ("needles", "leaves"):
         cards = picture(name + ".png", "colour")
         # without this the leaves thin away to nothing in the distance
         cards.set_editor_property("do_scale_mips_for_alpha_coverage", True)
         cards.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.33))
         assets.save_loaded_asset(cards, only_if_is_dirty=False)
-        looks[name] = make_material(shared, "M_z1_" + name, leaf(cards), usage)
+        looks[name] = make_material(shared, "M_z1_" + name, leaf(cards), usage, moving)
     return looks
 
 
@@ -653,6 +675,137 @@ def trees():
             note("FAILED", slot, str(error))
 
 
+# ------------------------------------------------------------------------------------------------ scanned models
+
+# ArtSource/<folder>/SM_<name>.glb becomes Content/Z1/Art/<folder>/SM_<name>, the slot the game loads
+MODELS = ("Items", "Props", "Buildings", "Vehicles", "Rocks", "Foliage")
+
+
+def solid_picture(name, rgb, kind):
+    """a flat picture, for a material part that has no photo of its own"""
+    def chunk(tag_, data):
+        return struct.pack(">I", len(data)) + tag_ + data + struct.pack(">I", zlib.crc32(tag_ + data) & 0xFFFFFFFF)
+    path = os.path.join(DOWNLOADS, name + ".png")
+    os.makedirs(DOWNLOADS, exist_ok=True)
+    rows = (b"\x00" + bytes(rgb) * 8) * 8
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return texture(path, ART + "/_Textures/Models", name, kind, "%02x%02x%02x" % tuple(rgb))
+
+
+def model_materials():
+    """one master for solid things and one for leaves and other see-through parts"""
+    folder = ART + "/_Masters"
+    blank = {"Colour": solid_picture("T_blank_colour", (128, 128, 128), "colour"),
+             "Normal": solid_picture("T_blank_normal", (128, 128, 255), "normal"),
+             "ORM": solid_picture("T_blank_orm", (255, 204, 0), "data")}
+    kinds = unreal.MaterialSamplerType
+
+    def build(cutout):
+        def graph(g, material):
+            colour = g.sample(blank["Colour"], kinds.SAMPLERTYPE_COLOR, parameter="Colour")
+            tint = g.node(unreal.MaterialExpressionVectorParameter, -900)
+            tint.set_editor_property("parameter_name", "Tint")
+            tint.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+            mixed = g.code("return C * T;", 3, [("C", colour, "RGB"), ("T", tint, "")])
+            g.out(mixed, "MP_BASE_COLOR")
+            g.out(g.sample(blank["Normal"], kinds.SAMPLERTYPE_NORMAL, parameter="Normal"), "MP_NORMAL", "RGB")
+            orm = g.sample(blank["ORM"], kinds.SAMPLERTYPE_MASKS, parameter="ORM")
+            g.out(orm, "MP_AMBIENT_OCCLUSION", "R")
+            g.out(orm, "MP_ROUGHNESS", "G")
+            g.out(orm, "MP_METALLIC", "B")
+            if cutout:
+                material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+                material.set_editor_property("two_sided", True)
+                material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+                g.out(colour, "MP_OPACITY_MASK", "A")
+                g.out(mixed, "MP_SUBSURFACE_COLOR")
+        return graph
+
+    usage = ("MATUSAGE_INSTANCED_STATIC_MESHES",)
+    return (make_material(folder, "M_z1_prop", build(False), usage),
+            make_material(folder, "M_z1_leafy", build(True), usage))
+
+
+def model_texture(name, kind, cutout=False):
+    path = os.path.join(SOURCE, "_Textures", name)
+    made = texture(path, ART + "/_Textures/Models", os.path.splitext(name)[0], kind, digest(path))
+    if cutout and not made.get_editor_property("do_scale_mips_for_alpha_coverage"):
+        # without this the leaves thin away to nothing in the distance
+        made.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+        made.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.33))
+        assets.save_loaded_asset(made, only_if_is_dirty=False)
+    return made
+
+
+def surface_instance(name, part, masters):
+    """the material of one part of a model, from its entry in the model's .json"""
+    folder = ART + "/_Materials"
+    path = "%s/%s" % (folder, name)
+    if assets.does_asset_exist(path):
+        instance = assets.load_asset(path)
+    else:
+        instance = tools().create_asset(name, folder, unreal.MaterialInstanceConstant,
+                                        unreal.MaterialInstanceConstantFactoryNew())
+    cutout = bool(part.get("masked"))
+    lib.set_material_instance_parent(instance, masters[1] if cutout else masters[0])
+    if "colour" in part:
+        lib.set_material_instance_texture_parameter_value(instance, "Colour", model_texture(part["colour"], "colour", cutout))
+    else:
+        flat = part.get("flat", (0.5, 0.5, 0.5))
+        lib.set_material_instance_vector_parameter_value(instance, "Tint", unreal.LinearColor(
+            flat[0] * 4.6, flat[1] * 4.6, flat[2] * 4.6, 1.0))  # over the mid grey of the blank picture
+    if "normal" in part:
+        lib.set_material_instance_texture_parameter_value(instance, "Normal", model_texture(part["normal"], "normal"))
+    if "orm" in part:
+        lib.set_material_instance_texture_parameter_value(instance, "ORM", model_texture(part["orm"], "data"))
+    else:
+        orm = (255, int(part.get("roughness", 0.8) * 255), int(part.get("metallic", 0.0) * 255))
+        lib.set_material_instance_texture_parameter_value(
+            instance, "ORM", solid_picture("T_orm_%02x%02x%02x" % orm, orm, "data"))
+    assets.save_loaded_asset(instance, only_if_is_dirty=False)
+    return instance
+
+
+def models():
+    files = [f for category in MODELS for f in sorted(glob.glob(os.path.join(SOURCE, category, "SM_*.glb")))]
+    if not files:
+        note("FAILED", "models", "nothing in ArtSource/Items and friends; pull the branch")
+        return
+    masters = model_materials()
+    for path in files:
+        slot = os.path.splitext(os.path.basename(path))[0]
+        category = os.path.basename(os.path.dirname(path))
+        try:
+            mesh, status = slot_mesh(path, category, slot)
+            if not mesh:
+                continue
+            with open(path[:-4] + ".json", encoding="utf-8") as f:
+                parts = json.load(f)
+            for index, entry in enumerate(mesh.get_editor_property("static_materials")):
+                label = str(entry.get_editor_property("material_slot_name"))
+                match = next((n for n in parts if n.lower() == label.lower()), None)
+                if match is None and len(parts) == 1:
+                    match = next(iter(parts))
+                if match is None:
+                    note("WARNING", slot, "no entry for the material '%s'" % label)
+                    continue
+                # models cut from one scan share their pictures, and so their materials
+                part = parts[match]
+                key = os.path.splitext(part.get("colour", "%s_%s" % (slot, match)))[0]
+                mesh.set_material(index, surface_instance("MI_" + key[2:] if key.startswith("T_") else "MI_" + key, part, masters))
+            try:
+                levels_of_detail(mesh)
+            except Exception as error:
+                note("WARNING", slot, "no lower levels of detail (%s)" % error)
+            assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+            note(status, slot)
+        except Exception as error:
+            unreal.log_warning(traceback.format_exc())
+            note("FAILED", slot, str(error))
+
+
 def drops():
     for path in sorted(glob.glob(os.path.join(DROP, "*", "*.*"))):
         slot, ext = os.path.splitext(os.path.basename(path))
@@ -689,7 +842,7 @@ def main():
             note("FAILED", "start", "stop Play first, then run this again")
             return
         unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game/Z1", "/Z1Graphics"], True)
-        for step in (characters, trees, graphics_materials, surfaces, city_walls, drops):
+        for step in (characters, trees, models, graphics_materials, surfaces, city_walls, drops):
             try:
                 step()
             except Exception:

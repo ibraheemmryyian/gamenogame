@@ -1,0 +1,18 @@
+{
+ "M0_bolt_action_rifle_7_62": {
+  "colour": "T_bolt_action_rifle_7_62_bolt_action_rifle_7_62_c_1024.jpg",
+  "normal": "T_bolt_action_rifle_7_62_bolt_action_rifle_7_62_n_1024.jpg",
+  "orm": "T_bolt_action_rifle_7_62_bolt_action_rifle_7_62_orm_1024.jpg"
+ },
+ "M1_bolt_action_rifle_7_62_accesories": {
+  "colour": "T_bolt_action_rifle_7_62_bolt_action_rifle_7_62_accesories_c_1024.jpg",
+  "normal": "T_bolt_action_rifle_7_62_bolt_action_rifle_7_62_accesories_n_1024.jpg",
+  "orm": "T_bolt_action_rifle_7_62_bolt_action_rifle_7_62_accesories_orm_1024.jpg"
+ },
+ "M2_bolt_action_rifle_7_62_accesories_glass": {
+  "colour": "T_bolt_action_rifle_7_62_bolt_action_rifle_7_62_accesories_glass_c_1024.png",
+  "masked": true,
+  "normal": "T_bolt_action_rifle_7_62_bolt_action_rifle_7_62_accesories_glass_n_1024.jpg",
+  "orm": "T_bolt_action_rifle_7_62_bolt_action_rifle_7_62_accesories_glass_orm_1024.jpg"
+ }
+}

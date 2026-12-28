@@ -21,7 +21,7 @@ namespace detail
 	}
 	bool IsGun(const std::string& K) { return In(K, {"pistol", "rifle", "shotgun", "pistol_suppressed", "rifle_suppressed", "bow"}); }
 	// sounds the player hears at once from prediction; the server's echo of these is ignored
-	bool IsPredicted(const std::string& K) { return IsGun(K) || In(K, {"sneak", "walk", "run", "land", "melee"}); }
+	bool IsPredicted(const std::string& K) { return IsGun(K) || In(K, {"sneak", "walk", "wade", "run", "land", "melee"}); }
 
 	float ServerLevel(const std::string& K)
 	{
@@ -100,9 +100,25 @@ Path Mixer::PathTo(const Vec3& Pos, float Radius) const
 {
 	Path P;
 	P.Distance = detail::Dist(Pos, Ears);
+	P.From = Pos;
 	const float Reach = Radius * 1.35f + 6;
+	const Travelled Way = Route && P.Distance > 1.2f && P.Distance < Reach ? Route(Pos, Ears, Radius, Reach) : Travelled();
+	if (Way.Indoors)
+	{
+		if (!Way.Reached) return P;            // Gain 0: the walls and floors swallowed it
+		P.Distance = Way.Length;               // round the corner and up the stairs, not as the crow flies
+		P.From = Way.From;
+	}
 	P.Gain = std::pow(std::clamp(1.f - P.Distance / Reach, 0.f, 1.f), 1.6f) * std::pow(1.f / (1.f + P.Distance / 60.f), 0.35f);
 	P.Tier = P.Distance < 60 ? ETier::Near : (P.Distance < 180 ? ETier::Far : ETier::Distant);
+	if (Way.Indoors)
+	{
+		P.Gain *= std::pow(Way.Through, 1.5f);
+		P.Blocked = Way.Through < 0.9f;
+		if (Way.Through < 0.45f) P.Tier = ETier::Blocked;
+		else if (Way.Through < 0.75f) P.Tier = ETier::Muffled;
+		return P;
+	}
 	if (P.Distance > 1.2f && P.Gain > 0.002f)
 	{
 		P.Blocked = RayTo({Pos.X, Pos.Y + 0.3f, Pos.Z}) < 0.985f;
@@ -124,7 +140,7 @@ void Mixer::Play(const std::string& Name, const Vec3& At, float Radius, float Ga
 	const float G = P.Gain * Gain;
 	if (G < 0.004f) return;
 	Cue C;
-	C.Name = Name; C.Positional = true; C.At = At; C.Gain = G;
+	C.Name = Name; C.Positional = true; C.At = P.From; C.Gain = G;
 	C.Rate = Rate * Rand(0.95f, 1.05f);
 	C.Delay = Delay + (Travel && P.Distance > 12 ? P.Distance / detail::SpeedOfSound : 0.f);
 	C.Bus = Bus; C.Tier = P.Tier; C.Weight = G + Priority;
@@ -178,7 +194,7 @@ void Mixer::Sound(const ServerSound& M)
 {
 	const std::string& K = M.Kind;
 	if (M.Mine && detail::IsPredicted(K)) return;
-	if (detail::In(K, {"sneak", "walk", "run"})) return;
+	if (detail::In(K, {"sneak", "walk", "wade", "run"})) return;
 	const float R = M.Radius;
 	const std::string Spot = K + ":" + std::to_string(std::lround(M.At.X)) + ":" + std::to_string(std::lround(M.At.Z));
 	// server loop sounds: seconds it lasts after the last message, level
@@ -211,7 +227,7 @@ void Mixer::Sound(const ServerSound& M)
 		return;
 	}
 	const std::string Name = K == "moan" ? "z_idle" : (K == "scream" ? "z_scream" : K);
-	Play(Name, M.At, std::max(R, 14.f), detail::ServerLevel(K), EBus::Sfx, (K == "scream" || K == "glass") ? 0.5f : 0.f);
+	Play(Name, M.At, std::max(R, 14.f), detail::ServerLevel(K) * (R <= 0 ? 0.4f : 1.f), EBus::Sfx, (K == "scream" || K == "glass") ? 0.5f : 0.f);   // R 0: a door eased from a crouch
 }
 
 void Mixer::Step(int Move, const std::string& InSurface)

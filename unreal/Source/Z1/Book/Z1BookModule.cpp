@@ -191,7 +191,7 @@ void AZ1BookModule::LoadCatalog(UZ1GameSubsystem& Game)
 	Catalog.KeepOnDeath = Number(*Progress, TEXT("KEEP_ON_DEATH"), 0.5);
 
 	const TSharedPtr<FJsonObject> Carry = Object(Object(Game.Tables, TEXT("noise")), TEXT("NOISE"));
-	const TPair<const TCHAR*, const TCHAR*> Loud[] = {{TEXT("walk"), TEXT("Walking")}, {TEXT("run"), TEXT("Running")}, {TEXT("glass"), TEXT("Breaking glass")},
+	const TPair<const TCHAR*, const TCHAR*> Loud[] = {{TEXT("walk"), TEXT("Jogging")}, {TEXT("run"), TEXT("Running")}, {TEXT("glass"), TEXT("Breaking glass")},
 		{TEXT("chop"), TEXT("Felling a tree")}, {TEXT("pistol_suppressed"), TEXT("Suppressed pistol")}, {TEXT("generator"), TEXT("Generator")},
 		{TEXT("pistol"), TEXT("Pistol")}, {TEXT("rifle"), TEXT("Rifle")}, {TEXT("explosion"), TEXT("Explosion")}};
 	for (const auto& L : Loud) Noises.Emplace(L.Value, Number(*Carry, L.Key));

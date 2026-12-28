@@ -2,12 +2,15 @@
 #include "Art/Rules/Z1ArtClips.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Shapes.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Scene.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "Net/Z1NetSubsystem.h"
 #include "Weapons/Z1HeldItemComponent.h"
@@ -148,6 +151,35 @@ void AZ1PlayerActors::CollectBodies(std::vector<z1::player::Target>& Out) const
 	}
 }
 
+// other people's flashlights (their names are drawn by the HUD)
+void AZ1PlayerActors::DrawExtras(FZ1PersonView& View, const FVector& At, double Yaw, double Pitch, uint8 Flags)
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || !PC->PlayerCameraManager) return;
+	const double Distance = FVector::Dist(Z1Coords::ToGame(PC->PlayerCameraManager->GetCameraLocation()), At);
+	const bool bLit = (Flags & z1::Af::LIGHT) != 0 && Distance < 90.0;
+	if (bLit && !View.Torch)
+	{
+		View.Torch = NewObject<USpotLightComponent>(this);
+		View.Torch->SetMobility(EComponentMobility::Movable);
+		View.Torch->IntensityUnits = ELightUnits::Candelas;
+		View.Torch->SetCastShadows(false);
+		View.Torch->SetupAttachment(View.Root);
+		View.Torch->SetUsingAbsoluteLocation(true);
+		View.Torch->SetUsingAbsoluteRotation(true);
+		View.Torch->RegisterComponent();
+		View.Torch->SetIntensity(70.f);
+		View.Torch->SetAttenuationRadius(6000.f);
+		View.Torch->SetOuterConeAngle(37.8f);
+		View.Torch->SetInnerConeAngle(2.f);
+	}
+	if (View.Torch)
+	{
+		View.Torch->SetVisibility(bLit);
+		if (bLit) View.Torch->SetWorldLocationAndRotation(Z1Coords::ToUE(At.X + FMath::Sin(Yaw) * 0.35, At.Y + 1.4, At.Z + FMath::Cos(Yaw) * 0.35), Z1Coords::Rot(Yaw, Pitch));
+	}
+}
+
 void AZ1PlayerActors::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -190,5 +222,6 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 		}
 		else Pair.Value.Root->SetRelativeScale3D(FVector(1.0, 1.0, bLow ? 0.72 : 1.0));
 		if (Pair.Value.Held) Pair.Value.Held->SetItem(State->HeldItem(B.Rec.Held));
+		DrawExtras(Pair.Value, FVector(X, Y, Z), Yaw, B.Rec.Pitch, B.Rec.Flags);
 	}
 }
