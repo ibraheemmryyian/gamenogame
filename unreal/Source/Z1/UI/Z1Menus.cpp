@@ -280,6 +280,7 @@ void SZ1Menus::BuildSettings(SVerticalBox& Box)
 		Choice(TEXT("shadows"), TEXT("Shadows"), {{TEXT("Off"), "off"}, {TEXT("Low"), "low"}, {TEXT("Medium"), "medium"}, {TEXT("High"), "high"}});
 		Choice(TEXT("ssao"), TEXT("Contact shadows"), {{TEXT("On"), 1.0}, {TEXT("Off"), 0.0}});
 		Choice(TEXT("glow"), TEXT("Glow"), {{TEXT("On"), 1.0}, {TEXT("Off"), 0.0}});
+		Choice(TEXT("motion_blur"), TEXT("Motion blur"), {{TEXT("On"), 1.0}, {TEXT("Off"), 0.0}});
 		Range(TEXT("view_distance"), TEXT("View distance"), 0.5f, 1.5f, 0.05f, true);
 		Range(TEXT("brightness"), TEXT("Brightness"), 0.6f, 1.4f, 0.02f, true);
 	}
