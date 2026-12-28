@@ -446,6 +446,18 @@ def measure(slot, mesh):
         note("WARNING", slot, "facing not checked (%s)" % error)
 
 
+def body_levels(slot, mesh):
+    """lower levels of detail for bodies further off: dozens of zombies can be on screen, on a small GPU"""
+    try:
+        editor = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
+        if editor.get_lod_count(mesh) < 3:
+            if not editor.regenerate_lod(mesh, 3):
+                note("WARNING", slot, "no lower levels of detail")
+            assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+    except Exception as error:
+        note("WARNING", slot, "no lower levels of detail (%s)" % error)
+
+
 def characters():
     files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb")))
     if not files:
@@ -470,6 +482,7 @@ def characters():
                 status = "UPDATED" if again else "IMPORTED"
             dress(slot[3:], folder, meshes[0], masters)
             measure(slot, meshes[0])
+            body_levels(slot, meshes[0])
             note(status, slot, "%d animations" % len(clips))
         except Exception as error:
             unreal.log_warning(traceback.format_exc())

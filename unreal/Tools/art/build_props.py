@@ -109,7 +109,6 @@ SPECS = {
     "street_junk_05": prop("containers-and-storage/metal_jerrycan", turn=FRONT, origin="foot", tris=1200, tex=512),
     "meter_box": prop("industrial-and-infrastructure/utility_box_01", "Buildings", turn=FRONT, origin="wall", lift=1.0, size=(None, None, 0.62), tris=900, tex=512),
     "window_ac": prop("industrial-and-infrastructure/exterior_aircon_unit", "Buildings", parts=r"rusted", turn=FRONT, origin="wall", lift=-0.24, size=(None, 0.66, None), tris=2500),
-    "supply_crate": prop("containers-and-storage/old_military_crate", parts=r"^(?!.*(_b$|_b_|\.001))", turn=FRONT, origin="foot", size=(None, 1.25, None), tris=4000),
     # ---------------------------------------------------------------- cars, under their tarpaulins (lengths from the game's car table)
     "car_sedan": prop("vehicles-and-transport/covered_car", "Vehicles", turn=turn(-Y, Z), origin="foot", size=(4.65, 1.84, 1.45), tris=13000),
     "car_hatch": prop("vehicles-and-transport/covered_car", "Vehicles", turn=turn(Y, Z), origin="foot", size=(4.05, 1.80, 1.49), tris=13000),
