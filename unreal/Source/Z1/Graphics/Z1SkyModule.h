@@ -4,14 +4,17 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Core/Z1ModuleActor.h"
+#include "Rules/Z1Budget.h"
 #include "Rules/Z1Sky.h"
 #include "Z1SkyModule.generated.h"
 
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UMaterialParameterCollection;
+class UPointLightComponent;
 class UPostProcessComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
@@ -32,6 +35,12 @@ private:
 	void ApplyQuality(int32 Level);
 	void UpdateRain(float DeltaSeconds, const z1::sky::Conditions& Sky, double Night);
 	double FloorUnder(double X, double Y) const;
+	// Z1Lights.cpp
+	void BuildLiving(UZ1GameSubsystem& Game);
+	void UpdateLiving(float DeltaSeconds, const z1::sky::Conditions& Sky, const z1::sky::Look& Now);
+	void PlaceStreetLights(const FVector& Eye, int32 Count);
+	void PlaceRoomLights(int32 Count, float Dusk);
+	void Govern(float DeltaSeconds);
 
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
 	UPROPERTY() TObjectPtr<USkyAtmosphereComponent> Atmosphere;
@@ -42,6 +51,19 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainDrops;
 	UPROPERTY() TObjectPtr<UMaterialParameterCollection> WeatherValues;
 	UPROPERTY() TObjectPtr<UMaterialInterface> EngineCloud;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> StreetLights;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> RoomLights;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Litter;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CloudShadow;
+
+	TArray<FVector> LampSpots;  // the lamps that still work, UE cm
+	TArray<uint8> LampStutters;
+	TArray<int32> LitLamps;     // which spot each street light stands at
+	TArray<FTransform> Bits;    // the litter
+	z1::budget::Governor Governor;
+	double LiveSeconds = 0.0, GovernedScale = 0.0;
+	float SinceLights = 1.0f;
+	bool bShadowed = false, bGovern = true;
 
 	z1::sky::Clock Clock;
 	TArray<FTransform> Drops;

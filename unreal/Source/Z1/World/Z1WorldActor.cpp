@@ -1,5 +1,6 @@
 // Water, rocks, props and fences. Terrain and roads are in Z1Terrain.cpp, buildings in Z1Buildings.cpp, sky and trees in Graphics/.
 #include "World/Z1WorldActor.h"
+#include "Art/Z1ModelArt.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
@@ -108,10 +109,21 @@ void AZ1WorldActor::BuildRocksAndProps()
 	UInstancedStaticMeshComponent* Hydrants = Z1Art::Instances(this, Z1Art::Cylinder(), Red, true);
 	UInstancedStaticMeshComponent* Bags = Z1Art::Instances(this, Z1Art::Sphere(), Sack, true);
 	UInstancedStaticMeshComponent* Blocks = Z1Art::Instances(this, Z1Art::Cube(), Concrete, true);
+	TMap<FString, UInstancedStaticMeshComponent*> Scanned;  // real models, by prop name, when imported
 	for (const FZ1Prop& Prop : Data.Props)
 	{
 		if (GameState()->Rules().Dressed(Prop.Pos.X + z1::MAP_HALF, Prop.Pos.Z + z1::MAP_HALF)) continue;  // City/
 		const double Yaw = Z1Coords::YawToUE(Prop.Rot);
+		if (!Scanned.Contains(Prop.Model))
+		{
+			UStaticMesh* Mesh = Z1Models3D::Find(TEXT("Props"), Prop.Model);
+			Scanned.Add(Prop.Model, Mesh ? Z1Models3D::Instances(this, Mesh, true) : nullptr);
+		}
+		if (UInstancedStaticMeshComponent* Real = Scanned[Prop.Model])
+		{
+			Real->AddInstance(FTransform(FRotator(0.0, Yaw, 0.0), Z1Coords::ToUE(Prop.Pos)), true);
+			continue;
+		}
 		auto Put = [&Prop, Yaw](UInstancedStaticMeshComponent* Component, const FVector& Size)
 		{
 			Component->AddInstance(Z1Art::Box(Prop.Pos + FVector(0.0, Size.Y * 0.5, 0.0), Size, Yaw), true);

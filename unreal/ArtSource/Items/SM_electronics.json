@@ -1,0 +1,13 @@
+{
+ "M0_circuit_board": {
+  "colour": "T_circuit_board_circuit_board_c_512.jpg",
+  "normal": "T_circuit_board_circuit_board_n_512.jpg",
+  "orm": "T_circuit_board_circuit_board_orm_512.jpg"
+ },
+ "M1_circuit_board_alpha": {
+  "colour": "T_circuit_board_circuit_board_alpha_c_512.png",
+  "masked": true,
+  "normal": "T_circuit_board_circuit_board_alpha_n_512.jpg",
+  "orm": "T_circuit_board_circuit_board_alpha_orm_512.jpg"
+ }
+}

@@ -26,7 +26,7 @@ Felling, splitting, cutting, sharpening, hammering, shouldering, laying, droppin
 - `Game.LocalImpactAt` holds your own `chop`, `hammer` and `place` sounds until the tool lands.
 - The "Head bob" setting scales the camera motion; 0 turns it off.
 
-## Real art (zombies, survivors, trees, surface textures): the order of steps
+## Real art (people, weapons and hands, props, cars, plants, surface textures): the order of steps
 
 After each pull, in this order. Nothing needs a click.
 
@@ -41,7 +41,7 @@ In an open editor, step 2 is **Tools > Execute Python Script** with Play stopped
 
 Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}` (2048 px, DirectX normals; occlusion only where the set has one). Which asset goes on which wall and ground slot is the table in the script; `Plugins/Z1Graphics/Content/Python/z1_surface.py` shades them.
 
-Free Fab downloads that only the owner can make: [FAB-PACKS.md](FAB-PACKS.md).
+What is real art and what is still a stand-in: [ART-AUDIT.md](ART-AUDIT.md). Downloads only the owner can make: [FAB-PACKS.md](FAB-PACKS.md).
 
 ## Downtown
 

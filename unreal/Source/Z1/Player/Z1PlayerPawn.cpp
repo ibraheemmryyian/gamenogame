@@ -1,6 +1,7 @@
 #include "Z1PlayerPawn.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Shapes.h"
@@ -8,16 +9,18 @@
 #include "Core/Z1GameSubsystem.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
-#include "DrawDebugHelpers.h"
-#include "Misc/ConfigCacheIni.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/Scene.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Rules/Z1RulesWorld.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Weapons/Z1CombatFx.h"
 #include "Weapons/Z1HeldItemComponent.h"
 #include "Z1BodyComponent.h"
 #include "Weapons/Z1HitMarker.h"
@@ -60,6 +63,19 @@ AZ1PlayerPawn::AZ1PlayerPawn()
 	ViewItem->bHideStock = true;
 	ViewItem->bCastShadows = false;
 
+	Torch = CreateDefaultSubobject<USpotLightComponent>(TEXT("Torch"));
+	Torch->SetupAttachment(RootComponent);
+	Torch->SetUsingAbsoluteLocation(true);
+	Torch->SetUsingAbsoluteRotation(true);
+	Torch->Mobility = EComponentMobility::Movable;
+	Torch->IntensityUnits = ELightUnits::Candelas;
+	Torch->Intensity = 300.f;
+	Torch->AttenuationRadius = 4600.f;
+	Torch->OuterConeAngle = 26.4f;
+	Torch->InnerConeAngle = 12.f;
+	Torch->LightColor = FColor(255, 240, 216);
+	Torch->SetVisibility(false);
+
 	ArmRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ArmRight"));
 	ArmRight->SetupAttachment(Hands);
 	ArmLeft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ArmLeft"));
@@ -82,16 +98,23 @@ void AZ1PlayerPawn::BeginPlay()
 	ArmLeft->SetMaterial(0, Z1Art::Color(ArmLeft, FLinearColor(0.035f, 0.036f, 0.028f)));
 
 	UZ1GameSubsystem* State = Game();
-	if (!State || !State->IsWorldLoaded()) return; // the subsystem has already logged why: without the map there is nothing to walk on
+	StandCamera();
+	if (!State || !State->IsWorldLoaded()) // the subsystem has already logged why: without the map there is nothing to walk on
+	{
+		if (State) State->OnToast.Broadcast(TEXT("The map did not load. Run: node tools/unreal-export.mjs"), TEXT("warn"));
+		return;
+	}
 
 	World = MakeUnique<z1::player::RulesWorld>(State->Rules());
 	Play = MakeUnique<z1::player::Play>(World.Get());
 	Play->random = []() { return static_cast<double>(FMath::FRand()) * 0.999999; };
 	// axe on timber and the hammer belong to other folders
+	Play->weighted = true;
 	Play->strikeTimber = [this]() { return Game()->Melee(GetHeldItem()); };
 	Play->hammerBlow = [this]() { return Game()->Melee(GetHeldItem()); };
 	const FVector At = Z1Coords::ToGame(GetActorLocation());
 	Play->motor.Place(At.X, At.Y, At.Z);
+	ReadSettings();
 	State->OnMessage.AddUObject(this, &AZ1PlayerPawn::HandleMessage);
 	State->OnSent.AddUObject(this, &AZ1PlayerPawn::HandleSent);
 
@@ -135,6 +158,8 @@ void AZ1PlayerPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction(TEXT("Fire"), IE_Pressed, this, &AZ1PlayerPawn::OnFire);
 	Input->BindAction(TEXT("Jump"), IE_Pressed, this, &AZ1PlayerPawn::OnJump);
 	Input->BindAction(TEXT("Crouch"), IE_Pressed, this, &AZ1PlayerPawn::OnCrouch);
+	Input->BindAction(TEXT("Crouch"), IE_Released, this, &AZ1PlayerPawn::OnCrouchUp);
+	Input->BindAction(TEXT("Aim"), IE_Pressed, this, &AZ1PlayerPawn::OnAim);
 	Input->BindAction(TEXT("View"), IE_Pressed, this, &AZ1PlayerPawn::OnView);
 	Input->BindAction(TEXT("Shoulder"), IE_Pressed, this, &AZ1PlayerPawn::OnShoulder);
 	Input->BindAction(TEXT("Reload"), IE_Pressed, this, &AZ1PlayerPawn::OnReload);
@@ -157,16 +182,50 @@ void AZ1PlayerPawn::SetupPlayerInputComponent(UInputComponent* Input)
 void AZ1PlayerPawn::AxisTurn(float Value)
 {
 	const float Aim = Play.IsValid() ? static_cast<float>(Play->motor.aimT) : 0.f;
-	AddControllerYawInput(Value * Sensitivity * (1.f - 0.45f * Aim));
+	AddControllerYawInput(Value * Sensitivity * FMath::Lerp(1.f, AimSensitivity, Aim));
 }
 void AZ1PlayerPawn::AxisLookUp(float Value)
 {
 	const float Aim = Play.IsValid() ? static_cast<float>(Play->motor.aimT) : 0.f;
-	AddControllerPitchInput(Value * Sensitivity * (1.f - 0.45f * Aim));
+	AddControllerPitchInput((bInvert ? -Value : Value) * Sensitivity * FMath::Lerp(1.f, AimSensitivity, Aim));
+}
+
+// what the settings screen saved; anything it never wrote keeps the default
+void AZ1PlayerPawn::ReadSettings()
+{
+	auto Text = [](const TCHAR* Key, const TCHAR* Fallback)
+	{
+		FString Value;
+		return GConfig->GetString(TEXT("Z1.Settings"), Key, Value, GGameUserSettingsIni) && !Value.IsEmpty() ? Value : FString(Fallback);
+	};
+	auto Number = [&Text](const TCHAR* Key, const TCHAR* Fallback) { return FCString::Atof(*Text(Key, Fallback)); };
+	Fov = Number(TEXT("fov"), TEXT("70"));
+	Sensitivity = Number(TEXT("sens"), TEXT("1"));
+	AimSensitivity = Number(TEXT("aim_sens"), TEXT("0.7"));
+	bInvert = Number(TEXT("invert"), TEXT("0")) != 0.f;
+	bToggleCrouch = Number(TEXT("toggle_crouch"), TEXT("1")) != 0.f;
+	bToggleAim = Number(TEXT("toggle_aim"), TEXT("0")) != 0.f;
+	if (!bToggleAim) bAimLatched = false;
+	if (!Play.IsValid()) return;
+	Play->headBob = Number(TEXT("head_bob"), TEXT("1"));
+	const FString View1 = Text(TEXT("view"), TEXT("third"));
+	if (View1 != SavedView) Play->motor.firstPersonView = View1 == TEXT("first");
+	SavedView = View1;
+	const FString Shoulder = Text(TEXT("shoulder"), TEXT("right"));
+	if (Shoulder != SavedShoulder) Play->motor.shoulder = Shoulder == TEXT("left") ? -1 : 1;
+	SavedShoulder = Shoulder;
 }
 
 void AZ1PlayerPawn::OnJump() { if (Play.IsValid()) Play->Jump(); }
-void AZ1PlayerPawn::OnCrouch() { if (Play.IsValid()) Play->ToggleCrouch(); }
+void AZ1PlayerPawn::OnCrouch()
+{
+	if (Play.IsValid() && (bToggleCrouch || !Play->motor.crouch)) Play->ToggleCrouch();
+}
+// "hold to crouch": letting go stands up
+void AZ1PlayerPawn::OnCrouchUp()
+{
+	if (Play.IsValid() && !bToggleCrouch && Play->motor.crouch) Play->ToggleCrouch();
+}
 void AZ1PlayerPawn::OnView() { if (Play.IsValid()) Play->ToggleView(); }
 void AZ1PlayerPawn::OnShoulder() { if (Play.IsValid()) Play->SwapShoulder(); }
 void AZ1PlayerPawn::OnReload() { if (Play.IsValid()) Play->Reload(); }
@@ -206,6 +265,7 @@ void AZ1PlayerPawn::SetGamePos(const FVector& GamePos)
 {
 	Super::SetGamePos(GamePos);
 	if (Play.IsValid()) Play->motor.Place(GamePos.X, GamePos.Y, GamePos.Z);
+	StandCamera();
 }
 
 double AZ1PlayerPawn::GetGameYaw() const { return Play.IsValid() ? Play->motor.yaw : Super::GetGameYaw(); }
@@ -213,6 +273,7 @@ double AZ1PlayerPawn::GetGamePitch() const { return Play.IsValid() ? Play->motor
 FString AZ1PlayerPawn::GetHeldItem() const { return Play.IsValid() ? FString(UTF8_TO_TCHAR(Play->hands.item.c_str())) : FString(); }
 bool AZ1PlayerPawn::IsAiming() const { return Play.IsValid() && Play->motor.aim; }
 int32 AZ1PlayerPawn::GetAmmo() const { return Play.IsValid() ? Play->ammo : 0; }
+float AZ1PlayerPawn::GetSpread() const { return Play.IsValid() ? static_cast<float>(Play->hands.spread) : 0.f; }
 
 void AZ1PlayerPawn::AddShake(double Amount)
 {
@@ -238,9 +299,16 @@ bool AZ1PlayerPawn::GetViewRay(FVector& OutStart, FVector& OutDir) const
 void AZ1PlayerPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (!Play.IsValid()) return;
+	if (!Play.IsValid())
+	{
+		StandCamera();
+		return;
+	}
 	const double Delta = FMath::Min(static_cast<double>(DeltaSeconds), 0.25);
 	const APlayerController* PC = Cast<APlayerController>(GetController());
+	SettingsAge += DeltaSeconds;
+	if (SettingsAge > 0.5f) { SettingsAge = 0.f; ReadSettings(); }
+	if (Play->dead) bAimLatched = false;
 	Play->fov = Fov;
 	ReadLook();
 
@@ -251,7 +319,7 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 		Input.mx = MoveRight;
 		Input.mz = MoveForward;
 		Input.sprint = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
-		Input.aim = PC->IsInputKeyDown(EKeys::RightMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
+		Input.aim = bToggleAim ? bAimLatched : PC->IsInputKeyDown(EKeys::RightMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
 		Input.fire = PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_RightTrigger);
 		Input.pressed = bFirePressed;
 	}
@@ -261,14 +329,40 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 	if (BodiesProvider) BodiesProvider(Bodies);
 	Play->Frame(Delta, Input, Bodies);
 	WriteLook(); // recoil moved the aim
+	Drain();     // noises and effects, and what the camera should feel of them
+	UpdateFeel(Delta);
 	UpdateGesture(Delta);
 	Draw(Delta);
-	Drain();
+}
+
+// the camera is placed on its own, so until the rules drive it, keep it at head height and not at the world's
+// origin, which is under the map
+void AZ1PlayerPawn::StandCamera()
+{
+	if (Camera) Camera->SetWorldLocationAndRotation(GetActorLocation() + FVector(0.0, 0.0, 162.0), GetController() ? GetControlRotation() : GetActorRotation());
 }
 
 void AZ1PlayerPawn::Sound(const TCHAR* Name, const FVector& GamePos)
 {
 	if (UZ1GameSubsystem* State = Game()) State->OnLocalSound.Broadcast(FString(Name), GamePos);
+}
+
+// the lean, the shoves and the pause of a blade (Rules/Z1Feel); it moves only the picture
+void AZ1PlayerPawn::UpdateFeel(double DeltaSeconds)
+{
+	const z1::player::Motor& Motor = Play->motor;
+	const z1::player::Vec2 Ahead = z1::player::Forward(Motor.yaw), Right = z1::player::RightOf(Motor.yaw);
+	z1::player::FeelIn In;
+	In.forward = Motor.vx * Ahead.x + Motor.vz * Ahead.z;
+	In.right = Motor.vx * Right.x + Motor.vz * Right.z;
+	In.yawRate = DeltaSeconds > 0 ? z1::player::WrapAngle(Motor.yaw - LastYaw) / DeltaSeconds : 0;
+	LastYaw = Motor.yaw;
+	In.aim = Motor.aimT;
+	In.running = Motor.moveState == z1::Mv::RUN;
+	In.grounded = Motor.grounded;
+	In.thirdPerson = !Play->cam.firstPerson;
+	In.motion = Play->dead ? 0 : Play->headBob;
+	Felt = Feeling.Update(DeltaSeconds, In);
 }
 
 // what the rules decided this frame: messages for the server, then noises and effects
@@ -291,9 +385,10 @@ void AZ1PlayerPawn::Drain()
 		switch (Event.kind)
 		{
 		case z1::player::Feedback::Step:
+			Feeling.Footfall(Play->motor.moveState == z1::Mv::RUN);
 			Sound(World->IsIndoor(Play->motor.body.node) ? TEXT("step_wood") : TEXT("step_dirt"), At);
 			break;
-		case z1::player::Feedback::Land: Sound(TEXT("land"), At); break;
+		case z1::player::Feedback::Land: Feeling.Land(Event.value); Sound(TEXT("land"), At); break;
 		case z1::player::Feedback::Jumped: Sound(TEXT("loot"), At); break;
 		case z1::player::Feedback::Vaulted: Sound(TEXT("vault"), At); break;
 		case z1::player::Feedback::Dry:
@@ -303,6 +398,7 @@ void AZ1PlayerPawn::Drain()
 		case z1::player::Feedback::Swung:
 		{
 			if (Gesture.Active() && !Gesture.Stopping()) break; // the gesture whooshes when the tool starts to come round
+			Feeling.Swing(Event.value);
 			const bool bHeavy = Def && Def->Is("melee") && Def->rate >= 0.9;
 			const bool bLight = !Def || !Def->Is("melee") || Def->reach < 1.8;
 			Sound(bHeavy ? TEXT("swing_heavy") : bLight ? TEXT("swing_light") : TEXT("swing_mid"), At);
@@ -313,21 +409,25 @@ void AZ1PlayerPawn::Drain()
 			break;
 		case z1::player::Feedback::Shot:
 		{
+			if (Def) Feeling.Shot(Def->recoil, FMath::FRandRange(-1.f, 1.f));
 			if (Def)
 			{
 				FString Noise = UTF8_TO_TCHAR(Def->noise);
 				if (Event.suppressed) Noise += TEXT("_suppressed");
 				Sound(*Noise, At);
 			}
-			// placeholder tracer until there are real effects (debug lines are not drawn in Shipping builds)
-			const UZ1HeldItemComponent* Item = Play->cam.firstPerson ? ViewItem.Get() : BodyItem.Get();
-			DrawDebugLine(GetWorld(), Item->MuzzleLocation(), Z1Coords::ToUE(Z1Game(Event.to)), FColor(255, 214, 140), false, 0.06f, 0, 0.6f);
+			if (AZ1CombatFx* Fx = Cast<AZ1CombatFx>(UGameplayStatics::GetActorOfClass(this, AZ1CombatFx::StaticClass())))
+			{
+				const UZ1HeldItemComponent* Item = Play->cam.firstPerson ? ViewItem.Get() : BodyItem.Get();
+				Fx->OwnShot(Z1Coords::ToGame(Item->MuzzleLocation()), Z1Game(Event.to), Event.suppressed, Id == "bow", Event.hitSomething && !Event.onBody);
+			}
 			break;
 		}
 		case z1::player::Feedback::HitMark:
 			HitAt = Play->t;
 			bHitStrong = Event.head || Event.kill;
 			View.Hit(Event.melee ? 1.0 : 0.25);
+			Feeling.Hit(Event.melee, Event.head, Event.kill);
 			Sound(Event.kill ? TEXT("hit_kill") : TEXT("hit_tick"), At);
 			if (Event.melee) Sound(TEXT("smack"), At);
 			break;
@@ -346,15 +446,20 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 	const z1::player::CameraOut& Cam = Play->cam;
 	const z1::player::Motor& Motor = Play->motor;
 
-	// the camera leans, dips and jolts with the work. Only the picture: the aim stays where the mouse put it
+	// the camera leans, dips and jolts with the fight (Rules/Z1Feel) and with the work (Rules/Z1Gesture).
+	// Only the picture: the aim stays where the mouse put it
 	const z1::player::GesturePose Pose = Gesture.Pose();
 	const double Weight = Gesture.Weight();
-	const double Feel = Play->dead ? 0.0 : CameraFeel * (Cam.firstPerson ? 1.0 : 0.3);
+	const double Motion2 = Play->dead ? 0.0 : FMath::Clamp(static_cast<double>(Play->headBob), 0.0, 1.0) * (Cam.firstPerson ? 1.0 : 0.3);
 	double Roll = Pose.camRoll * Weight + Gesture.ShakeRoll();
 	if (Play->handsBusy && Cam.firstPerson) Roll += FMath::Sin(Motor.bobPh) * 0.8 * Motor.bobA; // a log sways you
-	const FRotator Extra((Pose.camPitch * Weight - Gesture.ShakePitch()) * Feel, Pose.camYaw * Weight * Feel, Roll * Feel);
-	const FVector Down(0.0, 0.0, Pose.camDrop * Weight * Feel * Z1Coords::CM);
-	Camera->SetWorldLocationAndRotation(Z1Coords::ToUE(Z1Game(Cam.pos)) - Down, Z1Coords::Rot(Cam.yaw, Cam.pitch).Quaternion() * Extra.Quaternion());
+	const FRotator Extra((Pose.camPitch * Weight - Gesture.ShakePitch()) * Motion2, Pose.camYaw * Weight * Motion2, Roll * Motion2);
+	const FVector Down(0.0, 0.0, Pose.camDrop * Weight * Motion2 * Z1Coords::CM);
+	FRotator Look = Z1Coords::Rot(Cam.yaw, Cam.pitch);
+	Look.Roll = static_cast<float>(Felt.roll);
+	const FRotationMatrix Axes(Look);
+	const FVector Shift = (Axes.GetScaledAxis(EAxis::X) * Felt.forward + Axes.GetScaledAxis(EAxis::Y) * Felt.right + Axes.GetScaledAxis(EAxis::Z) * Felt.up) * 100.0;
+	Camera->SetWorldLocationAndRotation(Z1Coords::ToUE(Z1Game(Cam.pos)) + Shift - Down, Look.Quaternion() * Extra.Quaternion());
 
 	// the game's fov is vertical (three.js); Unreal's is horizontal
 	float Aspect = 16.f / 9.f;
@@ -364,7 +469,7 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 		PC->GetViewportSize(Width, Height);
 		if (Width > 0 && Height > 0) Aspect = static_cast<float>(Width) / static_cast<float>(Height);
 	}
-	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(static_cast<float>(Cam.fov)) * 0.5f) * Aspect)));
+	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(static_cast<float>(Cam.fov + Felt.fov)) * 0.5f) * Aspect)));
 
 	SetActorLocationAndRotation(Z1Coords::ToUE(Z1Game(Cam.body)), FRotator(0.0, Z1Coords::YawToUE(Motor.yaw), 0.0));
 	const FString Item = Play->handsBusy ? FString() : GetHeldItem();
@@ -376,6 +481,17 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 	BodyItem->SetVisibility(!Cam.firstPerson, true);
 	if (bFirst) DrawHands(DeltaSeconds, Item);
 	else View.Hide();
+
+	// the flashlight: from the shoulder of the body, or from just under the eye in first person
+	const bool bLit = Motor.light && !Play->dead;
+	Torch->SetVisibility(bLit);
+	if (bLit)
+	{
+		const z1::player::Vec2 Right = z1::player::RightOf(Cam.yaw), Ahead = z1::player::Forward(Cam.yaw);
+		const z1::player::Vec3 From = Cam.firstPerson ? z1::player::Vec3{ Cam.pos.x, Cam.pos.y - .12, Cam.pos.z }
+			: z1::player::Vec3{ Cam.body.x, Cam.body.y + (Motor.crouch ? 0.92 : 1.42), Cam.body.z };
+		Torch->SetWorldLocationAndRotation(Z1Coords::ToUE(From.x + Right.x * .2 + Ahead.x * .32, From.y, From.z + Right.z * .2 + Ahead.z * .32), Z1Coords::Rot(Cam.yaw, Cam.pitch));
+	}
 
 	if (Marker.IsValid())
 	{
@@ -438,7 +554,7 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 
 	z1::player::ViewState Now;
 	Now.item = TCHAR_TO_UTF8(*Item);
-	Now.t = Play->t;
+	Now.t = Play->t - Felt.lag; // a blade that bites holds still for a moment
 	Now.yaw = Play->cam.yaw;
 	Now.pitch = Play->cam.pitch;
 	Now.aim = Motor.aimT;
@@ -451,7 +567,10 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 	Now.reload = !bCarry && Held.reloadT > 0 && Def && Def->reload > 0 ? 1 - Held.reloadT / Def->reload : -1;
 	Now.use = Play->busy.active && Play->busy.anim == z1::Anim::USE ? Play->busy.t / Play->busy.dur : Held.useT > 0 ? Held.useT / Held.UseTime() : 0;
 	Now.block = bCarry || Gesture.Active() ? 0 : Play->WallAhead();
-	z1::player::ViewPose Pose = View.Update(DeltaSeconds, Now);
+	// and nothing else in the hands moves while a blade bites
+	const double Still = Felt.lag - LastLag > 0 ? 0.15 : 1.0;
+	LastLag = Felt.lag;
+	z1::player::ViewPose Pose = View.Update(DeltaSeconds * Still, Now);
 
 	const bool bTwo = Pose.kind == z1::player::PoseKind::Long || Pose.kind == z1::player::PoseKind::Short;
 	const bool bFist = Pose.kind == z1::player::PoseKind::Fist;
@@ -494,6 +613,13 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 	else if (Weight > 0.5) bLeft = false;
 	ArmLeft->SetVisibility(bLeft);
 	if (bLeft) Reach(ArmLeft, Z1FromViewSpace({ -.26, -.6, .15 }), To);
+	// real arms come posed around the item (Weapons/Z1HeldItemComponent); the placeholder ones then step aside
+	if (ViewItem->HasArms())
+	{
+		ArmRight->SetVisibility(false);
+		ArmLeft->SetVisibility(false);
+	}
+	else ArmRight->SetVisibility(true);
 }
 
 bool AZ1PlayerPawn::GetCarryFrame(FTransform& Out) const
@@ -591,13 +717,6 @@ void AZ1PlayerPawn::UpdateGesture(double DeltaSeconds)
 	const double Now = GetWorld()->GetTimeSeconds();
 	CrouchSmooth += ((Motor.crouch ? 1.0 : 0.0) - CrouchSmooth) * z1::player::Ease(10, DeltaSeconds);
 	CarryYaw += z1::player::WrapAngle(Motor.yaw - CarryYaw) * z1::player::Ease(12, DeltaSeconds);
-	if (Now - CameraFeelRead > 0.5)
-	{
-		CameraFeelRead = Now;
-		FString Text; // read from the settings file the menus write
-		CameraFeel = GConfig->GetString(TEXT("Z1.Settings"), TEXT("head_bob"), Text, GGameUserSettingsIni) ? FMath::Clamp(FCString::Atod(*Text), 0.0, 1.0) : 1.0;
-	}
-
 	// the server drops a craft when you walk off
 	if (Gesture.Kind() == z1::player::GestureKind::Craft && (Play->dead || Motor.speed > 2.2 || Now > CraftUntil)) Gesture.Stop();
 	if (Play->dead) Gesture.Stop();
@@ -669,7 +788,10 @@ void AZ1PlayerPawn::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 	else if (Type == TEXT("pos")) Play->OnPos(Num(M, TEXT("x")), Num(M, TEXT("y")), Num(M, TEXT("z")));
 	else if (Type == TEXT("hurt"))
 	{
-		Play->OnHurt(Num(M, TEXT("dmg")), Num(M, TEXT("dx")), Num(M, TEXT("dz")));
+		const double Dx = Num(M, TEXT("dx")), Dz = Num(M, TEXT("dz")); // from the attacker to us
+		Play->OnHurt(Num(M, TEXT("dmg")), Dx, Dz);
+		const z1::player::Vec2 Ahead = z1::player::Forward(Play->motor.yaw), Right = z1::player::RightOf(Play->motor.yaw);
+		Feeling.Hurt(-(Dx * Right.x + Dz * Right.z), -(Dx * Ahead.x + Dz * Ahead.z), Num(M, TEXT("dmg")));
 		if (Gesture.Kind() == z1::player::GestureKind::Craft) Gesture.Stop();
 	}
 	else if (Type == TEXT("toast"))
@@ -682,7 +804,11 @@ void AZ1PlayerPawn::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 		if (bRefused || bMade) Gesture.Stop();
 	}
 	else if (Type == TEXT("hitmark")) Play->OnHitMark(Flag(M, TEXT("head")), Flag(M, TEXT("kill")), Flag(M, TEXT("melee")));
-	else if (Type == TEXT("dead")) Play->OnDead();
+	else if (Type == TEXT("dead"))
+	{
+		Play->OnDead();
+		Feeling.Reset();
+	}
 	else if ((Type == TEXT("welcome") || Type == TEXT("spawned")) && M.TryGetObjectField(TEXT("you"), You))
 	{
 		const FJsonObject& Y = **You;

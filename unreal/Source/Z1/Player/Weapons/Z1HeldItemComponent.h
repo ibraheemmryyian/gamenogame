@@ -25,6 +25,8 @@ public:
 	/** drop the shoulder stock: in first person it would sit against the lens */
 	bool bHideStock = false;
 	bool bCastShadows = true;
+	/** the first-person copy also shows the player's own arms; true when they have been imported for this item */
+	bool HasArms() const { return bArms; }
 
 private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
@@ -32,6 +34,8 @@ private:
 	FString Current = TEXT("~");
 	double Top = 0.05;
 	double Tip = 0.3;
+	bool bArms = false;
+	void AddArms(const FString& Id);
 
 	/** a box: length (forward), width, height and centre, all in metres */
 	void Box(double Length, double Width, double Height, double Forward, double Up, const FLinearColor& Color);

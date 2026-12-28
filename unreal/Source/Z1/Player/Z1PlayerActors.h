@@ -11,6 +11,8 @@
 #include "Z1PlayerActors.generated.h"
 
 class UZ1BodyComponent;
+class USceneComponent;
+class USpotLightComponent;
 class UZ1HeldItemComponent;
 
 USTRUCT()
@@ -21,6 +23,8 @@ struct FZ1PersonView
 	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> Held;
 	UPROPERTY() FZ1CharacterBody Body;  // the imported survivor, in place of the placeholder shapes
 	float Phase = 0.f;
+	/** their flashlight, made the first time they switch it on */
+	UPROPERTY() TObjectPtr<USpotLightComponent> Torch;
 };
 
 UCLASS()
@@ -65,4 +69,5 @@ private:
 	void HandleTimber(const TSharedPtr<class FJsonObject>& Message);
 	/** the figure's gesture for this frame, then its body and hands */
 	void Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec& Rec, const FVector& GamePos, double DeltaSeconds);
+	void DrawExtras(FZ1PersonView& View, const FVector& At, double Yaw, double Pitch, uint8 Flags);
 };

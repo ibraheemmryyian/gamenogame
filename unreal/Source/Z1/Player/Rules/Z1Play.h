@@ -56,7 +56,8 @@ namespace z1::player
 		void SetWorld(const IWorld* inWorld) { world = inWorld; motor.SetWorld(inWorld); }
 
 		// --- settings
-		double fov = 70, sensitivity = 1;
+		double fov = 70, sensitivity = 1, headBob = 1;
+		bool weighted = false; // movement with weight (Unreal); false walks exactly as the web client does
 		bool invertY = false;
 
 		// --- what other systems hook into
