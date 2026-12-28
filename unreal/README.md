@@ -19,6 +19,15 @@ The map is 2,048 m a side. A game saved on the older 1,536 m map is renamed to `
 
 To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server. Or write `unreal/z1.cfg` with `server=ws://...` and `name=...` lines. To measure speed, open the console (the ` key) in Play and type `z1.Bench`: it looks round from six places and writes `unreal/Saved/z1-benchmark-<date>.txt`. F3 shows frame rate and frame time; a gamepad works (the right stick turns the camera).
 
+## Work animations
+
+Felling, splitting, cutting, sharpening, hammering, shouldering, laying, dropping, throwing, taking back, crafting, searching, picking up, reloading and melee are procedural, so they play on the placeholder shapes with no art. On imported survivors the gesture is laid over the walk or idle clip bone by bone (`Player/Z1SurvivorPose`, `z1.PoseSkeleton 0` turns it off). **Not yet compiled or seen in the editor.**
+
+- Poses, timing, impact moment, sounds and camera feel: one block per action in `Source/Z1/Player/Rules/Z1Gesture.cpp`. `Z1Rig.cpp` turns hand targets into the jointed third person body.
+- What starts them: `Game.OnSent` (every message this client sends), and for other people the snapshot's animation byte, `swing` and `timber` messages.
+- `Game.LocalImpactAt` holds your own `chop`, `hammer` and `place` sounds until the tool lands.
+- The "Head bob" setting scales the camera motion; 0 turns it off.
+
 ## Real art (people, weapons and hands, props, cars, plants, surface textures): the order of steps
 
 After each pull, in this order. Nothing needs a click.

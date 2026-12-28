@@ -29,4 +29,6 @@ public:
 	virtual float GetSpread() const { return 0.f; }
 	/** where the player is looking from and to, in game space; false before there is a camera */
 	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const;
+	/** where a load on the right shoulder rides this frame: Unreal space, +X along the load. False when unknown */
+	virtual bool GetCarryFrame(FTransform& Out) const { return false; }
 };

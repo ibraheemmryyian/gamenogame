@@ -60,6 +60,10 @@ public:
 	FZ1OnTree OnTreeFelled;
 	FZ1OnToast OnToast;
 	FZ1OnLocalSound OnLocalSound;    // sounds this client makes itself (own shots, steps); server sounds arrive as "sound" messages
+	FZ1OnMessage OnSent;             // every message this client sends but "state", so the body can act it out
+
+	/** world seconds when the local player's next blow lands: what the server says it sounded like waits until then */
+	double LocalImpactAt = 0.0;
 
 	/** send to the server (Type is the message's "t"); false when offline */
 	bool Send(const FString& Type, const TSharedPtr<FJsonObject>& Body = nullptr);

@@ -78,6 +78,5 @@ Mesh Pane();
 /** the teeth of glass left round a broken one */
 Mesh Shards(int32_t Variant);
 
-// counted from the middle of the map, so it holds however big the map grows
-constexpr int32_t CityX0 = MAP_HALF - 162, CityZ0 = MAP_HALF - 242, CityBlock = 64, CityStreet = 12, CityBlocks = 5;  // shared/worldgen.js CITY
+constexpr int32_t CityX0 = 606, CityZ0 = 526, CityBlock = 64, CityStreet = 12, CityBlocks = 5;  // shared/worldgen.js CITY
 }

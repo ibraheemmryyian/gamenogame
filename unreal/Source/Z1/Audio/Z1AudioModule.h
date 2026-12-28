@@ -10,6 +10,7 @@
 #include "Rules/Z1Mixer.h"
 #include "Rules/Z1Soundscape.h"
 #include <string>
+#include <utility>
 #include <vector>
 #include "Z1AudioModule.generated.h"
 
@@ -84,6 +85,8 @@ private:
 	UPROPERTY() TObjectPtr<USoundAttenuation> Spatial;
 	UPROPERTY() TArray<FZ1Voice> Voices;
 	TMap<int32, uint8> Lunging;
+	// your own blows, held until the tool gets there: (world seconds, sound)
+	std::vector<std::pair<double, z1::audio::ServerSound>> Later;
 	z1::audio::Footsteps Dead, People;
 	TSet<int32> Unbuilt;                                        // structures still going up
 	struct FStirring { double Level = 0; double At = 0; };

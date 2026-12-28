@@ -43,6 +43,10 @@ private:
 	void Apply(const TSharedPtr<FJsonObject>& M);
 	void HandleActors(const z1::ActorSnapshot& Snapshot);
 	void Chop(const TSharedPtr<FJsonObject>& M);
+	/** our own blows, waiting for the axe to get there: (world seconds, message) */
+	TArray<TPair<double, TSharedPtr<FJsonObject>>> LaterChops;
+	/** our own load, drawn where the player's shoulder is this frame */
+	void DrawCarried();
 	/** a piece has swung into place / wood has hit the ground: the noise, the dust, the jolt */
 	void Landed(int32 Id);
 	void Thud(int32 Id, double Weight);
@@ -90,7 +94,7 @@ private:
 	struct FPerson { FVector At, To; double Yaw = 0, ToYaw = 0; };
 	TMap<int32, FPerson> People;
 	/** wood on the move: Then 1 = it lands in a wall, 2 = it hits the ground */
-	struct FMove { z1::timberfx::Motion Motion; uint8 Then = 0; float Weight = 1; };
+	struct FMove { z1::timberfx::Motion Motion; uint8 Then = 0; float Weight = 1; bool bHidden = false; };
 	std::unordered_map<int, FMove> Moving;
 	std::unordered_map<int, double> Shaking;   // id -> since when
 	z1::timberfx::Bits Bits;

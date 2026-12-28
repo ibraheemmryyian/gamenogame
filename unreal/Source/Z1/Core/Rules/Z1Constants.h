@@ -24,6 +24,7 @@ constexpr double PLAYER_H = 1.75;
 constexpr double SPEED_SNEAK = 1.5, SPEED_WALK = 3.0, SPEED_RUN = 5.6;
 constexpr int32_t TICK_HZ = 20, SNAP_HZ = 10;
 constexpr double INTEREST_R = 260.0;
+constexpr double TREE_FALL_SECONDS = 1.6; // drawing only, ours: how long a felled tree takes to come down
 
 // Direction index -> cell step. 0=-z(N) 1=+x(E) 2=+z(S) 3=-x(W)
 constexpr int32_t DIR_X[4] = {0, 1, 0, -1};
