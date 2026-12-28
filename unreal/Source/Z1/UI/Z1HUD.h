@@ -32,6 +32,7 @@ public:
 	std::string Item;                 // held item id, empty = bare hands
 	int32 Ammo = 0, Reserve = 0;
 	bool bSuppressed = false, bAim = false, bDrawCrosshair = true;
+	float Spread = 0.f;
 	FString NetText;
 	float AwakeNear = 0.f, AwakeFar = 0.f;
 	FString PromptText;

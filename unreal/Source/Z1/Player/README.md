@@ -11,21 +11,25 @@
 | Pawn (input, server messages, camera, placeholder body and hands) | `Z1PlayerPawn` | no |
 | Other players and NPCs, targets for shots and blows | `Z1PlayerActors` | no |
 | Held-item placeholders and hit marker | `Weapons/` | no |
+| Thrown things in flight, shots passing close, blast shake | `Rules/Z1CombatRules` | yes |
+| Thrown things, your flash and tracer, camera jolts (the rest of a fight is `World/Z1Effects`) | `Weapons/Z1CombatFx` | no |
+| Settings (view, mouse, crouch, aim, head bob), flashlights | `Z1PlayerPawn`, `Z1PlayerActors` | no |
 
 After changing `shared/items.js`: `node unreal/Source/Z1/Player/Tools/gen-items.mjs`.
 
 ## Meeting the other folders
 - E goes to `Game.Interact`; a blow or hammer first goes to `Game.Melee(item)`, and "melee" is only sent if nobody takes it.
 - Own sounds go out on `Game.OnLocalSound` with synth.js names; notices on `Game.OnToast`.
-- The HUD draws the crosshair; the hit marker is drawn here (`Weapons/Z1HitMarker`), so the HUD should not add its own.
-  The HUD's crosshair does not open with weapon spread yet: Core has no way to pass the spread across.
+- The HUD draws the crosshair and opens it by `GetSpread()`; the hit marker is drawn here (`Weapons/Z1HitMarker`).
+- Settings are read from `[Z1.Settings]` in GameUserSettings.ini, where the settings screen saves them.
+- Fight sounds are the audio folder's, and names over heads are the HUD's.
 - Zombie positions are read from `Net.OnZombies` only to aim at them. Drawing them is the zombies folder's.
 
 ## Not done
-- A player light (F toggles and tells the server; nothing is drawn yet), real models, muzzle effects,
-  body animation, names over heads, the death screen.
+- Real models, effects and body animation (the effects are plain shapes and lights).
 - Looking at things and the E prompts: each folder answers `GetPrompt`.
 
 ## First things to try after a build
 Walk, sprint, crouch, jump, climb a broken window, T for first person, Q for the other shoulder. With the server
-running: pick up a gun, fire, reload, V, melee, throw.
+running: pick up a gun, fire, reload, V, melee, throw. Then F for the flashlight, a grenade and a molotov, and the camera and
+mouse choices in the settings screen.

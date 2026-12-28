@@ -54,6 +54,37 @@ namespace z1::player
 		else grounded = true;
 	}
 
+	bool Motor::Rescue()
+	{
+		bool moved = false;
+		if (!std::isfinite(body.x) || !std::isfinite(body.y) || !std::isfinite(body.z))
+		{
+			if (!hasSafe) return false;
+			body.x = safe.x; body.y = safe.y; body.z = safe.z;
+			moved = true;
+		}
+		// the ground, or the ground floor of the building here: nothing is lower than that
+		const double lowest = world->NodeY(world->NodeAt(body.x, body.z, -1e9), body.x, body.z);
+		if (body.y < lowest - 1.0)
+		{
+			body.y = lowest;
+			moved = true;
+		}
+		if (moved)
+		{
+			body.node = world->NodeAt(body.x, body.z, body.y);
+			body.vaulting = false;
+			vault.active = false;
+			deck = Deck();
+			off = Vec3();
+			vx = vz = vy = stepY = dip = 0;
+			grounded = true;
+		}
+		safe = { body.x, body.y, body.z };
+		hasSafe = true;
+		return moved;
+	}
+
 	void Motor::Look(double dx, double dy, double sens, bool invert)
 	{
 		const double k = 0.0022 * sens * (1 - 0.45 * aimT);
@@ -226,7 +257,7 @@ namespace z1::player
 			const Vec2 f = Forward(camYaw);
 			const double fw = std::max(0.0, CameraRay(*world, body.node, { px, eyeY, pz }, { px + f.x * .3, eyeY, pz + f.z * .3 }) * .3 - .2);
 			const double a = bobA * (1 - .8 * t);
-			const double by = std::sin(bobPh * 2) * .028 * a, bx = std::sin(bobPh) * .018 * a;
+			const double by = std::sin(bobPh * 2) * .028 * a * opts.headBob, bx = std::sin(bobPh) * .018 * a * opts.headBob;
 			camDist = .3;
 			out.pos = { px + f.x * fw + rt.x * bx, eyeY + by, pz + f.z * fw + rt.z * bx };
 			out.firstPerson = true;

@@ -1,6 +1,7 @@
 #include "Z1PlayerPawn.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Shapes.h"
@@ -8,15 +9,18 @@
 #include "Core/Z1GameSubsystem.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
-#include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/Scene.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Rules/Z1RulesWorld.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Weapons/Z1CombatFx.h"
 #include "Weapons/Z1HeldItemComponent.h"
 #include "Weapons/Z1HitMarker.h"
 
@@ -58,6 +62,19 @@ AZ1PlayerPawn::AZ1PlayerPawn()
 	ViewItem->SetupAttachment(Grip);
 	ViewItem->bHideStock = true;
 	ViewItem->bCastShadows = false;
+
+	Torch = CreateDefaultSubobject<USpotLightComponent>(TEXT("Torch"));
+	Torch->SetupAttachment(RootComponent);
+	Torch->SetUsingAbsoluteLocation(true);
+	Torch->SetUsingAbsoluteRotation(true);
+	Torch->Mobility = EComponentMobility::Movable;
+	Torch->IntensityUnits = ELightUnits::Candelas;
+	Torch->Intensity = 300.f;
+	Torch->AttenuationRadius = 4600.f;
+	Torch->OuterConeAngle = 26.4f;
+	Torch->InnerConeAngle = 12.f;
+	Torch->LightColor = FColor(255, 240, 216);
+	Torch->SetVisibility(false);
 
 	Torso = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Torso"));
 	Torso->SetupAttachment(Body);
@@ -113,7 +130,12 @@ void AZ1PlayerPawn::BeginPlay()
 	ArmLeft->SetMaterial(0, Z1Art::Color(ArmLeft, FLinearColor(0.035f, 0.036f, 0.028f)));
 
 	UZ1GameSubsystem* State = Game();
-	if (!State || !State->IsWorldLoaded()) return; // the subsystem has already logged why: without the map there is nothing to walk on
+	StandCamera();
+	if (!State || !State->IsWorldLoaded()) // the subsystem has already logged why: without the map there is nothing to walk on
+	{
+		if (State) State->OnToast.Broadcast(TEXT("The map did not load. Run: node tools/unreal-export.mjs"), TEXT("warn"));
+		return;
+	}
 
 	World = MakeUnique<z1::player::RulesWorld>(State->Rules());
 	Play = MakeUnique<z1::player::Play>(World.Get());
@@ -123,6 +145,7 @@ void AZ1PlayerPawn::BeginPlay()
 	Play->hammerBlow = [this]() { return Game()->Melee(GetHeldItem()); };
 	const FVector At = Z1Coords::ToGame(GetActorLocation());
 	Play->motor.Place(At.X, At.Y, At.Z);
+	ReadSettings();
 	State->OnMessage.AddUObject(this, &AZ1PlayerPawn::HandleMessage);
 
 	if (GEngine && GEngine->GameViewport)
@@ -161,6 +184,8 @@ void AZ1PlayerPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction(TEXT("Fire"), IE_Pressed, this, &AZ1PlayerPawn::OnFire);
 	Input->BindAction(TEXT("Jump"), IE_Pressed, this, &AZ1PlayerPawn::OnJump);
 	Input->BindAction(TEXT("Crouch"), IE_Pressed, this, &AZ1PlayerPawn::OnCrouch);
+	Input->BindAction(TEXT("Crouch"), IE_Released, this, &AZ1PlayerPawn::OnCrouchUp);
+	Input->BindAction(TEXT("Aim"), IE_Pressed, this, &AZ1PlayerPawn::OnAim);
 	Input->BindAction(TEXT("View"), IE_Pressed, this, &AZ1PlayerPawn::OnView);
 	Input->BindAction(TEXT("Shoulder"), IE_Pressed, this, &AZ1PlayerPawn::OnShoulder);
 	Input->BindAction(TEXT("Reload"), IE_Pressed, this, &AZ1PlayerPawn::OnReload);
@@ -183,16 +208,50 @@ void AZ1PlayerPawn::SetupPlayerInputComponent(UInputComponent* Input)
 void AZ1PlayerPawn::AxisTurn(float Value)
 {
 	const float Aim = Play.IsValid() ? static_cast<float>(Play->motor.aimT) : 0.f;
-	AddControllerYawInput(Value * Sensitivity * (1.f - 0.45f * Aim));
+	AddControllerYawInput(Value * Sensitivity * FMath::Lerp(1.f, AimSensitivity, Aim));
 }
 void AZ1PlayerPawn::AxisLookUp(float Value)
 {
 	const float Aim = Play.IsValid() ? static_cast<float>(Play->motor.aimT) : 0.f;
-	AddControllerPitchInput(Value * Sensitivity * (1.f - 0.45f * Aim));
+	AddControllerPitchInput((bInvert ? -Value : Value) * Sensitivity * FMath::Lerp(1.f, AimSensitivity, Aim));
+}
+
+// what the settings screen saved; anything it never wrote keeps the default
+void AZ1PlayerPawn::ReadSettings()
+{
+	auto Text = [](const TCHAR* Key, const TCHAR* Fallback)
+	{
+		FString Value;
+		return GConfig->GetString(TEXT("Z1.Settings"), Key, Value, GGameUserSettingsIni) && !Value.IsEmpty() ? Value : FString(Fallback);
+	};
+	auto Number = [&Text](const TCHAR* Key, const TCHAR* Fallback) { return FCString::Atof(*Text(Key, Fallback)); };
+	Fov = Number(TEXT("fov"), TEXT("70"));
+	Sensitivity = Number(TEXT("sens"), TEXT("1"));
+	AimSensitivity = Number(TEXT("aim_sens"), TEXT("0.7"));
+	bInvert = Number(TEXT("invert"), TEXT("0")) != 0.f;
+	bToggleCrouch = Number(TEXT("toggle_crouch"), TEXT("1")) != 0.f;
+	bToggleAim = Number(TEXT("toggle_aim"), TEXT("0")) != 0.f;
+	if (!bToggleAim) bAimLatched = false;
+	if (!Play.IsValid()) return;
+	Play->headBob = Number(TEXT("head_bob"), TEXT("1"));
+	const FString View1 = Text(TEXT("view"), TEXT("third"));
+	if (View1 != SavedView) Play->motor.firstPersonView = View1 == TEXT("first");
+	SavedView = View1;
+	const FString Shoulder = Text(TEXT("shoulder"), TEXT("right"));
+	if (Shoulder != SavedShoulder) Play->motor.shoulder = Shoulder == TEXT("left") ? -1 : 1;
+	SavedShoulder = Shoulder;
 }
 
 void AZ1PlayerPawn::OnJump() { if (Play.IsValid()) Play->Jump(); }
-void AZ1PlayerPawn::OnCrouch() { if (Play.IsValid()) Play->ToggleCrouch(); }
+void AZ1PlayerPawn::OnCrouch()
+{
+	if (Play.IsValid() && (bToggleCrouch || !Play->motor.crouch)) Play->ToggleCrouch();
+}
+// "hold to crouch": letting go stands up
+void AZ1PlayerPawn::OnCrouchUp()
+{
+	if (Play.IsValid() && !bToggleCrouch && Play->motor.crouch) Play->ToggleCrouch();
+}
 void AZ1PlayerPawn::OnView() { if (Play.IsValid()) Play->ToggleView(); }
 void AZ1PlayerPawn::OnShoulder() { if (Play.IsValid()) Play->SwapShoulder(); }
 void AZ1PlayerPawn::OnReload() { if (Play.IsValid()) Play->Reload(); }
@@ -232,6 +291,7 @@ void AZ1PlayerPawn::SetGamePos(const FVector& GamePos)
 {
 	Super::SetGamePos(GamePos);
 	if (Play.IsValid()) Play->motor.Place(GamePos.X, GamePos.Y, GamePos.Z);
+	StandCamera();
 }
 
 double AZ1PlayerPawn::GetGameYaw() const { return Play.IsValid() ? Play->motor.yaw : Super::GetGameYaw(); }
@@ -239,6 +299,7 @@ double AZ1PlayerPawn::GetGamePitch() const { return Play.IsValid() ? Play->motor
 FString AZ1PlayerPawn::GetHeldItem() const { return Play.IsValid() ? FString(UTF8_TO_TCHAR(Play->hands.item.c_str())) : FString(); }
 bool AZ1PlayerPawn::IsAiming() const { return Play.IsValid() && Play->motor.aim; }
 int32 AZ1PlayerPawn::GetAmmo() const { return Play.IsValid() ? Play->ammo : 0; }
+float AZ1PlayerPawn::GetSpread() const { return Play.IsValid() ? static_cast<float>(Play->hands.spread) : 0.f; }
 
 void AZ1PlayerPawn::AddShake(double Amount)
 {
@@ -264,9 +325,16 @@ bool AZ1PlayerPawn::GetViewRay(FVector& OutStart, FVector& OutDir) const
 void AZ1PlayerPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (!Play.IsValid()) return;
+	if (!Play.IsValid())
+	{
+		StandCamera();
+		return;
+	}
 	const double Delta = FMath::Min(static_cast<double>(DeltaSeconds), 0.25);
 	const APlayerController* PC = Cast<APlayerController>(GetController());
+	SettingsAge += DeltaSeconds;
+	if (SettingsAge > 0.5f) { SettingsAge = 0.f; ReadSettings(); }
+	if (Play->dead) bAimLatched = false;
 	Play->fov = Fov;
 	ReadLook();
 
@@ -277,7 +345,7 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 		Input.mx = MoveRight;
 		Input.mz = MoveForward;
 		Input.sprint = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
-		Input.aim = PC->IsInputKeyDown(EKeys::RightMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
+		Input.aim = bToggleAim ? bAimLatched : PC->IsInputKeyDown(EKeys::RightMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
 		Input.fire = PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_RightTrigger);
 		Input.pressed = bFirePressed;
 	}
@@ -289,6 +357,13 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 	WriteLook(); // recoil moved the aim
 	Draw(Delta);
 	Drain();
+}
+
+// the camera is placed on its own, so until the rules drive it, keep it at head height and not at the world's
+// origin, which is under the map
+void AZ1PlayerPawn::StandCamera()
+{
+	if (Camera) Camera->SetWorldLocationAndRotation(GetActorLocation() + FVector(0.0, 0.0, 162.0), GetController() ? GetControlRotation() : GetActorRotation());
 }
 
 void AZ1PlayerPawn::Sound(const TCHAR* Name, const FVector& GamePos)
@@ -343,9 +418,11 @@ void AZ1PlayerPawn::Drain()
 				if (Event.suppressed) Noise += TEXT("_suppressed");
 				Sound(*Noise, At);
 			}
-			// placeholder tracer until there are real effects (debug lines are not drawn in Shipping builds)
-			const UZ1HeldItemComponent* Item = Play->cam.firstPerson ? ViewItem.Get() : BodyItem.Get();
-			DrawDebugLine(GetWorld(), Item->MuzzleLocation(), Z1Coords::ToUE(Z1Game(Event.to)), FColor(255, 214, 140), false, 0.06f, 0, 0.6f);
+			if (AZ1CombatFx* Fx = Cast<AZ1CombatFx>(UGameplayStatics::GetActorOfClass(this, AZ1CombatFx::StaticClass())))
+			{
+				const UZ1HeldItemComponent* Item = Play->cam.firstPerson ? ViewItem.Get() : BodyItem.Get();
+				Fx->OwnShot(Z1Coords::ToGame(Item->MuzzleLocation()), Z1Game(Event.to), Event.suppressed, Id == "bow", Event.hitSomething && !Event.onBody);
+			}
 			break;
 		}
 		case z1::player::Feedback::HitMark:
@@ -391,6 +468,17 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 	Hands->SetVisibility(bFirst, true);
 	if (bFirst) DrawHands(DeltaSeconds, Item);
 	else View.Hide();
+
+	// the flashlight: from the shoulder of the body, or from just under the eye in first person
+	const bool bLit = Motor.light && !Play->dead;
+	Torch->SetVisibility(bLit);
+	if (bLit)
+	{
+		const z1::player::Vec2 Right = z1::player::RightOf(Cam.yaw), Ahead = z1::player::Forward(Cam.yaw);
+		const z1::player::Vec3 From = Cam.firstPerson ? z1::player::Vec3{ Cam.pos.x, Cam.pos.y - .12, Cam.pos.z }
+			: z1::player::Vec3{ Cam.body.x, Cam.body.y + (Motor.crouch ? 0.92 : 1.42), Cam.body.z };
+		Torch->SetWorldLocationAndRotation(Z1Coords::ToUE(From.x + Right.x * .2 + Ahead.x * .32, From.y, From.z + Right.z * .2 + Ahead.z * .32), Z1Coords::Rot(Cam.yaw, Cam.pitch));
+	}
 
 	if (Marker.IsValid())
 	{

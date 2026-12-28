@@ -12,6 +12,7 @@ class SZ1HitMarker;
 class UCameraComponent;
 class UInputComponent;
 class USceneComponent;
+class USpotLightComponent;
 class UStaticMeshComponent;
 class UZ1GameSubsystem;
 class UZ1HeldItemComponent;
@@ -41,6 +42,7 @@ public:
 	virtual void AddShake(double Amount) override;
 	virtual int32 GetAmmo() const override;
 	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const override;
+	virtual float GetSpread() const override;
 
 	/** filled by AZ1PlayerActors: the people and zombies a shot or a blow can land on, in game space */
 	TFunction<void(std::vector<z1::player::Target>&)> BodiesProvider;
@@ -62,6 +64,9 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmLeft;
 	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> ViewItem;
 
+	/** the flashlight */
+	UPROPERTY(VisibleAnywhere, Category = "Z1") TObjectPtr<USpotLightComponent> Torch;
+
 	TUniquePtr<z1::player::IWorld> World;
 	TUniquePtr<z1::player::Play> Play;
 	z1::player::ViewModelRules View;
@@ -73,6 +78,17 @@ private:
 	float MoveForward = 0.f;
 	float MoveRight = 0.f;
 
+	// the player's choices, as the settings screen saves them ([Z1.Settings] in GameUserSettings.ini)
+	float AimSensitivity = 0.7f;
+	bool bInvert = false;
+	bool bToggleCrouch = true;
+	bool bToggleAim = false;
+	bool bAimLatched = false;
+	FString SavedView;       // applied when they change, so T and Q still work in between
+	FString SavedShoulder;
+	float SettingsAge = 0.f;
+	void ReadSettings();
+
 	UZ1GameSubsystem* Game() const;
 	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
 	z1::player::YouMsg ReadYou(const FJsonObject& You) const;
@@ -80,6 +96,7 @@ private:
 	void ReadLook();
 	void WriteLook();
 	void Draw(double DeltaSeconds);
+	void StandCamera();
 	void DrawHands(double DeltaSeconds, const FString& Item);
 	void Drain();
 	void Sound(const TCHAR* Name, const FVector& GamePos);
@@ -92,6 +109,8 @@ private:
 	void OnFire() { bFirePressed = true; }
 	void OnJump();
 	void OnCrouch();
+	void OnCrouchUp();
+	void OnAim() { if (bToggleAim) bAimLatched = !bAimLatched; }
 	void OnView();
 	void OnShoulder();
 	void OnReload();

@@ -182,6 +182,7 @@ void AZ1HUD::Pull()
 	{
 		Item = TCHAR_TO_UTF8(*Game->LocalPlayer->GetHeldItem());
 		bAim = Game->LocalPlayer->IsAiming();
+		Spread = Game->LocalPlayer->GetSpread();
 		Ammo = Game->LocalPlayer->GetAmmo();
 	}
 	else if (Slot >= 0 && Slot < static_cast<int32>(Inventory.size())) Item = Inventory[Slot].Id;
@@ -789,7 +790,7 @@ void AZ1HUD::DrawCentre(float W, float H, float U)
 		const APlayerController* PC = GetOwningPlayerController();
 		const float Fov = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 90.f;
 		const float PxPerRad = Cx / FMath::Tan(FMath::DegreesToRadians(Fov / 2));
-		const float Gap = bGun ? 3.f + 0.01f * PxPerRad : 6.f;
+		const float Gap = bGun ? 3.f + Spread * PxPerRad : 6.f;
 		if (bGun && !bAim)
 		{
 			Rect(Cx - Gap - 7, Cy - 1, 7, 2, Chalk(0.85f)); Rect(Cx + Gap, Cy - 1, 7, 2, Chalk(0.85f));

@@ -189,6 +189,7 @@ namespace z1::player
 		cmd.stamina = dead ? 0 : stamina;
 		cmd.slow = std::min(.85, over + extraSlow + (busy.active ? .55 : 0));
 		motor.Step(dt, cmd);
+		motor.Rescue();
 		for (const MotorEvent& e : motor.events)
 		{
 			if (e.kind == MotorEvent::Step) { Note(Feedback::Step); feedback.back().value = e.value; }
@@ -200,6 +201,7 @@ namespace z1::player
 
 		CameraOpts opts;
 		opts.fov = fov; opts.zoom = hands.item == "rifle" ? 34 : 20; opts.now = t;
+		opts.headBob = headBob;
 		cam = motor.Camera(dt, opts);
 		if (dead)
 		{
