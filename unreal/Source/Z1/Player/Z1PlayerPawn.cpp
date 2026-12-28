@@ -556,7 +556,7 @@ void AZ1PlayerPawn::DrawSurvivor(const z1::player::RigInput& In, const z1::playe
 		Z1Characters::Wear(this, Survivor, SurvivorArt, Index);
 	}
 	const z1::player::Motor& Motor = Play->motor;
-	const char* Clip = z1::art::SurvivorClip(static_cast<uint8>(Play->Anim()), Motor.crouch ? z1::Af::CROUCH : 0, static_cast<float>(Motor.speed));
+	const char* Clip = z1::art::SurvivorClip(static_cast<uint8>(Play->Anim()), static_cast<uint8>(Motor.crouch ? z1::Af::CROUCH : 0), static_cast<float>(Motor.speed));
 	// a gesture does its own work and swinging: under it the body just stands
 	if (In.gesture && (FCStringAnsi::Strcmp(Clip, "work") == 0 || FCStringAnsi::Strcmp(Clip, "melee") == 0)) Clip = "idle";
 	const float Seconds = Z1Characters::Length(SurvivorArt, Survivor.Art, Clip);
