@@ -1,6 +1,6 @@
 # z1 in Unreal Engine 5.8 (C++)
 
-The Unreal client, being ported from the Godot client on `claude/z1-godot-main`. It talks to the same Node server as the web game, with the same messages and the same rules. **`server/` and `shared/` are the truth and are not changed from here.** The web client stays untouched.
+The Unreal client, being ported from the Godot client on `claude/z1-godot-main`. It talks to the same Node server as the web game, with the same messages and the same rules. **`server/` and `shared/` are the truth.** One change from here: on this branch `shared/worldgen.js` wears the hills with rain erosion (`shared/erosion.js`), and `Content/Data` is exported from it.
 
 **State: not yet compiled.** The cloud workspaces have no Unreal. Only the plain C++ rules are built and tested there (`sh unreal/Tests/run.sh`).
 
@@ -8,7 +8,7 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 
 1. Install **Visual Studio 2022 17.14 or newer** (or Visual Studio 2026), with the workloads **Desktop development with C++**, **Game development with C++** and **.NET desktop development**, plus a **Windows 10 or 11 SDK** (10.0.22621 or newer). The compiler must be MSVC 14.44 or newer; **14.51 does not work with Unreal 5.8**, 14.50 is the recommended one.
 2. Get the code: `git fetch` then `git checkout claude/z1-unreal-main` and `git pull`.
-3. Start the server in the repository folder: `npm install` (first time) then `npm start`.
+3. Start the server in the repository folder: `npm install` (first time) then `npm start`. Start it from this branch: a server from `main` has the old hills, and you would float above or sink into the ground.
 4. Double-click `unreal/Z1.uproject`. Say **Yes** when it offers to rebuild the `Z1` module. The first build takes a while.
 5. If it only says the module could not be compiled: right-click `Z1.uproject`, choose **Generate Visual Studio project files**, open the `.sln`, build **Development Editor / Win64**, and send the first error from the Output window.
 6. In the editor press **Play**. The map is empty until then: everything is spawned from C++. In the editor Esc stops the game, so press **P** for the menu.
