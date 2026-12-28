@@ -177,6 +177,14 @@ int main(int argc, char** argv)
 		}
 	}
 	DressStreets(Map, City, Surface.data(), Plans, Props, All);
+	for (const Placed& P : All)
+	{
+		// World/Rules/Z1Roads.cpp draws the asphalt 6 cm and the paint 7 cm over the ground
+		if (P.What != Part::Papers && P.What != Part::Manhole && P.What != Part::Drain) continue;
+		const int32_t Cell = Map.GroundCell(P.X, P.Z);
+		const uint8_t On = Surface[Cell];
+		if (P.What == Part::Drain || On == 1) Ok(P.Y - Map.HeightAt(P.X, P.Z) > 0.055, "what lies on the road is not under it");
+	}
 	std::map<int32_t, Mesh> Near;
 	long BlockPieces = 0, PieceTris = 0;
 	for (const Placed& P : All)

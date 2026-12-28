@@ -214,6 +214,7 @@ void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, 
 	{
 		Out.push_back({What, static_cast<uint8_t>(Variant), X, Map.HeightAt(X, Z) + Up, Z, Yaw, Sx, Sy, Sz, -1});
 	};
+	constexpr double RoadLift = 0.058;  // World/Rules/Z1Roads.cpp lays asphalt 6 cm and paint 7 cm over the ground
 	constexpr int32_t Size = CityBlocks * CityBlock + (CityBlocks + 1) * CityStreet;
 	constexpr int32_t Step = CityBlock + CityStreet;
 
@@ -277,8 +278,8 @@ void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, 
 						const double Yaw = Axis == 0 ? Facing(0, Way) : Facing(Way, 0);
 						const uint32_t H = Hash(static_cast<uint32_t>(X + 5000), static_cast<uint32_t>(Z + 5000), 21);
 						Put(Part::Kerb, static_cast<int32_t>(H % 9 == 0 ? 3 : H % 3), X, Z, 0, Yaw, 1, Long / 4.0);
-						if (H % 11 == 0) Put(Part::Drain, 0, X, Z, 0.004, Yaw);
-						if (H % 3 == 0) Put(Part::Leaves, static_cast<int32_t>(H >> 6 & 1), X, Z, 0.0, Yaw);
+						if (H % 11 == 0) Put(Part::Drain, 0, X, Z, 0.004 + RoadLift, Yaw);
+						if (H % 3 == 0) Put(Part::Leaves, static_cast<int32_t>(H >> 6 & 1), X, Z, RoadLift, Yaw);
 						if (H % 4 == 0)
 						{
 							const double Size1 = 0.5 + (H >> 9 & 7) * 0.09;
@@ -296,7 +297,7 @@ void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, 
 	for (int32_t I = 0; I <= CityBlocks; ++I) for (int32_t J = 0; J < CityBlocks; ++J) for (int32_t Axis = 0; Axis < 2; ++Axis)
 	{
 		const double Mid = CityStreet * 0.5 + I * Step + D.Range(-2.5, 2.5), Along = CityStreet + J * Step + D.Range(6, CityBlock - 6.0);
-		Put(Part::Manhole, 0, CityX0 + (Axis ? Mid : Along) - MAP_HALF, CityZ0 + (Axis ? Along : Mid) - MAP_HALF, 0.004, D.Range(0, 360));
+		Put(Part::Manhole, 0, CityX0 + (Axis ? Mid : Along) - MAP_HALF, CityZ0 + (Axis ? Along : Mid) - MAP_HALF, 0.004 + RoadLift, D.Range(0, 360));
 	}
 	for (int32_t K = 0; K < 2600; ++K)
 	{
@@ -310,10 +311,11 @@ void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, 
 		// things gather at the edges of the street and in the courts, and lie thin on the open road
 		const bool bRoad = Road(Cx, Cz), bEdge = bRoad && (!Road(Cx + 2, Cz) || !Road(Cx - 2, Cz) || !Road(Cx, Cz + 2) || !Road(Cx, Cz - 2));
 		if (bRoad && !bEdge && Odd > 6) continue;
-		if (Odd < 8) Put(Part::Papers, Look, X - MAP_HALF, Z - MAP_HALF, 0, Yaw);
-		else if (Odd < 11) Put(Part::Weeds, Look, X - MAP_HALF, Z - MAP_HALF, 0, Yaw, 0.8, 0.8, 0.7);
-		else if (Odd < 13) Put(Part::Junk, (Look + Odd * 2) % 5, X - MAP_HALF, Z - MAP_HALF, 0.005, Yaw);
-		else Put(Part::Rubble, Look, X - MAP_HALF, Z - MAP_HALF, 0, Yaw, 0.8, 0.8, 0.8);
+		const double Up = bRoad ? RoadLift : 0;
+		if (Odd < 8) Put(Part::Papers, Look, X - MAP_HALF, Z - MAP_HALF, Up, Yaw);
+		else if (Odd < 11) Put(Part::Weeds, Look, X - MAP_HALF, Z - MAP_HALF, Up, Yaw, 0.8, 0.8, 0.7);
+		else if (Odd < 13) Put(Part::Junk, (Look + Odd * 2) % 5, X - MAP_HALF, Z - MAP_HALF, Up + 0.005, Yaw, 0.92, 0.92, 0.9);
+		else Put(Part::Rubble, Look, X - MAP_HALF, Z - MAP_HALF, Up, Yaw, 0.8, 0.8, 0.8);
 	}
 
 	// tufts pushing up between the slabs, thickest where nobody walked
