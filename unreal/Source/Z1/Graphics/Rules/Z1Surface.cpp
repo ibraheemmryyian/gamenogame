@@ -1,7 +1,27 @@
 #include "Z1Surface.h"
+#include <cstring>
 
 namespace z1::look
 {
+const Photo* PhotoFor(const char* Slot)
+{
+	static const Photo All[] = {
+		{"M_ground_grass", "Ground037", 400}, {"M_ground_dirt", "Ground048", 400}, {"M_ground_asphalt", "Asphalt025C", 400},
+		{"M_ground_pavement", "PavingStones092", 300}, {"M_ground_rock", "Rocks012", 400},
+		{"M_wall_cabin", "Planks023C", 250}, {"M_wall_barn", "Planks023C", 300}, {"M_wall_hardware", "Planks023C", 300},
+		{"M_wall_apartment", "Bricks059", 250}, {"M_wall_police", "Bricks059", 250}, {"M_wall_store", "Bricks059", 250},
+		{"M_wall_house", "Plaster001", 300}, {"M_wall_hospital", "PaintedPlaster001", 300}, {"M_wall_gas", "PaintedPlaster001", 300},
+		{"M_wall_office", "Concrete034", 320}, {"M_wall_tower", "Concrete049", 320}, {"M_wall_highrise", "Concrete049", 320},
+		{"M_wall_warehouse", "CorrugatedSteel005", 250}, {"M_wall_barracks", "CorrugatedSteel005", 250},
+		{"M_floor", "WoodFloor040", 250}, {"M_door", "Wood023", 150},
+	};
+	for (const Photo& P : All)
+	{
+		if (Slot && std::strcmp(P.Slot, Slot) == 0) return &P;
+	}
+	return nullptr;
+}
+
 Surface Classify(Shape S, float R, float G, float B)
 {
 	switch (S)

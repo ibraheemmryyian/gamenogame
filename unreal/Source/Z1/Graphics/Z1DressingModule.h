@@ -40,6 +40,7 @@ private:
 	// materials
 	void Repaint();
 	void Paint(UMeshComponent* Component, int32 Slot, UMaterialInstanceDynamic* Flat);
+	UMaterialInterface* PhotoLook(z1::look::Surface What, const FLinearColor& Flat, const FString& Slot);
 	UMaterialInterface* MaterialFor(z1::look::Surface What, const FLinearColor& Flat, const FString& Building);
 	z1::look::Surface SurfaceOf(const UMeshComponent* Component, const FLinearColor& Flat) const;
 	FString BuildingAt(const UMeshComponent* Component) const;

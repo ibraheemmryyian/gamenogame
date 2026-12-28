@@ -172,7 +172,7 @@ float3 one = Photo / max(Mean, 0.01);
 float grey = dot(Photo, float3(0.3, 0.6, 0.1)) / max(dot(Mean, float3(0.3, 0.6, 0.1)), 0.01);
 float3 c = VC * lerp(min(one, 3.0), float3(1.0, 1.0, 1.0) * min(grey, 3.0), 0.6);
 """ + CITY_DIRT + """
-return max(c, 0.0);
+return max(c, 0.0) * lerp(1.0, 0.65, Wet);
 """
 
 PHOTO_UV = """

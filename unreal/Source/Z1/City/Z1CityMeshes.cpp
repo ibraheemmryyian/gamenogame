@@ -74,7 +74,14 @@ namespace Z1CityMeshes
 	UStaticMesh* Make(const TArray<z1::city::Mesh>& Levels, double Near, double Far)
 	{
 		UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage(), NAME_None, RF_Transient);
-		for (const FName& Name : CitySlots) Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, Name, Name));
+		for (const FName& Name : CitySlots)
+		{
+			FStaticMaterial Part(nullptr, Name);
+#if WITH_EDITORONLY_DATA
+			Part.ImportedMaterialSlotName = Name;  // a packaged game has no such field
+#endif
+			Mesh->GetStaticMaterials().Add(Part);
+		}
 
 		TArray<FMeshDescription> Descriptions;
 		Descriptions.SetNum(Levels.Num());
