@@ -490,6 +490,13 @@ try:
 except Exception:
     unreal.log_error("z1 graphics: no city materials\n" + traceback.format_exc())
 
+# animals, birds and what people left behind (z1_wild.py)
+try:
+    import z1_wild
+    MATERIALS[-1:-1] = z1_wild.recipes(unreal, lib)
+except Exception:
+    unreal.log_error("z1 graphics: no wildlife material\n" + traceback.format_exc())
+
 WEATHER = [("Wetness", 0.0), ("Wind", 0.25), ("CloudCover", 0.2), ("Night", 0.0)]
 
 

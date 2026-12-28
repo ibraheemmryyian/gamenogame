@@ -126,7 +126,7 @@ int main(int Argc, char** Argv)
 	{
 		const V3 D = Unit({Fwd.X + Right.X * (X - Wd / 2.0) / F + Up.X * (Ht / 2.0 - Y) / F, Fwd.Y + Right.Y * (X - Wd / 2.0) / F + Up.Y * (Ht / 2.0 - Y) / F, Fwd.Z + Right.Z * (X - Wd / 2.0) / F + Up.Z * (Ht / 2.0 - Y) / F});
 		V3 C{0.42 + 0.25 * (1 - D.Z), 0.52 + 0.2 * (1 - D.Z), 0.68};
-		if (D.Z < -1e-4) { const double T = -Eye.Z / D.Z; const V3 P{Eye.X + D.X * T, Eye.Y + D.Y * T, 0}; const double L = Lit(P), N = 0.9 + 0.2 * Hash01(uint32_t(int(P.X / 3) + 5000), uint32_t(int(P.Y / 3) + 5000)), Far = std::min(1.0, T / 6000); const V3 G{0.105 * N, 0.115 * N, 0.055 * N}; const double E = 0.55 + 2.0 * L * Sun.Z; C = {G.X * E * (1 - Far) + C.X * Far, G.Y * E * (1 - Far) + C.Y * Far, G.Z * E * 1.1 * (1 - Far) + C.Z * Far}; }
+		if (D.Z < -1e-4) { const double T = -Eye.Z / D.Z; const V3 P{Eye.X + D.X * T, Eye.Y + D.Y * T, 0}; const double L = Lit(P), N = 0.9 + 0.2 * Hash01(uint32_t(int(P.X / 3) + 5000), uint32_t(int(P.Y / 3) + 5000)), Far = std::min(1.0, T / 6000); const V3 G{0.105 * N, 0.115 * N, 0.055 * N}; const double E = 0.4 + 1.5 * L * Sun.Z; C = {G.X * E * (1 - Far) + C.X * Far, G.Y * E * (1 - Far) + C.Y * Far, G.Z * E * 1.1 * (1 - Far) + C.Z * Far}; }
 		Pix[Y * Wd + X] = C;
 	}
 	for (const Tri3& T : Scene_)
@@ -138,8 +138,8 @@ int main(int Argc, char** Argv)
 			const double Iz = A * P[0].Z + B * P[1].Z + C * P[2].Z, Z = 1 / Iz; float& D = Depth[Y * Wd + X]; if (Z >= D) return; D = float(Z);
 			const double Q[3] = {A * P[0].Z * Z, B * P[1].Z * Z, C * P[2].Z * Z}; V3 N{}, W3{}; double Col[4] = {0, 0, 0, 0};
 			for (int K = 0; K < 3; ++K) { N = {N.X + T.N[K].X * Q[K], N.Y + T.N[K].Y * Q[K], N.Z + T.N[K].Z * Q[K]}; W3 = {W3.X + T.P[K].X * Q[K], W3.Y + T.P[K].Y * Q[K], W3.Z + T.P[K].Z * Q[K]}; for (int J = 0; J < 4; ++J) Col[J] += T.C[K][J] * Q[K]; }
-			N = Unit(N); const V3 V = Unit(Sub(Eye, W3)), Hv = Unit({V.X + Sun.X, V.Y + Sun.Y, V.Z + Sun.Z}); const double L = Lit({W3.X + N.X * 1.5, W3.Y + N.Y * 1.5, W3.Z + N.Z * 1.5}) * std::max(0.0, Dot(N, Sun)), Sky = 0.42 + 0.38 * N.Z, Rough = std::clamp(Col[3], 0.05, 1.0);
-			const double Rim = std::pow(1 - std::max(0.0, Dot(N, V)), 4) * 0.5, Spec = L * std::pow(std::max(0.0, Dot(N, Hv)), 2 / (Rough * Rough * Rough * Rough) ) * (1 - Rough) * 2.0; const double E = 2.0 * L + Sky;
+			N = Unit(N); const V3 V = Unit(Sub(Eye, W3)), Hv = Unit({V.X + Sun.X, V.Y + Sun.Y, V.Z + Sun.Z}); const double L = Lit({W3.X + N.X * 1.5, W3.Y + N.Y * 1.5, W3.Z + N.Z * 1.5}) * std::max(0.0, Dot(N, Sun)), Sky = 0.30 + 0.28 * N.Z, Rough = std::clamp(Col[3], 0.05, 1.0);
+			const double Rim = std::pow(1 - std::max(0.0, Dot(N, V)), 4) * 0.5, Spec = L * std::pow(std::max(0.0, Dot(N, Hv)), 2 / (Rough * Rough * Rough * Rough) ) * (1 - Rough) * 2.0; const double E = 1.5 * L + Sky;
 			Pix[Y * Wd + X] = {Col[0] * (E * 1.06 + Rim) + Spec + 0.02 * Rim, Col[1] * (E + Rim) + Spec + 0.02 * Rim, Col[2] * (E * 0.98 + Rim) + Spec + 0.02 * Rim};
 		});
 	}

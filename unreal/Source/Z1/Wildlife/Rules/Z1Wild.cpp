@@ -180,14 +180,14 @@ void Pose(const Animal& A, double Now, Piece (&Out)[PIECES])
 	double Pitch = Go * Fast * 0.11 * std::sin(TWO_PI * P + 0.9);
 
 	// lying down: folded legs, chest on the ground
-	const double Down = Smooth(Rest), Sink = Down * (F.Stand - F.Side * 1.05);
+	const double Down = Smooth(Rest), Sink = Down * (F.Stand - F.Side * 1.24);
 	const double Crouch = Threat * 0.10 * H;
 	const double Breath = 0.004 * F.Stand * std::sin(T * (1.5 + 3 * Fast));
 	for (int32_t I = 0; I < 4; ++I)
 	{
 		const bool Hind = I >= 2;
-		L[I].Swing = Lerp(L[I].Swing, Hind ? 1.05 : 0.95, Down) + (Hind ? 0.10 : 0.06) * Threat * (I % 2 ? 1 : -1);
-		L[I].Fold = Lerp(L[I].Fold, Hind ? 1.2 : 2.5, Down) + Threat * 0.25;
+		L[I].Swing = Lerp(L[I].Swing, Hind ? 1.5 : 1.2, Down) + (Hind ? 0.10 : 0.06) * Threat * (I % 2 ? 1 : -1);
+		L[I].Fold = Lerp(L[I].Fold, Hind ? 0.7 : 2.8, Down) + Threat * 0.25;
 	}
 	Pitch -= Graze * (1 - Go) * (A.Kind == Beast::Deer ? 0.075 : 0.03);
 	Pitch -= Threat * 0.07;
@@ -207,6 +207,9 @@ void Pose(const Animal& A, double Now, Piece (&Out)[PIECES])
 	else if (A.Kind == Beast::Dog) { Lift = -(0.5 * Threat + 0.7 * Fast); Wag *= 1 + Threat; }
 	else if (A.Kind == Beast::Boar) { Lift = -(1.4 * Threat + 1.0 * Fast); Wag = 0.4 * std::sin(T * 6); }
 	else Lift = -0.45 * Fast;
+	// a long tail lies along the ground, not in it
+	const double Above = Body.At(F.Tail).Z - A.Y * CM - 1.0 * A.Size, Most = std::asin(std::clamp(Above / (F.TailLong * A.Size), -0.2, 1.0)) + A.Slope;
+	Lift = std::min(Lift, Most - F.TailDrop * 0.95);
 	Out[2] = {Part::Tail, Body * Turned(Wag, Lift, 0, F.Tail)};   // it points backwards, so turning the nose down lifts it
 
 	const double Straight[4] = {0, 0, 0, 0};

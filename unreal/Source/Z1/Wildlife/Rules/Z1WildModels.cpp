@@ -132,7 +132,7 @@ const Frame& FrameOf(Beast Kind)
 			F.Tail = {P.Rump.X - P.Rump.Y * 0.85, 0, P.Rump.Z + P.Rump.Y * 0.45};
 			F.Shoulder = P.Shoulder; F.Knee = P.Knee; F.Hip = P.Hip; F.Hock = P.Hock;
 			F.Stand = P.Middle.Z; F.Side = P.Chest.Y / P.Flat; F.Hoof = P.Shoulder.Z;
-			F.WalkStride = P.Walk; F.RunStride = P.Run;
+			F.WalkStride = P.Walk; F.RunStride = P.Run; F.TailLong = P.Tail; F.TailDrop = P.TailDrop;
 			Out.push_back(F);
 		}
 		return Out;

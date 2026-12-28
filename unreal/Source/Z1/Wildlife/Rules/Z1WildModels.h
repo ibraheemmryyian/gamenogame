@@ -39,6 +39,7 @@ struct Frame
 	double Side = 0;         // half the body's width: how high it lies when dead
 	double Hoof = 0;         // length of the leg below the shoulder
 	double WalkStride = 60, RunStride = 200;
+	double TailLong = 10, TailDrop = 0.5;    // and how steeply it hangs, radians
 };
 const Frame& FrameOf(Beast Kind);
 
