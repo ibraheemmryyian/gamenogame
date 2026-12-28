@@ -15,6 +15,7 @@ namespace z1::player
 		bool aim = false;
 		double stamina = 100;
 		double slow = 0;      // 0..1
+		bool weighted = false; // a body with weight: it takes a moment to get going and to stop, and a hard landing drags
 	};
 
 	struct MotorEvent
@@ -39,6 +40,7 @@ namespace z1::player
 		double zoom = 18;
 		bool canAim = true;
 		double now = 0;       // seconds, drives the shake wobble
+		double headBob = 1;   // the first-person setting, 0..1
 	};
 
 	/** like Raycast for the camera's short legs, but glass and window frames stop it too: the view never leaves the room */
@@ -54,6 +56,8 @@ namespace z1::player
 		void Place(double px, double py, double pz, bool hard = true);
 		void Look(double dx, double dy, double sens, bool invert);
 		void Step(double dt, const MoveCmd& cmd);
+		/** nobody belongs under the map: put a body that got there back on the lowest floor. True if it had to */
+		bool Rescue();
 		/** Space: climb through a broken window you face, stand up from a crouch, otherwise jump */
 		void Jump();
 		void Recoil(double amount) { kickV += amount * 14; }
@@ -83,6 +87,9 @@ namespace z1::player
 
 	private:
 		const IWorld* world;
+		Vec3 safe;            // the last position that made sense
+		bool hasSafe = false;
+		bool heavy = false;   // this step is weighted
 		double GroundY() const;
 		double SlopeAhead(double dx, double dz) const;
 		void Walk(double dx, double dz);

@@ -579,7 +579,15 @@ def tree_materials(folder):
 
     bark_colour, bark_normal = picture("bark.jpg", "colour"), picture("bark_normal.jpg", "normal")
 
+    # wind comes from the graphics folder's shader file; without it the trees stand still
+    try:
+        import z1_surface
+        sway, moving = z1_surface.sway, "%s-sway%s" % (MATERIAL_VERSION, z1_surface.SWAY)
+    except ImportError:
+        sway, moving = (lambda g, material: None), MATERIAL_VERSION
+
     def bark(g, material):
+        sway(g, material)
         g.out(g.sample(bark_colour, colour), "MP_BASE_COLOR", "RGB")
         g.out(g.sample(bark_normal, normal_map), "MP_NORMAL", "RGB")
         g.out(g.constant(0.9), "MP_ROUGHNESS")
@@ -589,6 +597,7 @@ def tree_materials(folder):
             material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
             material.set_editor_property("two_sided", True)
             material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+            sway(g, material)
             sample = g.sample(cards, colour)
             g.out(sample, "MP_BASE_COLOR", "RGB")
             g.out(sample, "MP_SUBSURFACE_COLOR", "RGB")
@@ -597,14 +606,14 @@ def tree_materials(folder):
         return build
 
     usage = ("MATUSAGE_INSTANCED_STATIC_MESHES",)
-    looks = {"bark": make_material(shared, "M_z1_bark", bark, usage)}
+    looks = {"bark": make_material(shared, "M_z1_bark", bark, usage, moving)}
     for name in ("needles", "leaves"):
         cards = picture(name + ".png", "colour")
         # without this the leaves thin away to nothing in the distance
         cards.set_editor_property("do_scale_mips_for_alpha_coverage", True)
         cards.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.33))
         assets.save_loaded_asset(cards, only_if_is_dirty=False)
-        looks[name] = make_material(shared, "M_z1_" + name, leaf(cards), usage)
+        looks[name] = make_material(shared, "M_z1_" + name, leaf(cards), usage, moving)
     return looks
 
 

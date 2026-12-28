@@ -54,6 +54,37 @@ namespace z1::player
 		else grounded = true;
 	}
 
+	bool Motor::Rescue()
+	{
+		bool moved = false;
+		if (!std::isfinite(body.x) || !std::isfinite(body.y) || !std::isfinite(body.z))
+		{
+			if (!hasSafe) return false;
+			body.x = safe.x; body.y = safe.y; body.z = safe.z;
+			moved = true;
+		}
+		// the ground, or the ground floor of the building here: nothing is lower than that
+		const double lowest = world->NodeY(world->NodeAt(body.x, body.z, -1e9), body.x, body.z);
+		if (body.y < lowest - 1.0)
+		{
+			body.y = lowest;
+			moved = true;
+		}
+		if (moved)
+		{
+			body.node = world->NodeAt(body.x, body.z, body.y);
+			body.vaulting = false;
+			vault.active = false;
+			deck = Deck();
+			off = Vec3();
+			vx = vz = vy = stepY = dip = 0;
+			grounded = true;
+		}
+		safe = { body.x, body.y, body.z };
+		hasSafe = true;
+		return moved;
+	}
+
 	void Motor::Look(double dx, double dy, double sens, bool invert)
 	{
 		const double k = 0.0022 * sens * (1 - 0.45 * aimT);
@@ -86,7 +117,18 @@ namespace z1::player
 			sp *= Clamp(1 / (1 + std::max(0.0, sl) * 1.1), .45, 1) * (world->IsWater(body.node) ? .5 : 1) * (1 - cmd.slow) * (cmd.mz < -.1 ? .8 : 1);
 			tx = ux * sp; tz = uz * sp; moveYaw = std::atan2(ux, uz);
 		}
-		const double a = 1 - std::exp(-dt * (grounded ? 13 : 1.6));
+		double rate = grounded ? 13 : 1.6;
+		heavy = cmd.weighted;
+		if (heavy && grounded)
+		{
+			// the web client picks up speed almost at once; here it builds, and a change of direction at a run costs most.
+			// Always slower than the web, so the server's distance check still accepts it.
+			const double now = std::hypot(vx, vz), goal = std::hypot(tx, tz);
+			rate = goal > now + .05 ? (want == Mv::RUN ? 6.5 : 9) : 11;
+			if (now > 3 && goal > 3 && vx * tx + vz * tz < .7 * now * goal) rate = 6;
+			rate *= 1 - .35 * Clamp(load, 0, 1);
+		}
+		const double a = 1 - std::exp(-dt * rate);
 		vx += (tx - vx) * a; vz += (tz - vz) * a;
 		const double x0 = body.x, z0 = body.z;
 		if (vault.active) StepVault(dt);
@@ -142,6 +184,7 @@ namespace z1::player
 		{
 			const double v = -vy;
 			body.y = g; vy = 0; grounded = true; dip = Clamp(v * .035, 0, .45);
+			if (heavy && v > 5) { const double keep = Clamp(1 - (v - 5) * .12, .35, 1); vx *= keep; vz *= keep; }
 			if (v > 2.5) events.push_back({ MotorEvent::Land, v });
 		}
 	}
@@ -226,7 +269,7 @@ namespace z1::player
 			const Vec2 f = Forward(camYaw);
 			const double fw = std::max(0.0, CameraRay(*world, body.node, { px, eyeY, pz }, { px + f.x * .3, eyeY, pz + f.z * .3 }) * .3 - .2);
 			const double a = bobA * (1 - .8 * t);
-			const double by = std::sin(bobPh * 2) * .028 * a, bx = std::sin(bobPh) * .018 * a;
+			const double by = std::sin(bobPh * 2) * .028 * a * opts.headBob, bx = std::sin(bobPh) * .018 * a * opts.headBob;
 			camDist = .3;
 			out.pos = { px + f.x * fw + rt.x * bx, eyeY + by, pz + f.z * fw + rt.z * bx };
 			out.firstPerson = true;
