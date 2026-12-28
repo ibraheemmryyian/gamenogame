@@ -1,5 +1,6 @@
 #include "Z1CityMesh.h"
 #include <algorithm>
+#include <initializer_list>
 #include <cmath>
 #include <cstring>
 

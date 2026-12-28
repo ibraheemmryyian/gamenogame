@@ -1,5 +1,6 @@
 #include "Z1CityPlan.h"
 #include <algorithm>
+#include <iterator>
 
 namespace z1::city
 {
@@ -149,6 +150,11 @@ Plan Survey(const World& Map, const Building& B)
 			}
 		}
 		const Frame Fr = P.Side(Side);
+		for (int32_t S = 0; S < N; ++S)
+		{
+			const V3 At = Fr.At(S + 0.5, 0, 0.45);
+			P.Ground[Side].push_back(static_cast<float>(Map.HeightAt(P.X0 + At.X, P.Z0 + At.Z) - B.BaseY));
+		}
 		for (int32_t S = 0; S <= N; S += 2)
 		{
 			const V3 At = Fr.At(S, 0, 0.5);

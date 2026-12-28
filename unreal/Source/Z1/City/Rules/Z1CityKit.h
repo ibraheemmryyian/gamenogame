@@ -11,7 +11,7 @@ enum class Part : uint8_t
 	// the map's own street furniture: the server knows where it stands and blocks it
 	Lamp, Signal, Hydrant, TrashCan, Trashbag, Barrier, Searchlight,
 	// on walls
-	FireEscape, EscapeLadder, WindowAc, Balcony, BladeSign, MeterBox, Ivy,
+	FireEscape, EscapeLadder, WindowAc, Balcony, BladeSign, MeterBox, WallBit, Ivy,
 	// on roofs
 	RoofAc, RoofVent, WaterTank, RoofHut, PlantRoom, Mast, Dish,
 	// doors
@@ -48,10 +48,20 @@ struct Placed
 /** one of the map's street props */
 struct Prop { Part What; double X, Y, Z, Rot; };
 
+/** the part of the map this folder dresses, in cells, Hi left out */
+struct Area
+{
+	int32_t Lo[2] = {0, 0}, Hi[2] = {0, 0};
+	bool Holds(double Cx, double Cz) const { return Cx >= Lo[0] && Cz >= Lo[1] && Cx < Hi[0] && Cz < Hi[1]; }
+};
+/** the block that has to look right first (buildings 4 to 7), with the streets round it */
+Area FirstBlock();
+Area WholeCity();
+
 /** what hangs on and stands on one building */
 void DressBuilding(const Plan& P, std::vector<Placed>& Out);
-/** kerbs, street furniture and litter. Surface is one byte per ground cell, as in FZ1WorldData */
-void DressStreets(const World& Map, const uint8_t* Surface, const std::vector<Plan>& Plans, const std::vector<Prop>& Props, std::vector<Placed>& Out);
+/** kerbs, street furniture and litter inside Within. Plans are all the city's, for what hangs between two. Surface is one byte per ground cell, as in FZ1WorldData */
+void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, const std::vector<Plan>& Plans, const std::vector<Prop>& Props, std::vector<Placed>& Out);
 
 /** the leaves of an outside door as it stands now (closed or open) */
 void DoorLeaves(const Plan& P, const World& Map, std::vector<Placed>& Out);

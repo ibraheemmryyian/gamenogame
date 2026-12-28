@@ -2,6 +2,7 @@
 // within a hand's breadth of the wall at street level and sticks out freely above head height.
 #include "Z1CityPlan.h"
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <functional>
 
@@ -74,11 +75,11 @@ namespace
 			const double A = S0 <= 0.0 ? -T : S0, C = S1 >= N ? N + T : S1;
 			const Finish& F = FaceOf(Floor);
 			const double Cut = Y0 < 1.0 && Y1 > 1.05 ? 1.0 : Y1;
-			Paint(F, Dirt(Y0) + Extra, Dirt(Cut) + (Cut < Y1 ? 0.0 : Extra * 0.4), F.Kind != Skin::Spandrel);
+			Paint(F, Dirt(Y0) + Extra, Dirt(Cut) + (Cut < Y1 ? 0.0 : Extra * 0.4), F.Kind == L.Wall.Kind && F.Kind != Skin::Spandrel);
 			B.Panel(A, Y0, C, Cut, T);
 			if (Cut < Y1)
 			{
-				Paint(F, Dirt(Cut), Dirt(Y1) + Extra * 0.4, F.Kind != Skin::Spandrel);
+				Paint(F, Dirt(Cut), Dirt(Y1) + Extra * 0.4, F.Kind == L.Wall.Kind && F.Kind != Skin::Spandrel);
 				B.Panel(A, Cut, C, Y1, T);
 			}
 			if (Lod > 0) return;
@@ -344,6 +345,8 @@ namespace
 				{
 					for (int32_t S = R.S0; S < R.S1; ++S)
 					{
+						const uint32_t Bill = Hash(P.Seed, static_cast<uint32_t>(S), 415);
+						if (Bill % 4 == 0) { Poster(S + 0.42, SILL_H + 0.06, G + 0.012, Bill >> 4); Paint(Joinery, 0.75, 0.4); }
 						const double Pa = std::max(A, S + 0.0) + 0.1, Pc = std::min(C, S + 1.0) - 0.1;
 						B.Box(Pa, 0.17, G + 0.09, Pc, SILL_H - 0.15, G + 0.115, NoBack);
 					}
@@ -388,7 +391,7 @@ namespace
 			const double W = Brush::TextWidth(L.Sign, Tall);
 			const bool bPale = P.Seed & 8;
 			Solid(Skin::Paint, bPale ? Rgb{0.42f, 0.37f, 0.26f} : Rgb{0.46f, 0.43f, 0.37f}, 0.5, 0.2);
-			B.Text(L.Sign, (N - W) * 0.5, (Y0 + Y1 - Tall) * 0.5, O, O + 0.045, Tall, Tall * 0.17, Lod == 0);
+			Letters(L.Sign, (N - W) * 0.5, (Y0 + Y1 - Tall) * 0.5, O, Tall, B.Tint);
 			if (Lod > 0) return;
 			// goose-neck lamps over the board
 			Solid(Skin::Metal, {0.03f, 0.03f, 0.03f}, 0.4);
@@ -398,6 +401,54 @@ namespace
 				B.Rod({S, Y1 + 0.42, T + 0.34}, {S, Y1 + 0.36, T + 0.6}, 0.014, 5);
 				B.Drum(S, T + 0.62, Y1 + 0.2, Y1 + 0.36, 0.13, 0.04, 10);
 			}
+		}
+
+		/** raised letters, some fallen off (their shape stays, paler than the board) and some slipped */
+		void Letters(const char* Words, double S, double Y, double O, double Tall, Rgb Colour)
+		{
+			// one letter gone and one slipped at most, or nobody could read the shop's name
+			int32_t Long = 0;
+			while (Words[Long]) ++Long;
+			const int32_t Lost = 1 + static_cast<int32_t>(Hash(P.Seed, 811) % static_cast<uint32_t>(std::max(1, Long * 3 / 2))), Slipped = 1 + static_cast<int32_t>(Hash(P.Seed, 812) % static_cast<uint32_t>(std::max(1, Long * 2)));
+			for (int32_t I = 0; I < Long; ++I)
+			{
+				const char One[2] = {Words[I], 0};
+				const double At = I == 0 ? 0.0 : Start(Words, I, Tall);
+				if (Words[I] == ' ') continue;
+				if (I == Lost)
+				{
+					Solid(Skin::Paint, {L.Accent.R * 0.45f + 0.02f, L.Accent.G * 0.45f + 0.02f, L.Accent.B * 0.45f + 0.02f}, 0.8);
+					B.Text(One, S + At, Y, O + 0.003, O + 0.003, Tall, Tall * 0.17, false);
+					continue;
+				}
+				Solid(Skin::Paint, Colour, 0.6, 0.2);
+				B.Text(One, S + At, I == Slipped ? Y - Tall * 0.24 : Y, O, O + 0.045, Tall, Tall * 0.17, Lod == 0);
+			}
+		}
+		static double Start(const char* Words, int32_t Upto, double Tall)
+		{
+			double At = 0;
+			for (int32_t I = 0; I < Upto; ++I) At += (Words[I] == ' ' ? 3.2 : Words[I] == 'I' || Words[I] == '\'' || Words[I] == '.' ? 3.8 : 5.6) * Tall / 6.0;
+			return At;
+		}
+
+		/** a bill pasted or taped up: paper, a headline, and lines nobody reads any more */
+		void Poster(double S, double Y, double O, uint32_t Seed)
+		{
+			static const char* const Heads[] = {"MISSING", "CURFEW", "EVACUATE", "BOIL WATER", "HAVE YOU SEEN", "CLOSED", "NO FUEL", "STAY INSIDE"};
+			static const Rgb Papers[] = {{0.33f, 0.31f, 0.25f}, {0.30f, 0.29f, 0.26f}, {0.32f, 0.25f, 0.09f}, {0.27f, 0.10f, 0.07f}};
+			const double W = 0.36, H1 = 0.5, Tilt = ((Seed >> 3) % 9 - 4.0) * 0.004;
+			const char* Head = Heads[Seed % std::size(Heads)];
+			Solid(Skin::Stucco, Papers[(Seed >> 7) % std::size(Papers)], 0.7);
+			// one corner has come away
+			B.Quad({S, Y - Tilt, O}, {S + W, Y + Tilt, O}, {S + W, Y + H1 + Tilt, O + (Seed & 64 ? 0.05 : 0.0)}, {S, Y + H1 - Tilt, O + (Seed & 64 ? 0.0 : 0.012)}, {0, 0, 1});
+			Solid(Skin::Paint, {0.02f, 0.02f, 0.02f}, 0.2);
+			double Tall = 0.055;
+			const double Wide = Brush::TextWidth(Head, Tall);
+			if (Wide > W - 0.05) Tall *= (W - 0.05) / Wide;
+			B.Text(Head, S + (W - Brush::TextWidth(Head, Tall)) * 0.5, Y + H1 - 0.05 - Tall, O + 0.052 * (Seed & 64 ? 0.5 : 0.0) + 0.006, O + 0.006, Tall, Tall * 0.17, false);
+			if (Seed % 8 == 0 || Seed % 8 == 4) { Solid(Skin::Paint, {0.08f, 0.075f, 0.07f}, 0.5); B.Panel(S + 0.09, Y + 0.15, S + W - 0.09, Y + 0.37, O + 0.006); }
+			for (int32_t I = 0; I < 3; ++I) B.Panel(S + 0.04, Y + 0.04 + I * 0.032, S + W - 0.04 - 0.05 * ((Seed >> I) & 1), Y + 0.048 + I * 0.032, O + 0.006);
 		}
 
 		void Awnings(const std::vector<Run>& All)
@@ -603,7 +654,25 @@ namespace
 			int32_t Best = 0, From = 0;
 			for (const Run& R : Runs(0)) if (R.Class == 0 && R.S1 - R.S0 > Best) { Best = R.S1 - R.S0; From = R.S0; }
 			const uint32_t Look = Hash(P.Seed, static_cast<uint32_t>(Side), 61);
+			const Run Wide{From, From + Best, 0};
+			if (Best >= 6 && L.Wall.Kind == Skin::Brick) Ghost(Wide, 0.0);
+			if (Best >= 3) for (uint32_t K = 0; K < 1 + Look % 3; ++K) Poster(From + 0.5 + K * 0.42 + (Look >> 5) % 100 * 0.01 * (Best - 2.4), 1.15 + 0.07 * (Look >> K & 3), T + 0.006, Hash(Look, K, 3));
 			if (Best >= 4 && Look % 2) Scrawl(From + 0.6, From + std::min(Best, 6) - 0.6, 0.95, T + 0.006, Look);
+		}
+
+		/** an advertisement painted on the bricks before anyone here was born */
+		void Ghost(const Run& R, double Y)
+		{
+			static const char* const Lines[][2] = {{"FRESH MEAT", "EST 1931"}, {"HARDWARE", "& NAILS"}, {"DRINK MORE", "COFFEE"}, {"FURNISHED", "ROOMS"}, {"FINE SHOES", "REPAIRED"}};
+			const char* const* Two = Lines[(P.Seed >> 10) % std::size(Lines)];
+			const double Room = R.S1 - R.S0 - 1.0;
+			double Tall = 0.8;
+			for (int32_t I = 0; I < 2; ++I) Tall = std::min(Tall, 0.8 * Room / Brush::TextWidth(Two[I], 0.8));
+			if (Tall < 0.3 || (P.Seed >> 9 & 1)) return;
+			const Rgb W = L.Wall.Tint;
+			B.To(SlotWall);
+			B.Use(L.Wall.Kind, {W.R * 0.6f + 0.10f, W.G * 0.6f + 0.095f, W.B * 0.6f + 0.08f}, 0.55);
+			for (int32_t I = 0; I < 2; ++I) B.Text(Two[I], R.S0 + 0.5 + (Room - Brush::TextWidth(Two[I], Tall)) * 0.5, Y + 1.55 - I * Tall * 1.35, T + 0.004, T + 0.004, Tall, Tall * 0.17, false);
 		}
 
 		double DoorMiddle() const
@@ -617,7 +686,7 @@ namespace
 			// held by rods from the wall: posts would stand where the server lets people walk
 			Paint(L.Trim, 0.5, 0.6);
 			B.Bevel(M - Half, Y, T, M + Half, Y + 0.32, T + Deep, 0.04, NoBack);
-			if (Lod > 0) return;
+			if (Lod > 0 || Deep < 2.0) return;
 			Solid(Skin::Metal, {0.07f, 0.07f, 0.07f}, 0.5);
 			for (const double S : {M - Half + 0.3, M + Half - 0.3})
 			{
@@ -680,6 +749,9 @@ namespace
 			if (L.Pitch > 0.0) { Gables(W, D); return; }
 			Paint({Skin::Gravel, {0.115f, 0.11f, 0.10f}}, 0.6, 0.6);
 			B.Quad({0, H + 0.03, 0}, {D, H + 0.03, 0}, {D, H + 0.03, W}, {0, H + 0.03, W}, {0, 1, 0});
+			if (Lod > 0) return;
+			Solid(Skin::Stucco, {0.27f, 0.26f, 0.23f}, 0.55);  // the ceiling of the top storey
+			B.Quad({0, H - 0.08, 0}, {D, H - 0.08, 0}, {D, H - 0.08, W}, {0, H - 0.08, W}, {0, -1, 0});
 		}
 
 		void Gables(double W, double D)

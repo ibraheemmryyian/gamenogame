@@ -8,6 +8,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -16,6 +17,13 @@ using namespace z1::city;
 
 namespace
 {
+	constexpr int32 REVISION = 1;  // as in Plugins/Z1Graphics/Content/Python/z1_city.py
+
+	UMaterialInterface* Look(const TCHAR* Name) { return Z1CityMeshes::Generated(*FString::Printf(TEXT("%s_r%d"), Name, REVISION)); }
+
+	TAutoConsoleVariable<int32> CVarZ1City(TEXT("z1.City"), 1,
+		TEXT("Read when Play starts. 0: old plain buildings, 1: the first finished block, 2: all of downtown."));
+
 	/** the photo wall made by unreal/Tools/import_art.py for one kind of surface */
 	const TCHAR* PhotoName(Skin Kind)
 	{
@@ -38,16 +46,28 @@ namespace
 void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 {
 	if (!Game.IsWorldLoaded()) return;
+	const int32 HowMuch = CVarZ1City.GetValueOnGameThread();
+	if (HowMuch <= 0) return;
 	const double Start = FPlatformTime::Seconds();
 	z1::World& Rules = Game.Rules();
+	const Area Within = HowMuch == 1 ? FirstBlock() : WholeCity();
+	for (int32 K = 0; K < 2; ++K)
+	{
+		Rules.DressedLo[K] = Within.Lo[K];
+		Rules.DressedHi[K] = Within.Hi[K];
+	}
 
+	std::vector<Plan> Neighbours;
 	HouseOf.Init(-1, static_cast<int32>(Rules.Buildings.size()));
 	for (z1::Building& B : Rules.Buildings)
 	{
-		if (!Draws(B.Type)) continue;
+		B.OwnShell = false;
+		if (!Draws(B.Type) || !WholeCity().Holds(B.Cx, B.Cz)) continue;
+		Neighbours.push_back(Survey(Rules, B));
+		if (!Within.Holds(B.Cx, B.Cz)) continue;
 		B.OwnShell = true;
 		HouseOf[B.Id] = static_cast<int32>(Plans.size());
-		Plans.push_back(Survey(Rules, B));
+		Plans.push_back(Neighbours.back());
 	}
 	LoadLooks();
 
@@ -71,7 +91,7 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 		}
 		Props.push_back(Out);
 	}
-	DressStreets(Rules, Game.Data().Surface.GetData(), Plans, Props, All);
+	DressStreets(Rules, Within, Game.Data().Surface.GetData(), Neighbours, Props, All);
 	BuildPieces(All);
 	BuildDoors();
 
@@ -84,8 +104,8 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 
 void AZ1CityModule::LoadLooks()
 {
-	CityLook = Z1CityMeshes::Generated(TEXT("M_Z1_City"));
-	if (UMaterialInterface* Glass = Z1CityMeshes::Generated(TEXT("M_Z1_CityGlass")))
+	CityLook = Look(TEXT("M_Z1_City"));
+	if (UMaterialInterface* Glass = Look(TEXT("M_Z1_CityGlass")))
 	{
 		WholeLook = Glass;
 		UMaterialInstanceDynamic* Gone = UMaterialInstanceDynamic::Create(Glass, this);
@@ -98,7 +118,7 @@ void AZ1CityModule::LoadLooks()
 		BrokenLook = Z1Art::Color(this, FLinearColor(0.004f, 0.004f, 0.004f));
 	}
 	// without it the panes near the viewer are simply left out, which shows the room just as well
-	ClearLook = Z1CityMeshes::Generated(TEXT("M_Z1_CityPane"));
+	ClearLook = Look(TEXT("M_Z1_CityPane"));
 
 	TArray<Mesh> One;
 	One.Add(Pane());

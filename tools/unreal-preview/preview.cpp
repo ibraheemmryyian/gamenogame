@@ -365,7 +365,7 @@ int main(int argc, char** argv)
 		DressBuilding(P, Put);
 		DoorLeaves(P, Map, Put);
 	}
-	DressStreets(Map, Surface.data(), Plans, Props, Put);
+	DressStreets(Map, WholeCity(), Surface.data(), Plans, Props, Put);
 	std::map<int32_t, Mesh> Kit;
 	for (const Placed& P : Put)
 	{

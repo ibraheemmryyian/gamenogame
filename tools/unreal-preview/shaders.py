@@ -20,6 +20,10 @@ with open(sys.argv[1], "w") as f:
         ("CITY_COLOUR", "float3 P, float3 N, float3 Eye, float2 What, float3 VC, float VCA, float Wet", "float4"),
         ("CITY_NORMAL", "float3 P, float3 N, float3 Eye, float2 What", "float3"),
         ("CITY_METAL", "float2 What", "float"),
+        # not used by the picture, but it must compile
+        ("PHOTO_COLOUR", "float3 P, float3 N, float3 Eye, float2 What, float2 T2, float2 T3, float3 Photo, float3 Mean", "float3"),
+        ("PHOTO_UV", "float3 P, float3 N, float Tile", "float2"),
+        ("PHOTO_NORMAL", "float3 N, float3 M", "float3"),
         ("GLASS_COLOUR", "float3 P, float3 N, float3 Eye, float2 UV, float Broken, float Wet", "float4"),
         ("GLASS_SPECULAR", "float Broken", "float"),
     ):

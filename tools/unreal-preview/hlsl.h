@@ -33,6 +33,7 @@ inline float fmod(float a, float b) { return std::fmod(a, b); }
 inline float max(float a, float b) { return a > b ? a : b; }
 inline float min(float a, float b) { return a < b ? a : b; }
 inline float3 max(float3 a, float b) { return mk3(max(a.x, b), max(a.y, b), max(a.z, b)); }
+inline float3 min(float3 a, float b) { return mk3(min(a.x, b), min(a.y, b), min(a.z, b)); }
 inline float step(float e, float x) { return x >= e ? 1.f : 0.f; }
 inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
 inline float3 lerp(float3 a, float3 b, float t) { return a + (b - a) * t; }

@@ -41,12 +41,18 @@ struct Plan
 	double Drop = 0.2;                 // how far the ground falls below the floor round the walls
 	Style Look;
 	std::vector<uint8_t> Kinds[4];     // per side: Floors * Len(side)
+	std::vector<float> Ground[4];      // per side and metre: the ground just outside, from the ground floor
 
 	int32_t Len(int32_t Side) const { return Side & 1 ? D : W; }
 	double Top() const { return Floors * FLOOR_H; }
 	uint8_t Kind(int32_t Side, int32_t Floor, int32_t S) const
 	{
 		return S < 0 || S >= Len(Side) || Floor < 0 || Floor >= Floors ? static_cast<uint8_t>(Edge::WALL) : Kinds[Side][Floor * Len(Side) + S];
+	}
+	double GroundAt(int32_t Side, double S) const
+	{
+		const int32_t N = Len(Side), I = S < 0 ? 0 : S >= N ? N - 1 : static_cast<int32_t>(S);
+		return Ground[Side].empty() ? -0.12 : Ground[Side][I];
 	}
 	/** sides are the server's directions: 0 -z, 1 +x, 2 +z, 3 -x. S runs to the right as seen from outside */
 	Frame Side(int32_t Side) const;

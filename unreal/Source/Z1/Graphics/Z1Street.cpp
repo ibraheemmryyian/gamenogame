@@ -66,11 +66,12 @@ void AZ1DressingModule::BuildStreets()
 			}
 			if (Here != 4) continue;  // pavement
 
+			const bool bKerbs = !Rules.Dressed(X, Z);  // City/ lays its own
 			const bool bSides[4] = {Road(X - 1, Z), Road(X + 1, Z), Road(X, Z - 1), Road(X, Z + 1)};
-			if (bSides[0]) KerbAt.Add(Z1Art::Box(Ground(X + 0.08, Z + 0.5, 0.05), FVector(0.16, 0.12, 1.0)));
-			if (bSides[1]) KerbAt.Add(Z1Art::Box(Ground(X + 0.92, Z + 0.5, 0.05), FVector(0.16, 0.12, 1.0)));
-			if (bSides[2]) KerbAt.Add(Z1Art::Box(Ground(X + 0.5, Z + 0.08, 0.05), FVector(1.0, 0.12, 0.16)));
-			if (bSides[3]) KerbAt.Add(Z1Art::Box(Ground(X + 0.5, Z + 0.92, 0.05), FVector(1.0, 0.12, 0.16)));
+			if (bKerbs && bSides[0]) KerbAt.Add(Z1Art::Box(Ground(X + 0.08, Z + 0.5, 0.05), FVector(0.16, 0.12, 1.0)));
+			if (bKerbs && bSides[1]) KerbAt.Add(Z1Art::Box(Ground(X + 0.92, Z + 0.5, 0.05), FVector(0.16, 0.12, 1.0)));
+			if (bKerbs && bSides[2]) KerbAt.Add(Z1Art::Box(Ground(X + 0.5, Z + 0.08, 0.05), FVector(1.0, 0.12, 0.16)));
+			if (bKerbs && bSides[3]) KerbAt.Add(Z1Art::Box(Ground(X + 0.5, Z + 0.92, 0.05), FVector(1.0, 0.12, 0.16)));
 
 			// a tree one step in from the kerb, evenly spaced along it
 			const bool bAlongZ = bSides[0] || bSides[1], bAlongX = bSides[2] || bSides[3];

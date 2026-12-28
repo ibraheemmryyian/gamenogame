@@ -237,6 +237,62 @@ def surfaces():
                 failed.append("%s (%s): %s" % (slot, asset, error))
 
 
+# downtown's walls: the same photos, coloured and dirtied building by building (Source/Z1/City)
+CITY = {
+    "M_city_brick": ("Bricks059", 250), "M_city_concrete": ("Concrete034", 320),
+    "M_city_stucco": ("PaintedPlaster001", 300), "M_city_ribbed": ("CorrugatedSteel005", 250),
+}
+
+
+def city_walls():
+    import z1_city  # Plugins/Z1Graphics/Content/Python
+
+    for slot, (asset, tile) in CITY.items():
+        if assets.does_asset_exist("%s/Buildings/%s" % (ART, slot)):
+            skipped.append(slot)
+            continue
+        try:
+            folder = fetch(asset)
+
+            def one(suffix, kind):
+                files = glob.glob(os.path.join(folder, "*_%s.jpg" % suffix))
+                return texture(files[0], kind) if files else None
+
+            colour, normal, rough = one("Color", "colour"), one("NormalDX", "normal"), one("Roughness", "data")
+
+            def build(g, material):
+                position = g.node(unreal.MaterialExpressionWorldPosition, -1200)
+                face = g.node(unreal.MaterialExpressionVertexNormalWS, -1200)
+                eye = g.node(unreal.MaterialExpressionCameraPositionWS, -1200)
+                size = g.node(unreal.MaterialExpressionConstant, -1200)
+                size.set_editor_property("r", float(tile))
+                sets = []
+                for index in (1, 2, 3):
+                    n = g.node(unreal.MaterialExpressionTextureCoordinate, -1200)
+                    n.set_editor_property("coordinate_index", index)
+                    sets.append(n)
+                uv = g.code(z1_city.PHOTO_UV, 2, [("P", position, ""), ("N", face, ""), ("Tile", size, "")])
+                photo = g.sample(colour, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, uv)
+                # its smallest mip is the photo's average colour
+                mean = g.sample(colour, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, uv)
+                mean.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
+                mean.set_editor_property("const_mip_value", 11)
+                g.out(g.code(z1_city.PHOTO_COLOUR, 3, [
+                    ("P", position, ""), ("N", face, ""), ("Eye", eye, ""), ("What", sets[0], ""), ("T2", sets[1], ""),
+                    ("T3", sets[2], ""), ("Photo", photo, "RGB"), ("Mean", mean, "RGB")]), "MP_BASE_COLOR")
+                if rough:
+                    g.out(g.sample(rough, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, uv), "MP_ROUGHNESS", "R")
+                if normal:
+                    material.set_editor_property("tangent_space_normal", False)
+                    sample = g.sample(normal, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, uv)
+                    g.out(g.code(z1_city.PHOTO_NORMAL, 3, [("N", face, ""), ("M", sample, "RGB")]), "MP_NORMAL")
+
+            make_material(ART + "/Buildings", slot, build)
+        except Exception as error:
+            unreal.log_warning(traceback.format_exc())
+            failed.append("%s (%s): %s" % (slot, asset, error))
+
+
 # ------------------------------------------------------------------------------------------------ meshes
 
 def slot_mesh(path, category, slot):
@@ -329,7 +385,7 @@ def main():
     if unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).is_in_play_in_editor():
         unreal.log_error("z1 art: stop Play first, then run this again")
         return
-    for step in (characters, trees, surfaces, drops):
+    for step in (characters, trees, surfaces, city_walls, drops):
         try:
             step()
         except Exception:

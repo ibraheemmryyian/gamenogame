@@ -1,12 +1,15 @@
 """Downtown's two materials, made with the others by init_unreal.py.
 
 M_Z1_City paints every wall, piece of trim and street prop. What a surface is made of, its colour and its dirt come
-from the mesh itself (Source/Z1/City/Rules/Z1CityMesh.h): UV1.x the kind, UV1.y the shine, vertex colour the tint,
-vertex alpha the dirt. M_Z1_CityGlass draws a dim room behind each pane, so nothing has to be built there.
+from the mesh itself (Source/Z1/City/Rules/Z1CityMesh.h): UV1 the kind and the shine, UV2 and
+UV3.x the tint, UV3.y the dirt. M_Z1_CityGlass draws a dim room behind each pane, so nothing has to be built there.
 
 The shader text is also compiled as C++ by tools/unreal-preview, which draws the preview pictures with it. Keep to
 plain HLSL: no arrays, no loops, no textures.
 """
+
+# raise this after any change below: the game asks for the names that end in it (Z1CityModule.cpp says REVISION too)
+REVISION = 1
 
 CITY_SHARED = """
 struct FC
@@ -98,6 +101,23 @@ float2 uv = an.z > 0.7 ? P.xy * 0.01 : float2(dot(P.xy, side), P.z) * 0.01;
 float kind = floor(What.x + 0.5);
 """
 
+CITY_UNPACK = """
+float3 VC = float3(T2.x, T2.y, T3.x);
+float VCA = T3.y;
+"""
+
+CITY_DIRT = """
+if (kind < 11.5 || kind > 12.5)
+{
+    // rain streaks, then general dirt, then green where it stays damp
+    float streak = w.N2(float2(uv.x * 2.7, uv.y * 0.19)) * 0.6 + w.N2(float2(uv.x * 9.0, uv.y * 0.5)) * 0.25 + w.N2(uv * 0.45) * 0.3;
+    if (an.z < 0.7) { c = c * (1.0 - 0.78 * grime * smoothstep(0.42, 0.86, streak)); }
+    c = lerp(c, float3(0.048, 0.042, 0.033), grime * grime * 0.62 * saturate(0.25 + w.F2(uv * 1.6 + 5.0)));
+    float moss = smoothstep(0.52, 0.72, w.F2(uv * 2.6 + 80.0)) * smoothstep(0.62, 0.9, grime);
+    c = lerp(c, float3(0.030, 0.046, 0.014), moss * 0.75);
+}
+"""
+
 CITY_COLOUR = CITY_SHARED + """
 float3 look = w.Look(uv, kind);
 float grime = VCA;
@@ -140,23 +160,41 @@ if (kind > 9.5 && kind < 10.5)
     c = lerp(c, float3(0.13, 0.125, 0.11), dust * 0.75);
     return float4(c, lerp(0.07, 0.6, saturate(dust * 1.3)));
 }
-if (kind < 11.5 || kind > 12.5)
-{
-    // rain streaks, then general dirt, then green where it stays damp
-    float streak = w.N2(float2(uv.x * 2.7, uv.y * 0.19)) * 0.6 + w.N2(float2(uv.x * 9.0, uv.y * 0.5)) * 0.25 + w.N2(uv * 0.45) * 0.3;
-    if (an.z < 0.7) { c = c * (1.0 - 0.78 * grime * smoothstep(0.42, 0.86, streak)); }
-    c = lerp(c, float3(0.048, 0.042, 0.033), grime * grime * 0.62 * saturate(0.25 + w.F2(uv * 1.6 + 5.0)));
-    float moss = smoothstep(0.52, 0.72, w.F2(uv * 2.6 + 80.0)) * smoothstep(0.62, 0.9, grime);
-    c = lerp(c, float3(0.030, 0.046, 0.014), moss * 0.75);
-}
+""" + CITY_DIRT + """
 c = c * lerp(1.0, 0.65, Wet);
 return float4(max(c, 0.0), lerp(rough, rough * 0.45, Wet));
+"""
+
+# the same colour and dirt over a photo of the surface (unreal/Tools/import_art.py). Mean is the photo's average colour
+PHOTO_COLOUR = CITY_UNPACK + CITY_SHARED + """
+float grime = VCA;
+float3 one = Photo / max(Mean, 0.01);
+float grey = dot(Photo, float3(0.3, 0.6, 0.1)) / max(dot(Mean, float3(0.3, 0.6, 0.1)), 0.01);
+float3 c = VC * lerp(min(one, 3.0), float3(1.0, 1.0, 1.0) * min(grey, 3.0), 0.6);
+""" + CITY_DIRT + """
+return max(c, 0.0);
+"""
+
+PHOTO_UV = """
+float3 an = abs(N);
+float2 side = normalize(float2(-N.y, N.x) + float2(0.00001, 0.0));
+float2 uv = an.z > 0.7 ? P.xy : float2(dot(P.xy, side), -P.z);
+return uv / Tile;
+"""
+
+PHOTO_NORMAL = """
+float3 an = abs(N);
+float2 side = normalize(float2(-N.y, N.x) + float2(0.00001, 0.0));
+float3 t = an.z > 0.7 ? float3(1.0, 0.0, 0.0) : float3(side.x, side.y, 0.0);
+float3 b = an.z > 0.7 ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, -1.0);
+return normalize(N + t * M.x + b * M.y);
 """
 
 CITY_NORMAL = CITY_SHARED + """
 float3 t = an.z > 0.7 ? float3(1.0, 0.0, 0.0) : float3(side.x, side.y, 0.0);
 float3 b = an.z > 0.7 ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0);
 float fade = saturate(1.0 - length(P - Eye) / 4000.0);
+if (fade <= 0.0 || kind == 0.0) { return N; }
 float e = 0.006;
 float du = (w.Look(uv + float2(e, 0.0), kind).x - w.Look(uv - float2(e, 0.0), kind).x) / (2.0 * e);
 float dv = (w.Look(uv + float2(0.0, e), kind).x - w.Look(uv - float2(0.0, e), kind).x) / (2.0 * e);
@@ -237,28 +275,24 @@ GLASS_SPECULAR = "return Broken > 0.5 ? 0.0 : 0.9;"
 def recipes(unreal, lib):
     """[(name, recipe, instanced)], as MATERIALS in init_unreal.py"""
 
-    def alpha(b, source, target, pin):
-        if not lib.connect_material_expressions(source, "A", target, pin):
-            raise RuntimeError("could not connect " + pin)
-
-    def kinds(b):
-        if "What" not in b.cache:
+    def uvs(b, index):
+        key = "UV%d" % index
+        if key not in b.cache:
             n = b.node(unreal.MaterialExpressionTextureCoordinate, -900)
-            n.set_editor_property("coordinate_index", 1)
-            b.cache["What"] = n
-        return b.cache["What"]
+            n.set_editor_property("coordinate_index", index)
+            b.cache[key] = n
+        return b.cache[key]
 
     def city(b, material):
         material.set_editor_property("tangent_space_normal", False)
-        look = b.code(CITY_COLOUR, 4, [
-            ("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("What", kinds(b)),
-            ("VC", b.vertex_colour()), ("VCA", b.constant(0.0)), ("Wet", b.sky("Wetness"))])
-        alpha(b, b.vertex_colour(), look, "VCA")
+        look = b.code(CITY_UNPACK + CITY_COLOUR, 4, [
+            ("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("What", uvs(b, 1)),
+            ("T2", uvs(b, 2)), ("T3", uvs(b, 3)), ("Wet", b.sky("Wetness"))])
         b.out(b.channels(look, True), "MP_BASE_COLOR")
         b.out(b.channels(look, False), "MP_ROUGHNESS")
-        b.out(b.code(CITY_METAL, 1, [("What", kinds(b))]), "MP_METALLIC")
+        b.out(b.code(CITY_METAL, 1, [("What", uvs(b, 1))]), "MP_METALLIC")
         b.out(b.code(CITY_NORMAL, 3, [
-            ("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("What", kinds(b))]), "MP_NORMAL")
+            ("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("What", uvs(b, 1))]), "MP_NORMAL")
 
     def glass(b, material):
         look = b.code(GLASS_COLOUR, 4, [
@@ -277,4 +311,5 @@ def recipes(unreal, lib):
         b.out(b.constant(1.0), "MP_SPECULAR")
         b.out(b.constant(0.22), "MP_OPACITY")
 
-    return [("M_Z1_City", city, True), ("M_Z1_CityGlass", glass, True), ("M_Z1_CityPane", pane, True)]
+    return [("%s_r%d" % (name, REVISION), recipe, True)
+            for name, recipe in (("M_Z1_City", city), ("M_Z1_CityGlass", glass), ("M_Z1_CityPane", pane))]

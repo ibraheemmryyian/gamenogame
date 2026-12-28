@@ -2,6 +2,7 @@
 // blocks, flat against a wall, above head height, or low enough to step over. unreal/Tests/city_test.cpp checks it.
 #include "Z1CityKit.h"
 #include <algorithm>
+#include <initializer_list>
 #include <cmath>
 
 namespace z1::city
@@ -87,14 +88,21 @@ namespace
 				const int32_t Look = D.Int(0, 1);
 				if (Solid(0, S - 0.4, S + 0.4)) Pl.Put(Part::MeterBox, Look, S, 0, T);
 			}
+			for (int32_t K = 0; K < N / 6 && L.How != Facade::Curtain; ++K)
+			{
+				// vents, a dead lamp, an alarm: over head height or flat to the wall
+				const double S = D.Range(0.8, N - 0.8);
+				const int32_t Look = D.Int(0, 2), F = Look == 0 ? D.Int(0, P.Floors - 1) : 0;
+				if (Solid(F, S - 0.3, S + 0.3) && !(bFront && L.How == Facade::Shop)) Pl.Put(Part::WallBit, Look, S, F * FLOOR_H + 2.45, T);
+			}
 			for (int32_t K = 0; K < N / 7; ++K)
 			{
 				const double S = D.Range(1.2, N - 1.2);
 				const int32_t Look = D.Int(0, 2);
 				const double Turn = D.Range(-4, 4);
 				if (!Solid(0, S - 0.9, S + 0.9)) continue;
-				if (Look < 2 || bFront) Pl.Put(Part::Bags, D.Int(0, 2), S, -0.12, T - 0.02, Turn);
-				else Pl.Put(Part::Pallet, 0, S, -0.12, T - 0.02);
+				if (Look < 2 || bFront) Pl.Put(Part::Bags, D.Int(0, 2), S, P.GroundAt(Side, S), T - 0.02, Turn);
+				else Pl.Put(Part::Pallet, 0, S, P.GroundAt(Side, S), T - 0.02);
 			}
 			// creeper takes the blind walls and climbs past the odd window
 			const int32_t Creepers = L.How == Facade::Curtain ? 0 : D.Int(0, bFront ? 2 : 4);
@@ -102,7 +110,7 @@ namespace
 			{
 				const double S = D.Chance(0.5) ? D.Range(0.6, 2.4) : D.Range(N - 2.4, N - 0.6), Size = D.Range(0.7, P.Floors > 1 ? 1.7 : 0.95);
 				const int32_t Look = D.Int(0, 2);
-				if (Solid(0, std::max(0.0, S - 0.5), std::min<double>(N, S + 0.5))) Pl.Put(Part::Ivy, Look, S, -0.15, T, 0, 1, Size, Size);
+				if (Solid(0, std::max(0.0, S - 0.5), std::min<double>(N, S + 0.5))) Pl.Put(Part::Ivy, Look, S, P.GroundAt(Side, S) - 0.03, T, 0, 1, Size, Size);
 			}
 			for (int32_t K = 0; K < N / 2; ++K)
 			{
@@ -110,13 +118,13 @@ namespace
 				const int32_t Look = D.Int(0, 2) ;
 				bool bDoor = false;
 				for (int32_t C = static_cast<int32_t>(S) - 1; C <= static_cast<int32_t>(S) + 1; ++C) bDoor |= C >= 0 && C < N && IsDoor(P.Kind(Side, 0, C));
-				if (!bDoor) Pl.Put(Part::Weeds, Look, S, -0.13, O, D.Range(0, 360), Size, Size, Size);
+				if (!bDoor) Pl.Put(Part::Weeds, Look, S, P.GroundAt(Side, S) - 0.01, O, D.Range(0, 360), Size, Size, Size);
 			}
 			for (int32_t K = 0; K < 1 + N / 12; ++K)
 			{
 				const double S = D.Range(1.5, N - 1.5);
-				if (D.Chance(0.55)) { if (Solid(0, S - 1.0, S + 1.0)) Pl.Put(Part::Rubble, D.Int(0, 2), S, -0.12, T + 0.1, D.Range(-10, 10)); }
-				else Pl.Put(Part::Leaves, D.Int(0, 1), S, -0.12, T);
+				if (D.Chance(0.55)) { if (Solid(0, S - 1.0, S + 1.0)) Pl.Put(Part::Rubble, D.Int(0, 2), S, P.GroundAt(Side, S), T + 0.1, D.Range(-10, 10)); }
+				else Pl.Put(Part::Leaves, D.Int(0, 1), S, P.GroundAt(Side, S), T);
 			}
 		}
 	}
@@ -194,8 +202,12 @@ void DoorLeaves(const Plan& P, const World& Map, std::vector<Placed>& Out)
 	}
 }
 
-void DressStreets(const World& Map, const uint8_t* Surface, const std::vector<Plan>& Plans, const std::vector<Prop>& Props, std::vector<Placed>& Out)
+Area FirstBlock() { return {{CityX0, CityZ0 + CityBlock + CityStreet}, {CityX0 + CityBlock + 2 * CityStreet, CityZ0 + 2 * CityBlock + 3 * CityStreet}}; }
+Area WholeCity() { return {{CityX0 - 8, CityZ0 - 8}, {CityX0 + CityBlocks * (CityBlock + CityStreet) + CityStreet + 8, CityZ0 + CityBlocks * (CityBlock + CityStreet) + CityStreet + 8}}; }
+
+void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, const std::vector<Plan>& Plans, const std::vector<Prop>& Props, std::vector<Placed>& Out)
 {
+	const size_t Before = Out.size();
 	auto At = [&](int32_t X, int32_t Z) -> int32_t { return X < 0 || Z < 0 || X >= MAP_N || Z >= MAP_N ? 0 : Surface[Z * MAP_N + X]; };
 	auto Road = [&](int32_t X, int32_t Z) { const int32_t S = At(X, Z); return S == 1 || S == 2; };
 	auto Put = [&](Part What, int32_t Variant, double X, double Z, double Up, double Yaw, double Sx = 1, double Sy = 1, double Sz = 1)
@@ -230,6 +242,10 @@ void DressStreets(const World& Map, const uint8_t* Surface, const std::vector<Pl
 		Out.push_back({bCrossing ? Part::Signal : Part::Lamp, static_cast<uint8_t>(bCrossing ? H % 4 : 0), P.X, P.Y, P.Z, Yaw});
 		// company in the lamp's own blocked metre
 		if (Cx < CityX0 || Cz < CityZ0 || Cx > CityX0 + Size || Cz > CityZ0 + Size) continue;
+		const double Bx = P.X - std::cos(Yaw / Deg) * 0.24, Bz = P.Z - std::sin(Yaw / Deg) * 0.24;  // its middle, behind the post
+		const double Half = std::fabs(std::cos(Yaw / Deg)) > 0.7 ? 0.15 : 0.32, Deep = std::fabs(std::cos(Yaw / Deg)) > 0.7 ? 0.32 : 0.15;
+		if (std::floor(Bx - Half + 0.16) != std::floor(P.X) || std::floor(Bx + Half - 0.16) != std::floor(P.X)
+			|| std::floor(Bz - Deep + 0.16) != std::floor(P.Z) || std::floor(Bz + Deep - 0.16) != std::floor(P.Z)) continue;
 		if (H % 5 == 0) Out.push_back({Part::Cabinet, 0, P.X, P.Y, P.Z, Yaw});
 		else if (H % 5 < 3) Out.push_back({Part::NewsBox, static_cast<uint8_t>(H / 5 % 3), P.X, P.Y, P.Z, Yaw});
 		else if (H % 5 == 3) Out.push_back({Part::Sandbags, 0, P.X, P.Y, P.Z, Yaw});
@@ -300,6 +316,18 @@ void DressStreets(const World& Map, const uint8_t* Surface, const std::vector<Pl
 		else Put(Part::Rubble, Look, X - MAP_HALF, Z - MAP_HALF, 0, Yaw, 0.8, 0.8, 0.8);
 	}
 
+	// tufts pushing up between the slabs, thickest where nobody walked
+	for (int32_t K = 0; K < 5200; ++K)
+	{
+		const bool bAlongX = D.Chance(0.5);
+		const double Joint = 1.5 * D.Int(0, static_cast<int32_t>(Size / 1.5)), Along = D.Range(0, Size), Big = 0.28 + 0.5 * D.Next() * D.Next(), Yaw = D.Range(0, 360);
+		const int32_t Look = D.Int(0, 1);
+		// the paving's joints are counted from the middle of the map
+		const double X = std::floor((CityX0 - MAP_HALF) / 1.5) * 1.5 + (bAlongX ? Along : Joint), Z = std::floor((CityZ0 - MAP_HALF) / 1.5) * 1.5 + (bAlongX ? Joint : Along);
+		const int32_t Cx = static_cast<int32_t>(X + MAP_HALF), Cz = static_cast<int32_t>(Z + MAP_HALF);
+		if (At(Cx, Cz) == 4 && Map.BOf[Cz * MAP_N + Cx] < 0) Put(Part::Weeds, Look, X, Z, 0, Yaw, Big, Big, Big);
+	}
+
 	// --- cables, washing and banners between fronts that face each other across a street
 	for (const Plan& A : Plans) for (const int32_t Side : {1, 2})
 	{
@@ -325,5 +353,7 @@ void DressStreets(const World& Map, const uint8_t* Surface, const std::vector<Pl
 			Out.push_back({What, static_cast<uint8_t>(Look), A.X0 + P0.X, A.BaseY + std::max(Up, 5.9), A.Z0 + P0.Z, Facing(F.Ox, F.Oz), 1, 1, 1, A.Id});
 		}
 	}
+
+	Out.erase(std::remove_if(Out.begin() + static_cast<std::ptrdiff_t>(Before), Out.end(), [&](const Placed& P) { return !Within.Holds(P.X + MAP_HALF, P.Z + MAP_HALF); }), Out.end());
 }
 }

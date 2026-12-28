@@ -1,5 +1,6 @@
 #include "Z1CityKit.h"
 #include <algorithm>
+#include <initializer_list>
 #include <cmath>
 
 namespace z1::city
@@ -289,6 +290,33 @@ namespace
 		B.Rod({0.0, 1.62, 0.06}, {0.0, 2.75, 0.06}, 0.022, 6);
 	}
 
+	void WallBit(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		if (Variant == 0)  // an air brick or vent with a stain under it
+		{
+			B.Use(Skin::Metal, Steel, 0.8);
+			B.Box(-0.2, -0.15, 0, 0.2, 0.15, 0.03, NoBack);
+			if (Lod == 0) Grille(B, -0.17, -0.12, 0.17, 0.12, 0.03, 6);
+		}
+		else if (Variant == 1)  // a bulkhead lamp in its cage
+		{
+			B.Use(Skin::Metal, Iron, 0.6);
+			B.Box(-0.09, -0.05, 0, 0.09, 0.22, 0.06, NoBack);
+			B.Use(Skin::Spandrel, {0.20f, 0.19f, 0.15f}, 0.7, 0.7, 1.0);
+			B.Rod({0, 0.08, 0.06}, {0, 0.08, 0.17}, 0.075, Lod > 0 ? 6 : 12, true, 0.055);
+			B.Use(Skin::Metal, Iron, 0.6);
+			if (Lod == 0) for (const double Q : {-0.05, 0.0, 0.05}) B.Bar({Q, -0.02, 0.18}, {Q, 0.18, 0.18}, 0.01, 0.01);
+			B.Rod({0, 0.22, 0.03}, {0, 0.7, 0.03}, 0.014, Lod > 0 ? 3 : 5);
+		}
+		else  // an alarm bell box
+		{
+			B.Use(Skin::Paint, {0.20f, 0.03f, 0.02f}, 0.65, 0.5, 0.3);
+			B.Bevel(-0.16, 0.0, 0, 0.16, 0.3, 0.11, 0.02, NoBack);
+			B.Use(Skin::Paint, {0.40f, 0.39f, 0.35f}, 0.5);
+			B.Panel(-0.1, 0.1, 0.1, 0.17, 0.112);
+		}
+	}
+
 	/** creeper on a wall: Sideways and Up are about 3 x 4 m, thinning towards the top */
 	void Ivy(Brush& B, int32_t Lod, int32_t Variant)
 	{
@@ -515,10 +543,10 @@ namespace
 	{
 		// stands in the lamp's own blocked metre, behind the post
 		B.Use(Skin::Concrete, Cement, 0.9);
-		B.Box(-0.38, 0, -0.44, 0.38, 0.1, -0.12, NoBack | Back);
+		B.Box(-0.33, 0, -0.38, 0.33, 0.1, -0.09, NoBack | Back);
 		B.Use(Skin::Metal, {0.10f, 0.125f, 0.115f}, 0.8, 0.5);
-		B.Box(-0.34, 0.1, -0.42, 0.34, 1.12, -0.14);
-		if (Lod == 0) { B.Bevel(-0.3, 0.16, -0.15, -0.01, 1.05, -0.12, 0.01, NoBack); B.Bevel(0.01, 0.16, -0.15, 0.3, 1.05, -0.12, 0.01, NoBack); }
+		B.Box(-0.3, 0.1, -0.36, 0.3, 1.12, -0.12);
+		if (Lod == 0) { B.Bevel(-0.27, 0.16, -0.13, -0.01, 1.05, -0.1, 0.01, NoBack); B.Bevel(0.01, 0.16, -0.13, 0.27, 1.05, -0.1, 0.01, NoBack); }
 	}
 
 	void NewsBox(Brush& B, int32_t Lod, int32_t Variant)
@@ -538,9 +566,9 @@ namespace
 		Dice D(77);
 		for (int32_t Row = 0; Row < 4; ++Row) for (int32_t I = 0; I < 2; ++I)
 		{
-			const double S = -0.22 + I * 0.44 + (Row & 1 ? 0.1 : -0.06), Tone = D.Range(0.8, 1.15);
+			const double S = -0.14 + I * 0.28 + (Row & 1 ? 0.06 : -0.04), Tone = D.Range(0.8, 1.15);
 			B.Use(Skin::Cloth, {static_cast<float>(0.20 * Tone), static_cast<float>(0.165 * Tone), static_cast<float>(0.105 * Tone)}, 0.7);
-			B.Lump(S, D.Range(-0.03, 0.03), Row * 0.13, 0.26, 0.19, 0.18, D.Int(1, 9999), Lod > 0 ? 6 : 10);
+			B.Lump(S, D.Range(-0.12, -0.08), Row * 0.13, 0.2, 0.17, 0.18, D.Int(1, 9999), Lod > 0 ? 6 : 10);
 		}
 	}
 
@@ -575,12 +603,12 @@ namespace
 		// low enough to step over: nothing above 0.28 m
 		Dice D(610u + static_cast<uint32_t>(Variant));
 		B.Use(Skin::Gravel, {0.17f, 0.15f, 0.125f}, 0.7);
-		B.Lump(0, 0.05, -0.03, 0.85, 0.55, 0.17, 21u + static_cast<uint32_t>(Variant), Lod > 0 ? 7 : 12);
+		B.Lump(0, 0.05, -0.03, 0.85, 0.55, 0.13, 21u + static_cast<uint32_t>(Variant), Lod > 0 ? 7 : 12);
 		const int32_t Count = Lod > 1 ? 4 : Lod > 0 ? 12 : 34;
 		for (int32_t I = 0; I < Count; ++I)
 		{
 			const double T = D.Range(0, 2 * Pi), R = std::sqrt(D.Next()), S = std::cos(T) * R * 1.15, O = 0.05 + std::sin(T) * R * 0.75;
-			const double Y = std::max(0.02, 0.14 * (1.0 - R * R)), Turn = D.Range(0, Pi);
+			const double Y = std::max(0.02, 0.11 * (1.0 - R * R)), Turn = D.Range(0, Pi);
 			const bool bBrick = D.Chance(0.7);
 			const float Tone = static_cast<float>(D.Range(0.7, 1.2));
 			B.Use(bBrick ? Skin::Stucco : Skin::Concrete, bBrick ? Rgb{0.19f * Tone, 0.075f * Tone, 0.045f * Tone} : Rgb{0.22f * Tone, 0.21f * Tone, 0.19f * Tone}, 0.6);
@@ -592,11 +620,11 @@ namespace
 	void Weeds(Brush& B, int32_t Lod, int32_t Variant)
 	{
 		Dice D(710u + static_cast<uint32_t>(Variant));
-		const int32_t Count = Lod > 1 ? 7 : Lod > 0 ? 16 : 46;
+		const int32_t Count = Lod > 1 ? 7 : Lod > 0 ? 18 : 64;
 		const double Tall = Variant == 2 ? 0.85 : 0.42;
 		for (int32_t I = 0; I < Count; ++I)
 		{
-			const double T = D.Range(0, 2 * Pi), R = D.Range(0.0, 0.22), H = Tall * D.Range(0.4, 1.0), Fall = H * D.Range(0.25, 0.9), W = (Lod > 0 ? 0.03 : 0.012) + H * 0.018;
+			const double T = D.Range(0, 2 * Pi), R = D.Range(0.0, 0.22), H = Tall * D.Range(0.4, 1.0), Fall = H * D.Range(0.25, 0.9), W = Lod > 1 ? 0.03 : Lod > 0 ? 0.012 : 0.0035 + H * 0.0065;
 			const double S = std::cos(T) * R, O = std::sin(T) * R, Cs = std::cos(T), Co = std::sin(T);
 			const float Tone = static_cast<float>(D.Range(0.6, 1.3));
 			B.Use(Skin::Leaf, D.Chance(0.35) ? Rgb{0.17f * Tone, 0.125f * Tone, 0.045f * Tone} : Rgb{0.055f * Tone, 0.095f * Tone, 0.022f * Tone}, 0.3, 0.05);
@@ -617,8 +645,8 @@ namespace
 		const int32_t Count = Lod > 0 ? 6 : 16;
 		for (int32_t I = 0; I < Count; ++I)
 		{
-			const double S = D.Range(-1.3, 1.3), O = D.Range(-1.3, 1.3), T = D.Range(0, Pi), W = D.Range(0.07, 0.17), L = W * D.Range(1.1, 1.6), Curl = D.Range(0.0, 0.05);
-			static const Rgb Tones[] = {{0.36f, 0.34f, 0.29f}, {0.30f, 0.27f, 0.20f}, {0.17f, 0.12f, 0.07f}, {0.24f, 0.05f, 0.03f}, {0.05f, 0.09f, 0.16f}};
+			const double S = D.Range(-1.3, 1.3), O = D.Range(-1.3, 1.3), T = D.Range(0, Pi), W = D.Range(0.05, 0.13), L = W * D.Range(1.1, 1.5), Curl = D.Range(0.0, 0.05);
+			static const Rgb Tones[] = {{0.27f, 0.255f, 0.215f}, {0.22f, 0.195f, 0.145f}, {0.13f, 0.092f, 0.055f}, {0.15f, 0.05f, 0.035f}, {0.24f, 0.235f, 0.215f}};
 			B.Use(Skin::Stucco, Tones[D.Int(0, 9) % 5], 0.6);
 			const V3 A{std::cos(T), 0, std::sin(T)}, C{-std::sin(T), 0, std::cos(T)};
 			auto At = [&](double P, double Q, double Y) { return V3{S + A.X * P + C.X * Q, 0.026 + Y, O + A.Z * P + C.Z * Q}; };
@@ -685,7 +713,7 @@ namespace
 			B.Use(Skin::Rubber, {0.33f, 0.07f, 0.012f}, 0.55);
 			B.Rod({-0.02, 0.15, 0}, {0.62, 0.05, 0.1}, 0.14, N, true, 0.03);
 			B.Use(Skin::Rubber, {0.03f, 0.03f, 0.03f}, 0.6);
-			B.Bar({-0.03, 0.005, -0.03}, {-0.05, 0.29, 0.0}, 0.34, 0.03);
+			B.Bar({-0.03, 0.005, -0.03}, {-0.05, 0.27, 0.0}, 0.3, 0.03);
 			B.Use(Skin::Paint, {0.40f, 0.39f, 0.36f}, 0.6);
 			B.Rod({0.2, 0.118, 0.034}, {0.36, 0.093, 0.06}, 0.108, N, false, 0.08);
 		}
@@ -763,7 +791,7 @@ namespace
 		{"Props", "SM_trash_can", 1, 180, true}, {"Props", "SM_trashbag", 3, 140, true}, {"Props", "SM_road_barrier", 1, 400, true},
 		{"Props", "SM_searchlight", 1, 300, true},
 		{"Buildings", "SM_fire_escape", 1, 450, true}, {"Buildings", "SM_fire_escape_ladder", 1, 250, true}, {"Buildings", "SM_window_ac", 1, 260, true},
-		{"Buildings", "SM_balcony", 3, 700, true}, {"Buildings", "SM_blade_sign", 5, 500, true}, {"Buildings", "SM_meter_box", 2, 120, false},
+		{"Buildings", "SM_balcony", 3, 700, true}, {"Buildings", "SM_blade_sign", 5, 500, true}, {"Buildings", "SM_meter_box", 2, 120, false}, {"Buildings", "SM_wall_bit", 3, 90, false},
 		{"Foliage", "SM_ivy", 3, 350, true},
 		{"Buildings", "SM_roof_ac", 2, 450, true}, {"Buildings", "SM_roof_vent", 1, 220, false}, {"Buildings", "SM_water_tank", 1, 1200, true},
 		{"Buildings", "SM_roof_hut", 1, 900, true}, {"Buildings", "SM_plant_room", 1, 2500, true}, {"Buildings", "SM_roof_mast", 1, 2500, true},
@@ -798,6 +826,7 @@ Mesh Piece(Part What, int32_t Variant, int32_t Lod)
 	case Part::Balcony: Balcony(B, Lod, Variant); break;
 	case Part::BladeSign: BladeSign(B, Lod, Variant); break;
 	case Part::MeterBox: MeterBox(B, Lod, Variant); break;
+	case Part::WallBit: WallBit(B, Lod, Variant); break;
 	case Part::Ivy: Ivy(B, Lod, Variant); break;
 	case Part::RoofAc: RoofAc(B, Lod, Variant); break;
 	case Part::RoofVent: RoofVent(B, Lod); break;
