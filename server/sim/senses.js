@@ -114,6 +114,9 @@ export const senses = {
     }
     return k;
   },
+  /** the calm ones within r of x,z stay round it, a step or two away: there is something on the ground there */
+  keepAt(x, z, r) { for (const i of this._within(x, z, r)) if (this.mode[i] === CALM && this.ph[i] === 0 && this.state[i] === ZS.WANDER && this.world.bOf[this.node[i]] < 0) this._drift(i, x, z, r); },
+  _within(x, z, r) { const l = []; this.queryRadius(x, z, r, i => l.push(i)); return l; },
   /** calm and unaroused, it wanders a few metres towards x,z at its calm pace. It may well end up next to you */
   _drift(i, x, z, d) {
     const dx = x - this.x[i], dz = z - this.z[i], l = Math.hypot(dx, dz); if (l < 1.5) return; const q = Math.min(d, l - 1), gx = this.x[i] + dx / l * q, gz = this.z[i] + dz / l * q;

@@ -67,7 +67,9 @@ FString UZ1GameSubsystem::HeldItem(uint8 Held) const
 
 bool UZ1GameSubsystem::Send(const FString& Type, const TSharedPtr<FJsonObject>& Body)
 {
-	return Net()->Send(Type, Body);
+	const bool bSent = Net()->Send(Type, Body);
+	if (bSent && Type != TEXT("state")) OnSent.Broadcast(Type, Body);
+	return bSent;
 }
 
 void UZ1GameSubsystem::SetEdge(int32 Node, int32 Dir, uint8 Kind)
