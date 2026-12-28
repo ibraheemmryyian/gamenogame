@@ -59,5 +59,5 @@ Without a building type's own `M_wall_<type>`, four stand-ins are tried by colou
 
 Ground and walls use `M_Z1_Photo` (one master, made by `init_unreal.py`) over the textures `Tools/import_art.py` brings
 into `Content/Z1/Art/_Textures`. Colour, normal and roughness are needed; an `AmbientOcclusion` texture is used if it
-was imported. After the first import, restart the editor once so the master is made. Which set goes on which slot is
+was imported. The script ends by making that master itself, so no restart is needed. Which set goes on which slot is
 `PhotoFor` in `Rules/Z1Surface.cpp`, the same as the script's tables (a test compares them).

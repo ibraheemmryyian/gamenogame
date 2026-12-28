@@ -15,19 +15,20 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 
 To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server. Or write `unreal/z1.cfg` with `server=ws://...` and `name=...` lines. To measure speed, open the console (the ` key) in Play and type `z1.Bench`: it looks round from six places and writes `unreal/Saved/z1-benchmark-<date>.txt`. F3 shows frame rate and frame time; a gamepad works (the right stick turns the camera).
 
-## Real art (zombies, survivors, trees, surfaces)
+## Real art (zombies, survivors, trees, surface textures): the order of steps
 
-Run `unreal/Tools/import_art.py` once after each pull. No clicks, from a command line:
+After each pull, in this order. Nothing needs a click.
 
-```
-UnrealEditor.exe "<repo>\unreal\Z1.uproject" -ExecutePythonScript="<repo>\unreal\Tools\import_art.py" -unattended -stdout
-```
+1. **Build** the editor target, so the project opens with no rebuild prompt:
+   `"<engine>\Engine\Build\BatchFiles\Build.bat" Z1Editor Win64 Development -Project="<repo>\unreal\Z1.uproject" -WaitMutex`
+2. **Import** (the editor opens, imports, makes the materials and closes by itself):
+   `UnrealEditor.exe "<repo>\unreal\Z1.uproject" -ExecutePythonScript="<repo>\unreal\Tools\import_art.py" -unattended -stdout`
+3. **Read** `unreal/Saved/z1-art-import.txt`. Its last line starts `Z1 ART IMPORT:` and counts what was imported and what failed.
+4. **Play or take pictures** (`-game` works straight after step 2; no second editor start). For zombies with no horde nearby add `-hordedemo=40`.
 
-or in an open editor with Play stopped: **Tools > Execute Python Script**. It imports the zombies, survivors and trees from `ArtSource/`, downloads the surface photo textures, and ends with a list of what was imported and what failed (also in `unreal/Saved/z1-art-import.txt`; the last line starts `Z1 ART IMPORT:`). Without it the game draws the placeholder shapes.
+In an open editor, step 2 is **Tools > Execute Python Script** with Play stopped. Without the import the game draws the placeholder shapes. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
 
-For zombie pictures with no horde nearby, add `-hordedemo=40` to the game's command line. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
-
-Surface textures for materials: `/Game/Z1/Art/Surfaces/T_<surface>_{Color,Normal,Roughness,AO}` for `asphalt pavement brick concrete plaster metal wood grass dirt rock` (2048 px, DirectX normals). The script makes plain materials in the ground and wall slots; to shade them differently, add `z1_surface.py` (a `VERSION` string and `build(graph, material, textures, tile_cm)`) to `Plugins/Z1Graphics/Content/Python/`.
+Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}` (2048 px, DirectX normals; occlusion only where the set has one). Which asset goes on which wall and ground slot is the table in the script, repeated in `Source/Z1/Graphics/Rules/Z1Surface.cpp`.
 
 ## Who owns what
 
