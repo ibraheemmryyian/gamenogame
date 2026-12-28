@@ -188,6 +188,7 @@ namespace z1::player
 		cmd.aim = play && in.aim && gun && !handsBusy && hands.reloadT == 0;
 		cmd.stamina = dead ? 0 : stamina;
 		cmd.slow = std::min(.85, over + extraSlow + (busy.active ? .55 : 0));
+		cmd.weighted = weighted;
 		motor.Step(dt, cmd);
 		motor.Rescue();
 		for (const MotorEvent& e : motor.events)

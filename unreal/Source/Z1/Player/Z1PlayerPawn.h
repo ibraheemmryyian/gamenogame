@@ -4,6 +4,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Core/Z1PlayerPawnBase.h"
+#include "Rules/Z1Feel.h"
 #include "Rules/Z1Play.h"
 #include "Rules/Z1ViewPose.h"
 #include "Z1PlayerPawn.generated.h"
@@ -70,6 +71,11 @@ private:
 	TUniquePtr<z1::player::IWorld> World;
 	TUniquePtr<z1::player::Play> Play;
 	z1::player::ViewModelRules View;
+	z1::player::Feel Feeling;
+	z1::player::FeelOut Felt;
+	double LastYaw = 0;
+	double LastLag = 0;
+	void UpdateFeel(double DeltaSeconds);
 	TSharedPtr<SZ1HitMarker> Marker;
 	double HitAt = -9;
 	bool bHitStrong = false;

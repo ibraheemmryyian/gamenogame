@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <iterator>
 #include "Z1CombatRules.h"
+#include "Z1Feel.h"
 #include "Z1Play.h"
 #include "Z1RulesWorld.h"
 #include "Z1ViewPose.h"
@@ -391,6 +392,74 @@ static void RunRescue(const std::string& dir)
 	std::printf("player rescue: %ld places\n", tried);
 }
 
+// the camera feel settles again, stays small, and can be switched off; weighted walking is slower to start, never faster
+static void RunFeel(const std::string& dir)
+{
+	auto Small = [](const FeelOut& o) { return std::fabs(o.right) <= .15 && std::fabs(o.up) <= .14 && std::fabs(o.forward) <= .18 && std::fabs(o.roll) <= 5 && o.fov <= 10 && o.fov >= -6 && o.lag >= 0 && o.lag <= .12; };
+	auto Still = [](const FeelOut& o) { return std::fabs(o.right) < 1e-3 && std::fabs(o.up) < 1e-3 && std::fabs(o.forward) < 1e-3 && std::fabs(o.roll) < .02 && std::fabs(o.fov) < .02 && o.lag < 1e-3; };
+	for (const double dt : { 1.0 / 144, 1.0 / 30, .25 })
+	{
+		Feel feel;
+		feel.Shot(.09, 1);
+		feel.Hurt(1, -1, 60);
+		feel.Hit(true, true, true);
+		feel.Swing(.8);
+		feel.Land(12);
+		double most = 0, held = 0;
+		for (double t = 0; t < 3; t += dt)
+		{
+			const FeelOut o = feel.Update(dt, FeelIn());
+			Checks++;
+			if (!Small(o)) Fail("the feel went too far at dt " + std::to_string(dt));
+			most = std::max(most, std::fabs(o.roll));
+			held = std::max(held, o.lag);
+		}
+		Checks += 3;
+		// a quarter-second hitch swallows the whole jolt, so these two only mean something at playable frame times
+		if (dt < .1 && most < .3) Fail("a hit barely moved the head");
+		if (dt < .1 && held < .05) Fail("a killing blow did not hold the hands");
+		if (!Still(feel.Update(dt, FeelIn()))) Fail("the feel did not settle");
+	}
+	{
+		Feel feel;
+		FeelIn run;
+		run.forward = 6; run.right = 2; run.running = true; run.thirdPerson = true; run.yawRate = 2;
+		FeelOut o;
+		for (int i = 0; i < 180; i++) o = feel.Update(1.0 / 60, run);
+		Checks += 2;
+		if (o.fov < 5) Fail("sprinting did not widen the view");
+		if (o.forward > -.05) Fail("the camera did not trail behind a runner");
+		run.motion = 0;
+		feel.Shot(.09, 1);
+		o = feel.Update(1.0 / 60, run);
+		Checks++;
+		if (o.right || o.up || o.forward || o.roll || o.fov) Fail("head bob at zero still moves the picture");
+	}
+	World map;
+	if (!LoadMap(map, dir)) { Fail("the map did not load"); return; }
+	RulesWorld world(map);
+	Motor light(&world), heavy(&world);
+	const double x = -466, z = 192, y = world.NodeY(world.NodeAt(x, z, -1e9), x, z);
+	light.Place(x, y, z); heavy.Place(x, y, z);
+	MoveCmd cmd;
+	cmd.mz = 1; cmd.sprint = true;
+	MoveCmd weighty = cmd;
+	weighty.weighted = true;
+	double first = 0, firstHeavy = 0, top = 0, topHeavy = 0;
+	for (int i = 0; i < 90; i++)
+	{
+		light.Step(1.0 / 60, cmd); heavy.Step(1.0 / 60, weighty);
+		if (i == 9) { first = std::hypot(light.vx, light.vz); firstHeavy = std::hypot(heavy.vx, heavy.vz); }
+		top = std::max(top, std::hypot(light.vx, light.vz)); topHeavy = std::max(topHeavy, std::hypot(heavy.vx, heavy.vz));
+		Checks++;
+		if (std::hypot(heavy.vx, heavy.vz) > std::hypot(light.vx, light.vz) + .02) Fail("weighted walking outran the web");
+	}
+	Checks += 2;
+	if (!(firstHeavy < first * .85)) Fail("weighted walking starts as fast as the web");
+	if (!(topHeavy > top * .95)) Fail("weighted walking never gets up to speed");
+	std::printf("player feel: start %.2f against %.2f m/s after a sixth of a second, top %.2f against %.2f\n", firstHeavy, first, topHeavy, top);
+}
+
 int main(int argc, char** argv)
 {
 	if (argc < 2) { std::fprintf(stderr, "usage: %s <fixtures dir>\n", argv[0]); return 2; }
@@ -417,6 +486,7 @@ int main(int argc, char** argv)
 	RunMap(dir);
 	RunEffects(dir);
 	RunRescue(dir);
+	RunFeel(dir);
 	std::printf("player: %ld checks, %ld failed\n", Checks, Failures);
 	return Failures ? 1 : 0;
 }

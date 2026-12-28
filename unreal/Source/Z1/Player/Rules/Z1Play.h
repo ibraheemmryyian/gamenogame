@@ -57,6 +57,7 @@ namespace z1::player
 
 		// --- settings
 		double fov = 70, sensitivity = 1, headBob = 1;
+		bool weighted = false; // movement with weight (Unreal); false walks exactly as the web client does
 		bool invertY = false;
 
 		// --- what other systems hook into

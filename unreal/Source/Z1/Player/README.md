@@ -11,6 +11,7 @@
 | Pawn (input, server messages, camera, placeholder body and hands) | `Z1PlayerPawn` | no |
 | Other players and NPCs, targets for shots and blows | `Z1PlayerActors` | no |
 | Held-item placeholders and hit marker | `Weapons/` | no |
+| Feel: weighted movement, camera lean, sprint width, shot and hit shoves, the pause when a blade lands | `Rules/Z1Feel`, `Z1Motor` | yes (not against the web) |
 | Thrown things in flight, shots passing close, blast shake | `Rules/Z1CombatRules` | yes |
 | Thrown things, your flash and tracer, camera jolts (the rest of a fight is `World/Z1Effects`) | `Weapons/Z1CombatFx` | no |
 | Settings (view, mouse, crouch, aim, head bob), flashlights | `Z1PlayerPawn`, `Z1PlayerActors` | no |
@@ -21,6 +22,8 @@ After changing `shared/items.js`: `node unreal/Source/Z1/Player/Tools/gen-items.
 - E goes to `Game.Interact`; a blow or hammer first goes to `Game.Melee(item)`, and "melee" is only sent if nobody takes it.
 - Own sounds go out on `Game.OnLocalSound` with synth.js names; notices on `Game.OnToast`.
 - The HUD draws the crosshair and opens it by `GetSpread()`; the hit marker is drawn here (`Weapons/Z1HitMarker`).
+- Movement has weight here and only here (`Play::weighted`); the web walks as before. The head-bob setting also
+  scales the camera lean and shoves (0 keeps the picture still).
 - Settings are read from `[Z1.Settings]` in GameUserSettings.ini, where the settings screen saves them.
 - Fight sounds are the audio folder's, and names over heads are the HUD's.
 - Zombie positions are read from `Net.OnZombies` only to aim at them. Drawing them is the zombies folder's.

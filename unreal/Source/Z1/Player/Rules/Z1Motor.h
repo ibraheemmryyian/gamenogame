@@ -15,6 +15,7 @@ namespace z1::player
 		bool aim = false;
 		double stamina = 100;
 		double slow = 0;      // 0..1
+		bool weighted = false; // a body with weight: it takes a moment to get going and to stop, and a hard landing drags
 	};
 
 	struct MotorEvent
@@ -88,6 +89,7 @@ namespace z1::player
 		const IWorld* world;
 		Vec3 safe;            // the last position that made sense
 		bool hasSafe = false;
+		bool heavy = false;   // this step is weighted
 		double GroundY() const;
 		double SlopeAhead(double dx, double dz) const;
 		void Walk(double dx, double dz);
