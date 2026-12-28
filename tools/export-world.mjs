@@ -29,6 +29,7 @@ export function exportWorld(seed = WORLD_SEED) {
     rocks: g.rocks.map(r => ({ x: r2(r.x), y: r2(r.y), z: r2(r.z), s: r2(r.s), rot: r2(r.rot) })),
     sites: g.sites.map(s => ({ id: s.id, name: s.name, kind: s.kind, x: r2(s.x - HALF), z: r2(s.z - HALF), y: r2(s.y), r: s.r })),
     lake: { x: g.lake.x - HALF, z: g.lake.z - HALF, r: g.lake.r },
+    roads: g.roads.map(r => ({ kind: r.kind, half: r.half, pts: r.pts.map(([x, z]) => [r2(x - HALF), r2(z - HALF)]) })),
   };
   const n = g.nodeCount, nav = Buffer.alloc(n * 9);
   Buffer.from(g.edges.buffer, g.edges.byteOffset, n * 4).copy(nav, 0);
