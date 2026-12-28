@@ -43,6 +43,7 @@ struct HordeInstance
 	float Row0 = 0, Row1 = 0, RowT = 0, PrevRow = 0, PrevWeight = 0, Seed = 0;
 	EZClip Clip = EZClip::Idle;
 	float ClipFraction = 0;
+	uint8_t State = Zs::DORMANT;   // the server's state; far-crowd bodies keep the default
 };
 
 struct LungeEvent { int32_t Id; float X, Y, Z; };
@@ -71,6 +72,8 @@ public:
 	void Apply(const ZombieSnapshot& Snapshot, double Now);
 	void Kill(int32_t Id, float X, float Y, float Z, float Yaw);
 	void ApplySwarm(const SwarmFrame& Frame, double Now);
+	// A shot that killed also says which way it went: a body that died just now falls with it.
+	bool FallAway(float X, float Z, float DirX, float DirZ);
 	void Clear();
 
 	// Advance every body and list what to draw from a camera at (CamX, CamY, CamZ).
@@ -110,6 +113,7 @@ private:
 		unsigned Generation = 0;
 		uint8_t Flags = 0;
 		bool Lunging = false, Dead = false, HasTarget = false;
+		float DeadFor = 0;
 		float TargetX = 0, TargetY = 0, TargetZ = 0;
 	};
 

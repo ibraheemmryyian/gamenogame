@@ -77,8 +77,30 @@ void AZ1HordeActor::HandleSwarm(const z1::SwarmFrame& Frame)
 
 void AZ1HordeActor::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message)
 {
-	if (Type != TEXT("zdead")) return;
 	double Id = -1, X = 0, Y = 0, Z = 0, Yaw = 0;
+	if (Type == TEXT("welcome")) { BodyLanguage.Clear(); return; }
+	if (Type == TEXT("blood"))
+	{
+		// which way the blow went: a body that just died falls with it, a living one jolts
+		double Dx = 0, Dz = 0;
+		bool bHead = false;
+		if (!Message->TryGetNumberField(TEXT("x"), X) || !Message->TryGetNumberField(TEXT("z"), Z)) return;
+		Message->TryGetNumberField(TEXT("dx"), Dx);
+		Message->TryGetNumberField(TEXT("dz"), Dz);
+		Message->TryGetBoolField(TEXT("head"), bHead);
+		const float Hx = static_cast<float>(X), Hz = static_cast<float>(Z), Ax = static_cast<float>(Dx), Az = static_cast<float>(Dz);
+		if (!Sim.FallAway(Hx, Hz, Ax, Az)) BodyLanguage.Hit(Instances, Hx, Hz, Ax, Az, bHead, FPlatformTime::Seconds());
+		return;
+	}
+	if (Type == TEXT("sound"))
+	{
+		FString Kind;
+		if (Message->TryGetStringField(TEXT("k"), Kind) && Kind == TEXT("door_bash")
+			&& Message->TryGetNumberField(TEXT("x"), X) && Message->TryGetNumberField(TEXT("z"), Z))
+			BodyLanguage.Bash(Instances, static_cast<float>(X), static_cast<float>(Z), FPlatformTime::Seconds());
+		return;
+	}
+	if (Type != TEXT("zdead")) return;
 	if (!Message->TryGetNumberField(TEXT("id"), Id) || Id < 0) return;
 	Message->TryGetNumberField(TEXT("x"), X);
 	Message->TryGetNumberField(TEXT("y"), Y);
@@ -89,7 +111,7 @@ void AZ1HordeActor::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 
 // Poses for the placeholder shapes, standing in for animation: crawlers lie flat, the dead topple,
 // attacks and lunges lean in, a stagger rocks back.
-void AZ1HordeActor::Add(const z1::HordeInstance& I, FBatch& Body, FBatch& Head) const
+void AZ1HordeActor::Add(const z1::HordeInstance& I, const z1::Motion& M, FBatch& Body, FBatch& Head) const
 {
 	using z1::EZClip;
 	float Lean = 0.f;       // degrees forward
@@ -117,13 +139,14 @@ void AZ1HordeActor::Add(const z1::HordeInstance& I, FBatch& Body, FBatch& Head) 
 	const float S = I.Scale;
 	const FQuat Facing = FRotator(0.0, Z1Coords::YawToUE(I.Yaw), 0.0).Quaternion();
 	// pitching the nose down is a negative pitch in Unreal
-	const FQuat Rotation = Facing * FRotator(-Lean, 0.f, 0.f).Quaternion();
+	const bool bFlat = FMath::Abs(Lean) > 60.f;   // lying down, by its clip
+	const FQuat Rotation = Facing * FRotator(-(Lean + M.Lean), M.Twist, M.Roll).Quaternion();
 	const FVector Up = Rotation.GetUpVector();
-	const bool bFlat = FMath::Abs(Lean) > 60.f;
-	const FVector Feet = Z1Coords::ToUE(I.X, I.Y + Bob + (bFlat ? 0.2f : 0.f), I.Z);
+	const FVector Feet = Z1Coords::ToUE(I.X, I.Y + Bob + M.Height + (bFlat ? 0.2f : 0.f), I.Z)
+		+ Facing.GetForwardVector() * (100.0 * M.Forward);
 
 	// engine shapes are 100 units across: a 0.45 x 0.3 x 1.45 m body and a 0.26 m head
-	Body.Transforms.Emplace(Rotation, Feet + Up * (72.5 * S), FVector(0.30 * S, 0.45 * S, 1.45 * S));
+	Body.Transforms.Emplace(Rotation, Feet + Up * (72.5 * S), FVector(0.30 * S * M.Width, 0.45 * S * M.Width, 1.45 * S));
 	Head.Transforms.Emplace(Rotation, Feet + Up * (160.0 * S), FVector(0.26 * S));
 	const float Data[CustomFloats] = {I.Row0, I.Row1, I.RowT, I.PrevRow, I.PrevWeight, I.Seed};
 	Body.Custom.Append(Data, CustomFloats);
@@ -173,15 +196,21 @@ void AZ1HordeActor::Tick(float DeltaSeconds)
 	Sim.Step(DeltaSeconds, Now, Cx, Cy, Cz, Instances);
 	Sim.TakeLunges();   // the sound folder hears lunges from the snapshots itself
 
+	Motions.clear();
+	Motions.reserve(Instances.size());
+	for (const z1::HordeInstance& I : Instances) Motions.push_back(BodyLanguage.Step(I, Now));
+	if (Now >= ForgetAt) { ForgetAt = Now + 1.0; BodyLanguage.Forget(Now); }
+
 	TSet<int32> Dressed;
 	DressNearest(DeltaSeconds, Eye, Dressed);
 
 	FBatch NearBody, NearHead, FarBody, FarHead;
-	for (const z1::HordeInstance& I : Instances)
+	for (size_t Index = 0; Index < Instances.size(); ++Index)
 	{
+		const z1::HordeInstance& I = Instances[Index];
 		if (Dressed.Contains(I.Id)) continue;
-		if (I.CastShadow) Add(I, NearBody, NearHead);
-		else Add(I, FarBody, FarHead);
+		if (I.CastShadow) Add(I, Motions[Index], NearBody, NearHead);
+		else Add(I, Motions[Index], FarBody, FarHead);
 	}
 	Flush(NearBodies, NearBody);
 	Flush(NearHeads, NearHead);
@@ -199,7 +228,8 @@ void AZ1HordeActor::Tick(float DeltaSeconds)
 		if (Game && Game->IsWorldLoaded()) Height = [Game](float X, float Z) { return static_cast<float>(Game->Rules().HeightAt(X, Z)); };
 		Sim.BuildCrowd(Now, Cx, Cz, Height, Crowd);
 		FBatch Body, Head;
-		for (const z1::HordeInstance& I : Crowd) Add(I, Body, Head);
+		const z1::Motion Still;   // too far off to see how anyone carries themselves
+		for (const z1::HordeInstance& I : Crowd) Add(I, Still, Body, Head);
 		Flush(CrowdBodies, Body);
 		Flush(CrowdHeads, Head);
 	}
@@ -243,27 +273,33 @@ void AZ1HordeActor::DressNearest(float DeltaSeconds, const FVector& Eye, TSet<in
 		const int32 Look = FMath::Abs(I.Variant) % ZombieArt.Num();
 		Z1Characters::Wear(this, Body, ZombieArt, Look);
 
+		const z1::Motion& M = Motions[static_cast<size_t>(&I - Instances.data())];
+		const float Stride = z1::TraitsOf(I.Id).Stride;
 		const z1::art::ZombiePlay Play = z1::art::PlayFor(I.Clip);
 		float Fraction = I.ClipFraction;
 		if (Play.CycleMetres > 0.f)
 		{
 			const float Metres = FVector2f::Distance(W.Last, FVector2f(I.X, I.Z));
-			W.Phase = z1::art::AdvanceGait(W.Phase, Metres, Play.CycleMetres * I.Scale, DeltaSeconds);
+			W.Phase = z1::art::AdvanceGait(W.Phase, Metres * M.GaitRate, Play.CycleMetres * I.Scale * Stride, DeltaSeconds);
 			Fraction = W.Phase;
 		}
 		else if (Play.Timed)
 		{
 			const float Seconds = Z1Characters::Length(ZombieArt, Look, Play.Clip);
-			if (Seconds > 0.f) W.Phase = FMath::Frac(W.Phase + DeltaSeconds / Seconds);
+			if (Seconds > 0.f) W.Phase = FMath::Frac(W.Phase + DeltaSeconds / (Seconds * Stride));
 			Fraction = W.Phase;
 		}
 		W.Last = FVector2f(I.X, I.Z);
-		Z1Characters::Pose(Body, ZombieArt, Play.Clip, Fraction);
+		Z1Characters::Pose(Body, ZombieArt, M.Clip ? M.Clip : Play.Clip, M.Clip ? M.ClipAt : Fraction);
 
 		USkeletalMeshComponent* Component = Body.Component;
-		Component->SetWorldLocationAndRotation(Z1Coords::ToUE(I.X, I.Y, I.Z),
-			FRotator(0.0, Z1Coords::YawToUE(I.Yaw) + Z1Characters::MeshYaw(), 0.0));
-		Component->SetWorldScale3D(FVector(I.Scale));
+		// lean and roll are in the direction it faces; the mesh's own turn goes on after
+		const FQuat Facing = FRotator(0.0, Z1Coords::YawToUE(I.Yaw), 0.0).Quaternion();
+		const FQuat Turned = Facing * FRotator(-M.Lean, M.Twist, M.Roll).Quaternion()
+			* FRotator(0.0, Z1Characters::MeshYaw(), 0.0).Quaternion();
+		const FVector At = Z1Coords::ToUE(I.X, I.Y + M.Height, I.Z) + Facing.GetForwardVector() * (100.0 * M.Forward);
+		Component->SetWorldLocationAndRotation(At, Turned);
+		Component->SetWorldScale3D(FVector(I.Scale * M.Width, I.Scale * M.Width, I.Scale));
 		Component->SetCastShadow(I.CastShadow);
 		Component->SetVisibility(true);
 	}
@@ -338,4 +374,10 @@ void AZ1HordeActor::TickDemo(double Now, const FVector& Camera, const FVector& F
 		S.List.push_back(R);
 	}
 	Sim.Apply(S, Now);
+	// now and then one of them takes a shot, to show the flinch
+	if (FMath::FRand() < 0.2f && !S.List.empty())
+	{
+		const z1::ZombieRec& R = S.List[FMath::RandRange(0, static_cast<int32>(S.List.size()) - 1)];
+		BodyLanguage.Hit(Instances, R.X, R.Z, -Fx, -Fz, FMath::FRand() < 0.3f, Now);
+	}
 }
