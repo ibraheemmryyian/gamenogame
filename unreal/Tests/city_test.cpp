@@ -94,10 +94,11 @@ int main(int argc, char** argv)
 
 	const Area Block = FirstBlock(), City = WholeCity();
 	std::vector<Plan> Plans;
-	for (const Building& B : Map.Buildings) if (Draws(B.Type) && City.Holds(B.Cx, B.Cz)) Plans.push_back(Survey(Map, B));
-	Ok(Plans.size() == 89, "all of downtown is surveyed");
+	for (const Building& B : Map.Buildings) if (Draws(B.Type)) Plans.push_back(Survey(Map, B));
+	Ok(Plans.size() == Map.Buildings.size(), "every building is surveyed");
+	Ok(std::count_if(Plans.begin(), Plans.end(), [&](const Plan& P) { return City.Holds(P.X0 + MAP_HALF, P.Z0 + MAP_HALF); }) == 89, "all of downtown is among them");
 
-	long BlockTris[3] = {}, BlockWalls = 0;
+	long BlockTris[3] = {}, BlockWalls = 0, MapTris[3] = {}, MapVerts = 0;
 	for (const Plan& P : Plans)
 	{
 		const std::string Name = P.Type + " " + std::to_string(P.Id);
@@ -110,6 +111,8 @@ int main(int argc, char** argv)
 			Ok(M.Triangles() < Last, Name + " gets simpler with distance");
 			Last = M.Triangles();
 			if (bBlock) BlockTris[L] += M.Triangles();
+			MapTris[L] += M.Triangles();
+			MapVerts += static_cast<long>(M.Verts.size());
 			if (L > 0) continue;
 			// the outside may not cover an opening, and must cover every wall
 			for (int32_t Side = 0; Side < 4; ++Side)
@@ -295,6 +298,8 @@ int main(int argc, char** argv)
 	for (const Placed& P : Only) Ok(Block.Holds(P.X + MAP_HALF, P.Z + MAP_HALF), "the first block's pieces stay in it");
 
 	std::printf("first block: walls %ld / %ld / %ld triangles near, middle, far; %ld pieces, %ld triangles at middle distance\n", BlockTris[0], BlockTris[1], BlockTris[2], BlockPieces, PieceTris);
+	std::printf("whole map: %d buildings, walls %ld / %ld / %ld triangles, %ld vertices held, %d pieces outside\n", static_cast<int32_t>(Plans.size()), MapTris[0], MapTris[1], MapTris[2], MapVerts, static_cast<int32_t>(All.size()));
+	Ok(MapTris[0] < 2500000 && MapTris[2] < 150000, "the whole map's walls stay within budget");
 	std::printf("city: %ld checks, %ld failed\n", Checks, Failures);
 	return Failures ? 1 : 0;
 }

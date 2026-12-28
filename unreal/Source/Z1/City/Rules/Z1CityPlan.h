@@ -29,13 +29,26 @@ struct Style
 	int32_t Piers = 0;         // a pier every so many metres
 	int32_t StoneFloors = 0;   // storeys faced in Base
 	const char* Sign = nullptr;
+	bool bArches = false;      // round-headed windows
+	bool bSurrounds = false;   // a painted frame round every window
+	bool bShutters = false;    // louvred shutters beside them
+	bool bQuoins = false;      // dressed corner stones
+	bool bStepped = false;     // a parapet that steps up in the middle, with piers through it
+	bool bBalconies = false;   // stacks of them between the piers
+	bool bBusiness = false;    // offices let to small firms along the pavement, each with its board
+	double Mansard = 0.0;      // height of a slated top storey over the last one
+	Finish Cover{Skin::Ribbed, {0.17f, 0.165f, 0.155f}};  // what a pitched roof is laid with
+	int32_t Shopfront = 0;     // which of the four kinds
 };
+
+constexpr double MansardIn = 1.35;  // how far its deck stands in from the wall
 
 /** one building, with the kinds of its outer edges as the map was generated */
 struct Plan
 {
 	int32_t Id = 0, W = 0, D = 0, Floors = 1, Face = 0;
 	uint32_t Seed = 0;
+	int32_t Rank = 0;                  // how many of its type come before it, so that looks and names go round
 	std::string Type;
 	double X0 = 0, Z0 = 0, BaseY = 0;  // game position of the min corner
 	double Drop = 0.2;                 // how far the ground falls below the floor round the walls
@@ -45,6 +58,7 @@ struct Plan
 
 	int32_t Len(int32_t Side) const { return Side & 1 ? D : W; }
 	double Top() const { return Floors * FLOOR_H; }
+	double Deck() const { return Top() + Look.Mansard + 0.03; }  // the flat of the roof
 	uint8_t Kind(int32_t Side, int32_t Floor, int32_t S) const
 	{
 		return S < 0 || S >= Len(Side) || Floor < 0 || Floor >= Floors ? static_cast<uint8_t>(Edge::WALL) : Kinds[Side][Floor * Len(Side) + S];
