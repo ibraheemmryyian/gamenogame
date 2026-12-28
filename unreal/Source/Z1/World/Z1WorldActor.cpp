@@ -66,7 +66,8 @@ void AZ1WorldActor::Tick(float DeltaSeconds)
 		const z1::Building& B = Rules.Buildings[I];
 		const double Cx = B.Cx + B.W * 0.5 - z1::MAP_HALF, Cz = B.Cz + B.D * 0.5 - z1::MAP_HALF;
 		const double Distance = FMath::Sqrt(FMath::Square(Cx - Viewer.X) + FMath::Square(Cz - Viewer.Z)) - FMath::Max(B.W, B.D) * 0.5;
-		const bool bWant = BuildingViews[I].bDetail ? Distance < 90.0 : Distance < 70.0;
+		// City/ paints a room behind each pane of its own buildings until the viewer is about 24 m away
+		const bool bWant = Distance < (BuildingViews[I].bDetail ? (B.OwnShell ? 44.0 : 90.0) : (B.OwnShell ? 34.0 : 70.0));
 		if (bWant != BuildingViews[I].bDetail) { BuildBuilding(I, bWant); break; }
 	}
 }

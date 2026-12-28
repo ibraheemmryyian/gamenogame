@@ -802,6 +802,19 @@ namespace
 		{"Props", "SM_bag_heap", 3, 180, true}, {"Props", "SM_pallet", 1, 150, true}, {"Props", "SM_rubble", 3, 160, true},
 		{"Foliage", "SM_weeds", 3, 110, false}, {"Props", "SM_papers", 3, 80, false}, {"Foliage", "SM_dead_leaves", 2, 70, false}, {"Props", "SM_street_junk", 5, 130, true},
 		{"Props", "SM_street_cable", 2, 300, true}, {"Props", "SM_street_banner", 3, 400, true},
+		{"Furniture", "SM_bed_hospital", 3, 45, true}, {"Furniture", "SM_wheelchair", 1, 45, true}, {"Furniture", "SM_cabinet_metal", 3, 45, true},
+		{"Furniture", "SM_chair", 3, 45, true}, {"Furniture", "SM_cart", 1, 45, true}, {"Furniture", "SM_shelf_metal", 6, 45, true},
+		{"Furniture", "SM_medical_box", 2, 45, false}, {"Furniture", "SM_desk_office", 4, 45, true}, {"Furniture", "SM_cabinet_drawer", 3, 45, true},
+		{"Furniture", "SM_shelf_wood", 3, 45, true}, {"Furniture", "SM_table_round", 2, 45, true}, {"Furniture", "SM_crate_wood", 3, 45, true},
+		{"Furniture", "SM_box_cardboard", 3, 45, true}, {"Furniture", "SM_barrel", 3, 45, true}, {"Furniture", "SM_bed_frame", 4, 45, true},
+		{"Furniture", "SM_nightstand", 2, 45, true}, {"Furniture", "SM_cabinet_wood", 2, 45, true}, {"Furniture", "SM_sofa", 3, 45, true},
+		{"Furniture", "SM_table_coffee", 2, 45, true}, {"Furniture", "SM_armchair", 3, 45, true}, {"Furniture", "SM_television", 2, 45, true},
+		{"Furniture", "SM_stove", 2, 45, true}, {"Furniture", "SM_table_wood", 2, 45, true}, {"Furniture", "SM_register", 2, 45, true},
+		{"Furniture", "SM_crate_plastic", 3, 45, true}, {"Furniture", "SM_crate_military", 2, 45, true}, {"Furniture", "SM_plant_pot", 2, 45, true},
+		{"Furniture", "SM_kitchen_unit", 3, 45, true}, {"Furniture", "SM_fridge", 2, 45, true}, {"Furniture", "SM_bathtub", 1, 45, true},
+		{"Furniture", "SM_toilet", 1, 45, true}, {"Furniture", "SM_basin", 1, 45, true}, {"Furniture", "SM_rug", 3, 45, false},
+		{"Furniture", "SM_picture", 4, 45, false}, {"Furniture", "SM_ceiling_lamp", 3, 45, false}, {"Furniture", "SM_radiator", 1, 45, false},
+		{"Furniture", "SM_curtain", 2, 45, true}, {"Furniture", "SM_door_inner", 3, 45, true},
 	};
 	static_assert(sizeof(Table) / sizeof(Table[0]) == static_cast<size_t>(Part::Count));
 }
@@ -853,7 +866,7 @@ Mesh Piece(Part What, int32_t Variant, int32_t Lod)
 	case Part::Junk: Junk(B, Lod, Variant); break;
 	case Part::Cable: Cable(B, Lod, Variant); break;
 	case Part::Banner: Banner(B, Lod, Variant); break;
-	default: break;
+	default: return Furniture(What, Variant, Lod);
 	}
 	return std::move(B.M);
 }

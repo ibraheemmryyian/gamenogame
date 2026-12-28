@@ -21,6 +21,7 @@ struct Building
 	double BaseY = 0;
 	int32_t NodeBase = 0;
 	bool OwnShell = false;  // the City folder draws the outside; World draws only the rooms
+	bool OwnStairs = false; // the City folder draws the stairs and railings
 };
 
 struct Tree
