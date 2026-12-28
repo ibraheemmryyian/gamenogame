@@ -9,6 +9,8 @@
 #include "Z1Constants.h"
 #include "Components/InputComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -388,11 +390,48 @@ void AZ1BuildingActor::UpdatePlan()
 	}
 }
 
+void AZ1BuildingActor::Lamp(const bool bFlood, const FVector& GamePos, const FVector& GameDir)
+{
+	int32& Lit = bFlood ? FloodsLit : FiresLit;
+	UPointLightComponent* Light = nullptr;
+	if (bFlood && Lit < Floods.Num()) Light = Floods[Lit];
+	else if (!bFlood && Lit < Fires.Num()) Light = Fires[Lit];
+	else
+	{
+		// a spot light is a point light with a cone
+		if (bFlood)
+		{
+			USpotLightComponent* Spot = NewObject<USpotLightComponent>(this);
+			Spot->SetInnerConeAngle(20.f);
+			Spot->SetOuterConeAngle(35.f);
+			Floods.Add(Spot);
+			Light = Spot;
+		}
+		else
+		{
+			Light = NewObject<UPointLightComponent>(this);
+			Fires.Add(Light);
+		}
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetupAttachment(GetRootComponent());
+		Light->RegisterComponent();
+		Light->SetCastShadows(false);
+		Light->SetLightColor(bFlood ? FLinearColor(0.9f, 0.93f, 1.f) : FLinearColor(1.f, 0.21f, 0.033f));
+		Light->SetAttenuationRadius(bFlood ? 3000.f : 900.f);
+		Light->SetIntensity(bFlood ? 40000.f : 5000.f);
+	}
+	Light->SetWorldLocationAndRotation(Z1Coords::ToUE(GamePos.X, GamePos.Y, GamePos.Z), Z1Coords::DirToUE(GameDir).Rotation());
+	Light->SetVisibility(true);
+	Lit++;
+}
+
 void AZ1BuildingActor::Redraw()
 {
 	UZ1GameSubsystem* State = GameState();
 	z1::World& W = State->Rules();
 	for (UInstancedStaticMeshComponent* C : {Timberwork.Get(), Metal.Get(), Cloth.Get(), Fire.Get(), Spikes.Get(), Unbuilt.Get()}) C->ClearInstances();
+	FiresLit = 0;
+	FloodsLit = 0;
 	for (const z1::build::Struct& S : Layer->All())
 	{
 		const z1::build::Buildable* Def = z1::build::Find(S.def);
@@ -446,18 +485,34 @@ void AZ1BuildingActor::Redraw()
 		else if (Id == "campfire")
 		{
 			Box(Timberwork, 0, 0, 0, 0.7, 0.15, 0.7);
-			if (S.on) Fire->AddInstance(Z1Art::Box(Mid + FVector(0, 0.45, 0), FVector(0.4, 0.6, 0.4)));
+			if (S.on)
+			{
+				Fire->AddInstance(Z1Art::Box(Mid + FVector(0, 0.45, 0), FVector(0.4, 0.6, 0.4)));
+				Lamp(false, Mid + FVector(0, 0.7, 0), FVector(0, 0, 1));
+			}
 		}
 		else if (Id == "shelter") { Posts(2.2); Box(Timberwork, 0, 2.2, 0, Wide, 0.2, Deep); }
 		else if (Id == "bed") Box(Cloth, 0, 0, 0, Wide * 0.8, 0.18, Deep * 0.9);
 		else if (Id == "tower") { Posts(Def->deckY); Box(Timberwork, 0, Def->deckY - 0.15, 0, Wide, 0.15, Deep); }
 		else if (Id == "garden") { Box(Timberwork, 0, 0, 0, Wide * 0.95, 0.12, Deep * 0.95); if (S.stock) Box(Cloth, 0, 0.12, 0, Wide * 0.5, 0.25, Deep * 0.5); }
 		else if (Id == "tin_alarm") { Box(Metal, 0, 0.35, 0, Wide, 0.03, 0.03); Posts(0.45); }
-		else if (Id == "floodlight") { Box(Metal, 0, 0, 0, 0.12, 3.0, 0.12); Box(S.on ? Fire.Get() : Metal.Get(), 0, 3.0, 0, 0.5, 0.3, 0.3); }
+		else if (Id == "floodlight")
+		{
+			Box(Metal, 0, 0, 0, 0.12, 3.0, 0.12);
+			Box(S.on ? Fire.Get() : Metal.Get(), 0, 3.0, 0, 0.5, 0.3, 0.3);
+			if (S.on)
+			{
+				// it faces the way it was turned when laid out (0 = -z, as DX / DZ in shared/constants.js)
+				const FVector Face((S.rot & 3) == 1 ? 1 : (S.rot & 3) == 3 ? -1 : 0, -0.2, (S.rot & 3) == 2 ? 1 : (S.rot & 3) == 0 ? -1 : 0);
+				Lamp(true, Mid + FVector(Face.X * 0.3, 2.9, Face.Z * 0.3), Face);
+			}
+		}
 		else if (Id == "radio") { Box(Metal, 0, 0, 0, 0.14, 6.0, 0.14); Box(Metal, 0, 5.2, 0, 0.9, 0.06, 0.06); }
 		else if (Id == "generator" || Id == "sawmill") Box(Metal, 0, 0, 0, Wide * 0.85, Id == "sawmill" ? 1.0 : 0.8, Deep * 0.85);
 		else Box(Timberwork, 0, 0, 0, Wide * 0.85, Id == "workbench" ? 0.9 : 0.75, Deep * 0.85);
 	}
+	for (int32 I = FiresLit; I < Fires.Num(); I++) Fires[I]->SetVisibility(false);
+	for (int32 I = FloodsLit; I < Floods.Num(); I++) Floods[I]->SetVisibility(false);
 }
 
 void AZ1BuildingActor::Tick(float DeltaSeconds)
@@ -470,6 +525,9 @@ void AZ1BuildingActor::Tick(float DeltaSeconds)
 		for (const int32 I : ConsumeWhilePlanning) InputComponent->GetActionBinding(I).bConsumeInput = IsPlanning();
 	}
 	if (bDirty) { bDirty = false; Redraw(); }
+	// firelight is never still
+	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+	for (int32 I = 0; I < FiresLit; I++) Fires[I]->SetIntensity(5000.f * (0.8f + 0.2f * FMath::PerlinNoise1D(Now * 9.f + I * 7.f)));
 	if ((PickIn -= DeltaSeconds) <= 0)
 	{
 		PickIn = 0.08f;

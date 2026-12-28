@@ -179,6 +179,7 @@ void UZ1SettingsSubsystem::Apply() const
 	Z1Console(TEXT("sg.ShadowQuality"), Shadows == "high" ? 3.f : (Shadows == "medium" ? 2.f : (Shadows == "low" ? 1.f : 0.f)));
 	Z1Console(TEXT("r.AmbientOcclusionLevels"), Store.Flag("ssao") ? -1.f : 0.f);
 	Z1Console(TEXT("r.BloomQuality"), Store.Flag("glow") ? 5.f : 0.f);
+	Z1Console(TEXT("r.MotionBlurQuality"), Store.Flag("motion_blur") ? 3.f : 0.f);
 	// 0 none, 1 FXAA, 4 TSR
 	Z1Console(TEXT("r.AntiAliasingMethod"), Store.Number("msaa") > 0 ? 4.f : (Store.Flag("fxaa") ? 1.f : 0.f));
 	Z1Console(TEXT("r.ViewDistanceScale"), static_cast<float>(Store.Number("view_distance")));

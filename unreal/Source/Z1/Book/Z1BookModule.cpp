@@ -291,6 +291,9 @@ void AZ1BookModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 		Benches.Reset();
 		Agitation.Reset();
 		EventTexts.Reset();
+		Story = FStory();   // this server's story follows the welcome
+		CallLeft = 0;
+		bGoalDirty = true;
 		// another server is another life: its journal starts empty. A reconnect keeps it.
 		const UZ1GameSubsystem* Session = GameState();
 		if (Session && Session->Net()->Url != JournalServer)
@@ -326,7 +329,29 @@ void AZ1BookModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 		if (M.TryGetObjectField(TEXT("prog"), Sub)) ReadProg(**Sub);
 		const FString By = Text(M, TEXT("by"));
 		Log(TEXT("death"), By.IsEmpty() ? FString(TEXT("Died")) : TEXT("Killed by ") + By);
+		CallLeft = 0;
 		Close(false);
+	}
+	else if (Type == TEXT("story"))
+	{
+		ReadStory(M);
+		if (View == EView::Road) bDirty = true;
+	}
+	else if (Type == TEXT("storyBeat"))
+	{
+		const FString Title = Text(M, TEXT("title")), Line = Text(M, TEXT("text"));
+		if (AZ1HUD* H = Hud(GetWorld())) H->ShowCard(Title, Line);
+		Log(TEXT("story"), Title + TEXT(". ") + Line);
+		Sound(TEXT("toll"));
+	}
+	else if (Type == TEXT("storyCall"))
+	{
+		CallTotal = CallLeft = FMath::Max(0.1, Number(M, TEXT("s"), 10));
+		CallFrom = Game->ViewerGamePos();
+	}
+	else if (Type == TEXT("hurt"))
+	{
+		CallLeft = 0;   // the server drops it too
 	}
 	else if (Type == TEXT("rank"))
 	{
@@ -509,15 +534,67 @@ bool AZ1BookModule::HandleInteract(bool bPressed)
 		Ask->SetStringField(TEXT("kind"), TEXT("npc"));
 		Ask->SetNumberField(TEXT("id"), R.Id);
 	}
+	else if (CanCall())
+	{
+		Ask->SetStringField(TEXT("kind"), TEXT("story"));
+		Ask->SetNumberField(TEXT("id"), 0);
+	}
 	else return false;
 	Send(TEXT("interact"), Ask);
 	return true;
 }
 
+bool AZ1BookModule::CanCall() const
+{
+	const UZ1GameSubsystem* Game = GameState();
+	if (!Game || !Game->LocalPlayer.IsValid() || !Story.bCall || Story.bDone || !Story.bWhere) return false;
+	const FVector P = Game->LocalPlayer->GetGamePos();
+	return z1::book::AtPlace(Story.Place, P.X, P.Y, P.Z);
+}
+
+void AZ1BookModule::ReadStory(const FJsonObject& M)
+{
+	Story = FStory();
+	Story.N = static_cast<int32>(Number(M, TEXT("n")));
+	Story.Of = static_cast<int32>(Number(M, TEXT("of")));
+	Story.Title = Text(M, TEXT("title"));
+	Story.Brief = Text(M, TEXT("brief"));
+	Story.bDone = Truthy(M, TEXT("done"));
+	Story.bCall = Truthy(M, TEXT("call"));
+	const double Hold = Number(M, TEXT("hold"));
+	const UWorld* World = GetWorld();
+	Story.HoldEnd = Hold > 0 && World ? World->GetTimeSeconds() + Hold : 0.0;
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (M.TryGetArrayField(TEXT("goals"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *List)
+		{
+			const FJsonObject& G = *V->AsObject();
+			Story.Goals.Add({Text(G, TEXT("text")), static_cast<int32>(Number(G, TEXT("have"))), static_cast<int32>(Number(G, TEXT("goal"), 1))});
+		}
+	}
+	const TSharedPtr<FJsonObject>* Where = nullptr;
+	if (M.TryGetObjectField(TEXT("where"), Where))
+	{
+		const FJsonObject& W = **Where;
+		Story.bWhere = true;
+		Story.Where = Text(W, TEXT("label"));
+		Story.Place = {Number(W, TEXT("x")), Number(W, TEXT("y")), Number(W, TEXT("z")), Number(W, TEXT("w")), Number(W, TEXT("d"))};
+	}
+	bGoalDirty = true;
+}
+
 bool AZ1BookModule::GetPrompt(FZ1Prompt& Out) const
 {
 	const z1::book::Reach R = Looking();
-	if (R.Kind == z1::book::Reach::EKind::Door) Out.Text = R.Open ? TEXT("Close the door") : TEXT("Open the door");
+	if (CallLeft > 0)
+	{
+		Out.Text = TEXT("Calling Kestrel, stay still");
+		Out.Progress = static_cast<float>(1.0 - CallLeft / CallTotal);
+		return true;
+	}
+	if (R.Kind == z1::book::Reach::EKind::None && CanCall()) Out.Text = TEXT("Call Kestrel");
+	else if (R.Kind == z1::book::Reach::EKind::Door) Out.Text = R.Open ? TEXT("Close the door") : TEXT("Open the door");
 	else if (R.Kind == z1::book::Reach::EKind::Npc) Out.Text = TEXT("Talk to ") + Str(R.Name);
 	else return false;
 	Out.Progress = -1.f;
@@ -645,6 +722,13 @@ void AZ1BookModule::Tick(float DeltaSeconds)
 		}
 	}
 	if (bGoalDirty) ShowGoal();
+	if (CallLeft > 0)
+	{
+		CallLeft -= DeltaSeconds;
+		const UZ1GameSubsystem* Game = GameState();
+		// moving off drops the call, as on the server
+		if (Game && FVector::Dist(Game->ViewerGamePos(), CallFrom) > 0.4) CallLeft = 0;
+	}
 	// redrawn here, never from inside the click that asked for it
 	if (bDirty && Body.IsValid())
 	{
@@ -684,6 +768,17 @@ void AZ1BookModule::ShowGoal()
 		if (M.Goal > 1) Line += FString::Printf(TEXT("  %d/%d"), M.Have, M.Goal);
 		H->GoalLines.Add(Line);
 	}
+
+	H->StoryLines.Reset();
+	H->StoryTitle = Story.N == 0 ? FString() : Story.bDone ? FString(TEXT("Haven got through")) : FString::Printf(TEXT("%d of %d: %s"), Story.N, Story.Of, *Story.Title);
+	for (const FStoryGoal& G : Story.Goals)
+	{
+		H->StoryLines.Add(G.Goal > 1 ? FString::Printf(TEXT("%s  %d/%d"), *G.Text, G.Have, G.Goal) : G.Text);
+	}
+	H->StoryHoldEnd = Story.HoldEnd;
+	H->StoryMark = Story.bWhere && !Story.bDone ? Story.Where : FString();
+	H->StoryMarkX = static_cast<float>(Story.Place.X);
+	H->StoryMarkZ = static_cast<float>(Story.Place.Z);
 }
 
 void AZ1BookModule::LoadNotes()

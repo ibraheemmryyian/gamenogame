@@ -5,6 +5,10 @@
 #include "Z1HudModel.h"
 #include "Z1Prefs.h"
 #include "Z1Mixer.h"
+#include "Z1HudExtras.h"
+#include "Z1Icons.h"
+#include "Z1HudData.gen.h"
+#include "Z1Soundscape.h"
 
 #include <algorithm>
 #include <chrono>
@@ -300,6 +304,75 @@ static void Audio()
 	OK(Snarls == 3);
 }
 
+static void Extras()
+{
+	using namespace z1::hud;
+	OK(SplitPrompt("E: Open the gate").Cap && SplitPrompt("E: Open the gate").Text == "Open the gate");
+	OK(SplitPrompt("Talk to Mara").Cap && SplitPrompt("Close the door").Cap);
+	OK(!SplitPrompt("Wall: something is in the way").Cap && !SplitPrompt("On your shoulder. G puts it down").Cap);
+	OK(UseLabel("food", "Canned Beans") == "Eating canned beans" && UseLabel("med", "Bandage") == "Using bandage");
+	OK(StartsUse("eat", "food") && StartsUse("bandage", "med") && !StartsUse("bandage", "food") && !StartsUse("reload", "weapon"));
+	OK(Near(TagAlpha(0), 1) && Near(TagAlpha(20), 0.9, 1e-5) && Near(TagAlpha(45), 0.275, 1e-5));
+	OK(WakeLabel("Bedroll", 8, 90) == "bedroll");
+	OK(WakeLabel("Log Shelter", 260, 90).rfind("log shelter, ", 0) == 0);
+}
+
+static void Icons()
+{
+	// every item the server knows has a picture, and every stroke stays inside its square
+	for (const auto& Row : z1::data::Items)
+	{
+		const auto Strokes = z1::hud::Icon(Row.Id, Row.Kind);
+		bool Inside = !Strokes.empty();
+		for (const z1::hud::Stroke& S : Strokes)
+			for (const float V : {S.X0, S.Y0, S.X1, S.Y1, S.Width}) Inside = Inside && V >= 0 && V <= 1;
+		OK(Inside);
+	}
+	OK(!z1::hud::Icon("something_new", "").empty());
+}
+
+static void Soundscape()
+{
+	using namespace z1::audio;
+	Footsteps F;
+	F.See(1, {0, 0, 5}, 1.f);
+	OK(F.Due({0, 1.6f, 0}, 20, 7).empty());
+	for (int I = 1; I <= 4; ++I) F.See(1, {I * 0.2f, 0, 5}, 1.f);
+	OK(F.Due({0, 1.6f, 0}, 20, 7).size() == 1);           // 0.8 m covered
+	OK(F.Due({0, 1.6f, 0}, 20, 7).empty());               // and counted once
+	F.See(1, {30, 0, 5}, 1.f);                            // a jump is not walking
+	OK(F.Due({0, 1.6f, 0}, 100, 7).empty());
+	F.See(1, {31, 0, 5}, 1.f);
+	OK(F.Due({0, 1.6f, 0}, 20, 7).empty());               // too far to hear
+	OK(F.Where(1) && Near(F.Where(1)->X, 31) && F.All().size() == 1 && F.Ids().size() == 1);
+	F.Forget(1);
+	OK(F.Ids().empty() && !F.Where(1));
+	OK(MoveFromSpeed(1.5f) == 1 && MoveFromSpeed(3.f) == 2 && MoveFromSpeed(5.6f) == 3);
+	OK(SurfaceName(true, "house", 1) == "water" && SurfaceName(false, "house", 1) == "wood" && SurfaceName(false, "tower", 0) == "concrete");
+	OK(SurfaceName(false, "", 2) == "asphalt" && SurfaceName(false, "", 3) == "dirt" && SurfaceName(false, "", 0) == "grass");
+	OK(ImpactKind("barn", 1, "grass", false) == "wood" && ImpactKind("", 0.1f, "asphalt", false) == "hard");
+	OK(ImpactKind("", 1.2f, "grass", true) == "metal" && ImpactKind("", 1.2f, "grass", false) == "wood");
+	OK(Near(CityAt(34, -46), 1) && Near(CityAt(-700, 600), 0));
+	OK(Near(Agitation({{1.f, 0, 0, 20}}, 0, 0), 1) && Near(Agitation({{1.f, 500, 0, 20}}, 0, 0), 0) && Near(Agitation({}, 0, 0), 0));
+	HordeSummary H;
+	OK(Near(Tension(H, 0, false, 100), 0) && Near(Tension(H, 0, true, 10), 0.27, 1e-5));
+	Vec3 Pass;
+	OK(WhizzAt({0, 1.6f, -20}, {0, 0, 1}, {0, 1.6f, 20}, {1, 1.6f, 0}, Pass) && Near(Pass.Z, 0, 1e-4));
+	OK(!WhizzAt({0, 1.6f, -20}, {0, 0, 1}, {0, 1.6f, -5}, {1, 1.6f, 0}, Pass));   // stopped short of you
+	OK(!WhizzAt({0, 1.6f, -20}, {0, 0, 1}, {0, 1.6f, 20}, {6, 1.6f, 0}, Pass));   // passed well wide
+	OK(HitsBody({0, 1.6f, 0}, {0, 0, 1}, 50, {{0.2f, 0, 10}}));
+	OK(!HitsBody({0, 1.6f, 0}, {0, 0, 1}, 5, {{0.2f, 0, 10}}) && !HitsBody({0, 1.6f, 0}, {0, 0, 1}, 50, {{2, 0, 10}}));
+	// a horde far off is heard in the distant bed only
+	const HordeSummary Far = SummarizeHorde({}, {0, 0, 0}, {{300, 0, 40}});
+	OK(Far.Far > 0 && Near(Far.Near, 0) && Far.Awake == 0);
+	Mixer M;
+	M.Listener({0, 1.6f, 0}, std::string());
+	M.Fire({5, 0, 0}, 3);
+	Environment E;
+	M.Update(0.1, E);
+	OK(M.Loops().size() == 1 && M.Loops().begin()->second.Name == "loop:fire");
+}
+
 int main()
 {
 	// the cases are written fresh from the JavaScript each run; __FILE__ is absolute when run.sh builds this
@@ -309,7 +382,7 @@ int main()
 	const std::string Make = "mkdir -p \"" + Out + "\" && node \"" + Root + "/tools/unreal-fixtures-zombies.mjs\" \"" + Out + "\"";
 	OK(std::system(Make.c_str()) == 0);
 
-	Horde(); Timing(); AgainstWeb(Out + "/ui_cases.tsv"); Hud(); Settings(); Audio();
+	Horde(); Timing(); AgainstWeb(Out + "/ui_cases.tsv"); Hud(); Settings(); Audio(); Extras(); Icons(); Soundscape();
 	std::printf("zombies/ui/audio: %d passed, %d failed\n", Passed, Failed);
 	return Failed ? 1 : 0;
 }

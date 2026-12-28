@@ -46,12 +46,14 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 		View.Floors = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.12f, 0.11f, 0.1f));
 		View.Glass = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.05f, 0.12f, 0.16f));
 		View.Doors = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.09f, 0.045f, 0.02f));
+		View.Frames = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.34f, 0.34f, 0.33f));
 	}
 	View.bDetail = bDetail;
 	View.Walls->ClearInstances();
 	View.Floors->ClearInstances();
 	View.Glass->ClearInstances();
 	View.Doors->ClearInstances();
+	View.Frames->ClearInstances();
 
 	const double X0 = B.Cx - z1::MAP_HALF, Z0 = B.Cz - z1::MAP_HALF;
 
@@ -66,7 +68,7 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 			for (int32 Line = 0; Line <= Lines; ++Line)
 			{
 				const bool bOuter = Line == 0 || Line == Lines;
-				if (!bOuter && !bDetail) continue;
+				if (bOuter ? B.OwnShell : !bDetail) continue;
 				auto KindAt = [&](int32 Along) -> uint8
 				{
 					const int32 Across = Line < Lines ? Line : Lines - 1;
@@ -102,6 +104,18 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 						Piece(View.Walls, 0.0, z1::SILL_H, z1::WALL_T);
 						Piece(View.Walls, z1::WIN_TOP, z1::FLOOR_H, z1::WALL_T);
 						if (Kind == z1::Edge::WINDOW) Piece(View.Glass, z1::SILL_H, z1::WIN_TOP, 0.04);
+						// a stone sill and lintel that stand proud of the wall, and the frame's uprights
+						Piece(View.Frames, z1::SILL_H - 0.08, z1::SILL_H, z1::WALL_T + 0.1);
+						Piece(View.Frames, z1::WIN_TOP, z1::WIN_TOP + 0.08, z1::WALL_T + 0.04);
+						if (Kind == z1::Edge::WINDOW)
+						{
+							for (const double Off : {-0.47, 0.0, 0.47})
+							{
+								const FVector At(X + (Axis == 0 ? Off : 0.0), Y + (z1::SILL_H + z1::WIN_TOP) * 0.5, Z + (Axis == 0 ? 0.0 : Off));
+								const FVector Size(Axis == 0 ? 0.06 : 0.08, z1::WIN_TOP - z1::SILL_H, Axis == 0 ? 0.08 : 0.06);
+								View.Frames->AddInstance(Z1Art::Box(At, Size), true);
+							}
+						}
 						break;
 					case z1::Edge::DOOR:
 					case z1::Edge::DOOR_OPEN:
@@ -146,6 +160,7 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 	}
 
 	// --- roof
+	if (B.OwnShell) return;
 	const double Top = B.BaseY + B.Floors * z1::FLOOR_H;
 	const double Pitch = RoofPitch(B.Type);
 	View.Floors->AddInstance(Z1Art::Box(FVector(X0 + B.W * 0.5, Top - 0.1, Z0 + B.D * 0.5), FVector(B.W + 0.2, 0.2, B.D + 0.2)), true);

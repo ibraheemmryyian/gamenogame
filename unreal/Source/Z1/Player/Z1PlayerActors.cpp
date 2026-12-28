@@ -1,4 +1,6 @@
 #include "Z1PlayerActors.h"
+#include "Art/Rules/Z1ArtClips.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Z1Art.h"
@@ -19,6 +21,7 @@ namespace
 
 void AZ1PlayerActors::InitModule(UZ1GameSubsystem& Game)
 {
+	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, SurvivorArt);
 	Game.Net()->OnActors.AddUObject(this, &AZ1PlayerActors::HandleActors);
 	Game.Net()->OnZombies.AddUObject(this, &AZ1PlayerActors::HandleZombies);
 	Game.OnMessage.AddUObject(this, &AZ1PlayerActors::HandleMessage);
@@ -30,6 +33,19 @@ FZ1PersonView AZ1PlayerActors::MakePerson(const z1::ActorRec& Rec)
 	View.Root = NewObject<USceneComponent>(this);
 	View.Root->SetupAttachment(GetRootComponent());
 	View.Root->RegisterComponent();
+
+	View.Held = NewObject<UZ1HeldItemComponent>(this);
+	View.Held->SetupAttachment(View.Root);
+	View.Held->RegisterComponent();
+	View.Held->SetRelativeLocation(FVector(30, 22, 120));
+
+	if (SurvivorArt.Num() > 0)
+	{
+		Z1Characters::Wear(this, View.Body, SurvivorArt, FMath::Abs(Rec.Id) % SurvivorArt.Num());
+		View.Body.Component->AttachToComponent(View.Root, FAttachmentTransformRules::KeepRelativeTransform);
+		Z1Characters::Pose(View.Body, SurvivorArt, "idle", 0.f);
+		return View;
+	}
 
 	const FLinearColor Coat = (Rec.Flags & z1::Af::HOSTILE) ? FLinearColor(0.2f, 0.03f, 0.02f)
 		: (Rec.Flags & z1::Af::NPC) ? FLinearColor(0.09f, 0.07f, 0.03f) : FLinearColor(0.03f, 0.07f, 0.14f);
@@ -49,11 +65,6 @@ FZ1PersonView AZ1PlayerActors::MakePerson(const z1::ActorRec& Rec)
 	Head->AttachToComponent(View.Root, FAttachmentTransformRules::KeepRelativeTransform);
 	Head->SetRelativeLocation(FVector(0, 0, 163));
 	Head->SetRelativeScale3D(FVector(0.24));
-
-	View.Held = NewObject<UZ1HeldItemComponent>(this);
-	View.Held->SetupAttachment(View.Root);
-	View.Held->RegisterComponent();
-	View.Held->SetRelativeLocation(FVector(30, 22, 120));
 	return View;
 }
 
@@ -165,7 +176,19 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 		const double Yaw = A.Rec.Yaw + FMath::FindDeltaAngleRadians(static_cast<double>(A.Rec.Yaw), static_cast<double>(B.Rec.Yaw)) * K;
 		Pair.Value.Root->SetWorldLocationAndRotation(Z1Coords::ToUE(X, Y, Z), FRotator(0.0, Z1Coords::YawToUE(Yaw), 0.0));
 		const bool bLow = (B.Rec.Flags & z1::Af::CROUCH) || B.Rec.Anim == z1::Anim::DOWN;
-		Pair.Value.Root->SetRelativeScale3D(FVector(1.0, 1.0, bLow ? 0.72 : 1.0));
+		FZ1PersonView& View = Pair.Value;
+		if (View.Body.Component)
+		{
+			// the pose comes from the animation, so the body is not squashed to crouch
+			const float Speed = B.Time > A.Time
+				? static_cast<float>(FVector2D(B.Rec.X - A.Rec.X, B.Rec.Z - A.Rec.Z).Size() / (B.Time - A.Time)) : 0.f;
+			const char* Clip = z1::art::SurvivorClip(B.Rec.Anim, B.Rec.Flags, Speed);
+			const float Seconds = Z1Characters::Length(SurvivorArt, View.Body.Art, Clip);
+			if (Seconds > 0.f) View.Phase = FMath::Frac(View.Phase + DeltaSeconds / Seconds);
+			Z1Characters::Pose(View.Body, SurvivorArt, Clip, B.Rec.Anim == z1::Anim::DEAD ? 1.f : View.Phase);
+			View.Body.Component->SetRelativeRotation(FRotator(0.0, Z1Characters::MeshYaw(), 0.0));
+		}
+		else Pair.Value.Root->SetRelativeScale3D(FVector(1.0, 1.0, bLow ? 0.72 : 1.0));
 		if (Pair.Value.Held) Pair.Value.Held->SetItem(State->HeldItem(B.Rec.Held));
 	}
 }

@@ -114,11 +114,13 @@ namespace
 		for (int32_t I = 0; I < Teeth; ++I)
 		{
 			const double T0 = static_cast<double>(I) / Teeth, T1 = static_cast<double>(I + 1) / Teeth;
-			const double Wide = Length * 0.38 * (1.0 - T0 * 0.75);
+			const double Wide = Length * 0.30 * (1.0 - T0 * 0.75);
 			const P A = Spine(T0), B = Spine(T1);
 			for (const double Side : {-1.0, 1.0})
 			{
-				const P Tip = Add(Spine(T0 + (T1 - T0) * 0.8), Add(Mul(Across, Side * Wide), P{0, 0, -Wide * 0.45}));
+				// swept forward like needles, and uneven, so the branch does not read as a saw blade
+				const double Ragged = 0.75 + 0.5 * std::fabs(std::sin((I * 7.3 + Side * 2.1 + Heading) * 3.7));
+				const P Tip = Add(Spine(T0 + (T1 - T0) * 1.6), Add(Mul(Across, Side * Wide * Ragged), P{0, 0, -Wide * 0.45 * Ragged}));
 				const P Up = Unit(Add(Add(Mul(Out, 0.35), Mul(Across, Side * 0.45)), P{0, 0, 0.85}));
 				const int32_t Ia = Put(M, A, Up, 0, Sway * (0.5 + 0.5 * T0), Shade * 0.75);
 				const int32_t Ib = Put(M, B, Up, 1, Sway * (0.5 + 0.5 * T1), Shade);
@@ -177,8 +179,8 @@ namespace
 			}
 			return M;
 		}
-		const double Gap = (bFir ? 72.0 : 80.0) * (Lod == 0 ? 1.0 : 2.3);
-		const int32_t Around = Lod == 0 ? (bFir ? 6 : 5) : 4, Teeth = Lod == 0 ? 4 : 2;
+		const double Gap = (bFir ? 52.0 : 58.0) * (Lod == 0 ? 1.0 : 2.6);
+		const int32_t Around = Lod == 0 ? (bFir ? 6 : 5) : 4, Teeth = Lod == 0 ? 9 : 3;
 		double Turn = D.Range(0, TAU_);
 		for (double Z = Start; Z < High - 60.0; Z += Gap)
 		{
@@ -192,7 +194,7 @@ namespace
 			}
 		}
 		// the leading shoot
-		for (int32_t B = 0; B < 3; ++B) Frond(M, {0, 0, High - 20}, Turn + TAU_ * B / 3, 60.0, -0.6, 2, 0.95, 0.7);
+		for (int32_t B = 0; B < 3; ++B) Frond(M, {0, 0, High * 0.96 - 12}, Turn + TAU_ * B / 3, 60.0, -0.6, 2, 0.95, 0.7);  // at the trunk's tip
 		return M;
 	}
 }
@@ -223,9 +225,9 @@ Mesh Tree(TreeKind Kind, int32_t Variant, int32_t Lod)
 			Loft(M, 0, {{{0, 0, Z}, 11, 11}, {{std::cos(A) * L, std::sin(A) * L, Z + D.Range(160, 300)}, 3, 3}}, 4, 0.9);
 		}
 	}
-	const int32_t Clumps = Lod == 0 ? 44 : (Lod == 1 ? 18 : 7);
-	const int32_t Count = Lod == 0 ? 26 : (Lod == 1 ? 10 : 6);
-	const double Size = Lod == 0 ? 24.0 : (Lod == 1 ? 52.0 : 105.0);
+	const int32_t Clumps = Lod == 0 ? 56 : (Lod == 1 ? 22 : 7);
+	const int32_t Count = Lod == 0 ? 48 : (Lod == 1 ? 16 : 6);
+	const double Size = Lod == 0 ? 14.0 : (Lod == 1 ? 36.0 : 105.0);
 	for (int32_t C = 0; C < Clumps; ++C)
 	{
 		const P Way = Unit({D.Range(-1, 1), D.Range(-1, 1), D.Range(-1, 1)});

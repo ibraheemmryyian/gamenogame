@@ -47,6 +47,9 @@ private:
 	// trees and rocks
 	void BuildTrees();
 	void TakeOverRocks();
+	void BuildStreets();  // Z1Street.cpp
+	void BuildSea();   // Z1Water.cpp
+	void UpdateSea();
 	void FillOwnShapes();
 	UMaterialInterface* LeafLook(const FLinearColor& Tint);
 	UInstancedStaticMeshComponent* NewInstances(const FZ1Variants& Art, int32 Variant, bool bShadows);
@@ -67,6 +70,7 @@ private:
 	struct FTreePart { TObjectPtr<UInstancedStaticMeshComponent> Component; int32 Index; FTransform Transform; };
 
 	UPROPERTY() TObjectPtr<AActor> Map;
+	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sea;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FlatMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GrassMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LeafMaterial;

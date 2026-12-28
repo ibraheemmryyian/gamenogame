@@ -1,6 +1,10 @@
 #include "UI/Z1HUD.h"
 #include "UI/Z1Menus.h"
 #include "UI/Z1SettingsSubsystem.h"
+#include "Book/Rules/Z1Book.h"
+#include "UI/Rules/Z1HudExtras.h"
+#include "UI/Rules/Z1Icons.h"
+#include "Z1Constants.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Core/Z1ModuleActor.h"
@@ -13,6 +17,8 @@
 #include "CanvasItem.h"
 #include "Components/InputComponent.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -81,7 +87,9 @@ void AZ1HUD::BeginPlay()
 			UZ1GameSubsystem* Game = Self.IsValid() ? Self->Session() : nullptr;
 			if (!Game) return;
 			const TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
-			Body->SetStringField(TEXT("at"), Where);
+			// a bed goes by its number, the road by name
+			if (Where.IsNumeric()) Body->SetNumberField(TEXT("at"), FCString::Atoi(*Where));
+			else Body->SetStringField(TEXT("at"), Where);
 			Game->Send(TEXT("respawn"), Body);
 		};
 		GEngine->GameViewport->AddViewportWidgetContent(Menus.ToSharedRef(), 20);
@@ -94,6 +102,8 @@ void AZ1HUD::BeginPlay()
 		{
 			InputComponent->BindAction(TEXT("Pause"), IE_Pressed, this, &AZ1HUD::TogglePause);
 			InputComponent->BindAction(TEXT("Chat"), IE_Pressed, this, &AZ1HUD::OpenChat);
+			// the player folder acts on V too, so this one must not swallow it
+			InputComponent->BindAction(TEXT("FireMode"), IE_Pressed, this, &AZ1HUD::ToggleFireMode).bConsumeInput = false;
 		}
 	}
 
@@ -104,6 +114,9 @@ void AZ1HUD::BeginPlay()
 		Game->Net()->OnStatus.AddUObject(this, &AZ1HUD::HandleStatus);
 		Game->Net()->OnZombies.AddUObject(this, &AZ1HUD::HandleZombies);
 		Game->Net()->OnSwarm.AddUObject(this, &AZ1HUD::HandleSwarm);
+		Game->Net()->OnActors.AddUObject(this, &AZ1HUD::HandleActors);
+		Game->OnLocalSound.AddUObject(this, &AZ1HUD::HandleLocalSound);
+		if (Game->Welcome.IsValid()) LoadStructs(*Game->Welcome);
 	}
 }
 
@@ -197,8 +210,14 @@ void AZ1HUD::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& M
 	else if (Type == TEXT("hurt")) Hurt(Number(TEXT("dx"), 0), Number(TEXT("dz"), 0), Number(TEXT("dmg"), 0));
 	else if (Type == TEXT("dead") && Menus.IsValid())
 	{
-		Menus->ShowDeath(Number(TEXT("days"), 0), String(TEXT("by")), static_cast<int32>(Number(TEXT("kills"), 0)));
+		ReloadLeft = UseLeft = 0.f;
+		Menus->ShowDeath(Number(TEXT("days"), 0), String(TEXT("by")), static_cast<int32>(Number(TEXT("kills"), 0)), OwnBeds());
 	}
+	else if (Type == TEXT("welcome")) { Others.Reset(); ReloadLeft = UseLeft = 0.f; LoadStructs(*Message); }
+	else if (Type == TEXT("struct")) SeeStruct(*Message);
+	else if (Type == TEXT("structGone")) Structs.Remove(static_cast<int32>(Number(TEXT("id"), -1)));
+	else if (Type == TEXT("actorGone")) Others.Remove(static_cast<int32>(Number(TEXT("id"), -1)));
+	else if (Type == TEXT("error")) Toast(Message->HasField(TEXT("text")) ? String(TEXT("text")) : FString(TEXT("The server refused that")), TEXT("bad"));
 	else if (Type == TEXT("spawned") && Menus.IsValid() && Menus->Current() == EZ1Screen::Death) Menus->Show(EZ1Screen::None);
 }
 
@@ -214,6 +233,149 @@ void AZ1HUD::HandleStatus(const FString& State, const FString& Detail)
 		if (Menus.IsValid()) Menus->ShowNotice(TEXT("The server said no"), Detail);
 	}
 	else NetText = TEXT("Connecting");
+}
+
+void AZ1HUD::HandleActors(const z1::ActorSnapshot& Snapshot)
+{
+	TSet<int32> Here;
+	for (const z1::ActorRec& R : Snapshot.List)
+	{
+		Here.Add(R.Id);
+		const FVector At(R.X, R.Y, R.Z);
+		FOther* Found = Others.Find(R.Id);
+		if (!Found) { Found = &Others.Add(R.Id); Found->Shown = At; }
+		Found->Target = At;
+		Found->bNpc = (R.Flags & z1::Af::NPC) != 0;
+	}
+	for (auto It = Others.CreateIterator(); It; ++It) if (!Here.Contains(It.Key())) It.RemoveCurrent();
+}
+
+void AZ1HUD::HandleLocalSound(const FString& Name, const FVector& GamePos)
+{
+	UZ1GameSubsystem* Game = Session();
+	if (!Game || Item.empty()) return;
+	const std::string Sound = TCHAR_TO_UTF8(*Name);
+	const TSharedPtr<FJsonObject> Row = Game->Item(FString(UTF8_TO_TCHAR(Item.c_str())));
+	if (!Row.IsValid()) return;
+	double Seconds = 0;
+	if (Sound == "reload" && Row->TryGetNumberField(TEXT("reload"), Seconds))
+	{
+		ReloadLeft = static_cast<float>(Seconds);
+		ReloadItem = Item;
+		return;
+	}
+	const z1::data::ItemRow* Known = z1::hud::FindItem(Item);
+	if (!Known || !z1::hud::StartsUse(Sound, Known->Kind)) return;
+	Seconds = 1.2;
+	Row->TryGetNumberField(TEXT("use"), Seconds);
+	UseLeft = UseTotal = static_cast<float>(Seconds);
+	UseItem = Item;
+	UseFrom = GamePos;
+	UseText = UTF8_TO_TCHAR(z1::hud::UseLabel(Known->Kind, Known->Name).c_str());
+}
+
+// walking off or changing hands stops it
+void AZ1HUD::StepTimers(float Dt)
+{
+	ReloadLeft = Item == ReloadItem ? FMath::Max(0.f, ReloadLeft - Dt) : 0.f;
+	UseLeft = Item == UseItem ? FMath::Max(0.f, UseLeft - Dt) : 0.f;
+	const UZ1GameSubsystem* Game = Session();
+	if (UseLeft > 0 && Game && FVector::Dist(Game->ViewerGamePos(), UseFrom) > 0.6) UseLeft = 0.f;
+	for (auto& Pair : Others) Pair.Value.Shown = FMath::Lerp(Pair.Value.Shown, Pair.Value.Target, FMath::Min(1.f, Dt * 12.f));
+}
+
+void AZ1HUD::ToggleFireMode()
+{
+	const UZ1GameSubsystem* Game = Session();
+	if (!Game || Item.empty() || (Menus.IsValid() && Menus->Current() != EZ1Screen::None)) return;
+	const TSharedPtr<FJsonObject> Row = Game->Item(FString(UTF8_TO_TCHAR(Item.c_str())));
+	if (!Row.IsValid() || !Row->HasField(TEXT("auto"))) return;
+	if (!SingleShot.erase(Item)) SingleShot.insert(Item);
+}
+
+void AZ1HUD::LoadStructs(const FJsonObject& Welcome)
+{
+	Structs.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (!Welcome.TryGetArrayField(TEXT("structs"), List)) return;
+	for (const TSharedPtr<FJsonValue>& Value : *List)
+		if (Value.IsValid() && Value->Type == EJson::Object) SeeStruct(*Value->AsObject());
+}
+
+void AZ1HUD::SeeStruct(const FJsonObject& Struct)
+{
+	auto Number = [&Struct](const TCHAR* Key, double Fallback) { double V = Fallback; Struct.TryGetNumberField(Key, V); return V; };
+	FBed Bed;
+	Struct.TryGetStringField(TEXT("def"), Bed.Def);
+	Bed.Pos = FVector(Number(TEXT("x"), 0), Number(TEXT("y"), 0), Number(TEXT("z"), 0));
+	Bed.Owner = static_cast<int32>(Number(TEXT("owner"), -1));
+	Bed.bBuilt = Number(TEXT("done"), 0) >= Number(TEXT("need"), 0);
+	Structs.Add(static_cast<int32>(Number(TEXT("id"), -1)), Bed);
+}
+
+// up to six places of your own to wake up in, nearest first
+TArray<TPair<int32, FString>> AZ1HUD::OwnBeds() const
+{
+	TArray<TPair<int32, FString>> Out;
+	const UZ1GameSubsystem* Game = Session();
+	const TSharedPtr<FJsonObject>* Section = nullptr;
+	const TSharedPtr<FJsonObject>* Defs = nullptr;
+	if (!Game || !Game->Tables.IsValid() || !Game->Tables->TryGetObjectField(TEXT("buildables"), Section)
+		|| !(*Section)->TryGetObjectField(TEXT("BUILDABLES"), Defs)) return Out;
+	const FVector Me = Game->ViewerGamePos();
+	TArray<TPair<double, TPair<int32, FString>>> Found;
+	for (const auto& Pair : Structs)
+	{
+		const FBed& Bed = Pair.Value;
+		const TSharedPtr<FJsonObject>* Def = nullptr;
+		if (!Bed.bBuilt || Bed.Owner != Game->MyId || !(*Defs)->TryGetObjectField(Bed.Def, Def) || !(*Def)->HasField(TEXT("spawn"))) continue;
+		FString Name = Bed.Def;
+		(*Def)->TryGetStringField(TEXT("name"), Name);
+		const double Distance = FVector::Dist2D(FVector(Me.X, Me.Z, 0), FVector(Bed.Pos.X, Bed.Pos.Z, 0));
+		const std::string Label = z1::hud::WakeLabel(TCHAR_TO_UTF8(*Name), Distance, z1::hud::BearingTo(Me.X, Me.Z, Bed.Pos.X, Bed.Pos.Z));
+		Found.Emplace(Distance, TPair<int32, FString>(Pair.Key, UTF8_TO_TCHAR(Label.c_str())));
+	}
+	Found.Sort([](const TPair<double, TPair<int32, FString>>& A, const TPair<double, TPair<int32, FString>>& B) { return A.Key < B.Key; });
+	for (int32 I = 0; I < Found.Num() && I < 6; ++I) Out.Add(Found[I].Value);
+	return Out;
+}
+
+// names over other players you can actually see
+void AZ1HUD::DrawNames(float U)
+{
+	UZ1GameSubsystem* Game = Session();
+	const APlayerController* PC = GetOwningPlayerController();
+	if (!Game || !PC || !PC->PlayerCameraManager || !Game->IsWorldLoaded()) return;
+	const FVector Eye = Z1Coords::ToGame(PC->PlayerCameraManager->GetCameraLocation());
+	const TSharedPtr<FJsonObject>* Progress = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* Stages = nullptr;
+	if (Game->Tables.IsValid() && Game->Tables->TryGetObjectField(TEXT("progress"), Progress)) (*Progress)->TryGetArrayField(TEXT("STAGES"), Stages);
+	int32 Drawn = 0;
+	for (const auto& Pair : Others)
+	{
+		const TSharedPtr<FJsonObject>* Card = Game->Cards.Find(Pair.Key);
+		if (Pair.Value.bNpc || !Card || !Card->IsValid() || Drawn >= 12) continue;
+		bool bNpc = false;
+		FString Name;
+		(*Card)->TryGetBoolField(TEXT("npc"), bNpc);
+		if (bNpc || !(*Card)->TryGetStringField(TEXT("name"), Name) || Name.IsEmpty()) continue;
+		const FVector At = Pair.Value.Shown;
+		const float Distance = static_cast<float>(FVector::Dist(Eye, At + FVector(0, 2.05, 0)));
+		if (Distance > 45) continue;
+		if (Game->Rules().Raycast(Eye.X, Eye.Y, Eye.Z, At.X, At.Y + 1.7, At.Z) < 0.98) continue;
+		FVector2D Screen;
+		if (!PC->ProjectWorldLocationToScreen(Z1Coords::ToUE(At.X, At.Y + 2.05, At.Z), Screen, true)) continue;
+		double Rank = 0;
+		if ((*Card)->TryGetNumberField(TEXT("rank"), Rank) && Rank > 0 && Stages && Stages->IsValidIndex(static_cast<int32>(Rank)))
+		{
+			const TSharedPtr<FJsonObject>* Stage = nullptr;
+			FString Title;
+			if ((*Stages)[static_cast<int32>(Rank)]->TryGetObject(Stage) && (*Stage)->TryGetStringField(TEXT("rank"), Title)) Name += TEXT(", ") + Title;
+		}
+		Text(Name, static_cast<float>(Screen.X), static_cast<float>(Screen.Y) - U * 1.2f, U * 0.9f,
+			Z1HudStyle::Chalk(z1::hud::TagAlpha(Distance)), 0.5f);
+		++Drawn;
+	}
 }
 
 // how many are awake out there: what the threat word is made of
@@ -275,9 +437,23 @@ void AZ1HUD::Toast(const FString& Value, const FString& Tone) { Model.Toast(TCHA
 void AZ1HUD::Say(const FString& From, const FString& Value) { Model.Say(TCHAR_TO_UTF8(*From), TCHAR_TO_UTF8(*Value)); }
 void AZ1HUD::Hurt(float Dx, float Dz, float Damage) { Model.Hurt(ServerYaw(), Dx, Dz, Damage); }
 
+// The canvas only draws a Slate font that names a UFont asset: FCoreStyle's default has none, and every
+// word on the HUD silently vanished. The engine's own Roboto is always there.
 FSlateFontInfo AZ1HUD::Font(float Pixels, bool bStencil) const
 {
-	return FCoreStyle::GetDefaultFontStyle(bStencil ? "Bold" : "Regular", FMath::RoundToInt(Pixels * 0.75f));
+	const UFont* Roboto = GEngine ? GEngine->GetMediumFont() : nullptr;
+	const int32 Points = FMath::Max(7, FMath::RoundToInt(Pixels * 0.75f));
+	return FSlateFontInfo(Roboto, Points, FName(bStencil ? TEXT("Bold") : TEXT("Regular")));
+}
+
+// a soft dark patch behind words and meters, so they read over sky and snow alike
+void AZ1HUD::Backing(float X, float Y, float W, float H, float Alpha)
+{
+	if (Alpha <= 0.01f) return;
+	const float Edge = FMath::Min(10.f, H * 0.25f);
+	Rect(X, Y + Edge, W, H - 2 * Edge, Z1HudStyle::Shade(Alpha));
+	Rect(X + Edge * 0.4f, Y + Edge * 0.4f, W - Edge * 0.8f, Edge * 0.6f, Z1HudStyle::Shade(Alpha));
+	Rect(X + Edge * 0.4f, Y + H - Edge, W - Edge * 0.8f, Edge * 0.6f, Z1HudStyle::Shade(Alpha));
 }
 
 FVector2D AZ1HUD::Measure(const FString& Value, const FSlateFontInfo& Info) const
@@ -305,6 +481,7 @@ void AZ1HUD::DrawHUD()
 	const float U = FMath::Clamp(W * 0.005f + H * 0.0078f, 13.f, 27.f);
 	Pull();
 	Model.Step(GetWorld()->GetDeltaSeconds(), ServerYaw(), static_cast<float>(You.Loudness));
+	StepTimers(GetWorld()->GetDeltaSeconds());
 
 	// low health closes in from the edges; being hit flashes
 	const float Blood = FMath::Max(0.f, 1.f - static_cast<float>(You.Hp) / 62.f) * 0.5f + Model.Flash * 0.4f;
@@ -318,6 +495,7 @@ void AZ1HUD::DrawHUD()
 			Rect(D - U * 2, D, U * 2, H - 2 * D, C); Rect(W - D, D, U * 2, H - 2 * D, C);
 		}
 	}
+	DrawNames(U);
 	DrawCompass(W, U);
 	DrawNoise(W, H, U);
 	DrawLeft(H, U);
@@ -339,9 +517,19 @@ void AZ1HUD::DrawHUD()
 void AZ1HUD::ShowCard(const FString& Title, const FString& Line, const FString& Extra)
 {
 	CardTitle = Title;
-	CardLine = Line;
+	// broken by words so a long line stays between the rules
+	CardLines.Reset();
+	TArray<FString> Words;
+	Line.ParseIntoArray(Words, TEXT(" "));
+	FString Row;
+	for (const FString& Word : Words)
+	{
+		if (!Row.IsEmpty() && Row.Len() + Word.Len() > 62) { CardLines.Add(Row); Row.Reset(); }
+		Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Word;
+	}
+	if (!Row.IsEmpty()) CardLines.Add(Row);
 	CardExtra = Extra;
-	CardLeft = 7.f;
+	CardLeft = 9.f;
 }
 
 // the goal under the net status at the top right, and the card for a new rank
@@ -350,10 +538,28 @@ void AZ1HUD::DrawRoad(float W, float H, float U)
 	using namespace Z1HudStyle;
 	// not over the pause, death or chat screens
 	if (Menus.IsValid() && Menus->Current() != EZ1Screen::None) return;
+	const float Right = W - U * 1.7f;
+	float Top = U * 3.4f;
+	if (!StoryTitle.IsEmpty())
+	{
+		Text(StoryTitle, Right, Top, U * 1.05f, Chalk(), 1.f, true);
+		for (const FString& Line : StoryLines)
+		{
+			Top += U * 1.25f;
+			Text(Line, Right, Top, U * 0.85f, Chalk(0.85f), 1.f);
+		}
+		const double Left = StoryHoldEnd - GetWorld()->GetTimeSeconds();
+		if (StoryHoldEnd > 0 && Left > -1)
+		{
+			Top += U * 1.4f;
+			Text(Str(z1::book::Countdown(Left)), Right, Top, U * 2.2f, Left < 60 ? Warn() : Amber(), 1.f, true);
+			Top += U * 1.4f;
+		}
+		Top += U * 2.f;
+	}
 	if (!GoalTitle.IsEmpty())
 	{
-		const float Right = W - U * 1.7f;
-		float Y = U * 3.4f;
+		float Y = Top;
 		Text(GoalTitle, Right, Y, U * 0.95f, Tape(0.95f), 1.f, true);
 		for (const FString& Line : GoalLines)
 		{
@@ -364,14 +570,19 @@ void AZ1HUD::DrawRoad(float W, float H, float U)
 	if (CardLeft > 0.f)
 	{
 		// fades in over half a second and out over the last second and a half
-		const float Alpha = FMath::Clamp(FMath::Min((7.f - CardLeft) * 2.f, CardLeft / 1.5f), 0.f, 1.f);
+		const float Alpha = FMath::Clamp(FMath::Min((9.f - CardLeft) * 2.f, CardLeft / 1.5f), 0.f, 1.f);
 		CardLeft -= GetWorld()->GetDeltaSeconds();
 		const float Y = H * 0.24f;
 		Rect(W * 0.3f, Y - U * 0.6f, W * 0.4f, 2.f, Tape(Alpha));
 		Text(CardTitle, W / 2, Y, U * 2.4f, Chalk(Alpha), 0.5f, true);
-		Text(CardLine, W / 2, Y + U * 3.f, U, Chalk(Alpha * 0.9f), 0.5f);
-		Text(CardExtra, W / 2, Y + U * 4.5f, U * 0.85f, Dim(Alpha), 0.5f);
-		Rect(W * 0.3f, Y + U * 6.f, W * 0.4f, 2.f, Tape(Alpha));
+		float Below = Y + U * 3.f;
+		for (const FString& Line : CardLines)
+		{
+			Text(Line, W / 2, Below, U, Chalk(Alpha * 0.9f), 0.5f);
+			Below += U * 1.35f;
+		}
+		Text(CardExtra, W / 2, Below + U * 0.2f, U * 0.85f, Dim(Alpha), 0.5f);
+		Rect(W * 0.3f, Below + U * 1.7f, W * 0.4f, 2.f, Tape(Alpha));
 	}
 }
 
@@ -381,6 +592,13 @@ void AZ1HUD::DrawCompass(float W, float U)
 	const float Width = FMath::Min(W * 0.44f, U * 36), Left = (W - Width) / 2, Y = U * 3.4f, Span = 150;
 	auto At = [&](double Degrees) { return Left + Width / 2 + static_cast<float>(z1::hud::Turn(Model.Compass.Heading, Degrees)) / Span * Width; };
 	auto Edge = [&](float X) { return FMath::Clamp(FMath::Min(X - Left, Left + Width - X) / (Width * 0.16f), 0.f, 1.f); };
+	Backing(Left - U * 0.5f, U * 1.3f, Width + U, U * 2.4f, 0.35f);
+	const TCHAR* const Halves[] = {TEXT("NE"), TEXT("SE"), TEXT("SW"), TEXT("NW")};
+	for (int32 I = 0; I < 4; ++I)
+	{
+		const float X = At(45 + I * 90);
+		if (X >= Left && X <= Left + Width) Text(Halves[I], X, Y - U * 1.0f, U * 0.8f, Dim(Edge(X)), 0.5f);
+	}
 	for (int32 D = 0; D < 360; D += 15)
 	{
 		if (D % 90 == 0) continue;
@@ -398,6 +616,18 @@ void AZ1HUD::DrawCompass(float W, float U)
 	const float Mid = Left + Width / 2, Top = U * 1.5f;
 	DrawLine(Mid - U * 0.3f, Top, Mid, Top + U * 0.45f, Chalk(), 2);
 	DrawLine(Mid, Top + U * 0.45f, Mid + U * 0.3f, Top, Chalk(), 2);
+
+	const UZ1GameSubsystem* Game = Session();
+	if (!StoryMark.IsEmpty() && Game)
+	{
+		const FVector Me = Game->ViewerGamePos();
+		const float X = FMath::Clamp(At(z1::hud::BearingTo(Me.X, Me.Z, StoryMarkX, StoryMarkZ)), Left + Width * 0.03f, Left + Width * 0.97f);
+		const float S = U * 0.4f, Mark = Y - U * 0.1f;
+		DrawLine(X, Mark - S, X + S, Mark, Tape(), 3); DrawLine(X + S, Mark, X, Mark + S, Tape(), 3);
+		DrawLine(X, Mark + S, X - S, Mark, Tape(), 3); DrawLine(X - S, Mark, X, Mark - S, Tape(), 3);
+		const float Away = static_cast<float>(FVector2D(StoryMarkX - Me.X, StoryMarkZ - Me.Z).Size());
+		Text(FString::Printf(TEXT("%s  %d m"), *StoryMark, FMath::RoundToInt(Away)), X, Y - U * 2.9f, U * 0.8f, Tape(), 0.5f);
+	}
 
 	TArray<FVector2D> Used;   // label centre and width, so names don't pile up
 	for (auto It = Model.Compass.Marks.rbegin(); It != Model.Compass.Marks.rend(); ++It)
@@ -423,36 +653,53 @@ void AZ1HUD::DrawCompass(float W, float U)
 void AZ1HUD::DrawNoise(float W, float H, float U)
 {
 	using namespace Z1HudStyle;
-	const float Width = FMath::Min(W * 0.44f, U * 40), Mid = W / 2, Half = Width / 2 - 4;
-	const float Base = H - U * 5.f, Height = U * 2.6f;
+	const float Width = FMath::Min(W * 0.34f, U * 32), Mid = W / 2, Half = Width / 2 - 4;
+	const float Base = H - U * 4.8f, Height = U * 1.7f;
 	const double Phase = Model.Strip.Time;
-	const FLinearColor LineColor = Model.Loud >= 100 ? Red() : Chalk();
-	// metre marks
-	for (const int32 M : {10, 50, 150, 400})
+
+	// the meter is only there while you are making noise, and fades away after
+	const bool bNoisy = Model.Loud >= 1 || Model.Strip.PulseCount() > 0;
+	NoiseShow = FMath::FInterpTo(NoiseShow, bNoisy ? 1.f : 0.f, GetWorld()->GetDeltaSeconds(), bNoisy ? 14.f : 3.f);
+	if (NoiseShow > 0.02f)
 	{
-		for (const float Side : {-1.f, 1.f})
+		const float A0 = NoiseShow;
+		const int32 Shown = Model.Loud < 1 ? 0 : FMath::RoundToInt(Model.Loud);
+		const FLinearColor LineColor = Shown >= 100 ? Red(A0) : Chalk(0.9f * A0);
+		Backing(Mid - Half - U, Base - Height - U * 2.6f, Width + U * 2 - 8, Height * 2 + U * 4.0f, 0.4f * A0);
+		Text(FString::Printf(TEXT("Your noise carries %d m"), Shown), Mid, Base - Height - U * 2.2f, U * 1.1f, Shown >= 100 ? Warn(A0) : Chalk(A0), 0.5f, true);
+		// metre marks
+		for (const int32 M : {10, 50, 150, 400})
 		{
-			const float X = Mid + Side * static_cast<float>(z1::hud::StripPos(M)) * Half;
-			Rect(X, Base - 4, 1, 8, Chalk(0.55f));
-			Text(FString::FromInt(M), X, Base + U * 1.3f, U * 0.75f, Chalk(0.55f), 0.5f);
+			for (const float Side : {-1.f, 1.f})
+			{
+				const float X = Mid + Side * static_cast<float>(z1::hud::StripPos(M)) * Half;
+				Rect(X, Base + Height * 0.75f, 1, 5, Chalk(0.45f * A0));
+				Text(FString::Printf(TEXT("%d m"), M), X, Base + Height * 0.75f + 6, U * 0.7f, Dim(0.8f * A0), 0.5f);
+			}
+		}
+		FVector2D Last(Mid - Half, Base);
+		for (float X = -Half; X <= Half; X += 3.f)
+		{
+			const float Uu = FMath::Abs(X) / Half, Amp = Model.Strip.Amplitude(Uu), K = Uu * 145;
+			const float Wobble = FMath::Sin(K + 1.7f * FMath::Sin(K * 0.37f)) * 0.62f + FMath::Sin(K * 2.31f + 4) * 0.38f;
+			const FVector2D Point(Mid + X, Base + Wobble * FMath::Sin(static_cast<float>(Phase * 26) - Uu * 60) * Amp * Height);
+			if (X > -Half) DrawLine(Last.X, Last.Y, Point.X, Point.Y, LineColor, 2.f);
+			Last = Point;
 		}
 	}
-	FVector2D Last(Mid - Half, Base);
-	for (float X = -Half; X <= Half; X += 3.f)
-	{
-		const float Uu = FMath::Abs(X) / Half, A = Model.Strip.Amplitude(Uu), K = Uu * 145;
-		const float Wobble = FMath::Sin(K + 1.7f * FMath::Sin(K * 0.37f)) * 0.62f + FMath::Sin(K * 2.31f + 4) * 0.38f;
-		const FVector2D Point(Mid + X, Base + Wobble * FMath::Sin(static_cast<float>(Phase * 26) - Uu * 60) * A * Height + FMath::Sin(X * 0.021f + 3) * 0.7f);
-		if (X > -Half) DrawLine(Last.X, Last.Y, Point.X, Point.Y, LineColor, 1.7f);
-		Last = Point;
-	}
-	const int32 Shown = Model.Loud < 1 ? 0 : FMath::RoundToInt(Model.Loud);
-	Text(FString::Printf(TEXT("%d m"), Shown), Mid, Base - Height - U * 2.4f, U * 2.3f, Shown >= 100 ? Warn() : Chalk(Shown < 3 ? 0.55f : 1.f), 0.5f, true);
 
 	const z1::hud::Threat T = z1::hud::ThreatLevel(AwakeNear, AwakeFar, 0.0);
-	const FLinearColor ThreatColor = T.Index == 2 ? Warn() : (T.Index == 1 ? Amber() : Chalk());
-	Text(FString::Printf(TEXT("%s out there"), UTF8_TO_TCHAR(T.Word)), Mid, Base + U * 2.6f, U, ThreatColor, 0.5f);
-	if (You.Stamina < 99) Rect(Mid - Width * 0.23f, Base - Height - U * 2.8f, Width * 0.46f * static_cast<float>(You.Stamina / 100.0), 3, You.Stamina < 20 ? Red() : Chalk());
+	const FLinearColor ThreatColor = T.Index == 2 ? Warn() : (T.Index == 1 ? Amber() : Chalk(0.85f));
+	const FString Word = FString::Printf(TEXT("%s out there"), UTF8_TO_TCHAR(T.Word));
+	const float WordWidth = static_cast<float>(Measure(Word, Font(U)).X);
+	Backing(Mid - WordWidth / 2 - U * 0.8f, H - U * 2.5f, WordWidth + U * 1.6f, U * 1.6f, 0.4f);
+	Text(Word, Mid, H - U * 2.35f, U, ThreatColor, 0.5f);
+	if (You.Stamina < 99)
+	{
+		const float Full = Width * 0.5f, Y = H - U * 2.9f;
+		Rect(Mid - Full / 2, Y, Full, 4, Shade(0.6f));
+		Rect(Mid - Full / 2, Y, Full * static_cast<float>(FMath::Clamp(You.Stamina / 100.0, 0.0, 1.0)), 4, You.Stamina < 20 ? Red() : Chalk());
+	}
 }
 
 void AZ1HUD::DrawLeft(float H, float U)
@@ -486,19 +733,31 @@ void AZ1HUD::DrawLeft(float H, float U)
 void AZ1HUD::DrawBelt(float W, float H, float U)
 {
 	using namespace Z1HudStyle;
-	const float Cell = U * 3.5f, Right = W - U * 1.7f, Top = H - U * 1.7f - Cell;
+	const float Cell = U * 3.8f, Gap = 5.f, Right = W - U * 1.7f, Top = H - U * 1.7f - Cell;
 	for (int32 I = 0; I < 6; ++I)
 	{
-		const float X = Right - (6 - I) * (Cell + 4) + 4;
-		Rect(X, Top, Cell, Cell, I == Slot ? Srgb(70, 80, 64, 0.88f) : Srgb(24, 27, 21, 0.6f));
-		Rect(X, Top + Cell - 3, Cell, 3, I == Slot ? Tape() : Chalk(0.2f));
-		Text(FString::FromInt(I + 1), X + U * 0.3f, Top + U * 0.1f, U * 0.72f, Dim());
-		if (I >= static_cast<int32>(Inventory.size()) || Inventory[I].Empty()) continue;
+		const float X = Right - (6 - I) * (Cell + Gap) + Gap;
+		const bool bHeld = I == Slot, bFull = I < static_cast<int32>(Inventory.size()) && !Inventory[I].Empty();
+		Rect(X, Top, Cell, Cell, bHeld ? Srgb(62, 70, 52, 0.85f) : Shade(bFull ? 0.62f : 0.4f));
+		const FLinearColor Frame = bHeld ? Tape() : Chalk(bFull ? 0.35f : 0.15f);
+		const float Line = bHeld ? 2.5f : 1.f;
+		Rect(X, Top, Cell, Line, Frame); Rect(X, Top + Cell - Line, Cell, Line, Frame);
+		Rect(X, Top, Line, Cell, Frame); Rect(X + Cell - Line, Top, Line, Cell, Frame);
+		Text(FString::FromInt(I + 1), X + U * 0.25f, Top + U * 0.1f, U * 0.72f, bHeld ? Tape() : Dim(bFull ? 1.f : 0.6f));
+		if (!bFull) continue;
 		const z1::data::ItemRow* Row = z1::hud::FindItem(Inventory[I].Id);
-		TArray<FString> Words;
-		FString(UTF8_TO_TCHAR(Row ? Row->Name : Inventory[I].Id.c_str())).ParseIntoArray(Words, TEXT(" "));
-		for (int32 L = 0; L < Words.Num() && L < 2; ++L) Text(Words[L], X + Cell / 2, Top + U * (1.0f + L * 0.9f), U * 0.7f, Chalk(), 0.5f);
-		if (Inventory[I].Count > 1) Text(FString::FromInt(Inventory[I].Count), X + Cell - U * 0.3f, Top + Cell - U * 1.1f, U * 0.8f, Chalk(), 1.f);
+		const float Size = Cell * 0.56f, Ix = X + (Cell - Size) / 2, Iy = Top + Cell * 0.1f;
+		for (const z1::hud::Stroke& S : z1::hud::Icon(Inventory[I].Id, Row ? Row->Kind : ""))
+			DrawLine(Ix + S.X0 * Size, Iy + S.Y0 * Size, Ix + S.X1 * Size, Iy + S.Y1 * Size, Chalk(bHeld ? 1.f : 0.8f), FMath::Max(1.f, S.Width * Size));
+		// the last word of the name is the one that tells things apart: "Pistol", "Beans"
+		FString Name = UTF8_TO_TCHAR(Row ? Row->Name : Inventory[I].Id.c_str());
+		if (static_cast<float>(Measure(Name, Font(U * 0.68f)).X) > Cell - 6)
+		{
+			int32 Space = INDEX_NONE;
+			if (Name.FindLastChar(TEXT(' '), Space)) Name.RightChopInline(Space + 1);
+		}
+		Text(Name, X + Cell / 2, Top + Cell - U * 1.05f, U * 0.68f, Chalk(), 0.5f);
+		if (Inventory[I].Count > 1) Text(FString::Printf(TEXT("x%d"), Inventory[I].Count), X + Cell - U * 0.25f, Top + U * 0.1f, U * 0.75f, Chalk(), 1.f);
 	}
 	const z1::data::ItemRow* Held = Item.empty() ? nullptr : z1::hud::FindItem(Item);
 	FString Name = Held ? FString(UTF8_TO_TCHAR(Held->Name)) : FString(TEXT("Bare hands"));
@@ -507,10 +766,15 @@ void AZ1HUD::DrawBelt(float W, float H, float U)
 	if (Held && std::string(Held->Kind) == "weapon")
 	{
 		Y -= U * 2.6f;
+		if (ReloadLeft > 0) Text(TEXT("Reloading"), Right, Y + U * 2.f, U * 1.28f, Dim(), 1.f);
+		else
 		{
 			Text(FString::FromInt(Reserve), Right, Y + U * 2.f, U * 1.28f, Dim(), 1.f);
 			Text(FString::FromInt(Ammo), Right - U * 3.f, Y + U * 0.9f, U * 2.5f, Ammo == 0 ? Warn() : Chalk(), 1.f, true);
 		}
+		const TSharedPtr<FJsonObject> Gun = Session() ? Session()->Item(FString(UTF8_TO_TCHAR(Item.c_str()))) : nullptr;
+		if (Gun.IsValid() && Gun->HasField(TEXT("auto")))
+			Text(SingleShot.count(Item) ? TEXT("Single shots") : TEXT("Automatic"), Right, Y - U * 1.4f, U * 0.88f, Dim(), 1.f);
 	}
 	Text(Name, Right, Y - U * 0.2f, U, Chalk(), 1.f);
 }
@@ -549,14 +813,25 @@ void AZ1HUD::DrawCentre(float W, float H, float U)
 			DrawLine(Cx + FMath::Sin(A) * Radius, Cy - FMath::Cos(A) * Radius, Cx + FMath::Sin(B) * Radius, Cy - FMath::Cos(B) * Radius, C, 5);
 		}
 	}
-	if (!PromptText.IsEmpty())
+	const float Y = H * 0.58f;
+	if (UseLeft > 0)
 	{
-		const float Y = H * 0.58f;
-		const float Size = static_cast<float>(Measure(PromptText, Font(U * 1.28f)).X);
-		const float CapWidth = U * 1.6f;
-		Rect(Cx - Size / 2 - CapWidth - 8, Y, CapWidth, U * 1.5f, Chalk());
-		Text(TEXT("E"), Cx - Size / 2 - CapWidth / 2 - 8, Y + U * 0.15f, U, Shade(1.f), 0.5f);
-		Text(PromptText, Cx, Y, U * 1.28f, Chalk(), 0.5f);
+		Text(UseText, Cx, Y, U * 1.28f, Chalk(), 0.5f);
+		Rect(Cx - U * 5.5f, Y + U * 1.9f, U * 11 * (1.f - UseLeft / FMath::Max(0.1f, UseTotal)), 4, Tape());
+		Text(TEXT("Walking off stops it"), Cx, Y + U * 2.4f, U, Dim(), 0.5f);
+	}
+	else if (!PromptText.IsEmpty())
+	{
+		const z1::hud::PromptParts Parts = z1::hud::SplitPrompt(TCHAR_TO_UTF8(*PromptText));
+		const FString Words = UTF8_TO_TCHAR(Parts.Text.c_str());
+		if (Parts.Cap)
+		{
+			const float Size = static_cast<float>(Measure(Words, Font(U * 1.28f)).X);
+			const float CapWidth = U * 1.6f;
+			Rect(Cx - Size / 2 - CapWidth - 8, Y, CapWidth, U * 1.5f, Chalk());
+			Text(TEXT("E"), Cx - Size / 2 - CapWidth / 2 - 8, Y + U * 0.15f, U, Shade(1.f), 0.5f);
+		}
+		Text(Words, Cx, Y, U * 1.28f, Chalk(), 0.5f);
 		if (PromptHold > 0) Rect(Cx - U * 5.5f, Y + U * 1.9f, U * 11 * FMath::Min(1.f, PromptHold), 4, Tape());
 	}
 }

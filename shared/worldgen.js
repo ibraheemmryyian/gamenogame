@@ -3,6 +3,7 @@
 // with y is WORLD coordinates (world = cell - HALF).
 import { N, HALF, TGRID, TN, WATER_Y } from './constants.js';
 import { RNG, fbm, noise2, hash32 } from './rng.js';
+import { erosion } from './erosion.js';
 
 const smooth = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
 export const CITY = { x0: 606, z0: 526, block: 64, street: 12, n: 5 };
@@ -24,13 +25,27 @@ export const SITES = [
 export function generateWorld(seed) {
   const rng = new RNG(seed);
   const C = CITY, cityMid = [C.x0 + C.size / 2, C.z0 + C.size / 2];
-  const natural = (x, z) => {
+  const raw = (x, z) => {
     let h = 9 + fbm(x / 210, z / 210, seed, 5) * 34 + (fbm(x / 38, z / 38, seed + 90, 3) - 0.5) * 5;
     const edge = Math.max(Math.abs(x - HALF), Math.abs(z - HALF)) / HALF;
     h += smooth((edge - 0.82) / 0.18) * 70 * (0.6 + 0.8 * noise2(x / 60, z / 60, seed + 5));
     const dl = Math.hypot(x - LAKE.x, z - LAKE.z) + (noise2(x / 45, z / 45, seed + 7) - 0.5) * 50;
     const k = smooth(1 - (dl - LAKE.r * 0.55) / (LAKE.r * 0.75));
     return h + (-6 - h) * k;
+  };
+  // rain on the raw land first: everything below (sites, cabins, roads, the grid itself) stands on the eroded hills
+  const land = new Float32Array(TN * TN);
+  for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) land[j * TN + i] = raw(i * TGRID, j * TGRID);
+  const worn = erosion(land, TN, hash32(seed, 1907, 3), (i, j) => {
+    const at = (x, z) => land[Math.min(TN - 1, Math.max(0, z)) * TN + Math.min(TN - 1, Math.max(0, x))];
+    const gx = at(i + 3, j) - at(i - 3, j), gz = at(i, j + 3) - at(i, j - 3), slope = Math.sqrt(gx * gx + gz * gz) / (6 * TGRID);
+    // leave the shores be, and nearly all of the flats: on level ground the drops only leave pockmarks
+    return smooth((at(i, j) - WATER_Y - 1) / 3) * (0.35 + 0.65 * smooth((slope - 0.03) / 0.1));
+  });
+  const natural = (x, z) => {
+    const gx = Math.min(TN - 1.001, Math.max(0, x / TGRID)), gz = Math.min(TN - 1.001, Math.max(0, z / TGRID));
+    const i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, q = j * TN + i;
+    return raw(x, z) + (worn[q] * (1 - u) + worn[q + 1] * u) * (1 - v) + (worn[q + TN] * (1 - u) + worn[q + TN + 1] * u) * v;
   };
   const flats = [];
   const flat = (x0, z0, x1, z1, fall, y) => flats.push({ x0, z0, x1, z1, fall, y });
