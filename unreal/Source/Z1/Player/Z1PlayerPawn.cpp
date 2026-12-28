@@ -1,4 +1,5 @@
 #include "Z1PlayerPawn.h"
+#include "Art/Rules/Z1ArtClips.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -90,6 +91,7 @@ void AZ1PlayerPawn::BeginPlay()
 	Super::BeginPlay(); // registers this as Game.LocalPlayer
 
 	Body->Build(FLinearColor(0.05f, 0.07f, 0.04f));
+	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, SurvivorArt);
 	ArmRight->SetStaticMesh(Z1Shapes::Arm());
 	ArmLeft->SetStaticMesh(Z1Shapes::Arm());
 	ArmRight->SetCastShadow(false);
@@ -393,12 +395,13 @@ void AZ1PlayerPawn::Drain()
 		case z1::player::Feedback::Vaulted: Sound(TEXT("vault"), At); break;
 		case z1::player::Feedback::Dry:
 		case z1::player::Feedback::Jam: Sound(TEXT("dry"), At); break;
-		case z1::player::Feedback::ReloadStarted: Sound(TEXT("reload"), At); break;
+		case z1::player::Feedback::ReloadStarted: Sound(TEXT("reload"), At); LastReload = 0; break;
 		case z1::player::Feedback::Thrown: Sound(Id == "grenade" ? TEXT("pin") : TEXT("swing_mid"), At); break;
 		case z1::player::Feedback::Swung:
 		{
 			if (Gesture.Active() && !Gesture.Stopping()) break; // the gesture whooshes when the tool starts to come round
 			Feeling.Swing(Event.value);
+			BodySwing.Start(z1::player::SwingGesture(Def), Event.value);
 			const bool bHeavy = Def && Def->Is("melee") && Def->rate >= 0.9;
 			const bool bLight = !Def || !Def->Is("melee") || Def->reach < 1.8;
 			Sound(bHeavy ? TEXT("swing_heavy") : bLight ? TEXT("swing_light") : TEXT("swing_mid"), At);
@@ -474,8 +477,13 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 	SetActorLocationAndRotation(Z1Coords::ToUE(Z1Game(Cam.body)), FRotator(0.0, Z1Coords::YawToUE(Motor.yaw), 0.0));
 	const FString Item = Play->handsBusy ? FString() : GetHeldItem();
 	const bool bFirst = Cam.firstPerson && !Play->dead;
-	Body->SetVisibility(!Cam.firstPerson, true);
-	if (!Cam.firstPerson) DrawBody(Item);
+	Body->SetVisibility(!Cam.firstPerson && SurvivorArt.Num() == 0, true);
+	if (!Cam.firstPerson) DrawBody(Item, DeltaSeconds);
+	else if (Survivor.Component)
+	{
+		Survivor.Component->SetVisibility(false);
+		if (Posed.Shown) Posed.Shown->SetVisibility(false);
+	}
 
 	Hands->SetVisibility(bFirst, true);
 	BodyItem->SetVisibility(!Cam.firstPerson, true);
@@ -500,7 +508,7 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 	}
 }
 
-void AZ1PlayerPawn::DrawBody(const FString& Item)
+void AZ1PlayerPawn::DrawBody(const FString& Item, double DeltaSeconds)
 {
 	const z1::player::Motor& Motor = Play->motor;
 	const z1::player::GesturePose Pose = Gesture.Pose();
@@ -515,17 +523,68 @@ void AZ1PlayerPawn::DrawBody(const FString& Item)
 	In.aim = Motor.aim;
 	In.carrying = Play->handsBusy;
 	In.down = Play->dead;
-	if (Gesture.Active())
+	In.reload = ReloadT();
+	// your melee swing moves the body when nothing else does
+	const z1::player::GesturePose Swung = BodySwing.Pose();
+	const bool bJob = Gesture.Active();
+	const z1::player::GesturePlayer& Doing = bJob ? Gesture : BodySwing;
+	if (Doing.Active() && !Play->dead)
 	{
-		In.gesture = &Pose;
-		In.weight = Gesture.Weight();
-		In.gestureLeft = Gesture.Def().useLeft;
-		In.leftOnTool = Gesture.Def().leftOnTool;
+		In.gesture = bJob ? &Pose : &Swung;
+		In.weight = Doing.Weight();
+		In.gestureLeft = Doing.Def().useLeft;
+		In.leftOnTool = Doing.Def().leftOnTool;
 	}
 	const z1::player::Rig Rig = z1::player::BuildRig(In);
-	Body->Pose(Rig);
 	BodyItem->SetItem(GestureItem(Item));
-	BodyItem->SetRelativeLocationAndRotation(UZ1BodyComponent::Local(Rig.handR), UZ1BodyComponent::ItemRotation(Rig.tool));
+	if (SurvivorArt.Num() > 0) DrawSurvivor(In, Rig, DeltaSeconds);
+	else
+	{
+		Body->Pose(Rig);
+		BodyItem->SetRelativeLocationAndRotation(UZ1BodyComponent::Local(Rig.handR), UZ1BodyComponent::ItemRotation(Rig.tool));
+	}
+}
+
+// the same survivor the others see you as: the clip for how you move, the gesture laid over it
+void AZ1PlayerPawn::DrawSurvivor(const z1::player::RigInput& In, const z1::player::Rig& Rig, double DeltaSeconds)
+{
+	const UZ1GameSubsystem* State = Game();
+	if (!State || SurvivorArt.Num() == 0) return;
+	const int32 Index = FMath::Abs(State->MyId) % SurvivorArt.Num();
+	if (!Survivor.Component || Survivor.Art != Index)
+	{
+		Z1Characters::Wear(this, Survivor, SurvivorArt, Index);
+	}
+	const z1::player::Motor& Motor = Play->motor;
+	const char* Clip = z1::art::SurvivorClip(static_cast<uint8>(Play->Anim()), Motor.crouch ? z1::Af::CROUCH : 0, static_cast<float>(Motor.speed));
+	// a gesture does its own work and swinging: under it the body just stands
+	if (In.gesture && (FCStringAnsi::Strcmp(Clip, "work") == 0 || FCStringAnsi::Strcmp(Clip, "melee") == 0)) Clip = "idle";
+	const float Seconds = Z1Characters::Length(SurvivorArt, Survivor.Art, Clip);
+	if (Seconds > 0.f) SurvivorPhase = FMath::Frac(SurvivorPhase + static_cast<float>(DeltaSeconds) / Seconds);
+	Z1Characters::Pose(Survivor, SurvivorArt, Clip, Play->dead ? 1.f : SurvivorPhase);
+	Survivor.Component->SetRelativeRotation(FRotator(0.0, Z1Characters::MeshYaw(), 0.0));
+
+	z1::player::RigInput Plain = In;
+	Plain.gesture = nullptr;
+	Plain.weight = 0;
+	Plain.carrying = false;
+	Plain.reload = -1;
+	Z1SurvivorPose::Update(this, Posed, Survivor.Component, z1::player::BuildRig(Plain), Rig, z1::player::ArmsOf(In), In.gesture != nullptr, true);
+
+	FVector Hand;
+	if (Z1SurvivorPose::HandR(Posed, Survivor.Component, Hand))
+	{
+		BodyItem->SetWorldLocation(Hand);
+		BodyItem->SetRelativeRotation(UZ1BodyComponent::ItemRotation(Rig.tool));
+	}
+	else BodyItem->SetRelativeLocationAndRotation(UZ1BodyComponent::Local(Rig.handR), UZ1BodyComponent::ItemRotation(Rig.tool));
+}
+
+double AZ1PlayerPawn::ReloadT() const
+{
+	const z1::player::Hands& Held = Play->hands;
+	const z1::player::ItemDef* Def = Held.Def();
+	return !Play->handsBusy && Held.reloadT > 0 && Def && Def->reload > 0 ? 1 - Held.reloadT / Def->reload : -1;
 }
 
 FString AZ1PlayerPawn::GestureItem(const FString& Item) const
@@ -604,6 +663,8 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 			: OnItem(Pose.kind == z1::player::PoseKind::Long ? z1::player::Vec3{ -.012, -.02, -FMath::Min(.32, View.tip * .55) } : z1::player::Vec3{ -.035, -.045, .01 });
 	}
 	bool bLeft = bBaseLeft;
+	// reloading: the left hand goes down for the next magazine or shells and brings them up
+	if (bLeft && bTwo && Now.reload >= 0) To = FMath::Lerp(To, Z1FromViewSpace({ -.2, -.5, -.28 }), z1::player::ReloadReach(Now.reload));
 	if (Weight > 0 && (Gesture.Def().leftOnTool || Gesture.Def().useLeft))
 	{
 		const FVector Want = Gesture.Def().leftOnTool ? GripAt.TransformPosition(FVector(17.0, -2.0, 0.0)) : Z1FromViewSpace(Act.left);
@@ -670,6 +731,8 @@ void AZ1PlayerPawn::HandleSent(const FString& Type, const TSharedPtr<FJsonObject
 			: (Mode == TEXT("door") || Mode == TEXT("window")) ? GestureKind::Cleave : GestureKind::CrossCut, Swing);
 	}
 	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("tree")) StartGesture(GestureKind::Fell, Swing);
+	else if (Type == TEXT("interact") && (Text(TEXT("kind")) == TEXT("corpse") || Text(TEXT("kind")) == TEXT("car") || Text(TEXT("kind")) == TEXT("event"))) StartGesture(GestureKind::Search, 0);
+	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("loot")) StartGesture(GestureKind::PickUp, 0);
 	else if (Type == TEXT("hammer") || Type == TEXT("tfix") || Type == TEXT("demolish")) StartGesture(GestureKind::Hammer, 0.45);
 	else if (Type == TEXT("tplace"))
 	{
@@ -717,6 +780,27 @@ void AZ1PlayerPawn::UpdateGesture(double DeltaSeconds)
 	const double Now = GetWorld()->GetTimeSeconds();
 	CrouchSmooth += ((Motor.crouch ? 1.0 : 0.0) - CrouchSmooth) * z1::player::Ease(10, DeltaSeconds);
 	CarryYaw += z1::player::WrapAngle(Motor.yaw - CarryYaw) * z1::player::Ease(12, DeltaSeconds);
+	// searching stops when you walk away or need your hands
+	if (Gesture.Kind() == z1::player::GestureKind::Search && Motor.speed > 2.2) Gesture.Stop();
+
+	// a reload knocks twice: the magazine going home and the bolt closing
+	const double Reload = ReloadT();
+	if (Reload >= 0)
+	{
+		using z1::player::ReloadSeats, z1::player::ReloadCloses;
+		if (LastReload < ReloadSeats && Reload >= ReloadSeats) Gesture.Shake(.3);
+		if (LastReload < ReloadCloses && Reload >= ReloadCloses) Gesture.Shake(.2);
+		const z1::player::ItemDef* Def = Play->hands.Def();
+		const double Bolt = Def && Def->reload > 0 ? 1 - .55 / Def->reload : 2; // as the web client times it
+		const FString Held = GetHeldItem();
+		if ((Held == TEXT("rifle") || Held == TEXT("shotgun")) && LastReload < Bolt && Reload >= Bolt) Sound(TEXT("bolt"), GetGamePos());
+	}
+	LastReload = Reload;
+
+	std::vector<z1::player::GestureEvent> Unheard; // the swing's whoosh is already played
+	BodySwing.Update(DeltaSeconds, Unheard);
+	if (Play->dead || Gesture.Active()) BodySwing.Stop();
+
 	// the server drops a craft when you walk off
 	if (Gesture.Kind() == z1::player::GestureKind::Craft && (Play->dead || Motor.speed > 2.2 || Now > CraftUntil)) Gesture.Stop();
 	if (Play->dead) Gesture.Stop();

@@ -227,6 +227,58 @@ namespace z1::player
 				g.sounds = { { .22, "loot" } };
 				g.seconds = 1.1; g.impact = .80; g.kick = .12; g.loop = true; g.hideItem = true;
 			}
+			// a knife or a blade: drawn back to the right shoulder and cut across. Lands where the fight's own
+			// camera shove does (Z1Feel)
+			{
+				GestureDef& g = set(GestureKind::Slash);
+				const GestureShape wind{ { .30, -.07, -.34 }, { .9, -.9, 1.2 }, { -.18, -.20, -.38 }, { .42, 1.38, .08 }, { -.20, 1.05, .28 }, { .8, -1.2, 1.2 } };
+				const GestureShape cut{ { -.10, -.18, -.48 }, { 0, .7, 1.3 }, { -.18, -.20, -.38 }, { -.14, 1.12, .50 }, { -.22, 1.05, .22 }, { -.1, 1.0, 1.3 } };
+				g.keys = {
+					At(.22, E::Smooth, wind, { 0, .45, 0, .6, 1.0, -.8, 0, 0 }),
+					At(.43, E::In, cut, { .14, -.4, .02, -.8, -1.5, 1.0, .01, 0 }),
+					At(.60, E::Linear, cut, { .14, -.4, .02, -.6, -1.0, .8, .01, 0 }),
+				};
+				g.seconds = .52; g.impact = .43; g.hitStop = .02; g.kick = .25; g.useLeft = false;
+			}
+			// bare hands: chin down, the right fist straight out from the hip and back
+			{
+				GestureDef& g = set(GestureKind::Punch);
+				const GestureShape wind{ { .24, -.20, -.30 }, { 0, 0, 0 }, { -.20, -.20, -.40 }, { .28, 1.22, .04 }, { -.14, 1.32, .26 }, { 0, 0, 0 } };
+				const GestureShape out{ { .04, -.14, -.62 }, { 0, .15, 0 }, { -.20, -.22, -.34 }, { .04, 1.42, .66 }, { -.16, 1.32, .22 }, { 0, 0, 0 } };
+				g.keys = {
+					At(.26, E::Smooth, wind, { .04, .30, .02, .4, .5, -.4, 0, 0 }),
+					At(.45, E::In, out, { .18, -.45, .04, -.6, -1.0, .8, .01, 0 }),
+					At(.58, E::Linear, out, { .18, -.45, .04, -.4, -.8, .6, .01, 0 }),
+				};
+				g.seconds = .5; g.impact = .45; g.hitStop = .02; g.kick = .25;
+			}
+			// searching: down on your haunches, both hands turning things over
+			{
+				GestureDef& g = set(GestureKind::Search);
+				const GestureShape one{ { .14, -.24, -.46 }, { -.4, .3, 0 }, { -.12, -.28, -.44 }, { .18, .52, .50 }, { -.14, .44, .50 }, { 0, 0, 0 } };
+				const GestureShape two{ { .06, -.28, -.48 }, { -.5, -.2, .4 }, { -.18, -.22, -.48 }, { .05, .43, .54 }, { -.24, .54, .48 }, { 0, 0, 0 } };
+				const GestureBody a{ .55, .10, .42, -14.0, .8, -.6, .30, 0 };
+				const GestureBody b{ .58, -.12, .43, -15.0, -.8, .6, .31, 0 };
+				g.keys = {
+					At(.18, E::Smooth, one, a),
+					At(.36, E::Smooth, two, b),
+					At(.54, E::Smooth, one, a),
+					At(.72, E::Smooth, two, b),
+					At(.84, E::Smooth, one, a),
+				};
+				g.sounds = { { .24, "loot" }, { .62, "loot" } };
+				g.seconds = 1.5; g.hideItem = true;
+			}
+			// picking something off the ground: a quick dip, a hand out, up again
+			{
+				GestureDef& g = set(GestureKind::PickUp);
+				const GestureShape down{ { .10, -.28, -.52 }, { -.5, 0, 0 }, { -.22, -.30, -.40 }, { .20, .42, .52 }, { -.26, .78, .20 }, { 0, 0, 0 } };
+				g.keys = {
+					At(.42, E::Out, down, { .55, .10, .30, -10.0, 0, -.5, .22, 0 }),
+					At(.56, E::Linear, down, { .55, .10, .30, -10.0, 0, -.5, .22, 0 }),
+				};
+				g.seconds = .6; g.impact = .45; g.kick = .06; g.hideItem = true; g.useLeft = false;
+			}
 			return all;
 		}
 

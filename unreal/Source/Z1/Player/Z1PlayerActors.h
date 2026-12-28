@@ -8,6 +8,7 @@
 #include "Z1Protocol.h"
 #include "Rules/Z1Aim.h"
 #include "Rules/Z1Gesture.h"
+#include "Z1SurvivorPose.h"
 #include "Z1PlayerActors.generated.h"
 
 class UZ1BodyComponent;
@@ -22,6 +23,7 @@ struct FZ1PersonView
 	UPROPERTY() TObjectPtr<UZ1BodyComponent> Root;
 	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> Held;
 	UPROPERTY() FZ1CharacterBody Body;  // the imported survivor, in place of the placeholder shapes
+	UPROPERTY() FZ1PosedBody Posed;     // and the copy of it that a gesture moves
 	float Phase = 0.f;
 	/** their flashlight, made the first time they switch it on */
 	UPROPERTY() TObjectPtr<USpotLightComponent> Torch;
@@ -48,6 +50,7 @@ private:
 		double Speed = 0, Phase = 0, Crouch = 0;
 		uint8 LastAnim = 0;
 		double ToldAt = -9;                          // when a timber message last said what they did
+		double ReloadFor = 0;                        // seconds into the reload they are doing
 	};
 
 	UPROPERTY() TMap<int32, FZ1PersonView> People;

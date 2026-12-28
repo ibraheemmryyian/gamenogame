@@ -19,6 +19,7 @@ namespace z1::player
 		const GesturePose* gesture = nullptr;
 		double weight = 0;             // of the gesture
 		bool gestureLeft = true, leftOnTool = false;
+		double reload = -1;            // 0..1 through a reload, below 0 for none
 	};
 
 	struct Rig
@@ -37,4 +38,11 @@ namespace z1::player
 	Vec3 ToolForward(const Vec3& rot);
 
 	Rig BuildRig(const RigInput& in);
+
+	/** how far the left hand has gone down for the next magazine or shells, 0..1, at this point of a reload */
+	double ReloadReach(double t);
+	/** where in a reload the magazine seats and the bolt closes */
+	constexpr double ReloadSeats = .6, ReloadCloses = .85;
+	/** how you swing what is in your hand: an overhead blow, a cut or a punch */
+	GestureKind SwingGesture(const ItemDef* def);
 }

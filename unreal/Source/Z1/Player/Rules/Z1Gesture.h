@@ -1,5 +1,5 @@
-// The work animations: felling, splitting, cutting, sharpening, hammering, shouldering and laying timber,
-// dropping and throwing it, and crafting. Keyframed poses for both views, the moment each blow lands, its sounds
+// The action animations: felling, splitting, cutting, sharpening, hammering, shouldering and laying timber,
+// dropping and throwing it, crafting, fighting with blade and fist, searching and picking up. Keyframed poses for both views, the moment each blow lands, its sounds
 // and what the camera feels. Procedural, so it plays on the placeholder shapes with no art. Unreal only draws it.
 // First person ("grip", "rot", "left"): the web client's camera space as in Z1ViewPose.h.
 // Third person ("handR", "handL", "tool"): body space in metres from the feet, x right, y up, z forward.
@@ -14,7 +14,7 @@ namespace z1::player
 	enum class GestureKind
 	{
 		None, Fell, Split, CrossCut, Whittle, Cleave, Strike, Hammer,
-		Lay, Shoulder, Drop, Throw, TakeBack, MarkOut, Eat, Craft, Count
+		Lay, Shoulder, Drop, Throw, TakeBack, MarkOut, Eat, Craft, Slash, Punch, Search, PickUp, Count
 	};
 
 	enum class GestureEase { Smooth, In, Out, Linear };

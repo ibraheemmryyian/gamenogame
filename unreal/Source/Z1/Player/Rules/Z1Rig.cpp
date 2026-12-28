@@ -37,6 +37,18 @@ namespace z1::player
 		return { -std::sin(rot.y) * std::cos(rot.x), std::sin(rot.x), std::cos(rot.y) * std::cos(rot.x) };
 	}
 
+	double ReloadReach(double t)
+	{
+		auto ease = [](double x) { x = Clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+		return t < 0 ? 0 : ease((t - .08) / .24) * (1 - ease((t - .42) / (ReloadSeats - .42)));
+	}
+
+	GestureKind SwingGesture(const ItemDef* def)
+	{
+		if (!def || !def->Is("melee")) return def && def->Is("weapon") ? GestureKind::Strike : GestureKind::Punch;
+		return def->rate < .9 && def->reach < 1.8 ? GestureKind::Slash : GestureKind::Strike;
+	}
+
 	Rig BuildRig(const RigInput& in)
 	{
 		const GesturePose none;
@@ -99,6 +111,12 @@ namespace z1::player
 			handL = { -.26, -.53, .05 + stride * .5 };
 		}
 		Vec3 wantR = RigAdd(r.chest, handR), wantL = RigAdd(r.chest, handL);
+		// reloading: the muzzle comes up and the left hand goes to the belt and back
+		if (in.reload >= 0 && (in.kind == PoseKind::Long || in.kind == PoseKind::Short))
+		{
+			wantL = RigMix(wantL, RigAdd(r.pelvis, { -.22, .06, .10 }), ReloadReach(in.reload));
+			tool.x += std::sin(Pi * Clamp(in.reload, 0, 1)) * .3;
+		}
 
 		// the gesture's hands are placed from the feet
 		if (w > 0)

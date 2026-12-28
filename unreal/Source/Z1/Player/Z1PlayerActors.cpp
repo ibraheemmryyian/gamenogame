@@ -128,7 +128,7 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		if (!Track || Track->Num() == 0 || !State) return;
 		const FString Item = State->HeldItem(Track->Last().Rec.Held);
 		const z1::player::ItemDef* Def = Item.IsEmpty() ? nullptr : z1::player::FindItem(TCHAR_TO_UTF8(*Item));
-		Motions.FindOrAdd(Who).Gesture.Start(Def && Def->chop ? z1::player::GestureKind::Fell : z1::player::GestureKind::Strike,
+		Motions.FindOrAdd(Who).Gesture.Start(Def && Def->chop ? z1::player::GestureKind::Fell : z1::player::SwingGesture(Def),
 			Def && Def->rate > 0 ? FMath::Min(Def->rate, 1.0) : 0.6);
 	}
 	else if (Type == TEXT("actorGone") && Message->TryGetNumberField(TEXT("id"), Id)) RemovePerson(static_cast<int32>(Id));
@@ -209,6 +209,9 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 	In.aim = (Rec.Flags & z1::Af::AIMING) || Rec.Anim == z1::Anim::AIM || Rec.Anim == z1::Anim::FIRE;
 	In.carrying = Loaded.Contains(Id); // the logs themselves are drawn by the building folder
 	In.down = Rec.Anim == z1::Anim::DOWN || Rec.Anim == z1::Anim::DEAD;
+	// the snapshot only says they are reloading: count from when it began
+	Motion.ReloadFor = Rec.Anim == z1::Anim::RELOAD ? Motion.ReloadFor + DeltaSeconds : 0;
+	In.reload = Rec.Anim == z1::Anim::RELOAD && Def && Def->reload > 0 && Motion.ReloadFor < Def->reload ? Motion.ReloadFor / Def->reload : -1;
 	if (Gesture.Active())
 	{
 		In.gesture = &Pose;
@@ -219,6 +222,15 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 	const z1::player::Rig Rig = z1::player::BuildRig(In);
 	const bool bModel = View.Body.Component != nullptr; // an imported survivor: its own clips move it
 	if (!bModel) View.Root->Pose(Rig);
+	else
+	{
+		z1::player::RigInput Plain = In;
+		Plain.gesture = nullptr;
+		Plain.weight = 0;
+		Plain.carrying = false;
+		Plain.reload = -1;
+		Z1SurvivorPose::Update(this, View.Posed, View.Body.Component, z1::player::BuildRig(Plain), Rig, z1::player::ArmsOf(In), Gesture.Active() && !In.down, true);
+	}
 
 	if (View.Held)
 	{
@@ -230,7 +242,13 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 			else if (Now.tool && Item.IsEmpty()) Shown = UTF8_TO_TCHAR(Now.tool);
 		}
 		View.Held->SetItem(Shown);
+		FVector Hand;
 		if (!bModel) View.Held->SetRelativeLocationAndRotation(UZ1BodyComponent::Local(Rig.handR), UZ1BodyComponent::ItemRotation(Rig.tool));
+		else if (Z1SurvivorPose::HandR(View.Posed, View.Body.Component, Hand))
+		{
+			View.Held->SetWorldLocation(Hand);
+			View.Held->SetRelativeRotation(UZ1BodyComponent::ItemRotation(Rig.tool));
+		}
 	}
 }
 
@@ -316,6 +334,9 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 			const float Speed = B.Time > A.Time
 				? static_cast<float>(FVector2D(B.Rec.X - A.Rec.X, B.Rec.Z - A.Rec.Z).Size() / (B.Time - A.Time)) : 0.f;
 			const char* Clip = z1::art::SurvivorClip(B.Rec.Anim, B.Rec.Flags, Speed);
+			// a gesture does its own work and swinging: under it the body just stands
+			const FMotion* Motion = Motions.Find(Pair.Key);
+			if (Motion && Motion->Gesture.Active() && (FCStringAnsi::Strcmp(Clip, "work") == 0 || FCStringAnsi::Strcmp(Clip, "melee") == 0)) Clip = "idle";
 			const float Seconds = Z1Characters::Length(SurvivorArt, View.Body.Art, Clip);
 			if (Seconds > 0.f) View.Phase = FMath::Frac(View.Phase + DeltaSeconds / Seconds);
 			Z1Characters::Pose(View.Body, SurvivorArt, Clip, B.Rec.Anim == z1::Anim::DEAD ? 1.f : View.Phase);

@@ -3,11 +3,13 @@
 // placeholders. Keys are the web game's (Config/DefaultInput.ini).
 #pragma once
 #include "CoreMinimal.h"
+#include "Art/Z1CharacterArt.h"
 #include "Core/Z1PlayerPawnBase.h"
 #include "Rules/Z1Gesture.h"
 #include "Rules/Z1Feel.h"
 #include "Rules/Z1Play.h"
 #include "Rules/Z1ViewPose.h"
+#include "Z1SurvivorPose.h"
 #include "Z1PlayerPawn.generated.h"
 
 class SZ1HitMarker;
@@ -87,6 +89,16 @@ private:
 
 	// the work animations (Rules/Z1Gesture.h), started by what we send the server
 	z1::player::GesturePlayer Gesture;
+	z1::player::GesturePlayer BodySwing; // the third person figure's own melee swing (first person has Z1ViewPose's)
+	double LastReload = -1;          // 0..1 through the reload last frame, for its knocks
+	// yourself in third person as an imported survivor, when there are any
+	UPROPERTY() TArray<FZ1CharacterArt> SurvivorArt;
+	UPROPERTY() FZ1CharacterBody Survivor;
+	UPROPERTY() FZ1PosedBody Posed;
+	float SurvivorPhase = 0.f;
+	/** 0..1 through the reload in hand, below 0 when not reloading */
+	double ReloadT() const;
+	void DrawSurvivor(const z1::player::RigInput& In, const z1::player::Rig& Rig, double DeltaSeconds);
 	double GestureStartedAt = -9;    // world seconds
 	double CraftUntil = 0;           // world seconds: the longest the recipe can take
 	FString CraftSound;              // what each knock of this recipe sounds like, or empty
@@ -118,7 +130,7 @@ private:
 	void StartGesture(z1::player::GestureKind Kind, double Seconds = 0);
 	void UpdateGesture(double DeltaSeconds);
 	/** the body, the hands and the camera's share of the current gesture */
-	void DrawBody(const FString& Item);
+	void DrawBody(const FString& Item, double DeltaSeconds);
 	/** what the hand shows while a gesture has it: the tool for the job, nothing, or your own item */
 	FString GestureItem(const FString& Item) const;
 	void Sound(const TCHAR* Name, const FVector& GamePos);
