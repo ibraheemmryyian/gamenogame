@@ -21,7 +21,7 @@ namespace
 	// in the order of z1::roads::Paint
 	const FLinearColor PaintColor[static_cast<int32>(z1::roads::Paint::Count)] = {
 		FLinearColor(0.025f, 0.025f, 0.028f), FLinearColor(0.12f, 0.105f, 0.085f), FLinearColor(0.09f, 0.065f, 0.032f),
-		FLinearColor(0.19f, 0.19f, 0.18f), FLinearColor(0.11f, 0.07f, 0.035f), FLinearColor(0.065f, 0.042f, 0.022f),
+		FLinearColor(0.11f, 0.07f, 0.035f), FLinearColor(0.065f, 0.042f, 0.022f),
 		FLinearColor(0.055f, 0.095f, 0.025f), FLinearColor(0.55f, 0.55f, 0.52f), FLinearColor(0.50f, 0.33f, 0.02f)
 	};
 

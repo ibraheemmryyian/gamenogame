@@ -1,5 +1,5 @@
-// What makes a street read as a street: lane markings, kerbs and trees along the pavement, all read from the map's
-// surface grid. Looks only: nothing here collides, so the server's rules are unchanged.
+// What makes a street read as a street: kerbs and trees along the pavement, read from the map's surface grid (the
+// lane markings are on the road ribbons, World/Rules/Z1Roads; the dashes here are only for a map without road lines). Looks only: nothing here collides, so the server's rules are unchanged.
 #include "Graphics/Z1DressingModule.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Coords.h"
@@ -20,6 +20,7 @@ void AZ1DressingModule::BuildStreets()
 {
 	const z1::World& Rules = GameState()->Rules();
 	const TArray<uint8>& Surface = GameState()->Data().Surface;
+	const bool bRibbons = GameState()->Data().Roads.Num() > 0;
 	if (Surface.Num() < z1::MAP_N * z1::MAP_N) return;
 
 	auto At = [&Surface](int32 X, int32 Z) -> uint8
@@ -46,6 +47,7 @@ void AZ1DressingModule::BuildStreets()
 			const uint8 Here = At(X, Z);
 			if (Here == 1 || Here == 2)
 			{
+				if (bRibbons) continue;
 				// how far the asphalt goes each way: narrow one way and long the other is a straight piece of road
 				int32 West = 0, East = 0, North = 0, South = 0;
 				while (West <= WidestRoad && Road(X - West - 1, Z)) ++West;

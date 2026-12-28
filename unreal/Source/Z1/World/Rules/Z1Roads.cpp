@@ -169,7 +169,6 @@ void Street(Builder& Make, const Line& Road, const std::vector<Line>& Lines)
 				Make.Strip(A, B, -Half + 2.0 * Half * L / Lanes, -Half + 2.0 * Half * (L + 1) / Lanes, 0.06, Paint::Asphalt, true);
 		}
 		if (bJunction) continue;
-		for (const double Side : {-1.0, 1.0}) Make.Strip(A, B, Side * (Half - 0.25), Side * Half, 0.11, Paint::Kerb, false);
 		if (Near > 7.0 && Near < 10.0)
 		{
 			// zebra crossing

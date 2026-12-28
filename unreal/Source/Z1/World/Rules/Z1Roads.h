@@ -1,5 +1,5 @@
 // Roads as smooth ribbons laid on the ground: rounded corners, gravel shoulders with ragged edges, lane lines,
-// kerbs and crossings in the city, ruts on dirt tracks. Look only: nobody stands on anything but the rules' ground.
+// crossings in the city, ruts on dirt tracks (the kerbs are Graphics/Z1Street's). Look only: nobody stands on anything but the rules' ground.
 // Plain C++.
 #pragma once
 #include <cstdint>
@@ -18,7 +18,7 @@ struct Line
 	std::vector<double> Xz;
 };
 
-enum class Paint : uint8_t { Asphalt, Gravel, Verge, Kerb, Earth, Rut, Tuft, White, Yellow, Count };
+enum class Paint : uint8_t { Asphalt, Gravel, Verge, Earth, Rut, Tuft, White, Yellow, Count };
 
 /** one flat piece. Corners in game x, z, ordered so that triangles 0-1-2 and 2-1-3 face up (as the terrain's do) */
 struct Quad
