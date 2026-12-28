@@ -47,6 +47,7 @@ private:
 	// trees and rocks
 	void BuildTrees();
 	void TakeOverRocks();
+	void BuildStreets();  // Z1Street.cpp
 	void FillOwnShapes();
 	UMaterialInterface* LeafLook(const FLinearColor& Tint);
 	UInstancedStaticMeshComponent* NewInstances(const FZ1Variants& Art, int32 Variant, bool bShadows);
