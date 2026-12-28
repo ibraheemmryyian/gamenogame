@@ -59,8 +59,8 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CrowdBodies;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CrowdHeads;
 
-	static constexpr int32 MaxDressed = 48;
-	static constexpr float DressedDistance = 60.f;  // metres
+	static constexpr int32 MaxDressed = 32;  // skinned bodies cost a small GPU the most
+	static constexpr float DressedDistance = 50.f;  // metres
 
 	struct FWorn { int32 Slot = INDEX_NONE; float Phase = 0.f; FVector2f Last = FVector2f::ZeroVector; };
 
