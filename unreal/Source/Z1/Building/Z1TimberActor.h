@@ -58,7 +58,9 @@ private:
 	void DrawWood(int32 Id, const z1::Vec3& Offset, bool bLoose);
 	/** where wood rides on the shoulder of someone standing at Feet: its middle */
 	static z1::Vec3 Shoulder(const FVector& Feet, double Yaw, int32 Index, z1::Wood Kind);
-	static void AddLoad(UInstancedStaticMeshComponent* Into, const FVector& Feet, double Yaw, const std::vector<z1::Carried>& Load);
+	static void AddLoad(UInstancedStaticMeshComponent* Into, UInstancedStaticMeshComponent* Ends, const FVector& Feet, double Yaw, const std::vector<z1::Carried>& Load);
+	/** bark, cut wood and pale end grain over the flat placeholder colours, where graphics has made its materials */
+	void Dress();
 	/** where thrown or laid wood sets out from: that person's shoulder */
 	std::optional<z1::Vec3> HandOf(int32 Id) const;
 	void BindKeys();
@@ -134,4 +136,9 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> ChipBits;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DustBits;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CutLines;
+	/** the pale sawn ends of every log: placed or lying, moving, on your shoulder and on theirs */
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> EndGrain;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingEnds;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CarriedEnds;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TheirEnds;
 };

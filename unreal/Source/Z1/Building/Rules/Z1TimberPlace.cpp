@@ -364,7 +364,28 @@ std::optional<Plan> Timber::Propose(const Look& look)
 				if (sep < 0.5) continue;
 				const Vec3 perp = Sub(gapV, Scale(S->dir, Dot(gapV, S->dir))), v = Norm(perp);
 				const double span = Hypot(perp);
-				if (std::fabs(v.y) < 0.16 && span < len - 0.06 && span > len * 0.28)
+				const bool bridged = std::fabs(v.y) < 0.16 && span < len - 0.06 && span > len * 0.28;
+				if (bridged && !S->flat && !T0->flat && S->earth.type != Earth::None && T0->earth.type != Earth::None && std::fabs(S->dir.y) < 0.85 && std::fabs(std::sin(turn)) < 0.7)
+				{ // two logs leaned up side by side from the ground: steps across them. Turned a quarter, a board lies along the slope instead
+					const bool upward = S->a.y <= S->b.y;
+					const Vec3 low = upward ? S->a : S->b, dir = upward ? S->dir : Scale(S->dir, -1), level = Norm(Vec3{v.x, 0, v.z});
+					const double drop = R * 0.6 / Hypot(S->dir.x, S->dir.z), foot = gy(low.x, low.z, 0); // notched into the two logs, not perched on them
+					const int at = static_cast<int>(JsRound((SegSeg(low, Add(low, dir, S->len), ray0, ray1).x.y - foot - StairLift) / Stair));
+					for (const int q : {0, -1, 1})
+					{
+						const int k = at + q;
+						const double s = (foot + StairLift + k * Stair - rp - drop - low.y) / dir.y;
+						if (k < 1 || s < 0.15 || s > S->len - 0.1) continue;
+						const Vec3 on1 = Add(low, dir, s);
+						const double far1 = Dot(Sub(Add(on1, v, span), T0->a), T0->dir);
+						if (far1 < 0 || far1 > T0->len) continue;
+						const Vec3 m = Add(Add(on1, v, span / 2), {0, drop, 0});
+						PutOpt opt = opts(0.2, 0.8);
+						if (held.k == Wood::Plank) { opt.hasU = true; opt.u = {0, 1, 0}; }
+						put(Add(m, level, -len / 2), Add(m, level, len / 2), "Set it as a step", q ? 0.1 : -0.04, opt);
+					}
+				}
+				else if (bridged)
 				{ // across two: floor, joist or roof cover
 					const Vec3 n = Norm(Cross(S->dir, v)), up = n.y < 0 ? Scale(n, -1) : n;
 					const double ta0 = Dot(Sub(T0->a, S->a), S->dir), ta1 = Dot(Sub(T0->b, S->a), S->dir);
