@@ -9,19 +9,21 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 | Weapons and tools in hand | scanned CC0 models | the carbine is a Kriss Vector with the stock cut off |
 | Your own arms and hands | Rocketbox arms, posed round each item | they ride with the item; fingers do not move on their own |
 | Food, medicine, ammo box and other loot | scanned CC0 | lies on the ground as itself, small things scaled up to be seen |
-| Survivors, zombies, bodies | Rocketbox avatars | rigged and animated; plainer than a paid pack |
+| Survivors, zombies, bodies | Rocketbox avatars, 15 of them | 2048 px faces, shine maps, torn wounds, scratches and clouded eyes on zombies. Still plainer than a paid pack up close: simple hair, stiff clothes |
 | Barriers, hydrants, bins, bags, junk, meter boxes, air conditioners, manholes | scanned CC0 | |
-| Cars | one scanned car under a tarpaulin, stretched four ways | better cars: see FAB-PACKS.md |
+| Trees | trunks and limbs from scanned trees, crowns as photographs of their own leaves | 9 kinds, 3,000 to 4,500 triangles each, about 18,000 in the world: check the frame rate |
+| Rubble, sandbags, bow, arrows, molotov, pill bottles, nails, cloth, jerky, suppressor, plank | made by `Tools/art/build_made.py` | good at game distance, not scans |
+| Cars | one scanned car under a tarpaulin, stretched four ways | no usable free car found; see FAB-PACKS.md |
 | Rocks, grass, ferns, bushes, pebbles, dead wood | scanned CC0, trimmed hard | check the frame rate |
 
 ## Still a stand-in
 
 | What | Today |
 |---|---|
-| Bow, molotov, pill bottles, cloth, nails, arrows, logs and planks in the pack | simple shapes |
-| Trees | made by `Tools/art/build_trees.py`; fair, not scans |
-| Street lamps, traffic signals, doors, balconies, fire escapes, roof gear, rubble, sandbags | made by the downtown code |
+| Animals | plain shapes made by code, unless the Fab animal pack is added (FAB-PACKS.md row 6) |
+| Herbs in the pack | simple shapes |
+| Street lamps, traffic signals, doors, balconies, fire escapes, roof gear, news boxes, pallets | made by the downtown code |
 | Walls, floors and windows away from the block | flat boxes with photo textures |
-| Things you build: timber, spikes, fires | simple shapes (building task) |
+| Things you build: logs, spikes, fires | simple shapes (building task) |
 | Helicopter and supply crate | simple shapes |
 | Room furniture | none |
