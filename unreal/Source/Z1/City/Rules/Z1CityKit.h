@@ -17,7 +17,7 @@ enum class Part : uint8_t
 	// doors
 	DoorShop, DoorPanel, DoorSteel,
 	// on the ground
-	Kerb, Drain, Manhole, Cabinet, NewsBox, Sandbags, Bags, Pallet, Rubble, Weeds, Papers, Leaves, Junk,
+	Kerb, Drain, Manhole, Cabinet, NewsBox, Sandbags, Bags, Pallet, Rubble, Weeds, Papers, Leaves, Junk, Leaning, Billboard,
 	// over the street
 	Cable, Banner,
 	// indoors, first the server's furniture in the order of Furn (Z1CityRooms.h)
@@ -78,5 +78,6 @@ Mesh Pane();
 /** the teeth of glass left round a broken one */
 Mesh Shards(int32_t Variant);
 
-constexpr int32_t CityX0 = 606 + 256, CityZ0 = 526 + 256, CityBlock = 64, CityStreet = 12, CityBlocks = 5;  // shared/worldgen.js CITY
+// counted from the middle of the map, so it holds however big the map grows
+constexpr int32_t CityX0 = MAP_HALF - 162, CityZ0 = MAP_HALF - 242, CityBlock = 64, CityStreet = 12, CityBlocks = 5;  // shared/worldgen.js CITY
 }

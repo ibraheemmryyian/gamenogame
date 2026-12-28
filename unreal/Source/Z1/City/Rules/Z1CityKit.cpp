@@ -681,15 +681,15 @@ namespace
 			B.Drum(0, 0, 0.0, 0.04, 0.27, 0.32, N, false);
 			B.Drum(0, 0, 0.04, 0.17, 0.32, 0.32, N, false);
 			B.Drum(0, 0, 0.17, 0.21, 0.32, 0.27, N, false);
-			B.Drum(0, 0, 0.21, 0.19, 0.27, 0.19, N, false);
+			B.Drum(0, 0, 0.1, 0.196, 0.265, 0.265, N);
 			B.Use(Skin::Paint, Black, 0.7);
-			B.Drum(0, 0, 0.0, 0.07, 0.19, 0.19, N);
+			B.Drum(0, 0, 0.19, 0.2, 0.18, 0.18, N);
 		}
 		else if (Variant == 1)  // an open suitcase and what was in it
 		{
 			B.Use(Skin::Cloth, {0.10f, 0.042f, 0.022f}, 0.6);
 			B.Box(-0.38, 0.0, -0.27, 0.38, 0.15, 0.27);
-			B.Bar({-0.38, 0.05, 0.56}, {0.38, 0.05, 0.56}, 0.07, 0.54);
+			B.Bar({-0.38, 0.05, 0.56}, {0.38, 0.05, 0.56}, 0.54, 0.07);
 			static const Rgb Cloths[] = {{0.28f, 0.26f, 0.22f}, {0.05f, 0.07f, 0.13f}, {0.17f, 0.03f, 0.03f}, {0.10f, 0.12f, 0.08f}};
 			for (int32_t I = 0; I < 6; ++I)
 			{
@@ -717,6 +717,60 @@ namespace
 			B.Use(Skin::Paint, {0.40f, 0.39f, 0.36f}, 0.6);
 			B.Rod({0.2, 0.118, 0.034}, {0.36, 0.093, 0.06}, 0.108, N, false, 0.08);
 		}
+		else if (Variant == 5)  // a shopping basket on its side and tins
+		{
+			B.Use(Skin::Metal, {0.17f, 0.17f, 0.165f}, 0.6);
+			for (int32_t I = 0; I < (Lod > 0 ? 4 : 8); ++I)
+			{
+				const double S = -0.22 + 0.44 * I / (Lod > 0 ? 3 : 7);
+				B.Rod({S, 0.02, -0.15}, {S, 0.02, 0.14}, 0.004, 3);
+				B.Rod({S, 0.02, -0.15}, {S, 0.27, -0.13}, 0.004, 3);
+				B.Rod({S, 0.27, -0.13}, {S, 0.25, 0.12}, 0.004, 3);
+			}
+			for (const double Y : {0.02, 0.14, 0.26}) B.Rod({-0.23, Y, -0.15 + Y * 0.08}, {0.23, Y, -0.15 + Y * 0.08}, 0.006, 4);
+			for (int32_t I = 0; I < 7; ++I)
+			{
+				static const Rgb Labels[] = {{0.26f, 0.03f, 0.02f}, {0.05f, 0.11f, 0.05f}, {0.30f, 0.22f, 0.06f}, {0.22f, 0.22f, 0.21f}};
+				B.Use(Skin::Paint, Labels[I % 4], 0.5, 0.5, 0.3);
+				const double S = D.Range(-0.7, 0.7), O = D.Range(0.15, 0.8), T = D.Range(0, Pi);
+				B.Rod({S, 0.037, O}, {S + std::cos(T) * 0.11, 0.037, O + std::sin(T) * 0.11}, 0.037, Lod > 0 ? 5 : 10, true);
+			}
+		}
+		else if (Variant == 6)  // bottles, one of them broken
+		{
+			for (int32_t I = 0; I < 6; ++I)
+			{
+				B.Use(Skin::Spandrel, I & 1 ? Rgb{0.02f, 0.06f, 0.02f} : Rgb{0.075f, 0.035f, 0.01f}, 0.4, 0.4, 1.0);
+				const double S = D.Range(-0.5, 0.5), O = D.Range(-0.4, 0.4), T = D.Range(0, 2 * Pi), C = std::cos(T), Q = std::sin(T);
+				B.Rod({S, 0.035, O}, {S + C * 0.17, 0.035, O + Q * 0.17}, 0.035, Lod > 0 ? 5 : 9, true);
+				B.Rod({S + C * 0.17, 0.035, O + Q * 0.17}, {S + C * 0.27, 0.035, O + Q * 0.27}, 0.026, Lod > 0 ? 4 : 7, true, 0.013);
+			}
+			for (int32_t I = 0; I < (Lod > 0 ? 0 : 16); ++I)
+			{
+				const double S = D.Range(0.1, 0.6), O = D.Range(-0.6, -0.2), R = D.Range(0.012, 0.04);
+				B.Tri({S - R, 0.012, O}, {S + R, 0.02, O + R * 0.4}, {S, 0.012, O + R}, {0, 1, 0});
+			}
+		}
+		else if (Variant == 7)  // a television dropped from a window
+		{
+			B.Use(Skin::Paint, {0.03f, 0.03f, 0.032f}, 0.6, 0.6, 0.2);
+			B.Bar({-0.3, 0.13, 0}, {0.3, 0.17, 0.05}, 0.42, 0.24);
+			for (int32_t I = 0; I < 9; ++I)
+			{
+				const double S = D.Range(-0.8, 0.8), O = D.Range(-0.7, 0.7), R = D.Range(0.03, 0.09);
+				B.Use(I & 1 ? Skin::Paint : Skin::Spandrel, I & 1 ? Rgb{0.035f, 0.035f, 0.037f} : Rgb{0.02f, 0.03f, 0.03f}, 0.4);
+				B.Quad({S - R, 0.02, O}, {S, 0.035, O - R}, {S + R, 0.02, O + R * 0.2}, {S + R * 0.1, 0.03, O + R}, {0, 1, 0});
+			}
+		}
+		else if (Variant == 8)  // clothes trodden into the ground
+		{
+			static const Rgb Cloths[] = {{0.05f, 0.06f, 0.10f}, {0.23f, 0.21f, 0.18f}, {0.12f, 0.03f, 0.028f}, {0.08f, 0.09f, 0.055f}, {0.16f, 0.12f, 0.08f}};
+			for (int32_t I = 0; I < 6; ++I)
+			{
+				B.Use(Skin::Cloth, Cloths[I % 5], 0.7);
+				B.Lump(D.Range(-0.6, 0.6), D.Range(-0.5, 0.5), 0.0, D.Range(0.16, 0.36), D.Range(0.1, 0.24), D.Range(0.03, 0.08), 980u + static_cast<uint32_t>(I), Lod > 0 ? 5 : 10);
+			}
+		}
 		else  // splintered planks and a sheet of ply
 		{
 			for (int32_t I = 0; I < 6; ++I)
@@ -727,6 +781,123 @@ namespace
 				B.Bar({S - std::cos(T) * L, 0.03 + I * 0.012, O - std::sin(T) * L}, {S + std::cos(T) * L, 0.03 + I * 0.02, O + std::sin(T) * L}, 0.14, 0.025);
 			}
 		}
+	}
+
+	/** what people stood against a wall and left: nothing further out than 0.45 m */
+	void Leaning(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		auto Lean = [](double Y, double Tall, double Foot) { return Foot * (1.0 - Y / Tall) + 0.04; };
+		if (Variant == 0)  // a stained mattress
+		{
+			const float Tone[] = {0.33f, 0.30f, 0.23f};
+			B.Use(Skin::Cloth, {Tone[0], Tone[1], Tone[2]}, 0.8, 0.4);
+			const double Tall = 1.82, O0 = Lean(0, Tall, 0.24), O1 = Lean(Tall, Tall, 0.24);
+			B.Bar({0, 0.0, O0 + 0.07}, {0, Tall, O1 + 0.07}, 0.92, 0.17);
+			if (Lod > 0) return;
+			B.Use(Skin::Cloth, {0.20f, 0.12f, 0.06f}, 0.7);
+			B.Bar({0.12, 0.55, Lean(0.55, Tall, 0.24) + 0.159}, {0.16, 1.0, Lean(1.0, Tall, 0.24) + 0.159}, 0.36, 0.004);
+			B.Use(Skin::Paint, {0.12f, 0.13f, 0.18f}, 0.5);
+			for (const double S : {-0.3, 0.0, 0.3}) B.Bar({S, 0.03, O0 + 0.157}, {S, Tall - 0.03, O1 + 0.157}, 0.012, 0.004);
+			return;
+		}
+		if (Variant == 1)  // a bicycle nobody unchained
+		{
+			const int32_t N = Lod > 1 ? 6 : Lod > 0 ? 9 : 16;
+			const double R = 0.33, O = 0.2;
+			auto Ring = [&](double S, double Radius, double Thick)
+			{
+				for (int32_t I = 0; I < N; ++I)
+				{
+					const double A = 2 * Pi * I / N, C = 2 * Pi * (I + 1) / N;
+					B.Rod({S + std::cos(A) * Radius, R + std::sin(A) * Radius, O}, {S + std::cos(C) * Radius, R + std::sin(C) * Radius, O}, Thick, Lod > 0 ? 3 : 5);
+				}
+			};
+			B.Use(Skin::Rubber, {0.018f, 0.018f, 0.018f}, 0.6);
+			Ring(-0.52, R - 0.02, 0.022);
+			Ring(0.52, R - 0.02, 0.022);
+			B.Use(Skin::Metal, {0.20f, 0.20f, 0.19f}, 0.7, 0.7, 0.4);
+			if (Lod == 0) for (const double S : {-0.52, 0.52}) for (int32_t I = 0; I < 8; ++I) B.Rod({S, R, O}, {S + std::cos(Pi * I / 4) * (R - 0.03), R + std::sin(Pi * I / 4) * (R - 0.03), O}, 0.0025, 3);
+			B.Use(Skin::Paint, {0.03f, 0.09f, 0.10f}, 0.6, 0.6, 0.3);
+			const V3 Crank{-0.08, 0.29, O}, Seat{-0.2, 0.78, O}, Head{0.36, 0.80, O}, Rear{-0.52, R, O}, Fore{0.52, R, O};
+			for (const auto& Tube : {std::pair<V3, V3>{Crank, Seat}, {Seat, Head}, {Crank, Head}, {Crank, Rear}, {Rear, Seat}, {Head, Fore}}) B.Rod(Tube.first, Tube.second, 0.017, Lod > 0 ? 3 : 6);
+			B.Rod(Head, {0.33, 0.96, O}, 0.013, 4);
+			B.Use(Skin::Rubber, {0.02f, 0.02f, 0.02f}, 0.5);
+			B.Rod({0.33, 0.96, O - 0.1}, {0.33, 0.97, O + 0.22}, 0.014, 5, true);
+			B.Box(-0.34, 0.86, O - 0.06, -0.1, 0.91, O + 0.06);
+			B.Rod(Seat, {-0.23, 0.87, O}, 0.013, 4);
+			return;
+		}
+		if (Variant == 2)  // a door taken off its hinges, and a sheet of ply in front of it
+		{
+			B.Use(Skin::Boards, {0.12f, 0.17f, 0.16f}, 0.7, 0.4);
+			B.Bar({-0.1, 0, 0.27}, {-0.1, 2.0, 0.05}, 0.84, 0.045);
+			if (Lod < 2) for (const double Y : {0.25, 1.15}) for (const double S : {-0.31, 0.11}) B.Bar({S, Y, 0.27 - Y * 0.11 + 0.026}, {S, Y + 0.6, 0.27 - (Y + 0.6) * 0.11 + 0.026}, 0.27, 0.012);
+			B.Use(Skin::RawWood, {0.25f, 0.165f, 0.085f}, 0.65);
+			B.Bar({0.34, 0, 0.4}, {0.40, 1.2, 0.17}, 0.8, 0.018);
+			return;
+		}
+		// planks, a ladder and a length of pipe
+		Dice D(77);
+		for (int32_t I = 0; I < 5; ++I)
+		{
+			const float Tone = static_cast<float>(D.Range(0.7, 1.2));
+			const double S = -0.5 + I * 0.17, Tall = D.Range(1.5, 2.3);
+			B.Use(Skin::RawWood, {0.17f * Tone, 0.12f * Tone, 0.075f * Tone}, 0.6);
+			B.Bar({S, 0, D.Range(0.22, 0.34)}, {S + D.Range(-0.12, 0.12), Tall, 0.05}, 0.15, 0.03);
+		}
+		B.Use(Skin::Metal, {0.17f, 0.17f, 0.165f}, 0.65);
+		for (const double S : {0.36, 0.72}) B.Bar({S, 0, 0.4}, {S, 2.3, 0.06}, 0.03, 0.06);
+		if (Lod < 2) for (int32_t I = 1; I < 8; ++I) B.Rod({0.36, I * 0.28, 0.4 - I * 0.28 * 0.148}, {0.72, I * 0.28, 0.4 - I * 0.28 * 0.148}, 0.014, 4);
+	}
+
+	/** a hoarding on a steel frame, for low roofs; 6 m wide, faces +X. Every picture and word on it is ours */
+	void Billboard(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		const double W = 3.0, Y0 = 1.1, Y1 = 3.9;
+		B.Use(Skin::Metal, {0.05f, 0.05f, 0.048f}, 0.7);
+		for (const double S : {-2.4, -0.8, 0.8, 2.4})
+		{
+			B.Bar({S, 0, -0.12}, {S, Y1, -0.12}, 0.1, 0.1);
+			if (Lod < 2) B.Bar({S, 0, -1.5}, {S, Y0 + 1.6, -0.14}, 0.07, 0.07);
+		}
+		if (Lod < 2) for (const double Y : {Y0 - 0.12, Y1 + 0.02}) B.Box(-W - 0.08, Y, -0.1, W + 0.08, Y + 0.1, 0.06);
+		struct Ad { const char *Top, *Low; Rgb Sky, Ground, Ink; };
+		static const Ad Ads[] = {
+			{"FLY AWAY", "HARBOR AIR", {0.10f, 0.22f, 0.34f}, {0.30f, 0.33f, 0.33f}, {0.44f, 0.43f, 0.39f}},
+			{"DRINK COLD", "RIVER COLA", {0.24f, 0.022f, 0.018f}, {0.17f, 0.015f, 0.014f}, {0.43f, 0.40f, 0.34f}},
+			{"HOMES FROM", "LAKESIDE", {0.36f, 0.27f, 0.12f}, {0.06f, 0.14f, 0.06f}, {0.05f, 0.045f, 0.04f}},
+			{"STAY INSIDE", "WAIT FOR HELP", {0.38f, 0.36f, 0.30f}, {0.38f, 0.36f, 0.30f}, {0.22f, 0.02f, 0.016f}},
+			{"NEED A LAWYER?", "CALL MARCH & SON", {0.02f, 0.035f, 0.07f}, {0.03f, 0.05f, 0.10f}, {0.38f, 0.28f, 0.07f}},
+			{"NIGHT RADIO", "ALL NIGHT", {0.035f, 0.02f, 0.06f}, {0.11f, 0.03f, 0.08f}, {0.12f, 0.33f, 0.36f}}};
+		const Ad& A = Ads[Variant % 6];
+		// pasted in sheets: some hang off, and the boards show
+		Dice D(1200u + static_cast<uint32_t>(Variant));
+		const double Low = Y0 + (Y1 - Y0) * 0.36;
+		for (int32_t I = 0; I < 6; ++I) for (int32_t J = 0; J < 2; ++J)
+		{
+			const double S0 = -W + I, S1 = S0 + 1.0, Q0 = J ? Low : Y0, Q1 = J ? Y1 : Low;
+			const bool bGone = Lod < 2 && D.Chance(0.12);
+			if (bGone) B.Use(Skin::RawWood, {0.12f, 0.09f, 0.06f}, 0.7);
+			else B.Use(Skin::Paint, J ? A.Sky : A.Ground, 0.45);
+			B.Panel(S0, Q0, S1, Q1, 0.0);
+			if (!bGone || Lod > 0) continue;
+			B.Use(Skin::Cloth, J ? A.Sky : A.Ground, 0.6);  // the sheet, peeled over
+			B.Quad({S0, Q0 + 0.5, 0.01}, {S1, Q0 + 0.35, 0.01}, {S1 - 0.1, Q0 - 0.1, 0.2}, {S0 + 0.05, Q0 + 0.05, 0.26}, {0, 0, 1});
+		}
+		B.Use(Skin::Boards, {0.10f, 0.08f, 0.06f}, 0.6);
+		B.PanelIn(-W, Y0, W, Y1, -0.02);
+		if (Lod > 1) return;
+		B.Use(Skin::Paint, A.Ink, 0.4, 0.4, 0.1);
+		const char* const Words[2] = {A.Low, A.Top};
+		for (int32_t J = 0; J < 2; ++J)
+		{
+			double Tall = J ? 0.78 : 0.42;
+			const double Wide = Brush::TextWidth(Words[J], Tall), Room = 5.4;
+			if (Wide > Room) Tall *= Room / Wide;
+			B.Text(Words[J], -Brush::TextWidth(Words[J], Tall) * 0.5, J ? Low + (Y1 - Low - Tall) * 0.5 : Y0 + (Low - Y0 - Tall) * 0.5, 0.008, 0.008, Tall, Tall * 0.18, false);
+		}
+		B.Use(Skin::Metal, {0.05f, 0.05f, 0.048f}, 0.6);
+		if (Lod == 0) for (const double S : {-1.8, 0.0, 1.8}) { B.Rod({S, Y0 - 0.05, 0}, {S, Y0 - 0.2, 0.8}, 0.02, 5); B.Box(S - 0.18, Y0 - 0.28, 0.74, S + 0.18, Y0 - 0.16, 0.94); }
 	}
 
 	// from one front to the one across the street, 17.7 m; origin on the first wall at the height it is tied
@@ -800,7 +971,8 @@ namespace
 		{"Props", "SM_kerb", 4, 260, false}, {"Props", "SM_drain", 1, 70, false}, {"Props", "SM_manhole", 1, 90, false},
 		{"Props", "SM_street_cabinet", 1, 200, true}, {"Props", "SM_news_box", 3, 180, true}, {"Props", "SM_sandbags", 1, 200, true},
 		{"Props", "SM_bag_heap", 3, 180, true}, {"Props", "SM_pallet", 1, 150, true}, {"Props", "SM_rubble", 3, 160, true},
-		{"Foliage", "SM_weeds", 3, 110, false}, {"Props", "SM_papers", 3, 80, false}, {"Foliage", "SM_dead_leaves", 2, 70, false}, {"Props", "SM_street_junk", 5, 130, true},
+		{"Foliage", "SM_weeds", 3, 110, false}, {"Props", "SM_papers", 3, 80, false}, {"Foliage", "SM_dead_leaves", 2, 70, false}, {"Props", "SM_street_junk", 9, 130, true},
+		{"Props", "SM_leaning_junk", 4, 150, true}, {"Buildings", "SM_billboard", 6, 700, true},
 		{"Props", "SM_street_cable", 2, 300, true}, {"Props", "SM_street_banner", 3, 400, true},
 		{"Furniture", "SM_bed_hospital", 3, 45, true}, {"Furniture", "SM_wheelchair", 1, 45, true}, {"Furniture", "SM_cabinet_metal", 3, 45, true},
 		{"Furniture", "SM_chair", 3, 45, true}, {"Furniture", "SM_cart", 1, 45, true}, {"Furniture", "SM_shelf_metal", 6, 45, true},
@@ -864,6 +1036,8 @@ Mesh Piece(Part What, int32_t Variant, int32_t Lod)
 	case Part::Papers: Papers(B, Lod, Variant); break;
 	case Part::Leaves: DeadLeaves(B, Lod, Variant); break;
 	case Part::Junk: Junk(B, Lod, Variant); break;
+	case Part::Leaning: Leaning(B, Lod, Variant); break;
+	case Part::Billboard: Billboard(B, Lod, Variant); break;
 	case Part::Cable: Cable(B, Lod, Variant); break;
 	case Part::Banner: Banner(B, Lod, Variant); break;
 	default: return Furniture(What, Variant, Lod);

@@ -76,3 +76,19 @@ test('an opening reports how many courses stand in its column, so a two-course w
     reset(); const s = ring(T, put, X, Z, 0, n), cut = openingAt(T, s[0][1], 1.6, 'door'); assert.ok(cut, `${n} courses`); assert.equal(cut.tall, want, `${n} courses`);
   }
 });
+
+test('two logs leaned side by side take steps across them, and the steps walk you up', () => {
+  reset(); let y0 = -1e9; for (let i = -3; i <= 3; i++) for (let k = -5; k <= 2; k++) y0 = Math.max(y0, G(X + i, Z + k));
+  // a low wall to lean on, then the two stringers against it, a metre and a bit apart
+  for (let k = 0; k < 4; k++) put({ k: 'log', q: 4, a: [X - 1.6, y0 + R - .03 + k * D, Z], b: [X + 1.6, y0 + R - .03 + k * D, Z] });
+  const top = y0 + R - .03 + 3 * D + R + R, stringer = x => { const foot = G(x, Z - 2.6) + R * .4, rise = top - foot, run = Math.sqrt(3.2 * 3.2 - rise * rise); return put({ k: 'log', q: 4, a: [x, foot, Z - .12 - run], b: [x, top, Z - .12] }); };
+  const s1 = stringer(X - .6), s2 = stringer(X + .6); assert.ok(s1.earth && s2.earth && !s1.flat);
+  const steps = [];
+  for (let k = 1; k <= 4; k++) {
+    const s = (y0 + k * .3 + .05 - s1.a[1]) / s1.dir[1], at = [X, y0 + k * .3 + .05, s1.a[2] + s1.dir[2] * s], o = [X, y0 + 2.4, at[2] - 2.2], d = at.map((v, i) => v - o[i]), l = Math.hypot(...d), r = T.propose({ held: { k: 'plank', q: 2, n: 1 }, mode: 'lay', o, d: d.map(v => v / l), yaw: 0 });
+    assert.equal(r.label, 'Set it as a step', `step ${k}: ${r.label}`); assert.equal(r.why, null, r.why); assert.equal(r.piece.a[1], r.piece.b[1], 'level'); steps.push(put(r.piece));
+  }
+  const tops = [...new Set(steps.map(p => Math.round((p.a[1] + .03 - y0) / .3)))]; assert.ok(Math.min(...steps.map(p => p.a[1] + .03)) - G(X, steps[0].a[2] - .4) <= .46, 'the first step is one you can take from the ground'); assert.ok(tops.length >= 3, `heights ${tops}`); assert.deepEqual(T.settle(steps.map(p => p.id)), [], 'every step holds');
+  let feet = G(X, steps[0].a[2] - .4); for (const p of steps.slice().sort((a, b) => a.a[1] - b.a[1])) { const y = T.surface(X, p.a[2], feet + .46); assert.ok(y > p.a[1] - .01 && y >= feet - .01, `up onto ${p.a[1] - y0}`); feet = y; }
+  const r = T.propose({ held: { k: 'plank', q: 2, n: 1 }, mode: 'lay', o: [X, y0 + 2.4, Z - 4], d: [0, -.6, .8], yaw: 0, turn: Math.PI / 2 }); assert.notEqual(r.label, 'Set it as a step', 'turned, it lies along the slope');
+});

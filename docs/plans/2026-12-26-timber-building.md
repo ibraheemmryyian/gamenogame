@@ -16,6 +16,7 @@ Blueprints that need logs or planks take them from the shoulder or from a pile w
 ## Snap solver
 `propose(held, mode, ray, yaw, turn)` lists candidates near the view ray, scores each by the distance from ray to piece, drops those that overlap or that nothing holds, returns the best with a label.
 Lay: on ground, stacked on a log, carried on in line, notched corner (half a course up), beam over two posts, across two beams (floor, side by side), rafter from ridge to plate, brace, leaning climbing log.
+Steps: two logs leaned side by side from the ground (a low wall or a platform to rest on) take level boards or short logs across them, one every .3 m, notched in; turning the piece a quarter lays it along the slope instead.
 Stand: in the ground, palisade beside a post, on top of a beam or post (next storey, gable post).
 The client sends the resulting piece, not the click; the server runs `check(piece)`: length, reach, overlap, support, ground, people in the way.
 

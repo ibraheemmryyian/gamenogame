@@ -32,6 +32,7 @@ namespace
 	{
 		const Style& L = P.Look;
 		const double T = L.Stand;
+		const bool bRural = P.Look.Pitch > 0.0 && P.Type != "warehouse";
 		for (int32_t Side = 0; Side < 4; ++Side)
 		{
 			Pl.Use(Side);
@@ -45,7 +46,7 @@ namespace
 			};
 
 			// the iron stair down the side of a walk-up
-			const bool bEscape = P.Type == "apartment" && P.Floors >= 3 && Side == (P.Face + (P.Seed & 1 ? 0 : 1)) % 4;
+			const bool bEscape = P.Type == "apartment" && P.Floors >= 3 && L.How == Facade::Punched && Side == (P.Face + (P.Seed & 1 ? 0 : 1)) % 4;
 			const double Es = std::floor(N * 0.5) + (bFront ? 5.0 : 0.0) > N - 3.2 ? 3.6 : std::floor(N * 0.5) + (bFront ? 5.0 : 0.0);
 			if (bEscape)
 			{
@@ -64,7 +65,7 @@ namespace
 				}
 			}
 
-			if (P.Type == "highrise")
+			if (L.bBalconies)
 			{
 				// stacks of balconies between the piers
 				const int32_t Gap = L.Piers * 2;
@@ -76,7 +77,7 @@ namespace
 				}
 			}
 
-			if (bFront && P.Floors > 1 && L.How != Facade::Curtain && P.Type != "police" && P.Type != "hospital" && P.Type != "tower" && D.Chance(0.6))
+			if (bFront && P.Floors > 1 && L.How != Facade::Curtain && P.Type != "police" && P.Type != "hospital" && P.Type != "tower" && P.Type != "house" && D.Chance(0.6))
 			{
 				Pl.Put(Part::BladeSign, D.Int(0, 4), 1.0, P.Type == "apartment" ? 3.7 : 3.9, T);
 			}
@@ -101,8 +102,10 @@ namespace
 				const int32_t Look = D.Int(0, 2);
 				const double Turn = D.Range(-4, 4);
 				if (!Solid(0, S - 0.9, S + 0.9)) continue;
+				if (bRural && Look < 2) continue;
 				if (Look < 2 || bFront) Pl.Put(Part::Bags, D.Int(0, 2), S, P.GroundAt(Side, S), T - 0.02, Turn);
-				else Pl.Put(Part::Pallet, 0, S, P.GroundAt(Side, S), T - 0.02);
+				else if (D.Chance(0.35)) Pl.Put(Part::Pallet, 0, S, P.GroundAt(Side, S), T - 0.02);
+				else Pl.Put(Part::Leaning, D.Int(0, 3), S, P.GroundAt(Side, S), T - 0.02);
 			}
 			// creeper takes the blind walls and climbs past the odd window
 			const int32_t Creepers = L.How == Facade::Curtain ? 0 : D.Int(0, bFront ? 2 : 4);
@@ -134,17 +137,33 @@ namespace
 		if (P.Look.Pitch > 0.0) return;
 		Pl.F = Frame{0, 0, static_cast<double>(P.D), 1, 0, 0, -1};  // S along game x, O along game z from the south edge inwards
 		Pl.Yaw = 0;
-		const double Y = P.Top() + 0.03, W = P.W, D2 = P.D;
+		const double Y = P.Deck(), W = P.W, D2 = P.D, Rim = 0.6 + (P.Look.Mansard > 0.0 ? MansardIn : 0.0);
 		Dice D(Hash(P.Seed, 601));
 		struct Taken { double S, O, R; };
 		std::vector<Taken> Used;
 		auto Free = [&](double S, double O, double R)
 		{
-			if (S < R + 0.6 || O < R + 0.6 || S > W - R - 0.6 || O > D2 - R - 0.6) return false;
+			if (S < R + Rim || O < R + Rim || S > W - R - Rim || O > D2 - R - Rim) return false;
 			for (const Taken& U : Used) if (std::hypot(U.S - S, U.O - O) < U.R + R) return false;
 			Used.push_back({S, O, R});
 			return true;
 		};
+		if (P.Floors <= 4 && P.Look.Mansard <= 0.0 && !P.Look.bStepped && (P.Type == "store" || P.Type == "hardware" || P.Type == "apartment" || P.Type == "office") && P.Rank % 3 == 0)
+		{
+			// a hoarding along the street front, looking over the parapet
+			const int32_t N = P.Len(P.Face);
+			const double S = N * D.Range(0.35, 0.65), Back = 1.7;
+			const Frame Roofs = Pl.F, Front = P.Side(P.Face);
+			for (const double Q : {-2.4, 0.0, 2.4})
+			{
+				const V3 At = Front.At(S + Q, 0, -Back);
+				Used.push_back({At.X, D2 - At.Z, 1.7});
+			}
+			Pl.Use(P.Face);
+			Pl.Put(Part::Billboard, P.Rank / 3 % 6, S, Y, -Back);
+			Pl.F = Roofs;
+			Pl.Yaw = 0;
+		}
 		if (P.Type == "tower" || P.Type == "highrise" || P.Type == "hospital")
 		{
 			const double Kx = W * D.Range(0.38, 0.55) / 10.0, Ky = D2 * D.Range(0.38, 0.55) / 8.0;
@@ -179,7 +198,7 @@ void DoorLeaves(const Plan& P, const World& Map, std::vector<Placed>& Out)
 {
 	const Building& B = Map.Buildings[P.Id];
 	Placer Pl{P, Out, Frame{}, 0};
-	const Part What = P.Type == "warehouse" ? Part::DoorSteel : P.Type == "apartment" ? Part::DoorPanel : Part::DoorShop;
+	const Part What = P.Type == "warehouse" || P.Type == "barn" || P.Type == "barracks" ? Part::DoorSteel : P.Type == "apartment" || P.Type == "house" || P.Type == "cabin" ? Part::DoorPanel : Part::DoorShop;
 	for (int32_t Side = 0; Side < 4; ++Side)
 	{
 		Pl.Use(Side);
@@ -314,7 +333,7 @@ void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, 
 		const double Up = bRoad ? RoadLift : 0;
 		if (Odd < 8) Put(Part::Papers, Look, X - MAP_HALF, Z - MAP_HALF, Up, Yaw);
 		else if (Odd < 11) Put(Part::Weeds, Look, X - MAP_HALF, Z - MAP_HALF, Up, Yaw, 0.8, 0.8, 0.7);
-		else if (Odd < 13) Put(Part::Junk, (Look + Odd * 2) % 5, X - MAP_HALF, Z - MAP_HALF, Up + 0.005, Yaw, 0.92, 0.92, 0.9);
+		else if (Odd < 13) Put(Part::Junk, (Look + Odd * 3 + K) % 9, X - MAP_HALF, Z - MAP_HALF, Up + 0.005, Yaw, 0.92, 0.92, 0.9);
 		else Put(Part::Rubble, Look, X - MAP_HALF, Z - MAP_HALF, Up, Yaw, 0.8, 0.8, 0.8);
 	}
 
