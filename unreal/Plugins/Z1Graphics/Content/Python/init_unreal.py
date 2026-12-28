@@ -225,6 +225,66 @@ c *= 0.85 + 0.3 * z.N3(P / 45.0);
 return c * (0.55 + UV.y) * VC.r * lerp(1.0, 0.75, Wet);
 """
 
+# The photo material: one master for every ground and wall texture set. UVs are laid on whichever way a face looks.
+PHOTO_UV = """
+float3 an = abs(N);
+float2 uv = an.z > 0.7 ? P.xy : (an.x > an.y ? float2(P.y, -P.z) : float2(P.x, -P.z));
+return uv / max(Tile, 1.0);
+"""
+PHOTO_UV_FAR = """
+return UV * 0.317 + float2(0.37, 0.61);
+"""
+# big soft patches borrow the texture at another size, so the repeat does not show; rain darkens and glosses
+PHOTO_SHARED = """
+struct FP
+{
+    float H2(float2 p) { float3 q = frac(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+    float N2(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return lerp(lerp(H2(i), H2(i + float2(1, 0)), f.x), lerp(H2(i + float2(0, 1)), H2(i + float2(1, 1)), f.x), f.y);
+    }
+};
+FP o;
+float2 m = (P.xy + P.zz * 0.7) * 0.01;
+float blot = o.N2(m / 3.1);
+float wide = o.N2(m / 11.0 + 19.0);
+float puddle = saturate((o.N2(m / 4.3 + 31.0) - 0.55) * 8.0) * saturate(Wet * 1.5 - 0.5) * step(0.97, N.z) * Puddles;
+"""
+PHOTO_COLOUR = PHOTO_SHARED + """
+float3 c = lerp(Near, Far, 0.6 * saturate((blot - 0.45) * 3.0)) * Tint;
+c *= 0.82 + 0.36 * wide;
+c *= lerp(1.0, AO, 0.35 * AOStrength);
+return c * lerp(1.0, 0.6, Wet);
+"""
+PHOTO_ROUGH = PHOTO_SHARED + """
+return lerp(lerp(Rough, Rough * 0.4, Wet), 0.04, puddle);
+"""
+PHOTO_NORMAL = PHOTO_SHARED + """
+float3 an = abs(N);
+float3 t = an.z > 0.7 ? float3(1, 0, 0) : (an.x > an.y ? float3(0, 1, 0) : float3(1, 0, 0));
+float3 b = an.z > 0.7 ? float3(0, 1, 0) : float3(0, 0, -1);
+float fade = saturate(1.2 - length(P - Eye) / 6000.0) * (1.0 - puddle);
+return normalize(N + (t * M.x + b * M.y) * fade);
+"""
+
+# the texture sets import_art.py brings in; any one of them can stand in as the master's default
+PHOTO_SETS = ["Bricks059", "Plaster001", "Concrete034", "Planks023C", "Ground037", "Ground048", "Asphalt025C",
+              "PavingStones092", "Rocks012", "PaintedPlaster001", "Concrete049", "CorrugatedSteel005",
+              "WoodFloor040", "Wood023"]
+
+
+def photo_set():
+    """the textures of one imported set, or None before import_art.py has run"""
+    folder = full_path(unreal.Paths.project_content_dir()) + "/Z1/Art/_Textures"
+    for name in PHOTO_SETS:
+        names = ["T_%s_2K_JPG_%s" % (name, m) for m in ("Color", "NormalDX", "Roughness")]
+        if all(os.path.isfile(folder + "/" + n + ".uasset") for n in names):
+            return [unreal.load_asset("/Game/Z1/Art/_Textures/" + n) for n in names]
+    return None
+
+
 # ------------------------------------------------------------------------------------------------------- building
 
 
@@ -290,23 +350,23 @@ class Builder:
             self.cache[key] = n
         return self.cache[key]
 
-    def join(self, source, target, pin):
-        if not lib.connect_material_expressions(source, "", target, pin):
+    def join(self, source, target, pin, output=""):
+        if not lib.connect_material_expressions(source, output, target, pin):
             raise RuntimeError("could not connect " + pin)
 
     def code(self, text, width, inputs):
         """A custom HLSL node. inputs: list of (name, expression)."""
         n = self.node(unreal.MaterialExpressionCustom, -300)
         pins = []
-        for name, _ in inputs:
+        for name, *_ in inputs:
             pin = unreal.CustomInput()
             pin.set_editor_property("input_name", name)
             pins.append(pin)
         n.set_editor_property("code", text)
         n.set_editor_property("output_type", getattr(unreal.CustomMaterialOutputType, "CMOT_FLOAT%d" % width))
         n.set_editor_property("inputs", pins)
-        for name, source in inputs:
-            self.join(source, n, name)
+        for name, source, *output in inputs:
+            self.join(source, n, name, *output)
         return n
 
     def channels(self, source, rgb):
@@ -329,6 +389,45 @@ class Builder:
     def out(self, source, prop):
         if not lib.connect_material_property(source, "", getattr(unreal.MaterialProperty, prop)):
             raise RuntimeError("could not connect " + prop)
+
+
+def photo(textures):
+    colour_map, normal_map, rough_map = textures
+
+    def build(b, material):
+        material.set_editor_property("tangent_space_normal", False)
+
+        def sample(name, texture, sampler, uv):
+            n = b.node(unreal.MaterialExpressionTextureSampleParameter2D, -500)
+            n.set_editor_property("parameter_name", name)
+            n.set_editor_property("texture", texture)
+            n.set_editor_property("sampler_type", sampler)
+            b.join(uv, n, "UVs")
+            return n
+
+        tile = b.scalar("Tile", 300.0)
+        uv = b.code(PHOTO_UV, 2, [("P", b.position()), ("N", b.normal()), ("Tile", tile)])
+        far_uv = b.code(PHOTO_UV_FAR, 2, [("UV", uv)])
+        near = sample("ColourMap", colour_map, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, uv)
+        far = sample("ColourMap", colour_map, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, far_uv)
+        normal = sample("NormalMap", normal_map, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, uv)
+        rough = sample("RoughMap", rough_map, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, uv)
+        # the roughness picture stands in until a set has an occlusion picture; its strength is zero till then
+        occlusion = sample("AOMap", rough_map, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, uv)
+        strength = b.scalar("AOStrength", 0.0)
+        wet = b.sky("Wetness")
+        puddles = b.scalar("Puddles", 0.0)
+        shared = [("P", b.position()), ("N", b.normal()), ("Wet", wet), ("Puddles", puddles)]
+        b.out(b.code(PHOTO_COLOUR, 3, shared + [
+            ("Near", near, "RGB"), ("Far", far, "RGB"), ("Tint", b.colour("Tint", 1.0, 1.0, 1.0)),
+            ("AO", occlusion, "R"), ("AOStrength", strength)]), "MP_BASE_COLOR")
+        b.out(b.code(PHOTO_ROUGH, 1, shared + [("Rough", rough, "R")]), "MP_ROUGHNESS")
+        b.out(b.code(PHOTO_NORMAL, 3, shared + [("Eye", b.eye()), ("M", normal, "RGB")]), "MP_NORMAL")
+        b.out(b.code("return lerp(1.0, AO, Strength);", 1, [("AO", occlusion, "R"), ("Strength", strength)]),
+              "MP_AMBIENT_OCCLUSION")
+        b.out(b.scalar("Metal", 0.0), "MP_METALLIC")
+
+    return build
 
 
 def ground(b, material):
@@ -495,7 +594,14 @@ def build():
     skip = crashed_before()
     if skip:
         unreal.log_error("z1 graphics: skipping %s, which crashed the editor before" % ", ".join(sorted(skip)))
-    missing = [m for m in MATERIALS if not on_disk(m[0]) and m[0] not in skip]
+    wanted = list(MATERIALS)
+    if not on_disk("M_Z1_Photo"):
+        textures = photo_set()
+        if textures:
+            wanted.insert(0, ("M_Z1_Photo", photo(textures), True))
+        else:
+            unreal.log("z1 graphics: no photo textures yet. Run Tools/import_art.py, then restart the editor.")
+    missing = [m for m in wanted if not on_disk(m[0]) and m[0] not in skip]
     if not missing or "MPC_Z1_Weather" in skip:
         return
     tools = unreal.AssetToolsHelpers.get_asset_tools()

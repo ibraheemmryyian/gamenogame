@@ -18,4 +18,14 @@ Surface Classify(Shape S, float R, float G, float B);
 /** the material slot a pack can fill, under Z1/Art/<Category>/; empty when there is none */
 const char* SlotName(Surface S);
 const char* SlotCategory(Surface S);
+
+/** the photo textures (ambientCG, CC0) that unreal/Tools/import_art.py brings in for a slot; its tables, repeated */
+struct Photo
+{
+	const char* Slot;
+	const char* Asset;
+	int TileCm;  // how far one copy of the texture reaches
+};
+/** null when the slot has no photo set */
+const Photo* PhotoFor(const char* Slot);
 }
