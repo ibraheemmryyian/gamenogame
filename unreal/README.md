@@ -1,6 +1,6 @@
 # z1 in Unreal Engine 5.8 (C++)
 
-The Unreal client, being ported from the Godot client on `claude/z1-godot-main`. It talks to the same Node server as the web game, with the same messages and the same rules. **`server/` and `shared/` are the truth and are not changed from here.** The web client stays untouched.
+The Unreal client, being ported from the Godot client on `claude/z1-godot-main`. It talks to the same Node server as the web game, with the same messages and the same rules. **`server/` and `shared/` are the truth.** One change from here: on this branch `shared/worldgen.js` wears the hills with rain erosion (`shared/erosion.js`), and `Content/Data` is exported from it.
 
 **State: not yet compiled.** The cloud workspaces have no Unreal. Only the plain C++ rules are built and tested there (`sh unreal/Tests/run.sh`).
 
@@ -8,7 +8,7 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 
 1. Install **Visual Studio 2022 17.14 or newer** (or Visual Studio 2026), with the workloads **Desktop development with C++**, **Game development with C++** and **.NET desktop development**, plus a **Windows 10 or 11 SDK** (10.0.22621 or newer). The compiler must be MSVC 14.44 or newer; **14.51 does not work with Unreal 5.8**, 14.50 is the recommended one.
 2. Get the code: `git fetch` then `git checkout claude/z1-unreal-main` and `git pull`.
-3. Start the server in the repository folder: `npm install` (first time) then `npm start`.
+3. Start the server in the repository folder: `npm install` (first time) then `npm start`. Start it from this branch: a server from `main` has the old hills, and you would float above or sink into the ground.
 4. Double-click `unreal/Z1.uproject`. Say **Yes** when it offers to rebuild the `Z1` module. The first build takes a while.
 5. If it only says the module could not be compiled: right-click `Z1.uproject`, choose **Generate Visual Studio project files**, open the `.sln`, build **Development Editor / Win64**, and send the first error from the Output window.
 6. In the editor press **Play**. The map is empty until then: everything is spawned from C++. In the editor Esc stops the game, so press **P** for the menu.
@@ -33,6 +33,8 @@ Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,
 ## Downtown
 
 The console variable `z1.City` is read when Play starts: `0` the old plain boxes, `1` (default) the finished block (buildings 4 to 7) among plain ones, `2` all of downtown. The log line `z1 city: ...` says how many pieces were made and whether the materials were found. They are made, like the other graphics materials, a few seconds after the editor opens; `import_art.py` then adds photo brick, concrete, plaster and metal under the same paint and dirt. After changing shader text in `z1_city.py`, raise `REVISION` there and in `City/Z1CityModule.cpp`.
+
+For pictures of the block, run the game with `-game -z1bench -z1shots`: it saves one picture per view, eight of them of buildings 4 to 7, to `unreal/Saved/Screenshots/z1-<view>.png`, writes the frame rates to `unreal/Saved/z1-benchmark-<date>.txt` and quits.
 
 `tools/unreal-preview/run.sh` draws the same meshes with the same shader text, without Unreal (needs clang). Its light, ground and cars are stand-ins.
 
