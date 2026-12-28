@@ -144,12 +144,12 @@ Look Compose(double Hour, const Conditions& C)
 
 	// fog thickens at night, around dawn and with the weather
 	const double Dawn = std::exp(-std::pow((Hour - 6.2) / 1.4, 2.0));
-	L.FogDensity = 0.010 + 0.075 * C.Fog * C.Fog + 0.014 * Dawn + 0.002 * L.Night + 0.012 * C.Rain;
+	L.FogDensity = 0.008 + 0.075 * C.Fog * C.Fog + 0.014 * Dawn + 0.002 * L.Night + 0.012 * C.Rain;
 	L.FogFalloff = Lerp(0.08, 0.035, C.Fog);
 	// the sky atmosphere already tints the fog; this adds the grey of cloud and mist
 	const double Haze = Clamp01(0.25 * Grey + 0.75 * C.Fog) * Lerp(0.02, 0.45, Day);
 	// clear air has its own blue haze, so near and far read apart; warm when the sun is low
-	const double ByDay[3] = {0.10, 0.16, 0.26}, ByNight[3] = {0.008, 0.015, 0.032}, Low[3] = {0.26, 0.17, 0.13};
+	const double ByDay[3] = {0.13, 0.17, 0.24}, ByNight[3] = {0.008, 0.015, 0.032}, Low[3] = {0.26, 0.17, 0.13};
 	const double Weathered[3] = {0.90, 0.96, 1.05};
 	for (int I = 0; I < 3; ++I)
 	{
@@ -161,11 +161,15 @@ Look Compose(double Hour, const Conditions& C)
 	L.ExposureMax = Lerp(0.30, 4.0, Day);
 	L.ExposureBias = -0.35 * C.Cloud * Day + 0.5 * L.Night + 0.25 * Golden;
 	L.FilmToe = Lerp(0.42, 0.30, L.Night);
-	L.WhiteTemp = Lerp(6500.0, 6100.0, Golden) - 900.0 * L.Night - 300.0 * Grey * Day;
+	L.WhiteTemp = Lerp(7100.0, 6300.0, Golden) - 900.0 * L.Night - 300.0 * Grey * Day;
 	// muted greens and a cold, flat look in bad weather and at night
-	L.Saturation = 0.92 - 0.02 * Golden - 0.18 * Grey - 0.20 * L.Night;
-	L.Contrast = 1.02 - 0.05 * C.Fog + 0.03 * L.Night;
-		// by day cool shadows under warm light; a stronger split when the sun is low; a blue night; bad weather stays flat
+	L.Saturation = 1.02 - 0.02 * Golden - 0.18 * Grey - 0.20 * L.Night;
+	L.Contrast = 1.06 - 0.05 * C.Fog + 0.03 * L.Night;
+	// thicker air when the sun is low makes the glow around it; mist thickens it at any hour
+	L.MieScale = 0.004 + 0.008 * Golden * (1.0 - Grey) + 0.012 * C.Fog;
+	L.CloudBottomKm = Lerp(4.5, 1.4, Smooth(0.1, 0.9, C.Cloud));
+	L.CloudHeightKm = Lerp(0.7, 4.0, Smooth(0.1, 0.9, C.Cloud));
+	// by day cool shadows under warm light; a stronger split when the sun is low; a blue night; bad weather stays flat
 	const double ShadowDay[3] = {0.95, 1.00, 1.05}, ShadowLow[3] = {0.91, 0.98, 1.10}, ShadowNight[3] = {0.90, 0.97, 1.12};
 	const double LightDay[3] = {1.03, 1.00, 0.95}, LightLow[3] = {1.08, 1.00, 0.90}, LightNight[3] = {0.96, 0.99, 1.06};
 	for (int I = 0; I < 3; ++I)

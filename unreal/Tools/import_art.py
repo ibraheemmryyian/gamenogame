@@ -476,6 +476,71 @@ def characters():
             note("FAILED", slot, str(error))
 
 
+# downtown's walls: the same photos, coloured, dirtied and rained on building by building (Source/Z1/City)
+CITY = {"M_city_brick": ("Bricks059", 250), "M_city_concrete": ("Concrete034", 320), "M_city_stucco": ("Plaster001", 300),
+        "M_city_ribbed": ("CorrugatedSteel005", 250)}
+
+
+def weather():
+    """the graphics plugin's rain and wind values; None until the editor has made them"""
+    for version in range(30, 0, -1):
+        path = "/Z1Graphics/Materials/V%d/MPC_Z1_Weather" % version
+        if assets.does_asset_exist(path):
+            return assets.load_asset(path)
+    return None
+
+
+def city_walls():
+    import z1_city  # Plugins/Z1Graphics/Content/Python
+
+    sky = weather()
+    kinds = unreal.MaterialSamplerType
+    for slot, (name, size) in CITY.items():
+        try:
+            textures = surface_textures(name)
+            if not textures:
+                note("FAILED", slot, "no %s textures" % name)
+                continue
+
+            def build(g, material, textures=textures, tile=size):
+                position = g.node(unreal.MaterialExpressionWorldPosition, -1200)
+                face = g.node(unreal.MaterialExpressionVertexNormalWS, -1200)
+                eye = g.node(unreal.MaterialExpressionCameraPositionWS, -1200)
+                if sky:
+                    wet = g.node(unreal.MaterialExpressionCollectionParameter, -1200)
+                    wet.set_editor_property("collection", sky)
+                    wet.set_editor_property("parameter_name", "Wetness")
+                else:
+                    wet = g.constant(0.0)
+                sets = []
+                for index in (1, 2, 3):
+                    n = g.node(unreal.MaterialExpressionTextureCoordinate, -1200)
+                    n.set_editor_property("coordinate_index", index)
+                    sets.append(n)
+                uv = g.code(z1_city.PHOTO_UV, 2, [("P", position, ""), ("N", face, ""), ("Tile", g.constant(tile), "")])
+                photo = g.sample(textures["color"], kinds.SAMPLERTYPE_COLOR, uv)
+                # its smallest mip is the photo's average colour
+                mean = g.sample(textures["color"], kinds.SAMPLERTYPE_COLOR, uv)
+                mean.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
+                mean.set_editor_property("const_mip_value", 11)
+                rough = g.sample(textures["roughness"], kinds.SAMPLERTYPE_MASKS, uv)
+                hollow = g.sample(textures["ao"], kinds.SAMPLERTYPE_MASKS, uv)
+                bumps = g.sample(textures["normal"], kinds.SAMPLERTYPE_NORMAL, uv)
+                g.out(g.code(z1_city.PHOTO_COLOUR, 3, [
+                    ("P", position, ""), ("N", face, ""), ("Eye", eye, ""), ("What", sets[0], ""), ("T2", sets[1], ""),
+                    ("T3", sets[2], ""), ("Photo", photo, "RGB"), ("Mean", mean, "RGB"), ("Wet", wet, "")]), "MP_BASE_COLOR")
+                g.out(g.code("return lerp(Rough, Rough * 0.45, Wet);", 1, [("Rough", rough, "R"), ("Wet", wet, "")]), "MP_ROUGHNESS")
+                g.out(hollow, "MP_AMBIENT_OCCLUSION", "R")
+                material.set_editor_property("tangent_space_normal", False)
+                g.out(g.code(z1_city.PHOTO_NORMAL, 3, [("N", face, ""), ("M", bumps, "RGB")]), "MP_NORMAL")
+
+            make_material(ART + "/Buildings", slot, build, ("MATUSAGE_INSTANCED_STATIC_MESHES",),
+                          "%s-city%d%s" % (MATERIAL_VERSION, z1_city.REVISION, "" if sky else "-dry"))
+        except Exception as error:
+            unreal.log_warning(traceback.format_exc())
+            note("FAILED", slot, str(error))
+
+
 # ------------------------------------------------------------------------------------------------ meshes
 
 def slot_mesh(path, category, slot):
@@ -623,8 +688,8 @@ def main():
         if levels and levels.is_in_play_in_editor():
             note("FAILED", "start", "stop Play first, then run this again")
             return
-        unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game/Z1"], True)
-        for step in (characters, trees, surfaces, drops, graphics_materials):
+        unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game/Z1", "/Z1Graphics"], True)
+        for step in (characters, trees, graphics_materials, surfaces, city_walls, drops):
             try:
                 step()
             except Exception:

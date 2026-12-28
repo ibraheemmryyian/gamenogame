@@ -4,6 +4,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Core/Z1ModuleActor.h"
+#include "World/Rules/Z1Roads.h"
 #include "Z1WorldActor.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -17,6 +18,7 @@ struct FZ1BuildingView
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Floors;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Glass;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Doors;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Frames;  // around the windows
 	bool bDetail = false;  // interiors built
 };
 
@@ -33,6 +35,7 @@ private:
 	void HandleReset();
 	void HandleEdge(int32 Node, int32 Dir);
 
+	void BuildRoads();
 	void BuildWater();
 	void BuildRocksAndProps();
 	void BuildFences();
@@ -42,6 +45,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Chunks;
 	UPROPERTY() TArray<FZ1BuildingView> BuildingViews;
 
+	std::vector<z1::roads::Quad> Roads;
+	TArray<TArray<int32>> ChunkRoads;  // which of Roads lie in each ground chunk
 	TArray<uint8> ChunkNear;
 	TSet<int32> DirtyBuildings;
 	bool bReady = false;

@@ -30,6 +30,12 @@ In an open editor, step 2 is **Tools > Execute Python Script** with Play stopped
 
 Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}` (2048 px, DirectX normals; occlusion only where the set has one). Which asset goes on which wall and ground slot is the table in the script; `Plugins/Z1Graphics/Content/Python/z1_surface.py` shades them.
 
+## Downtown
+
+The console variable `z1.City` is read when Play starts: `0` the old plain boxes, `1` (default) the finished block (buildings 4 to 7) among plain ones, `2` all of downtown. The log line `z1 city: ...` says how many pieces were made and whether the materials were found. They are made, like the other graphics materials, a few seconds after the editor opens; `import_art.py` then adds photo brick, concrete, plaster and metal under the same paint and dirt. After changing shader text in `z1_city.py`, raise `REVISION` there and in `City/Z1CityModule.cpp`.
+
+`tools/unreal-preview/run.sh` draws the same meshes with the same shader text, without Unreal (needs clang). Its light, ground and cars are stand-ins.
+
 ## Who owns what
 
 Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `claude/z1-unreal-<name>`; the lead merges. Never merge into `main`.
@@ -41,12 +47,13 @@ Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `c
 | `Source/Z1/Building`, `Vehicles`, `Loot` | building task | blueprints and structures, timber (`z1::TimberHook`), cars, loot on the ground, corpses |
 | `Source/Z1/Graphics` (new), and the sky, sun, fog and foliage now in `World/Z1WorldActor.cpp` | graphics task | lighting, sky, weather, foliage. Tell the lead before changing other parts of `World` |
 | `Source/Z1/Events` (new) | the "everything left" task | world events, server joining, gaps nobody else has |
+| `Source/Z1/City` (new), `Plugins/Z1Graphics/Content/Python/z1_city.py`, `tools/unreal-preview` | downtown task | the outsides of downtown's buildings, kerbs, street clutter. Rooms, floors and stairs stay in `World/Z1Buildings.cpp` |
 | `docs/unreal/ASSETS.md`, `unreal/Content/Z1/`, `ArtSource/`, `Tools/`, `Source/Z1/Art`, `CREDITS-assets.md` | assets task | art. The repository is public: only CC0, MIT (with its notice) or our own files may be committed |
 | `Source/Z1/Zombies`, `UI`, `Audio` | zombies task | the horde (`Net.OnZombies`, `OnSwarm`), HUD, menus, map, chat, all sound |
 
 ## How the folders meet
 
-Folders do not include each other. Each has one (or more) `AZ1ModuleActor` subclass (`Core/Z1ModuleActor.h`): the game mode finds and spawns every one by itself, so nothing shared needs editing. Explosions, fires, blood and other people's tracers are drawn by `World/Z1Effects` (lead); don't draw them a second time. Order: Platform 5, World 10, Effects 15, Building 20, Vehicles 30, Loot 40, Zombies 50, Player 60, UI 80, Audio 90.
+Folders do not include each other. Each has one (or more) `AZ1ModuleActor` subclass (`Core/Z1ModuleActor.h`): the game mode finds and spawns every one by itself, so nothing shared needs editing. Explosions, fires, blood and other people's tracers are drawn by `World/Z1Effects` (lead); don't draw them a second time. Order: Platform 5, City 9, World 10, Effects 15, Building 20, Vehicles 30, Loot 40, Zombies 50, Player 60, UI 80, Audio 90.
 
 - `UZ1GameSubsystem` (`Core/Z1GameSubsystem.h`): the map rules (`Rules()`), map data (`Data()`), server state (`You`, `Hour`, `Cards`), shared tables (`Tables`, `Item()`, `HeldItem()`), and events (`OnMessage`, `OnEdgeChanged`, `OnYouChanged`, `OnToast`, `OnLocalSound`...). Bind in `InitModule`.
 - `Send(type, body)` sends to the server. `Interact`, `Melee` and `Prompt` ask the folders in order, so the player can use E and the axe without knowing about doors or timber, and the HUD can show the prompt.

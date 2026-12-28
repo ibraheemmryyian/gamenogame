@@ -47,6 +47,7 @@ private:
 	// trees and rocks
 	void BuildTrees();
 	void TakeOverRocks();
+	void BuildStreets();  // Z1Street.cpp
 	void BuildSea();   // Z1Water.cpp
 	void UpdateSea();
 	void FillOwnShapes();

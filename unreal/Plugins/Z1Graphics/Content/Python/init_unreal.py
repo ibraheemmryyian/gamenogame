@@ -231,8 +231,8 @@ return float3(0.0, 0.0, swell.x * 100.0 * Waves * Fade);
 WATER_NORMAL = WATER_SHARED + """
 float3 ripple = a.W(m, float2(-0.90, -0.43), 1.9, 0.008 + 0.012 * Wind, T * 1.3) + a.W(m, float2(0.60, 0.80), 0.9, 0.004 + 0.006 * Wind, T * 1.6)
     + a.W(m, float2(-0.20, -0.98), 0.47, 0.002 + 0.003 * Wind, T * 1.9);
-float near = saturate(1.0 - length(P - Eye) / 9000.0);
-float2 slope = swell.yz + ripple.yz * near;
+float calm = saturate(1.0 - length(P - Eye) / 9000.0);
+float2 slope = swell.yz + ripple.yz * calm;
 return normalize(float3(-slope, 1.0));
 """
 
@@ -467,6 +467,13 @@ MATERIALS = [
     ("M_Z1_Rain", rain, True),
     ("M_Z1_Ground", ground, True),
 ]
+
+# downtown's own (z1_city.py). They go before the ground, for the same reason
+try:
+    import z1_city
+    MATERIALS[-1:-1] = z1_city.recipes(unreal, lib)
+except Exception:
+    unreal.log_error("z1 graphics: no city materials\n" + traceback.format_exc())
 
 WEATHER = [("Wetness", 0.0), ("Wind", 0.25), ("CloudCover", 0.2), ("Night", 0.0)]
 
