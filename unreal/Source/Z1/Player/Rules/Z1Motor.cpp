@@ -117,7 +117,18 @@ namespace z1::player
 			sp *= Clamp(1 / (1 + std::max(0.0, sl) * 1.1), .45, 1) * (world->IsWater(body.node) ? .5 : 1) * (1 - cmd.slow) * (cmd.mz < -.1 ? .8 : 1);
 			tx = ux * sp; tz = uz * sp; moveYaw = std::atan2(ux, uz);
 		}
-		const double a = 1 - std::exp(-dt * (grounded ? 13 : 1.6));
+		double rate = grounded ? 13 : 1.6;
+		heavy = cmd.weighted;
+		if (heavy && grounded)
+		{
+			// the web client picks up speed almost at once; here it builds, and a change of direction at a run costs most.
+			// Always slower than the web, so the server's distance check still accepts it.
+			const double now = std::hypot(vx, vz), goal = std::hypot(tx, tz);
+			rate = goal > now + .05 ? (want == Mv::RUN ? 6.5 : 9) : 11;
+			if (now > 3 && goal > 3 && vx * tx + vz * tz < .7 * now * goal) rate = 6;
+			rate *= 1 - .35 * Clamp(load, 0, 1);
+		}
+		const double a = 1 - std::exp(-dt * rate);
 		vx += (tx - vx) * a; vz += (tz - vz) * a;
 		const double x0 = body.x, z0 = body.z;
 		if (vault.active) StepVault(dt);
@@ -173,6 +184,7 @@ namespace z1::player
 		{
 			const double v = -vy;
 			body.y = g; vy = 0; grounded = true; dip = Clamp(v * .035, 0, .45);
+			if (heavy && v > 5) { const double keep = Clamp(1 - (v - 5) * .12, .35, 1); vx *= keep; vz *= keep; }
 			if (v > 2.5) events.push_back({ MotorEvent::Land, v });
 		}
 	}
