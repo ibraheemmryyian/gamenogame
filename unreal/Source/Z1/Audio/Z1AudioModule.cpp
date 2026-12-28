@@ -329,6 +329,13 @@ void AZ1AudioModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonOb
 	S.At = {static_cast<float>(X), static_cast<float>(Y), static_cast<float>(Z)};
 	S.Radius = static_cast<float>(R);
 	S.Mine = static_cast<int32>(By) == Game->MyId;
+	// the server answers before your swing has landed: keep its thud for the moment it does
+	const bool bBlow = Kind == TEXT("chop") || Kind == TEXT("hammer") || Kind == TEXT("place");
+	if (S.Mine && bBlow && GetWorld()->GetTimeSeconds() < Game->LocalImpactAt)
+	{
+		Later.push_back({Game->LocalImpactAt, S});
+		return;
+	}
 	Mixer.Sound(S);
 }
 
@@ -558,6 +565,13 @@ void AZ1AudioModule::Tick(float DeltaSeconds)
 	}
 	VolumeTimer -= DeltaSeconds;
 	if (VolumeTimer <= 0) { VolumeTimer = 0.25; ReadVolumes(); }
+
+	for (size_t I = 0; I < Later.size();)
+	{
+		if (GetWorld()->GetTimeSeconds() < Later[I].first) { ++I; continue; }
+		Mixer.Sound(Later[I].second);
+		Later.erase(Later.begin() + I);
+	}
 
 	double Value = 0;
 	Environment.Hour = static_cast<float>(Game->Hour);

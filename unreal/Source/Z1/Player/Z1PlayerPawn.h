@@ -3,10 +3,13 @@
 // placeholders. Keys are the web game's (Config/DefaultInput.ini).
 #pragma once
 #include "CoreMinimal.h"
+#include "Art/Z1CharacterArt.h"
 #include "Core/Z1PlayerPawnBase.h"
+#include "Rules/Z1Gesture.h"
 #include "Rules/Z1Feel.h"
 #include "Rules/Z1Play.h"
 #include "Rules/Z1ViewPose.h"
+#include "Z1SurvivorPose.h"
 #include "Z1PlayerPawn.generated.h"
 
 class SZ1HitMarker;
@@ -15,6 +18,7 @@ class UInputComponent;
 class USceneComponent;
 class USpotLightComponent;
 class UStaticMeshComponent;
+class UZ1BodyComponent;
 class UZ1GameSubsystem;
 class UZ1HeldItemComponent;
 class FJsonObject;
@@ -43,6 +47,7 @@ public:
 	virtual void AddShake(double Amount) override;
 	virtual int32 GetAmmo() const override;
 	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const override;
+	virtual bool GetCarryFrame(FTransform& Out) const override;
 	virtual float GetSpread() const override;
 
 	/** filled by AZ1PlayerActors: the people and zombies a shot or a blow can land on, in game space */
@@ -54,9 +59,7 @@ public:
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Z1") TObjectPtr<UCameraComponent> Camera;
 	/** the placeholder third-person body */
-	UPROPERTY() TObjectPtr<USceneComponent> Body;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Torso;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Head;
+	UPROPERTY() TObjectPtr<UZ1BodyComponent> Body;
 	UPROPERTY() TObjectPtr<UZ1HeldItemComponent> BodyItem;
 	/** first person: hands drawn from the camera, at half size and half distance so walls never cut through them */
 	UPROPERTY() TObjectPtr<USceneComponent> Hands;
@@ -84,6 +87,24 @@ private:
 	float MoveForward = 0.f;
 	float MoveRight = 0.f;
 
+	// the work animations (Rules/Z1Gesture.h), started by what we send the server
+	z1::player::GesturePlayer Gesture;
+	z1::player::GesturePlayer BodySwing; // the third person figure's own melee swing (first person has Z1ViewPose's)
+	double LastReload = -1;          // 0..1 through the reload last frame, for its knocks
+	// yourself in third person as an imported survivor, when there are any
+	UPROPERTY() TArray<FZ1CharacterArt> SurvivorArt;
+	UPROPERTY() FZ1CharacterBody Survivor;
+	UPROPERTY() FZ1PosedBody Posed;
+	float SurvivorPhase = 0.f;
+	/** 0..1 through the reload in hand, below 0 when not reloading */
+	double ReloadT() const;
+	void DrawSurvivor(const z1::player::RigInput& In, const z1::player::Rig& Rig, double DeltaSeconds);
+	double GestureStartedAt = -9;    // world seconds
+	double CraftUntil = 0;           // world seconds: the longest the recipe can take
+	FString CraftSound;              // what each knock of this recipe sounds like, or empty
+	double CrouchSmooth = 0;
+	double CarryYaw = 0;             // the load swings round a moment after you do
+
 	// the player's choices, as the settings screen saves them ([Z1.Settings] in GameUserSettings.ini)
 	float AimSensitivity = 0.7f;
 	bool bInvert = false;
@@ -105,6 +126,13 @@ private:
 	void StandCamera();
 	void DrawHands(double DeltaSeconds, const FString& Item);
 	void Drain();
+	void HandleSent(const FString& Type, const TSharedPtr<FJsonObject>& Message);
+	void StartGesture(z1::player::GestureKind Kind, double Seconds = 0);
+	void UpdateGesture(double DeltaSeconds);
+	/** the body, the hands and the camera's share of the current gesture */
+	void DrawBody(const FString& Item, double DeltaSeconds);
+	/** what the hand shows while a gesture has it: the tool for the job, nothing, or your own item */
+	FString GestureItem(const FString& Item) const;
 	void Sound(const TCHAR* Name, const FVector& GamePos);
 	static void Reach(UStaticMeshComponent* Arm, const FVector& From, const FVector& To);
 

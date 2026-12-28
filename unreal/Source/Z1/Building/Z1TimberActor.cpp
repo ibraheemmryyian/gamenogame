@@ -6,6 +6,7 @@
 #include "Graphics/Z1Graphics.h"
 #include "Net/Z1NetSubsystem.h"
 #include "Z1Protocol.h"
+#include "Z1Constants.h"
 #include "Components/InputComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -177,6 +178,7 @@ void AZ1TimberActor::HandleReset()
 	Moving.clear();
 	Shaking.clear();
 	CutDashes.clear();
+	LaterChops.Reset();
 	Plan.reset();
 	bDirty = true;
 }
@@ -259,10 +261,16 @@ void AZ1TimberActor::Chop(const TSharedPtr<FJsonObject>& M)
 {
 	const FString Mode = JText(M, TEXT("m"));
 	const z1::Vec3 At{JNum(M, TEXT("x")), JNum(M, TEXT("y")), JNum(M, TEXT("z"))};
-	Bits.Chips(z1::Add(At, {0, Mode == TEXT("cross") ? z1::timber::R * 0.7 : 0.0, 0}), 10 + static_cast<int32>(JNum(M, TEXT("n"))) * 5);
-	Sound(TEXT("chop"), At);
 	UZ1GameSubsystem* State = GameState();
-	if (State && static_cast<int32>(JNum(M, TEXT("by"))) == State->MyId && State->LocalPlayer.IsValid()) State->LocalPlayer->AddShake(0.28);
+	const bool bMine = State && static_cast<int32>(JNum(M, TEXT("by"))) == State->MyId;
+	if (bMine && GetWorld()->GetTimeSeconds() < State->LocalImpactAt)
+	{
+		LaterChops.Add({State->LocalImpactAt, M});
+		return;
+	}
+	Bits.Chips(z1::Add(At, {0, Mode == TEXT("cross") ? z1::timber::R * 0.7 : 0.0, 0}), 10 + static_cast<int32>(JNum(M, TEXT("n"))) * 5);
+	// our own is heard from the server's "sound" message and felt through the swing's gesture
+	if (!bMine) Sound(TEXT("chop"), At);
 }
 
 std::optional<z1::Vec3> AZ1TimberActor::HandOf(const int32 Id) const
@@ -397,6 +405,8 @@ void AZ1TimberActor::Apply(const TSharedPtr<FJsonObject>& M)
 			{
 				Move.Motion.from = {0, 0.22, 0};
 				Move.Motion.s = 0.2;
+				Move.Motion.delay = z1::TREE_FALL_SECONDS; // the tree has to come down first
+				Move.bHidden = true;
 			}
 			else continue;
 			Moving[L.id] = Move;
@@ -763,8 +773,6 @@ void AZ1TimberActor::DrawGhost()
 {
 	GhostGood->ClearInstances();
 	GhostBad->ClearInstances();
-	Carried->ClearInstances();
-	CarriedEnds->ClearInstances();
 	FZ1Aim A;
 	if (!Aim(A)) return;
 	if (Plan)
@@ -779,7 +787,35 @@ void AZ1TimberActor::DrawGhost()
 		}
 		else Into->AddInstance(Span(P.a, P.b, Thick, Thick));
 	}
-	AddLoad(Carried, CarriedEnds, A.Feet, A.Yaw, Mine);
+}
+
+// the load on your right shoulder, riding with your stride and coming up with the lift
+void AZ1TimberActor::DrawCarried()
+{
+	Carried->ClearInstances();
+	CarriedEnds->ClearInstances();
+	UZ1GameSubsystem* State = GameState();
+	FTransform Frame;
+	if (Mine.empty() || !State || !State->LocalPlayer.IsValid() || !State->LocalPlayer->GetCarryFrame(Frame)) return;
+	auto OnLoad = [&Frame](double Reach, double Above)
+	{
+		const FVector At = Z1Coords::ToGame(Frame.TransformPosition(FVector(Reach, 0, Above)));
+		return z1::Vec3{At.X, At.Y, At.Z};
+	};
+	for (int32 I = 0; I < static_cast<int32>(Mine.size()); I++)
+	{
+		const z1::Carried& Q = Mine[I];
+		const double Half = Q.q * z1::timber::QL / 2 * 100.0, Up = I * (Q.k == z1::Wood::Log ? 33.0 : 7.0);
+		const double D = Q.k == z1::Wood::Log ? 0.3 : 0.08;
+		const z1::Vec3 Back = OnLoad(-Half, Up), Front = OnLoad(Half, Up);
+		Carried->AddInstance(Span(Back, Front, D, D));
+		if (Q.k == z1::Wood::Log)
+		{
+			const z1::Vec3 Along = z1::Norm(z1::Sub(Front, Back));
+			AddEnd(CarriedEnds, Back, z1::Scale(Along, -1));
+			if (!Q.sp) AddEnd(CarriedEnds, Front, Along);
+		}
+	}
 }
 
 void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool bLoose)
@@ -865,6 +901,7 @@ void AZ1TimberActor::DrawMoving()
 	const double Now = GetWorld()->GetTimeSeconds();
 	for (const auto& Pair : Moving)
 	{
+		if (Pair.second.bHidden && Pair.second.Motion.delay > 0) continue;
 		DrawWood(Pair.first, z1::timberfx::Offset(Pair.second.Motion), Loose.count(Pair.first) > 0);
 	}
 	for (const auto& Pair : Shaking)
@@ -875,6 +912,14 @@ void AZ1TimberActor::DrawMoving()
 
 void AZ1TimberActor::StepEffects(const float DeltaSeconds)
 {
+	const double Time = GetWorld()->GetTimeSeconds();
+	for (int32 I = LaterChops.Num() - 1; I >= 0; --I)
+	{
+		if (Time < LaterChops[I].Key) continue;
+		const TSharedPtr<FJsonObject> Message = LaterChops[I].Value;
+		LaterChops.RemoveAt(I);
+		Chop(Message);
+	}
 	// wood on the move: when it arrives it makes its noise and joins the still ones
 	std::vector<std::pair<int, FMove>> Done;
 	for (auto& Pair : Moving)
@@ -920,7 +965,12 @@ void AZ1TimberActor::Tick(float DeltaSeconds)
 	// the camera stands back from a log on the shoulder
 	const double Weight = Mine.empty() ? 0.0 : Mine.front().k == z1::Wood::Log ? 0.95 : 0.5;
 	ShoulderLoad += (Weight - ShoulderLoad) * (1 - FMath::Exp(-DeltaSeconds * 5));
-	if (State && State->LocalPlayer.IsValid()) State->LocalPlayer->SetCarried(z1::Load(Mine).slow, IsCarrying(), ShoulderLoad);
+	if (State && State->LocalPlayer.IsValid())
+	{
+		AddTickPrerequisiteActor(State->LocalPlayer.Get()); // the load is drawn where the shoulder is this frame
+		State->LocalPlayer->SetCarried(z1::Load(Mine).slow, IsCarrying(), ShoulderLoad);
+	}
+	DrawCarried();
 	UpdateKeyConsume();
 	StepEffects(DeltaSeconds);
 	if (bDirty) { bDirty = false; Redraw(); }
