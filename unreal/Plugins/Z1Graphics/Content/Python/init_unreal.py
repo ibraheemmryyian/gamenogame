@@ -247,6 +247,13 @@ float foam = saturate((crest - 0.7) * 5.0) * saturate(Wind * 2.0 - 1.0) * Waves 
 return lerp(c, float3(0.45, 0.48, 0.5), foam);
 """
 
+CLOUD_SHADOW = NOISE + """
+float2 m = P.xy * 0.01 + float2(1.0, 0.5) * T * (1.5 + 9.0 * Wind);
+float cover = saturate((z.F2(m / 140.0) - 0.45) * 4.0);
+float s = 1.0 - Strength * cover;
+return float3(s, s, s);
+"""
+
 LEAF_COLOUR = NOISE + """
 float patchy = z.F2(P.xy * 0.01 / 9.0);
 float3 c = lerp(Tint, Tint * float3(1.45, 1.2, 0.75), saturate((patchy - 0.5) * 2.5));
@@ -447,6 +454,13 @@ def water(b, material):
     b.out(b.code(WATER_OFFSET, 3, shared + [("Waves", waves), ("Fade", fade, "R")]), "MP_WORLD_POSITION_OFFSET")
 
 
+def cloud_shadow(b, material):
+    # a light function on the sun: where it is darker than 1, less sunlight arrives
+    material.set_editor_property("material_domain", unreal.MaterialDomain.MD_LIGHT_FUNCTION)
+    b.out(b.code(CLOUD_SHADOW, 3, [("P", b.position()), ("T", b.time()), ("Wind", b.sky("Wind")),
+                                  ("Strength", b.scalar("Strength", 0.0))]), "MP_EMISSIVE_COLOR")
+
+
 def rain(b, material):
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -465,6 +479,7 @@ MATERIALS = [
     ("M_Z1_Glass", glass, True),
     ("M_Z1_Water", water, False),
     ("M_Z1_Rain", rain, True),
+    ("M_Z1_CloudShadow", cloud_shadow, False),
     ("M_Z1_Ground", ground, True),
 ]
 

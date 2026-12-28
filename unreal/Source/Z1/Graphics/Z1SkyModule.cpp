@@ -18,7 +18,10 @@
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
+#include "Misc/Parse.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -27,6 +30,10 @@ namespace
 		TEXT("auto, clear, cloudy, overcast, fog, rain or storm"));
 	TAutoConsoleVariable<float> CVarZ1Hour(TEXT("z1.Hour"), -1.0f,
 		TEXT("Time of day to show, 0..24; below 0 follows the server. Looks only."));
+	TAutoConsoleVariable<float> CVarZ1Exposure(TEXT("z1.Exposure"), 0.0f,
+		TEXT("Added to the exposure, in stops: 1 is twice as bright, -1 half."));
+	TAutoConsoleVariable<int32> CVarZ1AutoResolution(TEXT("z1.AutoResolution"), 1,
+		TEXT("1: draw at less than the chosen render scale when frames run long. 0: never."));
 
 	constexpr double RainBox = 1400.0;   // cm either side of the eye
 	constexpr double RainTop = 900.0;
@@ -93,6 +100,9 @@ void AZ1SkyModule::InitModule(UZ1GameSubsystem& Game)
 	RainDrops = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.35f, 0.4f, 0.45f), false, false);
 	if (UMaterialInterface* RainLook = Z1Graphics::Generated(TEXT("M_Z1_Rain"))) RainDrops->SetMaterial(0, RainLook);
 	RainDrops->SetVisibility(false);
+	BuildLiving(Game);
+	// a measurement or a set of pictures is taken at the chosen resolution
+	bGovern = !FParse::Param(FCommandLine::Get(), TEXT("z1bench")) && !FParse::Param(FCommandLine::Get(), TEXT("z1shots"));
 }
 
 void AZ1SkyModule::ApplyQuality(int32 NewLevel)
@@ -192,6 +202,8 @@ void AZ1SkyModule::Tick(float DeltaSeconds)
 		Apply(Now, Sky);
 	}
 	UpdateRain(DeltaSeconds, Sky, Now.Night);
+	UpdateLiving(DeltaSeconds, Sky, Now);
+	if (CVarZ1AutoResolution.GetValueOnGameThread() != 0) Govern(DeltaSeconds);
 }
 
 void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sky)
@@ -234,7 +246,7 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 	S.bOverride_AutoExposureMaxBrightness = true;
 	S.AutoExposureMaxBrightness = static_cast<float>(Now.ExposureMax);
 	S.bOverride_AutoExposureBias = true;
-	S.AutoExposureBias = static_cast<float>(Now.ExposureBias);
+	S.AutoExposureBias = static_cast<float>(Now.ExposureBias) + CVarZ1Exposure.GetValueOnGameThread();
 	S.bOverride_FilmToe = true;
 	S.FilmToe = static_cast<float>(Now.FilmToe);
 	S.bOverride_WhiteTemp = true;

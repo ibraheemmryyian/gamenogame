@@ -101,3 +101,30 @@ def build(graph, material, textures, tile_cm):
     graph.out(occlusion, "MP_AMBIENT_OCCLUSION", "R")
     if slot in ("M_wall_warehouse", "M_wall_barracks"):
         graph.out(graph.constant(0.6), "MP_METALLIC")
+
+
+# ------------------------------------------------------------------------------------------------ wind in the trees
+
+SWAY = "1"  # raise after a change here: the import script then rebuilds the tree materials
+
+# Bark and leaves use the same formula from the same position in the tree, so they move as one.
+BEND = """
+float h = saturate(L.z / 1500.0);
+float phase = dot(P.xy, float2(0.0017, 0.0011));
+float gust = sin(T * 0.6 + dot(P.xy, float2(0.0004, 0.0003))) * 0.5 + 0.5;
+float push = h * h * (4.0 + 34.0 * Wind * (0.4 + gust));
+float flutter = h * Wind * 2.5 * sin(T * 5.0 + dot(L, float3(0.11, 0.13, 0.07)));
+return float3(sin(T * 1.1 + phase) * push, cos(T * 0.9 + phase * 1.3) * push * 0.6, flutter);
+"""
+
+
+def sway(graph, material):
+    """bends a tree with the weather's wind, the top the most"""
+    position = graph.node(unreal.MaterialExpressionWorldPosition, -1400)
+    local = graph.node(unreal.MaterialExpressionPreSkinnedPosition, -1400)
+    time = graph.node(unreal.MaterialExpressionTime, -1400)
+    wind = graph.node(unreal.MaterialExpressionCollectionParameter, -1400)
+    wind.set_editor_property("collection", weather_values())
+    wind.set_editor_property("parameter_name", "Wind")
+    graph.out(graph.code(BEND, 3, [("P", position, ""), ("L", local, ""), ("T", time, ""), ("Wind", wind, "")]),
+              "MP_WORLD_POSITION_OFFSET")

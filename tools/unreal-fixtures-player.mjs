@@ -187,3 +187,37 @@ for (const [x, z, at] of starts) {
 }
 fs.writeFileSync(path.join(outDir, 'player_map.txt'), rows.join('\n') + '\n');
 console.log(`player fixtures: ${web.length} scenario lines, ${count.frames} real-map frames, ${count.vaults} window climbs`);
+
+// ---- effects: thrown things bouncing on the real map (render/fx.js) and shots passing close (main.js)
+{
+  const fx = fs.readFileSync(path.join(root, 'client/src/render/fx.js'), 'utf8');
+  const loop = fx.slice(fx.indexOf('for (let i = this.thrown.length - 1'), fx.indexOf('// tracers'));
+  if (!loop.startsWith('for (')) throw new Error('fx.js has no thrown-things loop');
+  const step = new Function('R', 'dt', loop);
+  const map = new World(WORLD_SEED), R = { world: map, scene: { remove() {} } };
+  const rng = new RNG(77), between = (a, b) => a + rng.next() * (b - a), out = [];
+  const self = { thrown: [], _floor: (x, y, z) => map.nodeY(map.nodeAt(x, z, y), x, z) };
+  const houses = map.buildings.slice(0, 40);
+  for (let n = 0; n < 120; n++) {
+    const b = houses[n % houses.length], x = b.x - HALF + between(-3, b.w + 3), z = b.z - HALF + between(-3, b.d + 3);
+    const at = [x, map.heightAt(x, z) + 1.5, z], v = [between(-15, 15), between(-3, 12), between(-15, 15)], molotov = n % 4 === 0, life = molotov ? 4 : between(1, 3);
+    const q = { g: { position: { x: at[0], y: at[1], z: at[2] }, rotation: { x: 0, z: 0 } }, v: [...v], t: 0, life, item: molotov ? 'molotov' : 'grenade', rest: false };
+    self.thrown.push(q);
+    out.push('t' + [molotov ? 1 : 0, ...at, ...v, life].map(f).join(''));
+    for (let i = 0; i < 200 && self.thrown.length; i++) {
+      step.call(self, R, 1 / 30);
+      out.push('f' + [q.g.position.x, q.g.position.y, q.g.position.z, self.thrown.length ? 1 : 0].map(f).join(''));
+    }
+    self.thrown.length = 0;
+  }
+  let played = null;
+  const whizz = new Function(`return ({ ${method('whizz')} }).whizz;`)();
+  for (let n = 0; n < 600; n++) {
+    const me = { x: between(-3, 3), y: between(-1, 1), z: between(-3, 3), shake: 0 }, o = [between(-30, 30), between(0, 3), between(-30, 30)];
+    const aim = [me.x + between(-3, 3), me.y + 1.5 + between(-2, 2), me.z + between(-3, 3)], l = Math.hypot(aim[0] - o[0], aim[1] - o[1], aim[2] - o[2]), d = [0, 1, 2].map(i => (aim[i] - o[i]) / l), len = between(2, 60), hit = [0, 1, 2].map(i => o[i] + d[i] * len);
+    played = null;
+    whizz.call({ player: me, audio: { play: (_, at) => { played = at; } } }, { o, d, hit });
+    out.push('w' + [me.x, me.y, me.z, ...o, ...d, ...hit, played ? 1 : 0, ...(played ? [played.x, played.y, played.z] : [0, 0, 0])].map(f).join(''));
+  }
+  fs.writeFileSync(path.join(outDir, 'player_fx.txt'), out.join('\n') + '\n');
+}
