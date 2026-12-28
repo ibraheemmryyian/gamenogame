@@ -367,10 +367,12 @@ def body_materials():
     flat = unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
     colour, normal_map = unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
 
+    dull = solid_picture("T_blank_rough", (255, 191, 0), "data")
+
     def solid(g, material):
         g.out(g.sample(white, colour, parameter="Color"), "MP_BASE_COLOR", "RGB")
         g.out(g.sample(flat, normal_map, parameter="Normal"), "MP_NORMAL", "RGB")
-        g.out(g.constant(0.75), "MP_ROUGHNESS")
+        g.out(g.sample(dull, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, parameter="Roughness"), "MP_ROUGHNESS", "G")
 
     def cutout(g, material):
         material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
@@ -381,23 +383,24 @@ def body_materials():
         g.out(g.constant(0.75), "MP_ROUGHNESS")
 
     usage = ("MATUSAGE_SKELETAL_MESH",)
-    return make_material(folder, "M_z1_body", solid, usage), make_material(folder, "M_z1_cutout", cutout, usage)
+    return (make_material(folder, "M_z1_body", solid, usage, MATERIAL_VERSION + "-rough"),
+            make_material(folder, "M_z1_cutout", cutout, usage))
 
 
 def dress(stem, folder, mesh, masters):
     """gives each part of a body an instance of our master holding the pictures from its file"""
     pictures = {}
     for tex in found(folder, unreal.Texture2D):
-        match = re.search(r"t_%s_([a-z_]+?)(_n)?(?![a-z_])" % stem, tex.get_name().lower())
-        if match:
-            pictures[(match.group(1), bool(match.group(2)))] = tex
+        match = re.search(r"t_%s_([a-z_]+?)(_n|_r)?(?![a-z_])" % stem, tex.get_name().lower())
+        if match:  # part of the body, and which map: colour "", normal "_n", roughness "_r"
+            pictures[(match.group(1), match.group(2) or "")] = tex
     entries = []
     for entry in mesh.get_editor_property("materials"):
         entries.append(entry)
         current = entry.get_editor_property("material_interface")
         label = "%s %s" % (entry.get_editor_property("material_slot_name"), current.get_name() if current else "")
         label = label.lower()
-        part = next((p for p, is_normal in pictures if not is_normal and re.search(r"%s_%s(?![a-z])" % (stem, p), label)), None)
+        part = next((p for p, which in pictures if not which and re.search(r"%s_%s(?![a-z])" % (stem, p), label)), None)
         if not part:
             note("WARNING", "SK_" + stem, "no picture found for the material '%s'; it keeps the imported one" % label)
             continue
@@ -409,14 +412,21 @@ def dress(stem, folder, mesh, masters):
             instance = tools().create_asset(name, folder, unreal.MaterialInstanceConstant,
                                             unreal.MaterialInstanceConstantFactoryNew())
         lib.set_material_instance_parent(instance, masters[1] if part == "opacity" else masters[0])
-        lib.set_material_instance_texture_parameter_value(instance, "Color", pictures[(part, False)])
-        normal = pictures.get((part, True))
+        lib.set_material_instance_texture_parameter_value(instance, "Color", pictures[(part, "")])
+        normal = pictures.get((part, "_n"))
         if normal and part != "opacity":
             if normal.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_NORMALMAP:
                 normal.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
                 normal.set_editor_property("srgb", False)
                 assets.save_loaded_asset(normal, only_if_is_dirty=False)
             lib.set_material_instance_texture_parameter_value(instance, "Normal", normal)
+        rough = pictures.get((part, "_r"))
+        if rough and part != "opacity":
+            if rough.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_MASKS:
+                rough.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+                rough.set_editor_property("srgb", False)
+                assets.save_loaded_asset(rough, only_if_is_dirty=False)
+            lib.set_material_instance_texture_parameter_value(instance, "Roughness", rough)
         assets.save_loaded_asset(instance, only_if_is_dirty=False)
         entry.set_editor_property("material_interface", instance)
     mesh.set_editor_property("materials", entries)
@@ -585,15 +595,14 @@ def slot_mesh(path, category, slot):
     return mesh, "UPDATED" if exists else "IMPORTED"
 
 
-def tree_materials(folder):
+def tree_materials(folder, files):
+    """{slot: {material name in the file: material}} from each tree's .json; trees from one scan share theirs"""
     shared = ART + "/_Trees"
     colour, normal_map = unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
 
     def picture(file, kind):
         path = os.path.join(folder, file)
-        return texture(path, shared, "T_tree_" + os.path.splitext(file)[0], kind, digest(path))
-
-    bark_colour, bark_normal = picture("bark.jpg", "colour"), picture("bark_normal.jpg", "normal")
+        return texture(path, shared, os.path.splitext(file)[0], kind, digest(path))
 
     # wind comes from the graphics folder's shader file; without it the trees stand still
     try:
@@ -602,11 +611,14 @@ def tree_materials(folder):
     except ImportError:
         sway, moving = (lambda g, material: None), MATERIAL_VERSION
 
-    def bark(g, material):
-        sway(g, material)
-        g.out(g.sample(bark_colour, colour), "MP_BASE_COLOR", "RGB")
-        g.out(g.sample(bark_normal, normal_map), "MP_NORMAL", "RGB")
-        g.out(g.constant(0.9), "MP_ROUGHNESS")
+    def bark(colours, bumps):
+        def build(g, material):
+            sway(g, material)
+            g.out(g.sample(colours, colour), "MP_BASE_COLOR", "RGB")
+            if bumps:
+                g.out(g.sample(bumps, normal_map), "MP_NORMAL", "RGB")
+            g.out(g.constant(0.9), "MP_ROUGHNESS")
+        return build
 
     def leaf(cards):
         def build(g, material):
@@ -622,24 +634,45 @@ def tree_materials(folder):
         return build
 
     usage = ("MATUSAGE_INSTANCED_STATIC_MESHES",)
-    looks = {"bark": make_material(shared, "M_z1_bark", bark, usage, moving)}
-    for name in ("needles", "leaves"):
-        cards = picture(name + ".png", "colour")
-        # without this the leaves thin away to nothing in the distance
-        cards.set_editor_property("do_scale_mips_for_alpha_coverage", True)
-        cards.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.33))
-        assets.save_loaded_asset(cards, only_if_is_dirty=False)
-        looks[name] = make_material(shared, "M_z1_" + name, leaf(cards), usage, moving)
+    made, looks = {}, {}
+    for path in files:
+        slot = os.path.splitext(os.path.basename(path))[0]
+        try:
+            with open(path[:-4] + ".json", encoding="utf-8") as f:
+                parts = json.load(f)
+            looks[slot] = {}
+            for label, part in parts.items():
+                stem = os.path.splitext(part["colour"])[0]
+                if stem not in made:
+                    pictured = picture(part["colour"], "colour")
+                    if part["kind"] == "leaf":
+                        if not pictured.get_editor_property("do_scale_mips_for_alpha_coverage"):
+                            # without this the leaves thin away to nothing in the distance
+                            pictured.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+                            pictured.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.33))
+                            assets.save_loaded_asset(pictured, only_if_is_dirty=False)
+                        build = leaf(pictured)
+                    else:
+                        build = bark(pictured, picture(part["normal"], "normal") if "normal" in part else None)
+                    made[stem] = make_material(shared, "M_z1" + stem[1:], build, usage, moving)
+                looks[slot][label.lower()] = made[stem]
+        except Exception as error:
+            unreal.log_warning(traceback.format_exc())
+            note("FAILED", slot, "materials: %s" % error)
     return looks
 
 
-def levels_of_detail(mesh):
+FEWER = ((1.0, 1.0), (0.55, 0.3), (0.25, 0.1))  # (share of the triangles, screen size it takes over at)
+TREES_FEWER = ((1.0, 1.0), (0.5, 0.35), (0.22, 0.14), (0.1, 0.05))  # thousands of them stand in view at once
+
+
+def levels_of_detail(mesh, levels=FEWER):
     """fewer triangles for trees further off, which matters on a small GPU"""
-    if mesh.get_num_lods() >= 3:
+    if mesh.get_num_lods() >= len(levels):
         return
     options = unreal.StaticMeshReductionOptions()
     steps = []
-    for percent, screen in ((1.0, 1.0), (0.55, 0.3), (0.25, 0.1)):
+    for percent, screen in levels:
         step = unreal.StaticMeshReductionSettings()
         step.set_editor_property("percent_triangles", percent)
         step.set_editor_property("screen_size", screen)
@@ -655,7 +688,7 @@ def trees():
     if not files:
         note("FAILED", "trees", "nothing in ArtSource/Trees; pull the branch")
         return
-    looks = tree_materials(folder)
+    looks = tree_materials(folder, files)
     for path in files:
         slot = os.path.splitext(os.path.basename(path))[0]
         try:
@@ -664,11 +697,13 @@ def trees():
                 continue
             for index, entry in enumerate(mesh.get_editor_property("static_materials")):
                 label = str(entry.get_editor_property("material_slot_name")).lower()
-                for key, material in looks.items():
-                    if key in label:
-                        mesh.set_material(index, material)
+                material = looks.get(slot, {}).get(label)
+                if material:
+                    mesh.set_material(index, material)
+                else:
+                    note("WARNING", slot, "no entry for the material '%s'" % label)
             try:
-                levels_of_detail(mesh)
+                levels_of_detail(mesh, TREES_FEWER)
             except Exception as error:
                 note("WARNING", slot, "no lower levels of detail (%s)" % error)
             assets.save_loaded_asset(mesh, only_if_is_dirty=False)

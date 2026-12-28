@@ -1,0 +1,12 @@
+{
+ "bark_fir_tree_01_bark": {
+  "colour": "T_fir_tree_01_bark_c.jpg",
+  "kind": "bark",
+  "normal": "T_fir_tree_01_bark_n.jpg"
+ },
+ "bark_fir_tree_01_trunk_c": {
+  "colour": "T_fir_tree_01_trunk_c_c.jpg",
+  "kind": "bark",
+  "normal": "T_fir_tree_01_trunk_c_n.jpg"
+ }
+}

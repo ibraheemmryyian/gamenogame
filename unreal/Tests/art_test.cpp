@@ -37,7 +37,7 @@ int main()
 		assert(std::ifstream(Items + M.model + ".glb").good());
 		assert(std::ifstream(Items + M.model + ".json").good());
 	}
-	assert(art::ModelFor("bat_nailed") && !art::ModelFor("bow"));
+	assert(art::ModelFor("bat_nailed") && !art::ModelFor("herbs"));
 	std::puts("art ok");
 	return 0;
 }

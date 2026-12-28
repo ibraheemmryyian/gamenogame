@@ -1,0 +1,17 @@
+{
+ "M0_canvas": {
+  "colour": "T_made_canvas_c.jpg",
+  "normal": "T_made_canvas_n.jpg",
+  "orm": "T_made_canvas_orm.jpg"
+ },
+ "M1_denim": {
+  "colour": "T_made_denim_c.jpg",
+  "normal": "T_made_denim_n.jpg",
+  "orm": "T_made_denim_orm.jpg"
+ },
+ "M2_linen": {
+  "colour": "T_made_linen_c.jpg",
+  "normal": "T_made_linen_n.jpg",
+  "orm": "T_made_linen_orm.jpg"
+ }
+}

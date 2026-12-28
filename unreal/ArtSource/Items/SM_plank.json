@@ -1,0 +1,16 @@
+{
+ "M0_pine": {
+  "colour": "T_made_pine_c.jpg",
+  "normal": "T_made_pine_n.jpg",
+  "orm": "T_made_pine_orm.jpg"
+ },
+ "M1_iron": {
+  "flat": [
+   0.1559,
+   0.15,
+   0.1384
+  ],
+  "metallic": 1.0,
+  "roughness": 0.5
+ }
+}

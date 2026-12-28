@@ -1,0 +1,21 @@
+{
+ "M0_yew": {
+  "colour": "T_made_yew_c.jpg",
+  "normal": "T_made_yew_n.jpg",
+  "orm": "T_made_yew_orm.jpg"
+ },
+ "M1_leather": {
+  "colour": "T_made_leather_c.jpg",
+  "normal": "T_made_leather_n.jpg",
+  "orm": "T_made_leather_orm.jpg"
+ },
+ "M2_cord": {
+  "flat": [
+   0.6724,
+   0.6105,
+   0.4564
+  ],
+  "metallic": 0.0,
+  "roughness": 0.8
+ }
+}

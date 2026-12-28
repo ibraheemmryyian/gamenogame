@@ -1,0 +1,21 @@
+{
+ "M0_ash": {
+  "colour": "T_made_ash_c.jpg",
+  "normal": "T_made_ash_n.jpg",
+  "orm": "T_made_ash_orm.jpg"
+ },
+ "M1_steel": {
+  "flat": [
+   0.305,
+   0.314,
+   0.3278
+  ],
+  "metallic": 1.0,
+  "roughness": 0.35
+ },
+ "M2_feather": {
+  "colour": "T_made_feather_c.jpg",
+  "normal": "T_made_feather_n.jpg",
+  "orm": "T_made_feather_orm.jpg"
+ }
+}

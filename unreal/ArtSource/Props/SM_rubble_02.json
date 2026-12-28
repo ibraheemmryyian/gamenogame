@@ -1,0 +1,26 @@
+{
+ "M0_concrete": {
+  "colour": "T_made_concrete_c.jpg",
+  "normal": "T_made_concrete_n.jpg",
+  "orm": "T_made_concrete_orm.jpg"
+ },
+ "M1_brick": {
+  "colour": "T_made_brick_c.jpg",
+  "normal": "T_made_brick_n.jpg",
+  "orm": "T_made_brick_orm.jpg"
+ },
+ "M2_dust": {
+  "colour": "T_made_dust_c.jpg",
+  "normal": "T_made_dust_n.jpg",
+  "orm": "T_made_dust_orm.jpg"
+ },
+ "M3_rust": {
+  "flat": [
+   0.1441,
+   0.0482,
+   0.0212
+  ],
+  "metallic": 0.6,
+  "roughness": 0.7
+ }
+}

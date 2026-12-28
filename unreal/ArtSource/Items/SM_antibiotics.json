@@ -1,0 +1,25 @@
+{
+ "M0_body_antibiotics": {
+  "flat": [
+   0.4342,
+   0.1221,
+   0.0116
+  ],
+  "metallic": 0.0,
+  "roughness": 0.32
+ },
+ "M1_cap": {
+  "flat": [
+   0.8388,
+   0.8388,
+   0.807
+  ],
+  "metallic": 0.0,
+  "roughness": 0.45
+ },
+ "M2_label_antibiotics": {
+  "colour": "T_made_label_antibiotics_c.jpg",
+  "normal": "T_made_label_antibiotics_n.jpg",
+  "orm": "T_made_label_antibiotics_orm.jpg"
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "bark_island_tree_01": {
+  "colour": "T_island_tree_01_c.jpg",
+  "kind": "bark",
+  "normal": "T_island_tree_01_n.jpg"
+ },
+ "bark_island_tree_01_branches": {
+  "colour": "T_island_tree_01_branches_c.jpg",
+  "kind": "bark",
+  "normal": "T_island_tree_01_branches_n.jpg"
+ },
+ "leaf": {
+  "colour": "T_tree_broadleaf_02_leaves.png",
+  "kind": "leaf"
+ }
+}

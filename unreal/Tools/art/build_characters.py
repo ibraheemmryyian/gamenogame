@@ -135,7 +135,7 @@ def chroma(rgb):
     return np.stack((-0.169 * r - 0.331 * g + 0.5 * b, 0.5 * r - 0.419 * g - 0.081 * b), -1)
 
 
-def paint(image, pos, have, look, material):
+def paint(image, pos, have, look, material, eyes=None):
     rgb = np.asarray(image, np.float32)
     colour = rgb[have].copy()
     p = pos[have]
@@ -154,6 +154,8 @@ def paint(image, pos, have, look, material):
     s = look.seed
     ground = fbm(p, 5.0, s + 1)
     fine = fbm(p, 38.0, s + 2)
+    wet = np.zeros(len(p), np.float32)    # fresh blood and open flesh: shiny
+    relief = np.zeros(len(p), np.float32)  # torn flesh stands in or out of the skin, mm
 
     if not look.zombie:
         # lived in: a little grime low down and on the knees and cuffs
@@ -199,18 +201,93 @@ def paint(image, pos, have, look, material):
             blood = np.maximum(blood, (np.abs(x - cx) < size * 0.7) * (z < cz) * (z > cz - 0.3) * (y * front > 0) *
                                smooth(0.66, 0.78, run + (z - cz) * 0.5))
         if head or body:
+            ragged = (fbm(p, 95.0, s + 12) - 0.5) * 2.0
             for i, bone in enumerate(look.wounds):
                 centre = look.bones[bone] + np.array((0.02 * (i - 1), -0.04, 0.02), np.float32)
-                d = np.linalg.norm(p - centre, axis=1) + jitter * 0.018
-                blend(colour, (1 - smooth(0.028, 0.048, d)) * skin, (128, 46, 40), 0.9)
-                blend(colour, (1 - smooth(0.010, 0.028, d)) * skin, (38, 4, 4), 0.95)
+                d = np.linalg.norm((p - centre) / np.array((1.0, 1.0, 0.7 + 0.25 * i), np.float32), axis=1) \
+                    + jitter * 0.014 + ragged * 0.008
+                bruise = (1 - smooth(0.035, 0.085, d + jitter * 0.01)) * skin
+                blend(colour, bruise, (86, 52, 78), 0.55)
+                rim = (1 - smooth(0.030, 0.044, d)) * skin
+                blend(colour, rim, (150, 58, 52), 0.92)
+                torn = (1 - smooth(0.018, 0.030, d)) * skin
+                meat = noise(np.stack((x * 320, y * 320, z * 110), 1), 1.0, s + 13)  # stringy
+                flesh = np.array((112, 16, 14), np.float32) * meat[:, None] + np.array((34, 2, 3), np.float32) * (1 - meat[:, None])
+                colour += (flesh - colour) * (torn * 0.96)[:, None]
+                wet = np.maximum(wet, torn)
+                relief += rim * 1.6 - torn * (4.5 + 3.0 * meat)
+        if head:
+            # scratches: three thin lines raked across one cheek
+            side = 1 if look.seed % 2 else -1
+            nose = look.bones["MNose"]
+            u = (x - side * 0.04) * 0.8 + (z - nose[2]) * 0.6 * side
+            v = -(x - side * 0.04) * 0.6 * side + (z - nose[2]) * 0.8
+            broken = smooth(0.30, 0.62, noise(p, 190.0, s + 15))  # a nail catches and skips
+            for line, long in ((-0.012, 0.030), (0.001, 0.040), (0.013, 0.024)):
+                d = np.abs(u - line - 0.003 * np.sin(v * 70 + line * 400) + jitter * 0.0022)
+                raked = (1 - smooth(0.0006, 0.0022, d)) * (1 - smooth(long * 0.5, long, np.abs(v))) \
+                    * (y < nose[1] + 0.06) * skin * (0.35 + 0.65 * broken)
+                sore = (1 - smooth(0.002, 0.008, d)) * (1 - smooth(long * 0.6, long * 1.2, np.abs(v))) * skin
+                blend(colour, sore * (y < nose[1] + 0.06), (120, 70, 74), 0.45)
+                blend(colour, raked, (62, 8, 8), 0.92)
+                wet = np.maximum(wet, raked * 0.6)
+                relief -= raked * 0.9
+        if eyes is not None:  # clouded eyes
+            ball = eyes[have].astype(np.float32)
+            milky = np.array((176, 180, 158), np.float32) * (0.75 + 0.25 * noise(p, 260.0, s + 16))[:, None]
+            colour += (milky - colour) * (ball * 0.68)[:, None]
+            wet = np.maximum(wet, ball)
+        # smeared, not painted on: thin in places, with skin and cloth showing through
+        thin = fbm(p, 55.0, s + 17)
+        blood = blood * (0.45 + 0.55 * smooth(0.36, 0.56, thin + 0.3 * blood - 0.15))
         dried = noise(p, 26.0, s + 11)[:, None]
         tone = np.array((92, 9, 6), np.float32) * (1 - dried) + np.array((44, 12, 8), np.float32) * dried
         colour += (tone - colour) * (blood * 0.92)[:, None]
+        wet = np.maximum(wet, blood * smooth(0.35, 0.65, noise(p, 14.0, s + 14)))  # some still wet, some dried
 
     out = rgb.copy()
     out[have] = np.clip(colour, 0, 255)
-    return Image.fromarray(out.astype(np.uint8), "RGB")
+    size = rgb.shape[0]
+    wet_map = np.zeros((size, size), np.float32)
+    wet_map[have] = wet
+    relief_map = np.zeros((size, size), np.float32)
+    relief_map[have] = relief
+    return Image.fromarray(out.astype(np.uint8), "RGB"), wet_map, relief_map
+
+
+def roughness(specular, wet, size):
+    """the avatar's shine map turned into roughness, glossier where blood is wet; packed as glTF wants it"""
+    if specular:
+        shine = np.asarray(Image.open(specular).convert("L").resize((size, size), Image.LANCZOS), np.float32) / 255.0
+    else:
+        shine = np.full((size, size), 0.2, np.float32)
+    rough = np.clip(0.86 - 0.55 * shine, 0.38, 0.86)
+    if wet is not None:
+        w = np.asarray(Image.fromarray((np.clip(wet, 0, 1) * 255).astype(np.uint8)).resize((size, size), Image.LANCZOS),
+                       np.float32) / 255.0
+        rough += (0.2 - rough) * w
+    packed = np.zeros((size, size, 3), np.uint8)
+    packed[..., 0] = 255
+    packed[..., 1] = (rough * 255).astype(np.uint8)
+    return Image.fromarray(packed, "RGB")
+
+
+def embossed(normal, relief):
+    """presses the wounds into the normal map (green up, as the source has it)"""
+    size = normal.size[0]
+    if relief is None or not relief.any():
+        return normal
+    if relief.shape[0] != size:
+        relief = np.asarray(Image.fromarray(relief).resize((size, size), Image.BILINEAR), np.float32)
+    # soften the steps a little, so the edges do not sparkle
+    for axis in (0, 1):
+        relief = (np.roll(relief, 1, axis) + relief * 2 + np.roll(relief, -1, axis)) / 4.0
+    n = np.asarray(normal, np.float32) / 127.5 - 1.0
+    steep = 0.22 * size / 1024.0
+    n[..., 0] -= (np.roll(relief, -1, 1) - np.roll(relief, 1, 1)) * steep
+    n[..., 1] += (np.roll(relief, -1, 0) - np.roll(relief, 1, 0)) * steep
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
+    return Image.fromarray(np.clip((n + 1.0) * 127.5, 0, 255).astype(np.uint8), "RGB")
 
 
 # ------------------------------------------------------------------------------------------------ animations
@@ -573,6 +650,9 @@ def build(rox, slot, out_dir, work_dir):
 
     me = mesh.data
     me.calc_loop_triangles()
+    # the eyeballs are the parts that turn with the eye bones alone
+    eye_groups = {g.index for g in mesh.vertex_groups if g.name in ("Bip01 REye", "Bip01 LEye")}
+    eyeball = [any(w.group in eye_groups and w.weight > 0.9 for w in v.groups) for v in me.vertices]
     uv = me.uv_layers.active.data
     co = np.array([v.co for v in me.vertices], np.float32)
     groups = {}
@@ -596,7 +676,9 @@ def build(rox, slot, out_dir, work_dir):
             continue
         see_through = label.endswith("opacity")
         colour_file = texture(label, "color")
-        size = 1024 if label.endswith(("head", "opacity", "knife", "pistol", "tools", "equipment", "helmet")) else 2048
+        # faces are what is seen up close, so they keep all the avatar's detail
+        size = 1024 if label.endswith(("opacity", "knife", "pistol", "tools", "equipment", "helmet")) else 2048
+        wet = relief = None
         material = bpy.data.materials.new("M_%s_%s" % (slot, label.split("_", 1)[1]))
         material.use_nodes = True
         nodes, links = material.node_tree.nodes, material.node_tree.links
@@ -624,12 +706,26 @@ def build(rox, slot, out_dir, work_dir):
         else:
             image = Image.open(colour_file).convert("RGB").resize((size, size), Image.LANCZOS)
             pos, have = position_map(np.array(groups[index][0]), np.array(groups[index][1]), size)
-            paint(image, pos, have, look, label).save(stem + ".jpg", quality=86)
+            balls = [[uv[i].uv[:] for i in t.loops] for t in me.loop_triangles
+                     if t.material_index == index and all(eyeball[i] for i in t.vertices)]
+            eyes = None
+            if balls:
+                marks = np.array(balls)
+                eyes = position_map(marks, np.zeros((len(marks), 3, 3), np.float32), size)[1]
+            painted, wet, relief = paint(image, pos, have, look, label, eyes)
+            painted.save(stem + ".jpg", quality=86)
             links.new(image_node(stem + ".jpg").outputs["Color"], shader.inputs["Base Color"])
             material.use_backface_culling = True
+        if not see_through:
+            roughness(texture(label, "specular"), wet, 512).save(stem + "_r.jpg", quality=88)
+            split = nodes.new("ShaderNodeSeparateColor")
+            links.new(image_node(stem + "_r.jpg", data=True).outputs["Color"], split.inputs["Color"])
+            links.new(split.outputs["Green"], shader.inputs["Roughness"])
         normal = texture(label, "normal")
         if normal:
-            Image.open(normal).convert("RGB").resize((1024, 1024), Image.LANCZOS).save(stem + "_n.jpg", quality=90)
+            detail = 2048 if label.endswith("head") else 1024
+            embossed(Image.open(normal).convert("RGB").resize((detail, detail), Image.LANCZOS), relief).save(
+                stem + "_n.jpg", quality=88)
             bump = nodes.new("ShaderNodeNormalMap")
             links.new(image_node(stem + "_n.jpg", data=True).outputs["Color"], bump.inputs["Color"])
             links.new(bump.outputs["Normal"], shader.inputs["Normal"])

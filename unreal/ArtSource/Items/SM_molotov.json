@@ -1,0 +1,21 @@
+{
+ "M0_glass": {
+  "flat": [
+   0.0273,
+   0.0545,
+   0.013
+  ],
+  "metallic": 0.2,
+  "roughness": 0.08
+ },
+ "M1_label": {
+  "colour": "T_made_label_molotov_c.jpg",
+  "normal": "T_made_label_molotov_n.jpg",
+  "orm": "T_made_label_molotov_orm.jpg"
+ },
+ "M2_rag": {
+  "colour": "T_made_rag_c.jpg",
+  "normal": "T_made_rag_n.jpg",
+  "orm": "T_made_rag_orm.jpg"
+ }
+}
