@@ -1,6 +1,7 @@
 // The plain C++ of the zombies, UI and audio folders: the horde's playback and clip choice, the HUD's
 // logic against client/src/ui/logic.js, settings, and the sound mixer. Run by unreal/Tests/run.sh.
 #include "Z1Horde.h"
+#include "Z1Motion.h"
 #include "Z1HudLogic.h"
 #include "Z1HudModel.h"
 #include "Z1Prefs.h"
@@ -317,6 +318,87 @@ static void Extras()
 	OK(WakeLabel("Log Shelter", 260, 90).rfind("log shelter, ", 0) == 0);
 }
 
+static void Carriage()
+{
+	using namespace z1;
+	HordeInstance I;
+	I.Id = 5; I.Clip = EZClip::Walk1; I.State = Zs::WANDER;
+	// the same body carries itself the same way, another one differently
+	OK(TraitsOf(5).Stride == TraitsOf(5).Stride && TraitsOf(5).Width != TraitsOf(6).Width);
+	int Different = 0;
+	for (int Id = 0; Id < 100; ++Id)
+	{
+		const Traits T = TraitsOf(Id);
+		OK(T.Width >= 0.92f && T.Width <= 1.1f && T.Stride >= 0.82f && T.Stride <= 1.22f && T.LookPeriod >= 4 && std::fabs(T.Side) == 1);
+		if (std::fabs(T.Slouch - TraitsOf(Id + 1).Slouch) > 0.5f) ++Different;
+	}
+	OK(Different > 75);
+
+	MotionSim Sim;
+	float Most = 0, Slowest = 1;
+	for (int F = 0; F < 60 * 25; ++F)
+	{
+		const Motion M = Sim.Step(I, 100 + F / 60.0);
+		OK(std::fabs(M.Lean) < 40 && std::fabs(M.Roll) < 30 && std::fabs(M.Height) < 0.2f);
+		Most = std::max(Most, M.Lean);
+		Slowest = std::min(Slowest, M.GaitRate);
+	}
+	OK(Slowest < 0.5f && Most > TraitsOf(5).Slouch + 15);      // it stumbles now and then
+
+	// shot from the front in the right shoulder: rocks back, turns, then settles
+	I.Yaw = 0; I.X = 0; I.Z = 0;                               // facing +z, its right is -x
+	std::vector<HordeInstance> Bodies = {I};
+	Sim.Clear();
+	Sim.Step(I, 200);
+	const Motion Before = Sim.Step(I, 200.05);
+	OK(Sim.Hit(Bodies, -0.2f, 0, 0, -1, false, 200.05) == 5);
+	const Motion After = Sim.Step(I, 200.05);
+	OK(After.Lean < Before.Lean - 10 && After.Forward < -0.1f && After.Twist > Before.Twist + 15);
+	const Motion Later = Sim.Step(I, 202);
+	OK(std::fabs(Later.Forward) < 1e-6f);
+	OK(Sim.Hit(Bodies, 9, 9, 0, -1, false, 202) == -1);
+
+	// only those attacking at the door throw themselves at it
+	OK(Sim.Bash(Bodies, 0, 1, 203) == 0);
+	Bodies[0].State = Zs::ATTACK; Bodies[0].Clip = EZClip::Attack1;
+	OK(Sim.Bash(Bodies, 0, 1, 203) == 1);
+	float Shove = 0;
+	for (int F = 0; F < 60; ++F) Shove = std::max(Shove, Sim.Step(Bodies[0], 203 + F / 60.0).Forward);
+	OK(Shove > 0.2f);
+
+	// a climb lifts the body over and sets it down again
+	I.Clip = EZClip::Climb; I.State = Zs::CLIMB;
+	Sim.Clear();
+	Sim.Step(Bodies[0], 300);
+	float High = 0;
+	for (int F = 0; F < 90; ++F) High = std::max(High, Sim.Step(I, 300.01 + F / 60.0).Height);
+	OK(High > 0.7f && Sim.Step(I, 302).Height < 0.01f && std::string(Sim.Step(I, 302).Clip) == "lunge");
+
+	// the dead lie as their clip has them
+	I.Clip = EZClip::Die1;
+	const Motion Dead = Sim.Step(I, 303);
+	OK(Dead.Lean == 0 && Dead.Roll == 0 && Dead.Forward == 0);
+	OK(Sim.Size() == 1);
+	Sim.Forget(400);
+	OK(Sim.Size() == 0);
+
+	// shot in the face, a body that just died goes over backwards
+	HordeSim Horde;
+	ZombieSnapshot S; S.Time = 1; S.Full = true; S.List = {Rec(9, 0, 3)};
+	Horde.Apply(S, 1);
+	std::vector<HordeInstance> Out;
+	Horde.Step(0.016f, 1.2, 0, 1.6f, 0, Out);
+	Horde.Kill(9, 0, 0, 3, 0);
+	OK(Horde.FallAway(0, 3, 0, -1));
+	Horde.Step(0.016f, 1.25, 0, 1.6f, 0, Out);
+	OK(Out.size() == 1 && Out[0].Clip == EZClip::Die2);
+	OK(Horde.FallAway(0, 3, 0, 1));
+	Horde.Step(0.016f, 1.3, 0, 1.6f, 0, Out);
+	OK(Out[0].Clip == EZClip::Die1);
+	for (int F = 0; F < 60; ++F) Horde.Step(0.016f, 1.3 + F * 0.016, 0, 1.6f, 0, Out);
+	OK(!Horde.FallAway(0, 3, 0, -1));                          // long since down
+}
+
 static void Icons()
 {
 	// every item the server knows has a picture, and every stroke stays inside its square
@@ -382,7 +464,7 @@ int main()
 	const std::string Make = "mkdir -p \"" + Out + "\" && node \"" + Root + "/tools/unreal-fixtures-zombies.mjs\" \"" + Out + "\"";
 	OK(std::system(Make.c_str()) == 0);
 
-	Horde(); Timing(); AgainstWeb(Out + "/ui_cases.tsv"); Hud(); Settings(); Audio(); Extras(); Icons(); Soundscape();
+	Horde(); Timing(); AgainstWeb(Out + "/ui_cases.tsv"); Hud(); Settings(); Audio(); Extras(); Carriage(); Icons(); Soundscape();
 	std::printf("zombies/ui/audio: %d passed, %d failed\n", Passed, Failed);
 	return Failed ? 1 : 0;
 }

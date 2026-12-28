@@ -17,7 +17,7 @@ test('fire rate and ammunition are enforced by the server', () => {
 });
 test('suppressor changes the noise, zombies take bullets, knives kill sleepers silently', () => {
   give(P, ['suppressor', 1]); assert.equal(sim.players.attach(P, P.inv.findIndex(s => s?.[0] === 'suppressor')), null); assert.equal(count(P.inv, 'suppressor'), 0); const z = sim.horde.put(P.x, P.z + 5); P.nextFire = 0; P.aim = true; P.speed = 0; run(sim, .5); sim.combat.fire(P, { o: [P.x, P.y + 1.6, P.z], d: [0, 0, 1] }); assert.ok(sim.horde.hp[z] < 100); assert.equal(sim.horde.heard.at(-1).kind, 'pistol_suppressed'); sim.horde.state[z] = 9;
-  give(P, ['knife', 1]); P.slot = P.inv.findIndex(s => s?.[0] === 'knife'); const s = sim.horde.put(P.x, P.z + 1.2, 0); sim.horde.heard.length = 0; sim.combat.melee(P, 0); assert.equal(sim.horde.state[s], 9); assert.deepEqual(sim.horde.heard.map(h => h.kind), ['sneak']);
+  give(P, ['knife', 1]); P.slot = P.inv.findIndex(s => s?.[0] === 'knife'); const s = sim.horde.put(P.x, P.z + 1.2, 0); sim.horde.heard.length = 0; sim.combat.melee(P, 0); assert.equal(sim.horde.state[s], 9); assert.deepEqual(sim.horde.heard, []); // a knife makes no noise at all
 });
 test('players damage each other, die, leave a corpse with everything, and respawn', () => {
   const B = spawn(sim, 'Cid'); teleport(sim, P, F.wx, F.wz); teleport(sim, B, F.wx, F.wz + 6); clearInv(P); give(P, ['rifle', 1, { mag: 5 }]); P.slot = 0; P.aim = true; give(B, ['medkit', 2]); run(sim, .5); P.nextFire = 0; P.speed = 0; const hp = B.hp; sim.combat.fire(P, { o: [P.x, P.y + 1.62, P.z], d: [0, -.06, 1] }); assert.ok(B.hp < hp); assert.ok(!B.alive); const c = [...sim.loot.corpses.values()].at(-1); assert.equal(count(c.inv, 'medkit'), 2); assert.equal(count(B.inv, 'medkit'), 0);

@@ -1,5 +1,5 @@
 // The three promises that need the whole world: logical population, noise that depends on where you are, saves that keep the dead dead.
-import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { soundAt } from '../shared/acoustics.js'; import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { World } from '../shared/world.js'; import { N, HALF, GROWN, NF, ZS, ZT } from '../shared/constants.js'; import { NOISE } from '../shared/noise.js'; import { Horde } from '../server/sim/horde.js';
 const hosp = w => w.buildings.find(b => b.type === 'hospital');
 const free = (w, b, f, x0, z0) => { for (let r = 0; r < 12; r++) for (let z = z0 - r; z <= z0 + r; z++) for (let x = x0 - r; x <= x0 + r; x++) if (x >= 0 && z >= 0 && x < b.w && z < b.d) { const n = w.bnode(b, f, x, z); if (!(w.flags[n] & NF.BLOCKED)) return n; } };
@@ -30,8 +30,10 @@ test('a pistol at the lumber camp stirs a handful; in the hospital lobby, hundre
 test('excitement percolates in dense rooms and dies out in the open', () => {
   // the same small sound, everything else emergent
   const w = new World(1337), a = new Horde(w, { seed: 3 }), H = hosp(w), A = everAwake(), n = free(w, H, 2, 26, 13), hear = (h, m) => { let c = 0; h.queryRadius(w.worldX(m), w.worldZ(m), 18, i => { if (Math.abs(h.y[i] - w.nodeY(m, w.worldX(m), w.worldZ(m))) < 2) c++; }); return c; };
-  a.noise(w.worldX(n), w.nodeY(n, w.worldX(n), w.worldZ(n)) + 1, w.worldZ(n), 18, { kind: 'melee', node: n }); const direct = hear(a, n); run(a, 45, () => A.look(a));
-  assert.ok(A.s.size > direct * 1.5, `dense: ${direct} in earshot, ${A.s.size} woke`);
+  // loud enough to make them call out: a few more wake than the noise itself could reach through the walls and floors, and it stops there
+  const px = w.worldX(n), pz = w.worldZ(n), py = w.nodeY(n, px, pz) + 1, through = soundAt(w, px, py, pz, n, 40); let direct = 0; for (let i = 0; i < a.count; i++) { const g = through(a.x[i], a.y[i], a.z[i], a.node[i]); if (g && g.len < 40 * 1.27 * g.T) direct++; } // 1.27: the keenest ear
+  a.noise(px, py, pz, 40, { kind: 'melee', node: n }); run(a, 45, () => A.look(a));
+  assert.ok(A.s.size > direct && A.s.size < direct * 2, `dense: ${direct} could hear it, ${A.s.size} woke`);
   const b = new Horde(w, { seed: 3 }); let tot = 0, near = 0; for (let i = 0, k = 0; i < b.count && k < 12; i += 1) { const m = b.node[i]; if (m >= N * N || w.bOf[m] >= 0 || Math.hypot(b.x[i], b.z[i]) < 350 || (w.flags[m] & NF.ROAD) || Math.hypot(b.x[i] + HALF - 1240 - GROWN, b.z[i] + HALF - 1130 - GROWN) < 110) continue; k++; i += 7; const h = new Horde(w, { seed: 3, place: Array.from({ length: b.count }, (_, q) => ({ x: b.x[q], z: b.z[q], y: b.y[q], type: b.type[q] })).filter(p => Math.hypot(p.x - b.x[i - 7], p.z - b.z[i - 7]) < 160) }), B = everAwake(); near += hear(h, m); h.noise(b.x[i - 7], b.y[i - 7], b.z[i - 7], 18, { kind: 'melee', node: m }); run(h, 20, () => B.look(h)); tot += B.s.size; }
   console.log(`dense ${direct} -> ${A.s.size}; woods ${near} -> ${tot}`); assert.ok(tot <= near * 1.6 + 6, `woods: ${near} in earshot, ${tot} woke`);
 });

@@ -2,6 +2,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Core/Z1ModuleActor.h"
+#include "Art/Z1CharacterArt.h"
 #include "Building/Z1BuildCommon.h"
 #include "Loot/Rules/Z1Inventory.h"
 #include <string>
@@ -10,6 +11,7 @@
 
 class SZ1Pack;
 class UInstancedStaticMeshComponent;
+class UStaticMesh;
 
 /** what the blueprint list draws */
 struct FZ1PackState
@@ -58,4 +60,8 @@ private:
 
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Finds;  // one per rarity
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Corpses;
+	// real models and bodies, when imported: one set of copies per model, one posed survivor per corpse
+	UPROPERTY() TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>> Models;
+	UPROPERTY() TArray<FZ1CharacterArt> CorpseArt;
+	UPROPERTY() TArray<FZ1CharacterBody> CorpseViews;
 };

@@ -16,4 +16,7 @@ write('surface.bin', bytes(w.surface));
 write('city-buildings.txt', w.buildings.map(b => [b.id, b.type, b.x, b.z, b.w, b.d, b.floors, b.face, b.seed, b.baseY, b.nodeBase].join(' ')).join('\n'));
 write('city-props.txt', w.props.map(p => [p.model, p.x, p.y, p.z, p.rot].join(' ')).join('\n'));
 write('city-cars.txt', w.cars.map(c => [c.model, c.x, c.y, c.z, c.rot].join(' ')).join('\n'));
+write('city-rooms.txt', w.buildings.map(b => [b.id, b.layout.rooms.length, b.layout.props.length,
+  ...b.layout.rooms.flatMap(r => [r.kind, r.f, r.x, r.z, r.w, r.d]),
+  ...b.layout.props.flatMap(p => [p.model, p.f, p.x, p.z, p.rot])].join(' ')).join('\n'));
 console.log(`city fixtures: ${w.buildings.length} buildings, ${w.props.length} props -> ${out}`);

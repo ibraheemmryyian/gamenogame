@@ -63,7 +63,7 @@ export class TimberYard {
   door(p, id) {
     const q = this.T.pieces.get(id); if (!q || q.k !== 'door') return 'Nothing there'; if (!this.reach(p, q.a, add(q.b, [0, 1, 0], 1), 3.2)) return 'Too far away'; if (!this.friendly(p, q)) return 'It is barred from the inside';
     if (q.open) { q.open = false; const h = this.sim.horde; let who = null; for (const a of this.sim.actors.values()) if (a.alive && this.T.blocksBody(q, a)) who = 'Someone is in the doorway'; h.queryRadius((q.a[0] + q.b[0]) / 2, (q.a[2] + q.b[2]) / 2, 1.6, i => { if (h.state[i] !== ZS.DEAD && this.T.blocksBody(q, { x: h.x[i], y: h.y[i], z: h.z[i] }, .22)) who = 'The dead are in the doorway'; }); if (who) { q.open = true; return who; } } else q.open = true;
-    this._nav(this.T.raster(q)); this.sim.noise((q.a[0] + q.b[0]) / 2, q.a[1] + 1, (q.a[2] + q.b[2]) / 2, 'door', { by: p.id }); this.say({ pieces: [view(q)], why: 'door', by: p.id }); return null;
+    this._nav(this.T.raster(q)); this.sim.noise((q.a[0] + q.b[0]) / 2, q.a[1] + 1, (q.a[2] + q.b[2]) / 2, 'door', { by: p.id, scale: p.crouch ? 0 : 1 }); this.say({ pieces: [view(q)], why: 'door', by: p.id }); return null;
   }
   /** a few pegs and wedges put a battered piece right again: no wood, but every blow is heard */
   fix(p, id) {

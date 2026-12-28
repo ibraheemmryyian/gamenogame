@@ -128,6 +128,28 @@ void HordeSim::Kill(int32_t Id, float X, float Y, float Z, float Yaw)
 	CorpseOrder.push_back(Id);
 }
 
+bool HordeSim::FallAway(float X, float Z, float DirX, float DirZ)
+{
+	Body* Best = nullptr;
+	float Closest = 1.3f;
+	for (auto& Pair : Corpses)
+	{
+		Body& B = Pair.second;
+		if (B.DeadFor > 0.3f) continue;
+		const float D = std::hypot((B.HasTarget ? B.TargetX : B.X) - X, (B.HasTarget ? B.TargetZ : B.Z) - Z);
+		if (D < Closest) { Closest = D; Best = &B; }
+	}
+	if (!Best) return false;
+	// shot in the face it goes over backwards (Die2), from behind onto its face (Die1)
+	const EZClip Way = DirX * std::sin(Best->Yaw) + DirZ * std::cos(Best->Yaw) < 0 ? EZClip::Die2 : EZClip::Die1;
+	if (Way != Best->Clip)
+	{
+		SetClip(*Best, Way, true);
+		Advance(*Best, 0.f);
+	}
+	return true;
+}
+
 void HordeSim::ApplySwarm(const SwarmFrame& Frame, double Now) { Swarm = Frame; SwarmAt = Now; }
 
 void HordeSim::Clear()
@@ -248,6 +270,7 @@ HordeInstance HordeSim::ToInstance(const Body& B, float Distance) const
 	I.Row0 = B.Row0; I.Row1 = B.Row1; I.RowT = B.RowT;
 	I.PrevRow = B.PrevRow; I.PrevWeight = B.Blend; I.Seed = B.Seed;
 	I.Clip = B.Clip;
+	I.State = B.State;
 	const ClipInfo& C = Info(B.Clip);
 	I.ClipFraction = std::min(1.f, B.Frame / std::max(1.f, C.Frames - 1.f));
 	int Lod = 3;
@@ -331,6 +354,7 @@ void HordeSim::Step(float Dt, double Now, float CamX, float CamY, float CamZ, st
 	for (auto& Pair : Corpses)
 	{
 		Body& B = Pair.second;
+		B.DeadFor += Dt;
 		if (B.Frame < Info(B.Clip).Frames - 1.f || B.Blend > 0) Advance(B, Dt);
 		if (B.HasTarget)
 		{

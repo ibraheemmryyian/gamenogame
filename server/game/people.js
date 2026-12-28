@@ -3,7 +3,7 @@
 import { rankOf } from '../../shared/progress.js';
 import { HALF, NF } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
-import { effectiveRadius } from '../../shared/noise.js';
+import { soundAt } from '../../shared/acoustics.js';
 import * as Inv from './inv.js';
 import { hyp, angDiff } from './util.js';
 import { npcMove } from './npcmove.js'; import { npcAi } from './npcai.js'; import { dialog } from './dialog.js';
@@ -81,8 +81,8 @@ export class People {
   witnesses(faction, who, x, y, z, victim) { const out = []; for (const a of this.npcs.values()) { if (!a.alive || a.faction !== faction || a.boss || a.id === who.id) continue; if (a === victim) { if (hyp(a.x, a.z, who.x, who.z) < 90) out.push(a); continue; } if (hyp(a.x, a.z, x, z) < 60 && this.sees(a, who)) out.push(a); } return out; }
   factionEyes(faction, x, z, r) { for (const a of this.npcs.values()) if (a.faction === faction && !a.missing && !this.asleep(a) && hyp(a.x, a.z, x, z) < r && this.sim.sees(a.x, a.y + 1.6, a.z, x, this.sim.world.heightAt(x, z) + 1.4, z)) return true; return false; }
   hear(x, y, z, r, kind, node, by) {
-    const w = this.sim.world, bs = w.bOf[node], fs = w.floorOf(node);
-    for (const a of this.npcs.values()) { if (a.id === by) continue; const d = hyp(a.x, a.z, x, z); if (d > r) continue; const bl = w.bOf[a.node]; if (bs >= 0 || bl >= 0) if (d > effectiveRadius(r, bs, fs, bl, w.floorOf(a.node))) continue; this.heard(a, x, z, kind, d, by); }
+    if (!(r > 0)) return; const w = this.sim.world, through = soundAt(w, x, y, z, node, r);
+    for (const a of this.npcs.values()) { if (a.id === by) continue; const d = hyp(a.x, a.z, x, z); if (d > r) continue; const got = through(a.x, a.y, a.z, a.node); if (!got || got.len >= r * got.T) continue; this.heard(a, x, z, kind, d, by); }
   }
   /** will a attack b on sight? */
   hostile(a, b) {

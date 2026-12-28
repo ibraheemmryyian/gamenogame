@@ -59,7 +59,7 @@ test('in the last metres it lunges at you', () => {
 test('a footstep too faint to wake them still draws the curious a few steps closer', () => {
   const { w, ox, oz } = yard(), place = []; for (let i = 0; i < 120; i++) { const a = i / 120 * 6.283, r = 5 + (i * 7 % 10) / 5.5; place.push({ x: ox + Math.cos(a) * r, z: oz + Math.sin(a) * r }); }
   const h = new Horde(w, { seed: 5, place }), d0 = Float32Array.from(place, p => Math.hypot(p.x - ox, p.z - oz)); for (let k = 0; k < h.count; k++) { h.goalT[k] = 1e6; h.hasGoal[k] = 0; } // nobody strolls off on their own
-  h.noise(ox, w.nodeY(w.groundCell(ox, oz), ox, oz) + 0.1, oz, NOISE.walk, { kind: 'walk', srcActor: 7 }); for (let i = 0; i < 10 * 20; i++) h.tick(0.05, 0, []);
+  h.noise(ox, w.nodeY(w.groundCell(ox, oz), ox, oz) + 0.1, oz, NOISE.wade, { kind: 'wade', srcActor: 7 }); for (let i = 0; i < 10 * 20; i++) h.tick(0.05, 0, []);
   let closer = 0, awake = 0; for (let k = 0; k < h.count; k++) { if (h.mode[k] !== 0) { awake++; continue; } if (Math.hypot(h.x[k] - ox, h.z[k] - oz) < d0[k] - 1.2) closer++; }
   console.log(`closer ${closer}, awake ${awake} of ${h.count}`); assert.ok(closer >= 5, 'drifted closer ' + closer); assert.ok(awake < h.count * 0.6, 'most stay asleep on their feet ' + awake);
 });

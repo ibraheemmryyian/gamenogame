@@ -34,7 +34,7 @@ export class Horde {
     this.x = F(); this.y = F(); this.z = F(); this.yaw = F(); this.vx = F(); this.vz = F(); this.vy = F(); this.hp = F(); this.speed = F();
     this.state = B(); this.type = Uint8Array.from(pop.type); this.flags = B(); this.node = Int32Array.from(pop.node); this.target = I().fill(-1); // actor id
     // --- private
-    this.mode = B(); this.ph = B(); this.phT = F(); this.heat = F(); this.until = F(); this.wakeT = F(); this.moanT = F(); this.moanCd = F();
+    this.mode = B(); this.hop = B(); this.ph = B(); this.phT = F(); this.heat = F(); this.until = F(); this.wakeT = F(); this.moanT = F(); this.moanCd = F();
     this.slot = new Int8Array(n).fill(-1); this.slotGen = new Uint16Array(n); this.spread = F(); this.gx = F(); this.gz = F(); this.hasGoal = B(); this.goalT = F();
     this.atkT = F(); this.atkCd = F(); this.lungeT = F(); this.lungeCd = F(); this.atkKind = B(); this.atkA = I(); this.atkD = B(); this.vaultT = F(); this.fallY = F(); this.burnT = F(); this.hitT = F(); this.last = F();
     this.side = new Int8Array(n); this.rand = F(); this.stuck = F(); this.stuckX = F(); this.stuckZ = F(); this.stuckT = F(); this.herdN = I(); this.jamT = F(); this.flank = B(); this.exitQ = new Int8Array(n).fill(-1); this.mx = F(); this.mz = F(); this.px = 0; this.pz = 0; this.press = new Int16Array(n).fill(-1); this.pressT = F(); this.rank = F(); this.herd = Int16Array.from(pop.herd);
