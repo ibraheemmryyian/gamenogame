@@ -108,7 +108,7 @@ export class Loot {
   setDoor(n, d, open, by = 0) {
     const k = this.sim.world.edge(n, d); if (k !== (open ? EDGE.DOOR : EDGE.DOOR_OPEN) || (!open && this.sim.isBroken(n, d))) return false;
     if (!open) { const q = this.sim.edgePos(n, d); if (this.sim.structs._onEdge(n, d)) return false; let z = false; this.sim.horde.queryRadius(q.x, q.z, 0.6, i => { if (Math.abs(this.sim.horde.y[i] + 1 - q.y) < 2) z = true; }); if (z) return false; }
-    this.sim.setEdge(n, d, open ? EDGE.DOOR_OPEN : EDGE.DOOR, open ? 'open' : 'close'); this.sim.edgeNoise(n, d, 'door', by); return true;
+    this.sim.setEdge(n, d, open ? EDGE.DOOR_OPEN : EDGE.DOOR, open ? 'open' : 'close'); this.sim.edgeNoise(n, d, 'door', by, false, this.sim.actors.get(by)?.crouch ? 0 : 1); return true;
   }
   breakGlass(n, d, by = 0) { if (this.sim.world.edge(n, d) !== EDGE.WINDOW) return false; this.sim.setEdge(n, d, EDGE.WINDOW_BROKEN, 'glass', 1); this.sim.edgeNoise(n, d, 'glass', by); return true; }
   bashDoor(n, d, dmg, by = 0) { if (this.sim.world.edge(n, d) !== EDGE.DOOR) return false; const k = this.sim.ekey(n, d), hp = (this.doorHp.get(k) ?? 160) - dmg; this.doorHp.set(k, hp); if (hp <= 0) { this.doorHp.delete(k); this.sim.setEdge(n, d, EDGE.DOOR_OPEN, 'door', 1); } this.sim.edgeNoise(n, d, 'door_bash', by); return true; }

@@ -226,7 +226,7 @@ export const motion = {
   /** shoved by a neighbour on the hunt */
   _jostle(i, j) {
     if (this.pendN[j] >= 0) return; const h = this.heat[i] * 0.72; if (h < 0.12) return;
-    this.heat[j] = h; this.target[j] = -1; if (this._slotOk(i)) this._join(j, this.slots[this.slot[i]]); this.spread[j] = this.rng.next() * 4; this.until[j] = this.now + 22 + 30 * h; this._rouse(j, this.rng.range(0.1, 0.6), this.yaw[i]);
+    this.heat[j] = h; this.hop[j] = Math.min(2, this.hop[i] + 1); this.target[j] = -1; if (this._slotOk(i)) this._join(j, this.slots[this.slot[i]]); this.spread[j] = this.rng.next() * 4; this.until[j] = this.now + 22 + 30 * h; this._rouse(j, this.rng.range(0.1, 0.6), this.yaw[i]);
   },
   _advance(i, dx, dz, dt, lift) {
     const nav = this.nav, was = this.node[i]; nav.move(this.x, this.z, this.node, i, dx, dz, R); const n = this.node[i];

@@ -1,9 +1,13 @@
 // Animation choice for imported characters (Source/Z1/Art/Rules).
 #include "Z1ArtClips.h"
+#include "Z1ItemModels.h"
+#include "Z1PlayerItems.h"
 
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <string>
 
 int main()
 {
@@ -24,6 +28,16 @@ int main()
 	assert(!std::strcmp(art::SurvivorClip(Anim::MOVE, 0, 5.f), "run"));
 	assert(!std::strcmp(art::SurvivorClip(Anim::IDLE, Af::AIMING, 0.f), "aim"));
 	assert(!std::strcmp(art::SurvivorClip(Anim::DEAD, 0, 5.f), "dead"));
+	// every item model names a real item and has its files in the repository
+	const std::string Here = __FILE__;
+	const std::string Items = Here.substr(0, Here.find_last_of("/\\")) + "/../ArtSource/Items/SM_";
+	for (const art::ItemModel& M : art::ItemModels)
+	{
+		assert(player::FindItem(M.item) != nullptr);
+		assert(std::ifstream(Items + M.model + ".glb").good());
+		assert(std::ifstream(Items + M.model + ".json").good());
+	}
+	assert(art::ModelFor("bat_nailed") && !art::ModelFor("bow"));
 	std::puts("art ok");
 	return 0;
 }

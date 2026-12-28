@@ -21,7 +21,7 @@ export const FLUID_EVERY = 2;        // the grid is rebuilt every 2 ticks; bodie
 const RHO_EASY = 0.55, RHO_JAM = 3.2, RHO_MAX = 5.4, SHOVE = 0.6; // SHOVE: the dead push through a crowd that would stop the living // bodies per square metre: free walking below EASY, packed solid at JAM
 /** share of its own pace a body keeps in a crowd this dense (Weidmann's walking speed against density) */
 const walkable = rho => rho <= 0.6 ? 1 : Math.max(0.08, (1 - Math.exp(-1.913 * (1 / rho - 1 / RHO_MAX))) / 0.94);
-const PUSH = 0.9, ALIGN = 0.55, ROUTE_AGE = 1.6, ARRIVE = 4, RHO_PACK = 1.1, IDENT_R = 5; // near a player only crowds denser than RHO_PACK per square metre flow
+const PUSH = 0.9, ALIGN = 0.55, ROUTE_AGE = 1.6, ARRIVE = 4, RHO_PACK = 1.4, IDENT_R = 5; // near a player only crowds denser than RHO_PACK per square metre flow
 const SAMPLE = { rho: 0, ux: 0, uz: 0, gx: 0, gz: 0 };
 
 export const swarm = {

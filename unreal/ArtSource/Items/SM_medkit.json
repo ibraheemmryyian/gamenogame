@@ -1,0 +1,7 @@
+{
+ "M0_medical_box": {
+  "colour": "T_medical_box_medical_box_c_512.jpg",
+  "normal": "T_medical_box_medical_box_n_512.jpg",
+  "orm": "T_medical_box_medical_box_orm_512.jpg"
+ }
+}

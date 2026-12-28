@@ -559,6 +559,13 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 			: OnItem(Pose.kind == z1::player::PoseKind::Long ? z1::player::Vec3{ -.012, -.02, -FMath::Min(.32, View.tip * .55) } : z1::player::Vec3{ -.035, -.045, .01 });
 		Reach(ArmLeft, Z1FromViewSpace({ -.26, -.6, .15 }), To);
 	}
+	// real arms come posed around the item (Weapons/Z1HeldItemComponent); the placeholder ones then step aside
+	if (ViewItem->HasArms())
+	{
+		ArmRight->SetVisibility(false);
+		ArmLeft->SetVisibility(false);
+	}
+	else ArmRight->SetVisibility(true);
 }
 
 void AZ1PlayerPawn::Reach(UStaticMeshComponent* Arm, const FVector& From, const FVector& To)

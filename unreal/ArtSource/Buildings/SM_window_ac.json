@@ -1,0 +1,13 @@
+{
+ "M0_exterior_aircon_unit_rusted_01": {
+  "colour": "T_exterior_aircon_unit_exterior_aircon_unit_rusted_01_c_1024.jpg",
+  "normal": "T_exterior_aircon_unit_exterior_aircon_unit_rusted_01_n_1024.jpg",
+  "orm": "T_exterior_aircon_unit_exterior_aircon_unit_rusted_01_orm_1024.jpg"
+ },
+ "M1_exterior_aircon_unit_rusted_02": {
+  "colour": "T_exterior_aircon_unit_exterior_aircon_unit_rusted_02_c_1024.png",
+  "masked": true,
+  "normal": "T_exterior_aircon_unit_exterior_aircon_unit_rusted_02_n_1024.jpg",
+  "orm": "T_exterior_aircon_unit_exterior_aircon_unit_rusted_02_orm_1024.jpg"
+ }
+}

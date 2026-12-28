@@ -4,7 +4,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Core/Z1ModuleActor.h"
-#include "Rules/Z1CityKit.h"
+#include "Rules/Z1CityInside.h"
 #include "Z1CityModule.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -35,6 +35,18 @@ struct FZ1CityPiece
 	bool bOurs = true;                                      // false when a pack filled the slot
 };
 
+/** the finishes of one storey, made while the viewer is near enough to see in */
+USTRUCT()
+struct FZ1CityStorey
+{
+	GENERATED_BODY()
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Finish;
+	int32 Building = -1;
+	int32 Floor = 0;
+	bool bClose = false;    // its furniture in full detail
+	double Seen = 0.0;      // when it was last wanted
+};
+
 UCLASS()
 class Z1_API AZ1CityModule : public AZ1ModuleActor
 {
@@ -54,7 +66,11 @@ private:
 	void BuildPieces(const std::vector<z1::city::Placed>& All);
 	FZ1CityPiece& PieceFor(z1::city::Part What);
 	UInstancedStaticMeshComponent* Copies(FZ1CityPiece& Kit, z1::city::Part What, int32 Variant);
-	UInstancedStaticMeshComponent* NewCopies(UStaticMesh* Mesh, UMaterialInterface* Look, bool bShadow, double SeenMetres);
+	UInstancedStaticMeshComponent* NewCopies(UStaticMesh* Mesh, UMaterialInterface* Look, bool bShadow, double SeenMetres, bool bSettled = true);
+	void BuildRooms();
+	void UpdateRooms();
+	void MakeStorey(int32 Building, int32 Floor);
+	void PlaceFurniture();
 	void HandleReset();
 	void HandleEdge(int32 Node, int32 Dir);
 
@@ -67,9 +83,14 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> PaneMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> TeethMesh;
 
+	UPROPERTY() TArray<FZ1CityStorey> Storeys;              // what is built, seen or not
+	UPROPERTY() TMap<int32, FZ1CityPiece> Indoors;          // by piece, 1000 more for the plain far version
+
 	std::vector<z1::city::Plan> Plans;
+	std::vector<z1::city::Layout> Layouts;                  // every building's rooms, by building index
 	TArray<int32> HouseOf;    // building index -> index in Plans, or -1
 	TSet<int32> Dirty;        // houses whose panes changed
 	bool bDoorsDirty = false;
+	bool bFurnitureDirty = false;
 	bool bReady = false;
 };

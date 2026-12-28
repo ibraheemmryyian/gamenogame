@@ -60,8 +60,9 @@ inline constexpr ItemRow Items[] = {
 	{"schematic", "Schematic", "note", "", 0.05f, 1, 0.f, 0.f, 0.f},
 };
 inline constexpr NoiseRow Noise[] = {
-	{"sneak", 2.f},
-	{"walk", 7.f},
+	{"sneak", 0.f},
+	{"walk", 0.f},
+	{"wade", 7.f},
 	{"run", 16.f},
 	{"land", 12.f},
 	{"loot", 5.f},

@@ -1,0 +1,13 @@
+{
+ "M0_alarm_clock_01": {
+  "colour": "T_alarm_clock_01_alarm_clock_01_c_512.jpg",
+  "normal": "T_alarm_clock_01_alarm_clock_01_n_512.jpg",
+  "orm": "T_alarm_clock_01_alarm_clock_01_orm_512.jpg"
+ },
+ "M1_alarm_clock_01_Glass": {
+  "colour": "T_alarm_clock_01_alarm_clock_01_Glass_c_512.png",
+  "masked": true,
+  "normal": "T_alarm_clock_01_alarm_clock_01_Glass_n_512.jpg",
+  "orm": "T_alarm_clock_01_alarm_clock_01_Glass_orm_512.jpg"
+ }
+}

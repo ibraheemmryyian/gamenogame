@@ -1,0 +1,8 @@
+{
+ "M0_grass_medium_02": {
+  "colour": "T_grass_medium_02_grass_medium_02_c_512.png",
+  "masked": true,
+  "normal": "T_grass_medium_02_grass_medium_02_n_512.jpg",
+  "orm": "T_grass_medium_02_grass_medium_02_orm_512.jpg"
+ }
+}
