@@ -81,8 +81,8 @@ export class Foliage {
         vertexPars: `attribute float aK; attribute vec4 iO; uniform highp sampler2D uHt; uniform sampler2D uC1, uC2; uniform vec3 uGC; uniform vec4 uCity; varying vec3 vG; varying float vK; vec3 gP; float gS; mat2 gR;
         float hAt(vec2 c){ vec2 g = clamp(c / ${TGRID}.0, 0.0, ${TN - 1}.0 - 0.001); ivec2 i = ivec2(g); vec2 f = g - vec2(i); float a = texelFetch(uHt, i, 0).r, b = texelFetch(uHt, i+ivec2(1,0), 0).r, c2 = texelFetch(uHt, i+ivec2(0,1), 0).r, d = texelFetch(uHt, i+ivec2(1,1), 0).r; return mix(mix(a,b,f.x), mix(c2,d,f.x), f.y); }`,
         vertexSetup: `{ vec2 c = mod(iO.xy - uGC.xz, ${S}.0) + uGC.xz - ${S / 2}.0; float d = distance(c, uGC.xz); gS = 0.0; gP = vec3(c.x, -9999.0, c.y); gR = mat2(1.0); vK = aK; vG = vec3(0.0);
-          if (d >= ${rIn.toFixed(1)} && d < ${rOut.toFixed(1)}) { vec2 cp = c + 768.0; vec4 c2 = textureLod(uC2, cp/1536.0, 0.0);
-          if (iO.w < c2.a) { vec4 c1 = textureLod(uC1, cp/1536.0, 0.0); if (length(c1.ba) < 0.9) c1.r = 40.0; vec3 n1 = textureLod(uNoise, cp*0.021, 0.0).rgb;
+          if (d >= ${rIn.toFixed(1)} && d < ${rOut.toFixed(1)}) { vec2 cp = c + ${HALF}.0; vec4 c2 = textureLod(uC2, cp/${N}.0, 0.0);
+          if (iO.w < c2.a) { vec4 c1 = textureLod(uC1, cp/${N}.0, 0.0); if (length(c1.ba) < 0.9) c1.r = 40.0; vec3 n1 = textureLod(uNoise, cp*0.021, 0.0).rgb;
           float forest = smoothstep(0.12, 0.6, c2.r + (n1.g-0.5)*0.5), road = min(abs(c1.r) - 5.6, abs(c1.g) - 3.0); float dens = c2.a * (1.0 - 0.70*forest) * smoothstep(0.0, 1.6, road + (n1.r-0.5)*1.5) * (0.62 + 0.6*smoothstep(0.3,0.62,n1.g)) * (1.0 - 0.8*c2.b);
           if (iO.w < dens) { float y = hAt(cp), sl = abs(hAt(cp+vec2(1.5,0.0)) - y) + abs(hAt(cp+vec2(0.0,1.5)) - y); dens *= smoothstep(0.75, 0.4, sl) * smoothstep(0.4, 1.4, y);
           if (iO.w < dens) { vec3 n2 = textureLod(uNoise, cp*0.0043, 0.0).rgb; vec2 q = cp - uCity.xy, mm = mod(q, uCity.z); float blk = step(0.0,q.x)*step(0.0,q.y)*step(q.x,uCity.w)*step(q.y,uCity.w)*step(12.0,mm.x)*step(12.0,mm.y);

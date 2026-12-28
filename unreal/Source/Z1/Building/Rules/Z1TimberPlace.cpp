@@ -38,7 +38,57 @@ Piece Trial(Wood k, int q, const Vec3& a, const Vec3& b, const PutOpt& o)
 }
 }
 
+const Piece* Timber::PlanAt(const std::vector<Piece>& plans, const z1::Held& held, const Vec3& o, const Vec3& d)
+{
+	const Vec3 end = Add(o, d, 6.2);
+	const auto wall = Hit(o, end);
+	const Piece* best = nullptr;
+	double bc = 1e9;
+	for (const Piece& p : plans)
+	{
+		if (p.k != held.k || p.q != held.q) continue;
+		const SegHit c = SegSeg(p.a, p.b, o, end);
+		const double score = c.d + c.t * 0.7;
+		if (c.d < 0.4 && score < bc && !(wall && wall->f < c.t - 0.06)) { best = &p; bc = score; }
+	}
+	return best;
+}
+
 std::optional<Plan> Timber::Propose(const Look& look)
+{
+	std::vector<Piece> near;
+	if (look.plans)
+		for (const Piece& p : *look.plans)
+			if (Hypot(p.a.x - look.o.x, p.a.z - look.o.z) < 11) near.push_back(p);
+	if (near.empty())
+	{
+		std::optional<Plan> built = ProposeBuilt(look);
+		if (built) built->mark = !built->why && built->piece.k != Wood::Door;
+		return built;
+	}
+	auto why = [this](Piece p) -> const char*
+	{
+		const char* e = Check(p);
+		return e && std::string(e) == "Nothing holds it up there" ? "Build what is under it first" : e;
+	};
+	if (const Piece* P = PlanAt(near, look.held, look.o, look.d))
+	{
+		Plan out;
+		out.piece.k = P->k; out.piece.q = P->q; out.piece.a = P->a; out.piece.b = P->b; out.piece.hasU = P->hasU; out.piece.u = P->u;
+		out.piece.sp = look.held.sp;
+		out.label = "Fill the plan";
+		out.why = look.feet && BlocksBody(out.piece, *look.feet) ? "You are standing there" : why(out.piece);
+		out.plan = P->id;
+		return out;
+	}
+	std::optional<Plan> r = WithPlans(near, [&] { return ProposeBuilt(look); });
+	if (!r) return r;
+	r->mark = !r->why && r->piece.k != Wood::Door; // it may be marked out on top of a plan before it can be built
+	if (!r->why) r->why = why(r->piece);
+	return r;
+}
+
+std::optional<Plan> Timber::ProposeBuilt(const Look& look)
 {
 	World& w = World_;
 	const Held& held = look.held;
@@ -364,7 +414,28 @@ std::optional<Plan> Timber::Propose(const Look& look)
 				if (sep < 0.5) continue;
 				const Vec3 perp = Sub(gapV, Scale(S->dir, Dot(gapV, S->dir))), v = Norm(perp);
 				const double span = Hypot(perp);
-				if (std::fabs(v.y) < 0.16 && span < len - 0.06 && span > len * 0.28)
+				const bool bridged = std::fabs(v.y) < 0.16 && span < len - 0.06 && span > len * 0.28;
+				if (bridged && !S->flat && !T0->flat && S->earth.type != Earth::None && T0->earth.type != Earth::None && std::fabs(S->dir.y) < 0.85 && std::fabs(std::sin(turn)) < 0.7)
+				{ // two logs leaned up side by side from the ground: steps across them. Turned a quarter, a board lies along the slope instead
+					const bool upward = S->a.y <= S->b.y;
+					const Vec3 low = upward ? S->a : S->b, dir = upward ? S->dir : Scale(S->dir, -1), level = Norm(Vec3{v.x, 0, v.z});
+					const double drop = R * 0.6 / Hypot(S->dir.x, S->dir.z), foot = gy(low.x, low.z, 0); // notched into the two logs, not perched on them
+					const int at = static_cast<int>(JsRound((SegSeg(low, Add(low, dir, S->len), ray0, ray1).x.y - foot - StairLift) / Stair));
+					for (const int q : {0, -1, 1})
+					{
+						const int k = at + q;
+						const double s = (foot + StairLift + k * Stair - rp - drop - low.y) / dir.y;
+						if (k < 1 || s < 0.15 || s > S->len - 0.1) continue;
+						const Vec3 on1 = Add(low, dir, s);
+						const double far1 = Dot(Sub(Add(on1, v, span), T0->a), T0->dir);
+						if (far1 < 0 || far1 > T0->len) continue;
+						const Vec3 m = Add(Add(on1, v, span / 2), {0, drop, 0});
+						PutOpt opt = opts(0.2, 0.8);
+						if (held.k == Wood::Plank) { opt.hasU = true; opt.u = {0, 1, 0}; }
+						put(Add(m, level, -len / 2), Add(m, level, len / 2), "Set it as a step", q ? 0.1 : -0.04, opt);
+					}
+				}
+				else if (bridged)
 				{ // across two: floor, joist or roof cover
 					const Vec3 n = Norm(Cross(S->dir, v)), up = n.y < 0 ? Scale(n, -1) : n;
 					const double ta0 = Dot(Sub(T0->a, S->a), S->dir), ta1 = Dot(Sub(T0->b, S->a), S->dir);

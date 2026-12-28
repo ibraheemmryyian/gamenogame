@@ -1,6 +1,6 @@
 // Player identity, validated movement, body needs, inventory use, crafting, death and respawn.
 import { randomUUID } from 'node:crypto';
-import { N, SPEED, NF } from '../../shared/constants.js';
+import { N, SPEED, NF, GROWN } from '../../shared/constants.js';
 import { ITEMS, RECIPES, LEARNABLE } from '../../shared/items.js';
 import { condOf } from '../../shared/loot.js';
 import { SKILLS, STAGES, levelOf, rankOf, kitFor, KEEP_ON_DEATH, scavExtra, craftTime, repairBonus, medHeal, medTime, freshProgress, freshRecord } from '../../shared/progress.js';
@@ -12,7 +12,7 @@ import { clamp, hyp, isCount } from './util.js';
 import { held } from './combat.js';
 import { load } from '../../shared/timber.js';
 
-const COAST = [60, 735], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
+const COAST = [60 + GROWN, 735 + GROWN], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
 const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt', 'carry', 'crew', 'known', 'skills', 'record'];
 const BONUS = { wild: ['herbs', 'cloth'], suburb: ['cloth', 'tin'], city: ['scrap', 'nails'], downtown: ['electronics', 'scrap'], military: ['ammo_9mm', 'scrap'], raiders: ['scrap', 'nails'], haven: ['cloth'] }; // a skilled searcher's extra find, by zone
 
@@ -69,7 +69,7 @@ export class Players {
   died(p, killer, kind) {
     this.sim.timber.dropAll(p); const days = Math.floor((this.sim.time - p.born) / 1800 * 10) / 10, R = p.record; // what you carried stays on the body; what you learned stays with you
     R.deaths++; R.bestDays = Math.max(R.bestDays, days); R.totalDays = Math.round((R.totalDays + days) * 10) / 10; for (const k of Object.keys(p.skills)) p.skills[k] = Math.floor(p.skills[k] * KEEP_ON_DEATH);
-    p.inv = Inv.empty(); p.diedAt = this.sim.time; p.reload = p.busy = null; p.perch = 0; p.infection = p.bleed = 0; const by = killer ? killer.name : { bite: 'the dead', bleed: 'blood loss', hunger: 'hunger', thirst: 'thirst', infection: 'infection', fall: 'a fall', fire: 'fire', blast: 'an explosion', spikes: 'stakes' }[kind] || 'the world';
+    p.inv = Inv.empty(); p.diedAt = this.sim.time; p.reload = p.busy = null; p.perch = 0; p.infection = p.bleed = 0; const by = killer ? killer.name : { bite: 'the dead', beast: 'a wild animal', bleed: 'blood loss', hunger: 'hunger', thirst: 'thirst', infection: 'infection', fall: 'a fall', fire: 'fire', blast: 'an explosion', spikes: 'stakes' }[kind] || 'the world';
     this.sim.out.to(p.id, { t: 'dead', by, days, kills: p.kills, prog: this.progView(p) }); if (!p.connected) p.lingerUntil = 0;
   }
   respawn(p, at) {

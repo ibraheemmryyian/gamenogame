@@ -197,7 +197,8 @@ void Highway(Builder& Make, const Line& Road)
 	{
 		const Section& A = Cuts[I];
 		const Section& B = Cuts[I + 1];
-		for (int32_t L = 0; L < 4; ++L) Make.Strip(A, B, -Half + Half * 0.5 * L, -Half + Half * 0.5 * (L + 1), 0.04, Paint::Asphalt, true);
+		const int32_t Across = std::max(4, static_cast<int32_t>(std::ceil(Half / 3.0)));  // the runway is wider than a road
+		for (int32_t L = 0; L < Across; ++L) Make.Strip(A, B, -Half + 2.0 * Half * L / Across, -Half + 2.0 * Half * (L + 1) / Across, 0.04, Paint::Asphalt, true);
 		for (const double Side : {-1.0, 1.0})
 		{
 			Make.Ragged(A, B, Half - 0.1, 0.0, Half + 1.2, 0.45, Side, 0.026, Paint::Gravel, true);

@@ -1,5 +1,6 @@
 // One material for nearly all static architecture: texture arrays indexed per vertex.
 import * as THREE from 'three';
+import { N, HALF } from '../../../shared/constants.js';
 import { patch, fsMat, fsPass, U } from './core.js';
 
 // layer name -> [texture names to try, metres per tile, fallback colour, fallback roughness, metalness]
@@ -54,7 +55,7 @@ mat3 hushTBN(vec3 N, vec2 uv){
 `;
 export const GRID_GLSL = /* glsl */`
 uniform mediump sampler2DArray uSkyGrid;
-float hushSkyAt(vec3 p, float fl){ return texture(uSkyGrid, vec3((p.xz + 768.0) / 1536.0, fl)).r; }
+float hushSkyAt(vec3 p, float fl){ return texture(uSkyGrid, vec3((p.xz + ${HALF}.0) / ${N}.0, fl)).r; }
 `;
 
 /** one shared set of uniform objects per array pair, so swapping the textures reaches every material */

@@ -30,12 +30,14 @@ export const ZONES = {
 export const heightLuck = f => f >= 4 ? Math.min(.9, (f - 3) * .035) : 0;
 /** what the people who sheltered up high left behind; weighted in from the fourth storey and in full by the fourteenth */
 export const HIGH = [['medkit', 1, 1, 1], ['antibiotics', 1, 1, 2], ['ammo_9mm', 2, 8, 20], ['pistol', .6, 1, 1], ['suppressor', .4, 1, 1], ['schematic', .25, 1, 1], ['water', 2, 1, 3], ['beans', 2, 1, 3]];
-const WILD = new Set(['cabin', 'lumber', 'farm', 'camp', 'gas1', 'gas2']);
+const WILD = new Set(['cabin', 'lumber', 'farm', 'camp', 'gas1', 'gas2', 'orchard', 'blackwater', 'quarry']);
+/** places that share another zone's finds */
+const LIKE = { millbrook: 'suburb', motel: 'suburb', airfield: 'military', station: 'military', ironworks: 'city' };
 /** the zone of a building, from where it was placed. Downtown is the inner ring of city blocks around the hospital, and every tower. */
 export function zoneOf(b) {
   if (b.type === 'tower' || b.type === 'highrise' || b.site === 'hospital') return 'downtown';
   if (b.site === 'city') { const S = CITY.block + CITY.street, k = v => Math.max(0, Math.min(CITY.n - 1, Math.floor(v / S))), ring = Math.max(Math.abs(k(b.x - CITY.x0) - 2), Math.abs(k(b.z - CITY.z0) - 2)); return ring <= 1 ? 'downtown' : 'city'; }
-  if (b.site === 'suburb') return 'suburb'; if (ZONES[b.site]) return b.site; if (WILD.has(b.site)) return 'wild'; return 'city';
+  if (b.site === 'suburb') return 'suburb'; if (ZONES[b.site]) return b.site; if (LIKE[b.site]) return LIKE[b.site]; if (WILD.has(b.site)) return 'wild'; return 'city';
 }
 /** zone of a spot in the open (cars): cell coordinates */
 export const zoneAt = (cx, cz) => cx >= CITY.x0 && cz >= CITY.z0 && cx < CITY.x0 + CITY.size && cz < CITY.z0 + CITY.size ? 'city' : 'wild';

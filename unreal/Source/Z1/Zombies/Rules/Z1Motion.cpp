@@ -1,0 +1,230 @@
+#include "Z1Motion.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace z1
+{
+namespace motiondetail
+{
+	constexpr float Pi = 3.14159265358979f;
+
+	inline uint32_t Mix(uint32_t V)
+	{
+		V ^= V >> 16; V *= 0x7feb352dU; V ^= V >> 15; V *= 0x846ca68bU; V ^= V >> 16;
+		return V;
+	}
+	// 0 to 1 and back over Length seconds, else 0
+	inline float Pulse(double Since, double Length)
+	{
+		return Since < 0 || Since > Length ? 0.f : std::sin(Pi * static_cast<float>(Since / Length));
+	}
+}
+
+Traits TraitsOf(int32_t Id)
+{
+	uint32_t H = motiondetail::Mix(static_cast<uint32_t>(Id) * 2654435761U + 17U);
+	auto Next = [&H](float A, float B)
+	{
+		H = motiondetail::Mix(H + 0x9e3779b9U);
+		return A + (B - A) * static_cast<float>(H >> 8) / 16777215.f;
+	};
+	Traits T;
+	T.Slouch = Next(-2.f, 11.f);
+	T.Tilt = Next(-5.f, 5.f);
+	T.Wobble = Next(1.5f, 6.f);
+	T.Width = Next(0.92f, 1.1f);
+	T.Stride = Next(0.82f, 1.22f);
+	T.LookPeriod = Next(4.f, 9.f);
+	T.LookReach = Next(10.f, 36.f);
+	T.TwitchPeriod = Next(3.f, 11.f);
+	T.StumblePeriod = Next(6.f, 19.f);
+	T.Phase = Next(0.f, 30.f);
+	T.Side = Next(0.f, 1.f) < 0.5f ? -1.f : 1.f;
+	return T;
+}
+
+Motion MotionSim::Step(const HordeInstance& I, double Now)
+{
+	using motiondetail::Pi;
+	using motiondetail::Pulse;
+	const Traits T = TraitsOf(I.Id);
+	Memory& M = Known[I.Id];
+	if (!M.Started)
+	{
+		M.Started = true;
+		M.Clip = I.Clip;
+		M.State = I.State;
+		M.ClipSince = Now - 100;       // first sight is not a new action
+	}
+	else
+	{
+		if (M.Clip != I.Clip) { M.Clip = I.Clip; M.ClipSince = Now; }
+		if (M.State < Zs::ALERT && (I.State == Zs::ALERT || I.State == Zs::CHASE)) M.AlertAt = Now;
+		M.State = I.State;
+	}
+	M.Seen = Now;
+
+	Motion Out;
+	Out.Width = T.Width;
+	// lying, falling and getting up are all in the clip
+	if (I.Clip == EZClip::Die1 || I.Clip == EZClip::Die2 || I.Clip == EZClip::Fall || I.Clip == EZClip::GetUp) return Out;
+
+	const double Since = Now - M.ClipSince;
+	const float Local = static_cast<float>(std::fmod(Now + T.Phase, 3600.0));
+	const bool Crawls = I.Clip == EZClip::Crawl;
+	const bool Stands = I.Clip == EZClip::Idle || I.Clip == EZClip::Idle2;
+	const bool Walks = I.Clip == EZClip::Walk1 || I.Clip == EZClip::Walk2 || I.Clip == EZClip::Limp;
+	const bool Runs = I.Clip == EZClip::Jog || I.Clip == EZClip::Run;
+
+	if (!Crawls)
+	{
+		Out.Lean = T.Slouch;
+		Out.Roll = T.Tilt * 0.6f;
+	}
+
+	if (Stands)
+	{
+		if (I.State == Zs::DORMANT)
+		{
+			// asleep on its feet: head down, barely swaying
+			Out.Lean += 13.f;
+			Out.Height = -0.04f;
+			Out.Roll += 2.f * std::sin(Local * 0.9f);
+		}
+		else
+		{
+			// looks one way, holds, looks the other; a twitch now and then
+			const float Turn = std::clamp(1.8f * std::sin(2 * Pi * Local / T.LookPeriod), -1.f, 1.f);
+			Out.Twist = Turn * T.LookReach * (I.State >= Zs::ALERT ? 0.4f : 1.f);
+			Out.Roll += 2.5f * std::sin(Local * 2.f);
+			const float Twitch = Pulse(std::fmod(Local, T.TwitchPeriod), 0.22);
+			Out.Twist += 17.f * T.Side * Twitch;
+			Out.Roll += 7.f * T.Side * Twitch;
+		}
+	}
+	else if (Walks || Runs)
+	{
+		if (Runs) Out.Lean += 7.f;
+		Out.Roll += T.Wobble * std::sin(Local * (Runs ? 9.f : 4.2f)) * (I.Clip == EZClip::Limp ? 1.4f : 1.f);
+		const float Trip = Pulse(std::fmod(Local, T.StumblePeriod), 0.75);
+		Out.Lean += 21.f * Trip;
+		Out.Roll += 10.f * T.Side * Trip;
+		Out.Height -= 0.09f * Trip;
+		Out.GaitRate = 1.f - 0.7f * Trip;
+	}
+	else if (I.Clip == EZClip::Attack1 || I.Clip == EZClip::Attack2)
+	{
+		const float Swing = std::sin(Pi * std::clamp(I.ClipFraction, 0.f, 1.f));
+		Out.Forward = 0.18f * Swing;
+		Out.Twist = 8.f * T.Side * Swing;
+	}
+	else if (I.Clip == EZClip::Lunge)
+	{
+		// coil, then throw itself forward
+		const float U = static_cast<float>(std::clamp(Since / 0.6, 0.0, 1.0));
+		if (U < 0.22f)
+		{
+			Out.Height = -0.13f * (U / 0.22f);
+			Out.Lean += 12.f * (U / 0.22f);
+		}
+		else
+		{
+			const float V = std::sin(Pi * (U - 0.22f) / 0.78f);
+			Out.Height = -0.13f * std::max(0.f, 1.f - (U - 0.22f) / 0.2f) + 0.14f * V;
+			Out.Forward = 0.45f * V;
+			Out.Lean += 12.f * std::max(0.f, 1.f - (U - 0.22f) / 0.5f) + 18.f * V;
+		}
+	}
+	else if (I.Clip == EZClip::Stagger)
+	{
+		const float Jolt = std::sin(Pi * std::clamp(I.ClipFraction, 0.f, 1.f));
+		Out.Forward = -0.22f * Jolt;
+		Out.Roll += 8.f * T.Side * Jolt;
+	}
+	else if (I.Clip == EZClip::Climb)
+	{
+		// arms over the sill first, then the body hauled up and dropped on the far side
+		const float Arc = Pulse(std::min(Since, 1.3), 1.3);
+		Out.Height = 0.85f * Arc;
+		Out.Lean += 34.f * Arc;
+		Out.Roll += 11.f * T.Side * Arc;
+		Out.Clip = "lunge";
+		Out.ClipAt = 0.5f;
+	}
+
+	// startled: it rears back before it comes
+	Out.Lean -= 14.f * Pulse(Now - M.AlertAt, 0.55);
+
+	// throwing a shoulder into the door
+	const float Slam = Pulse(Now - M.BashAt, 0.45);
+	Out.Lean += 22.f * Slam;
+	Out.Forward += 0.24f * Slam;
+	Out.Twist += 26.f * T.Side * Slam;
+
+	// the jolt of a hit dies away with a wobble
+	const double Ago = Now - M.HitAt;
+	if (Ago >= 0 && Ago < 1.0)
+	{
+		const float A = static_cast<float>(Ago);
+		const float Ring = std::exp(-A / 0.18f) * std::cos(A * 11.f);
+		const float Settle = std::exp(-A / 0.22f);
+		const float Scale = Crawls ? 0.3f : 1.f;
+		Out.Lean += M.HitLean * Ring * Scale;
+		Out.Roll += M.HitRoll * Ring * Scale;
+		Out.Twist += M.HitTwist * Settle * Scale;
+		Out.Forward += M.HitPush * Settle * Scale;
+		Out.GaitRate *= 1.f - 0.6f * Settle;
+	}
+	return Out;
+}
+
+int32_t MotionSim::Hit(const std::vector<HordeInstance>& Bodies, float X, float Z, float Dx, float Dz, bool Head, double Now)
+{
+	const HordeInstance* Best = nullptr;
+	float Closest = 1.3f;
+	for (const HordeInstance& I : Bodies)
+	{
+		if (I.State == Zs::DEAD) continue;
+		const float D = std::hypot(I.X - X, I.Z - Z);
+		if (D < Closest) { Closest = D; Best = &I; }
+	}
+	if (!Best) return -1;
+	const float Length = std::max(1e-4f, std::hypot(Dx, Dz));
+	const float Fx = std::sin(Best->Yaw), Fz = std::cos(Best->Yaw);
+	const float Rx = -std::cos(Best->Yaw), Rz = std::sin(Best->Yaw);
+	const float Along = (Dx * Fx + Dz * Fz) / Length;       // + struck from behind
+	const float Across = (Dx * Rx + Dz * Rz) / Length;      // + driven to its right
+	const float Off = (X - Best->X) * Rx + (Z - Best->Z) * Rz;
+	Memory& M = Known[Best->Id];
+	const float Force = Head ? 24.f : 13.f;
+	M.HitAt = Now;
+	M.HitLean = Force * Along;
+	M.HitRoll = Force * Across;
+	M.HitTwist = std::abs(Off) > 0.08f ? (Off > 0 ? -1.f : 1.f) * Along * (Head ? 10.f : 22.f) : 0.f;
+	M.HitPush = 0.16f * Along * (Head ? 1.3f : 1.f);
+	return Best->Id;
+}
+
+int MotionSim::Bash(const std::vector<HordeInstance>& Bodies, float X, float Z, double Now)
+{
+	int Struck = 0;
+	for (const HordeInstance& I : Bodies)
+	{
+		if (I.State != Zs::ATTACK || std::hypot(I.X - X, I.Z - Z) > 2.4f) continue;
+		// not all on the same beat
+		Known[I.Id].BashAt = Now + TraitsOf(I.Id).Phase / 30.f * 0.22;
+		++Struck;
+	}
+	return Struck;
+}
+
+void MotionSim::Forget(double Now)
+{
+	for (auto It = Known.begin(); It != Known.end();)
+	{
+		if (Now - It->second.Seen > 5) It = Known.erase(It);
+		else ++It;
+	}
+}
+}

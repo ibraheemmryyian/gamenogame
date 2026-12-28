@@ -5,6 +5,7 @@
 #include "hlsl.h"
 #include "shaders.inc"
 #include "Z1CityKit.h"
+#include "Z1CityInside.h"
 #include "Z1Models.h"
 #include <algorithm>
 #include <atomic>
@@ -22,7 +23,7 @@ using namespace z1::city;
 
 enum Mat : uint8_t { MCity, MGlass, MBroken, MGround, MCar, MLeaf, MDark };
 
-struct TriRec { float3 A, E1, E2; float3 N[3]; float2 UV[3]; float2 What; float3 C; float G[3]; Mat M; };
+struct TriRec { float3 A, E1, E2; float3 N[3]; float2 UV[3]; float2 What; float3 C[3]; float G[3]; Mat M; };
 struct Node { float3 Lo, Hi; int32_t Left, Count; };
 
 static std::vector<TriRec> Tris;
@@ -46,7 +47,7 @@ static void AddMesh(const Mesh& M, const Placed* At, Mat Kind)
 			R.UV[K] = mk2(V.U, V.V);
 			R.G[K] = V.Grime;
 			R.What = mk2(V.Kind, V.Gloss);
-			R.C = mk3(V.R, V.G, V.B);
+			R.C[K] = mk3(V.R, V.G, V.B);
 		}
 		R.A = P[0]; R.E1 = P[1] - P[0]; R.E2 = P[2] - P[0]; R.M = Kind;
 		Tris.push_back(R);
@@ -63,7 +64,7 @@ static void AddModel(const models::Mesh& M, const Placed& At, float3 C0, float3 
 		for (int32_t T = 0; T < M.Triangles(); ++T) if ((M.Slots[T] ? 1 : 0) == S) { for (int K = 0; K < 3; ++K) One.Tris.push_back(M.Tris[T * 3 + K]); One.Slots.push_back(0); }
 		const size_t From = Tris.size();
 		AddMesh(One, &At, S ? K1 : K0);
-		for (size_t I = From; I < Tris.size(); ++I) Tris[I].C = Tris[I].C * (S ? C1 : C0);
+		for (size_t I = From; I < Tris.size(); ++I) for (float3& C : Tris[I].C) C = C * (S ? C1 : C0);
 	}
 }
 
@@ -161,6 +162,7 @@ static bool Trace(float3 O, float3 D, Hit& H, bool bAny)
 
 static float3 SunDir, SunCol;
 static float SkyUp = 1.7f;
+static float Fill = 0;  // indoors: light that has bounced about too often to follow, as a fixed glow
 static float3 Sky(float3 D, bool bSeen)
 {
 	const float Up = std::max(D.z, 0.f);
@@ -215,7 +217,7 @@ static Skinned Shade(const TriRec& R, const Hit& H, float3 P, float3 Eye)
 	if (R.M == MCity)
 	{
 		const float Gr = R.G[0] * W + R.G[1] * H.U + R.G[2] * H.V;
-		const float4 C = CITY_COLOUR(P, S.N, Eye, R.What, R.C, Gr, 0);
+		const float4 C = CITY_COLOUR(P, S.N, Eye, R.What, R.C[0] * W + R.C[1] * H.U + R.C[2] * H.V, Gr, 0);
 		S.C = C.xyz; S.Rough = C.w; S.Metal = CITY_METAL(R.What);
 		S.N = CITY_NORMAL(P, S.N, Eye, R.What);
 		return S;
@@ -250,7 +252,7 @@ static Skinned Shade(const TriRec& R, const Hit& H, float3 P, float3 Eye)
 		S.Rough = 0.9f;
 		return S;
 	}
-	S.C = R.C; S.Rough = R.M == MCar ? 0.35f : 0.9f; S.Spec = R.M == MCar ? 0.5f : 0.1f;
+	S.C = R.C[0]; S.Rough = R.M == MCar ? 0.35f : 0.9f; S.Spec = R.M == MCar ? 0.5f : 0.1f;
 	return S;
 }
 
@@ -287,6 +289,7 @@ static float3 Radiance(float3 O, float3 D, Rand& R)
 				}
 			}
 		}
+		if (Fill > 0 && Bounce >= 1 && !bMirror) { Sum = Sum + Tint * S.C * Fill * (1 / (1 - Chance)); if (Bounce >= 2) break; }
 		if (bMirror)
 		{
 			const float3 M = Around(N, S.Rough * S.Rough * S.Rough * R.Next(), R.Next());
@@ -343,10 +346,34 @@ int main(int argc, char** argv)
 	}
 	const auto T0 = std::chrono::steady_clock::now();
 	const Mesh PaneMesh = Pane();
+	const char* Gallery = std::getenv("Z1_GALLERY");  // "first count": pieces of the kit stood in rows from the eye's target
+	bool bIndoors = false;
+	for (const Building& Q : Map.Buildings)  // rooms, on the eye's storey and those beside it
+	{
+		const double Dx = std::max({Q.Cx - MAP_HALF - Ex, 0.0, Ex - Q.Cx - Q.W + MAP_HALF}), Dz = std::max({Q.Cz - MAP_HALF - Ez, 0.0, Ez - Q.Cz - Q.D + MAP_HALF});
+		if (std::hypot(Dx, Dz) > 24 || Gallery) continue;
+		const Layout L = LayoutRooms(Q);
+		const int Fl = std::clamp(int(std::floor((Ey - Q.BaseY) / FLOOR_H)), 0, Q.Floors - 1);
+		if (Dx + Dz == 0) { bIndoors = true; Fill = 0.5f; }
+		for (int F = std::max(0, Fl - 1); F <= std::min(Q.Floors - 1, Fl + 1); ++F)
+		{
+			const Mesh In = Inside(Map, Q, L, F);
+			const Placed At{Part::Count, 0, Q.Cx - double(MAP_HALF), Q.BaseY, Q.Cz - double(MAP_HALF), 0};
+			AddMesh(In, &At, MCity);
+			FurnishStorey(Map, Q, L, F, Put);
+		}
+	}
+	if (Gallery)
+	{
+		int From = 0, Count = 0; std::sscanf(Gallery, "%d %d", &From, &Count);
+		int N = 0;
+		for (int K = From; K < From + Count && K < int(Part::Count); ++K) for (int V = 0; V < Info(Part(K)).Variants; ++V, ++N)
+			Put.push_back({Part(K), uint8_t(V), Lx + (N / 8) * 2.6, Map.HeightAt(Lx, Lz) + (Part(K) == Part::CeilingLamp ? 2.0 : 0.05), Lz + (N % 8) * 1.9, 180});
+	}
 	for (const Plan& P : Plans)
 	{
 		const double D = std::max(0.0, std::hypot(P.X0 + P.W * 0.5 - Ex, P.Z0 + P.D * 0.5 - Ez) - 14);
-		if (D > Reach * 6) continue;
+		if (D > Reach * 6 || Gallery) continue;
 		const int Lod = ForceLod >= 0 ? ForceLod : D < Reach * 0.45 ? 0 : D < Reach ? 1 : 2;
 		Mesh S = Shell(P, Lod);
 		const Placed At{Part::Count, 0, P.X0, P.BaseY, P.Z0, 0};
@@ -357,6 +384,7 @@ int main(int argc, char** argv)
 			for (int32_t Fl = 0; Fl < P.Floors; ++Fl) for (int32_t C = 0; C < P.Len(Side); ++C)
 			{
 				if (!IsWindow(P.Kind(Side, Fl, C))) continue;
+				if (D < 24 && std::fabs(P.BaseY + (Fl + 0.5) * FLOOR_H - Ey) < 4.9) continue;  // clear panes there
 				const V3 V = F.At(C + 0.5, Fl * FLOOR_H, P.Look.Glass);
 				const Placed G{Part::Count, 0, P.X0 + V.X, P.BaseY + V.Y, P.Z0 + V.Z, std::atan2(F.Oz, F.Ox) * 57.29577951308232};
 				AddMesh(PaneMesh, &G, P.Kind(Side, Fl, C) == Edge::WINDOW_BROKEN ? MBroken : MGlass);
@@ -434,11 +462,18 @@ int main(int argc, char** argv)
 		}
 	});
 	for (auto& T : Pool) T.join();
+	float Expose = 0.85f;
+	if (bIndoors)  // the eye gets used to the dark, as the game's exposure does
+	{
+		double Sum = 0;
+		for (const float3& C : Img) Sum += std::log(0.001 + std::max({C.x, C.y, C.z}));
+		Expose = std::clamp(float(0.15 / std::exp(Sum / Img.size())), 0.85f, 12.f);
+	}
 	std::ofstream Out(argv[2], std::ios::binary);
 	Out << "P6\n" << W << " " << Hh << "\n255\n";
 	for (const float3& C : Img) for (int K = 0; K < 3; ++K)
 	{
-		const float X = C[K] * 0.85f, A = (X * (2.51f * X + 0.03f)) / (X * (2.43f * X + 0.59f) + 0.14f);
+		const float X = C[K] * Expose, A = (X * (2.51f * X + 0.03f)) / (X * (2.43f * X + 0.59f) + 0.14f);
 		Out.put(char(uint8_t(std::pow(std::clamp(A, 0.f, 1.f), 1 / 2.2f) * 255 + 0.5f)));
 	}
 	std::printf("%zu triangles, %zu pieces, set up in %.1f s, drawn in %.1f s\n", Tris.size(), Put.size(), Setup, std::chrono::duration<double>(std::chrono::steady_clock::now() - T0).count() - Setup);

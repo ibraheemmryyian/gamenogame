@@ -4,7 +4,7 @@ import { N, HALF, EDGE, NF, DX, DZ } from './constants.js';
 import { solid, floorBelow, buildingsNear, faceAt, openingsOn, openingThrough, bands, isOpening, T2 } from './timber-world.js';
 
 export const R = .175, D = R * 2, QL = .8, SINK = .4, PW = .3, PT = .06; // log radius, course height, a quarter of a log, how deep a post stands, plank width and thickness
-export const CARRY = { log: 2, plank: 8 }, REACH = 5.6, STEP = .46, SPAN = QL * 4 - .4; // SPAN: posts this far apart take one full log with .2 over each end
+export const CARRY = { log: 2, plank: 8 }, REACH = 5.6, STEP = .46, STAIR = .3, STAIR_LIFT = .08, SPAN = QL * 4 - .4; // STAIR: rise from one step to the next, well within STEP // SPAN: posts this far apart take one full log with .2 over each end
 export const HP = { log: 480, plank: 90, door: 460 }, BLOWS = { cross: 3, split: 3, spike: 3, open: 2 };
 const TOL = .07, GTOL = .26, EXT = .2, B = 2, BN = N / B, NOTCH = .2;
 /** how shut an edge is: timber may only make the map's edges more shut, never less */
@@ -230,9 +230,33 @@ export class Timber {
     for (const S of this.around(P)) if (this.overlap(P, S)) return 'Another piece is there'; return this.wouldStand(P) ? null : 'Nothing holds it up there';
   }
 
+  // --- planned wood: marked out but not built. It holds nothing and stops nobody
+  /** run fn as though the plans stood, so that a plan can rest on a plan */
+  withPlans(plans, fn) {
+    const added = [];
+    for (const p of plans) if (!this.pieces.has(p.id)) { const q = { ...p }; this.add(q, { raster: false }); added.push(q); }
+    try { return fn(); } finally { while (added.length) this.remove(added.pop(), { raster: false }); }
+  }
+  /** does this real piece stand where P was marked out? */
+  taken(q, P) { const C = shape({ ...P }); return this.overlap(C, q); }
+  /** the plan under the eye that the held wood would fill, or null */
+  planAt(plans, held, o, d) {
+    const end = add(o, d, 6.2), wall = this.hit(...o, ...end); let best = null, bc = 1e9;
+    for (const p of plans) { if (p.k !== held.k || p.q !== held.q) continue; const c = segSeg(p.a, p.b, o, end), score = c.d + c.t * .7; if (c.d < .4 && score < bc && !(wall && wall.f < c.t - .06)) { best = p; bc = score; } }
+    return best;
+  }
+
   // --- what would the held piece do here
   /** held {k,q,n}, mode 'lay'|'stand', o eye, d unit view direction, yaw, turn (radians added by the player) -> {piece,label,why,ends} */
-  propose({ held, mode, o, d, yaw, turn = 0, feet = null }) {
+  propose(look) {
+    const near = (look.plans || []).filter(p => H(p.a[0] - look.o[0], p.a[2] - look.o[2]) < 11); if (!near.length) { const r = this._propose(look); if (r) r.mark = !r.why && r.piece.k !== 'door'; return r; }
+    const why = P => { const e = this.check({ ...P }); return e === 'Nothing holds it up there' ? 'Build what is under it first' : e; }, P = this.planAt(near, look.held, look.o, look.d);
+    if (P) { const piece = { k: P.k, q: P.q, a: P.a, b: P.b, ...(P.u ? { u: P.u } : {}), ...(look.held.sp ? { sp: 1 } : {}) }; return { piece, label: 'Fill the plan', why: look.feet && this.blocksBody({ ...piece }, look.feet) ? 'You are standing there' : why(piece), cost: 0, plan: P.id, mark: false }; }
+    const r = this.withPlans(near, () => this._propose(look)); if (!r) return r;
+    r.mark = !r.why && r.piece.k !== 'door'; if (!r.why) r.why = why(r.piece); // it may be marked out on top of a plan before it can be built
+    return r;
+  }
+  _propose({ held, mode, o, d, yaw, turn = 0, feet = null }) {
     const w = this.world, far = 7, hit = this.hit(...o, ...add(o, d, far)); let f = w._raycast(...o, ...add(o, d, far)); if (f < .999) f = this._soil(o, d, far, f); if (hit) f = Math.min(f, hit.f); let A = add(o, d, far * f), open = f >= .999; const px = o[0], pz = o[2], rp = held.k === 'log' ? R : PT / 2; { const dx = A[0] - px, dz = A[2] - pz, l = H(dx, dz); if (l > 4.4 || open) { const k = Math.min(l, 4.4) / (l || 1); A = [px + dx * k, 0, pz + dz * k]; A[1] = floorBelow(w, A[0], o[1] - 1, A[2]).y; } }
     const onPeg = hit && hit.f <= f + 1e-6 && hit.p.peg; let face = !open && (!(hit && hit.f <= f + 1e-6) || onPeg) ? faceAt(w, A, o) : null; if (!face || !isOpening(face.k)) { const t = openingThrough(w, o, d, Math.min(4.6, far * f)); if (t && !(hit && hit.f * far < H(...sub(t.p, o)))) { face = t.F; A = t.p; } } let fw = [Math.sin(yaw + turn), Math.cos(yaw + turn)], want = [-fw[1], fw[0]];
     if (face) { const off = T2 + rp + .015; if (face.d === 1 || face.d === 3) A[0] = face.line + face.nx * off; else A[2] = face.line + face.nz * off; if (!turn) want = [face.ux, face.uz]; } // a wall of the map: work along its face
@@ -282,7 +306,11 @@ export class Timber {
       const topped = p => { for (const id of p.under) { const q = this.pieces.get(id); if (q && !q.up && q.k === 'log' && Math.abs(dot(q.dir, p.dir)) > .97) return true; } return false; }, beams = pool.filter(p => p.k === 'log' && !p.up && !topped(p)); for (let i = 0; i < beams.length; i++) for (let j = i + 1; j < beams.length; j++) {
         const S = beams[i], T0 = beams[j], sg = dot(S.dir, T0.dir); if (Math.abs(sg) < .97) continue; const c = segSeg(S.a, S.b, ...ray), ta = clamp(dot(sub(c.x, T0.a), T0.dir), 0, T0.len), tp = add(T0.a, T0.dir, ta), gap = sub(tp, c.x), hz = norm(cross(S.dir, [0, 1, 0])), sep = Math.abs(dot(gap, hz)); if (sep < .5) continue;
         const side = Math.sign(dot(gap, hz)), v = norm(sub(gap, S.dir.map(x => x * dot(gap, S.dir)))), span = H(...sub(gap, S.dir.map(x => x * dot(gap, S.dir))));
-        if (Math.abs(v[1]) < .16 && span < len - .06 && span > len * .28) { // across two: floor, joist or roof cover
+        const bridged = Math.abs(v[1]) < .16 && span < len - .06 && span > len * .28;
+        if (bridged && !S.flat && !T0.flat && S.earth && T0.earth && Math.abs(S.dir[1]) < .85 && Math.abs(Math.sin(turn)) < .7) { // two logs leaned up side by side from the ground: steps across them. Turned a quarter, a board lies along the slope instead
+          const up = S.a[1] <= S.b[1], low = up ? S.a : S.b, dir = up ? S.dir : S.dir.map(x => -x), drop = R * .6 / H(S.dir[0], S.dir[2]), /* notched into the two logs, not perched on them */ foot = gy(low[0], low[2], 0), hz2 = norm([v[0], 0, v[2]]), at = Math.round((segSeg(low, add(low, dir, S.len), ...ray).x[1] - foot - STAIR_LIFT) / STAIR);
+          for (const q of [0, -1, 1]) { const k = at + q, s = (foot + STAIR_LIFT + k * STAIR - rp - drop - low[1]) / dir[1]; if (k < 1 || s < .15 || s > S.len - .1) continue; const on1 = add(low, dir, s), far1 = dot(sub(add(on1, v, span), T0.a), T0.dir); if (far1 < 0 || far1 > T0.len) continue; const m = add(add(on1, v, span / 2), [0, drop, 0]); put(add(m, hz2, -len / 2), add(m, hz2, len / 2), 'Set it as a step', q ? .1 : -.04, { lo: .2, hi: .8, extra: held.k === 'plank' ? { u: [0, 1, 0] } : {} }); }
+        } else if (bridged) { // across two: floor, joist or roof cover
           const n = norm(cross(S.dir, v)), up = n[1] < 0 ? n.map(x => -x) : n; const s0 = Math.max(0, Math.min(dot(sub(T0.a, S.a), S.dir), dot(sub(T0.b, S.a), S.dir))), s1 = Math.min(S.len, Math.max(dot(sub(T0.a, S.a), S.dir), dot(sub(T0.b, S.a), S.dir))); if (s1 - s0 < wide * .8) continue;
           const kk = Math.floor((s1 - s0 + .02) / wide), pad = (s1 - s0 - kk * wide) / 2, mr = segSeg(add(S.a, v, span / 2), add(S.b, v, span / 2), ...ray); for (const q of [0, -1, 1]) { const k = clamp(Math.floor((mr.s * S.len - s0 - pad) / wide) + q, 0, kk - 1), m = add(add(add(S.a, S.dir, s0 + pad + (k + .5) * wide), v, span / 2), up, R + rp); put(add(m, v, -len / 2), add(m, v, len / 2), S.flat ? (held.k === 'plank' ? 'Peg it down as floor' : 'Lay it across the beams') : 'Peg it on the rafters', q ? .12 : .03, { lo: .1, hi: .9, extra: held.k === 'plank' ? { u: up.map(r3) } : {} }); }
         }

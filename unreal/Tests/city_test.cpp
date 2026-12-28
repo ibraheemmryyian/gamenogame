@@ -1,6 +1,8 @@
 // Checks downtown (City/Rules): the openings match the server's, nothing solid stands where a body can walk, the
 // shapes are sound, and the first block is cheap enough. Not part of the Unreal build.
 #include "Z1CityKit.h"
+#include "Z1CityRooms.h"
+#include "Z1CityInside.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -92,10 +94,11 @@ int main(int argc, char** argv)
 
 	const Area Block = FirstBlock(), City = WholeCity();
 	std::vector<Plan> Plans;
-	for (const Building& B : Map.Buildings) if (Draws(B.Type) && City.Holds(B.Cx, B.Cz)) Plans.push_back(Survey(Map, B));
-	Ok(Plans.size() == 89, "all of downtown is surveyed");
+	for (const Building& B : Map.Buildings) if (Draws(B.Type)) Plans.push_back(Survey(Map, B));
+	Ok(Plans.size() == Map.Buildings.size(), "every building is surveyed");
+	Ok(std::count_if(Plans.begin(), Plans.end(), [&](const Plan& P) { return City.Holds(P.X0 + MAP_HALF, P.Z0 + MAP_HALF); }) == 89, "all of downtown is among them");
 
-	long BlockTris[3] = {}, BlockWalls = 0;
+	long BlockTris[3] = {}, BlockWalls = 0, MapTris[3] = {}, MapVerts = 0;
 	for (const Plan& P : Plans)
 	{
 		const std::string Name = P.Type + " " + std::to_string(P.Id);
@@ -108,6 +111,8 @@ int main(int argc, char** argv)
 			Ok(M.Triangles() < Last, Name + " gets simpler with distance");
 			Last = M.Triangles();
 			if (bBlock) BlockTris[L] += M.Triangles();
+			MapTris[L] += M.Triangles();
+			MapVerts += static_cast<long>(M.Verts.size());
 			if (L > 0) continue;
 			// the outside may not cover an opening, and must cover every wall
 			for (int32_t Side = 0; Side < 4; ++Side)
@@ -185,6 +190,90 @@ int main(int argc, char** argv)
 		const uint8_t On = Surface[Cell];
 		if (P.What == Part::Drain || On == 1) Ok(P.Y - Map.HeightAt(P.X, P.Z) > 0.055, "what lies on the road is not under it");
 	}
+	{
+		// the rooms and furniture are the server's own
+		std::ifstream F(Dir + "/city-rooms.txt");
+		int32_t Id, Rooms, Things;
+		long Pieces = 0;
+		while (F >> Id >> Rooms >> Things)
+		{
+			const Layout L = LayoutRooms(Map.Buildings[Id]);
+			const std::string Name = Map.Buildings[Id].Type + " " + std::to_string(Id);
+			Ok(static_cast<int32_t>(L.Rooms.size()) == Rooms && static_cast<int32_t>(L.Furniture.size()) == Things, Name + " has the server's number of rooms and furniture");
+			for (int32_t K = 0; K < Rooms; ++K)
+			{
+				std::string Kind; Room R;
+				F >> Kind >> R.F >> R.X >> R.Z >> R.W >> R.D;
+				if (K >= static_cast<int32_t>(L.Rooms.size())) continue;
+				const Room& O = L.Rooms[K];
+				Ok(Kind == RoomName(O.Kind) && R.F == O.F && R.X == O.X && R.Z == O.Z && R.W == O.W && R.D == O.D, Name + " has the server's rooms");
+			}
+			for (int32_t K = 0; K < Things; ++K)
+			{
+				std::string Model; int32_t Fl, X, Z, Rot;
+				F >> Model >> Fl >> X >> Z >> Rot;
+				if (K >= static_cast<int32_t>(L.Furniture.size())) continue;
+				const Furnishing& O = L.Furniture[K];
+				Ok(Model == FurnName(O.What) && Fl == O.F && X == O.X && Z == O.Z && Rot == O.Rot, Name + " has the server's furniture");
+				const bool bShut = (Map.Flags[Map.BNode(Map.Buildings[Id], Fl, X, Z)] & Nf::BLOCKED) != 0;
+				if (O.bBlocks) Ok(bShut, Name + " furniture stands where the server blocks");
+				++Pieces;
+			}
+		}
+		std::printf("rooms: %ld pieces of furniture as the server has them\n", Pieces);
+		Ok(Pieces > 1000, "there is furniture");
+	}
+	{
+		// from inside: every wall, floor and ceiling is covered, and nothing solid sticks out of the metre blocked for it
+		long Storeys = 0, Tris = 0, Most = 0, Pieces = 0, PieceTris1 = 0, PieceTris0 = 0, MostPieces = 0;
+		std::map<int32_t, Mesh> Kit[2];
+		for (const Building& B : Map.Buildings)
+		{
+			const Layout L = LayoutRooms(B);
+			const std::string Name = B.Type + " " + std::to_string(B.Id);
+			for (int32_t Fl = 0; Fl < B.Floors; ++Fl)
+			{
+				const Mesh M = Inside(Map, B, L, Fl);
+				Sound(M, Name + " inside, storey " + std::to_string(Fl));
+				double Up = 0, Down = 0;
+				for (int32_t T = 0; T < M.Triangles(); ++T)
+				{
+					const Vert &A = M.Verts[M.Tris[T * 3]], &C = M.Verts[M.Tris[T * 3 + 1]], &E = M.Verts[M.Tris[T * 3 + 2]];
+					const double Area = std::fabs((C.X - A.X) * (E.Y - A.Y) - (C.Y - A.Y) * (E.X - A.X)) * 0.5e-4, Y = A.Z / 100.0 - Fl * FLOOR_H;
+					if (A.Nz > 0.9f && std::fabs(Y - 0.008) < 0.002) Up += Area;
+					if (A.Nz < -0.9f && std::fabs(Y - 2.985) < 0.002) Down += Area;
+				}
+				int32_t Holes = 0, Above = 0;
+				for (int32_t Z = 0; Z < B.D; ++Z) for (int32_t X = 0; X < B.W; ++X)
+				{
+					Holes += (Map.Flags[Map.BNode(B, Fl, X, Z)] & Nf::HOLE) != 0;
+					Above += Fl + 1 < B.Floors && (Map.Flags[Map.BNode(B, Fl + 1, X, Z)] & Nf::HOLE);
+				}
+				Ok(std::fabs(Up - (B.W * B.D - Holes)) < 0.1, Name + " has a floor wherever the server has one");
+				Ok(std::fabs(Down - (B.W * B.D - Above)) < 0.1, Name + " has a ceiling but for the stairwell");
+				std::vector<Placed> In;
+				FurnishStorey(Map, B, L, Fl, In);
+				long T0 = 0;
+				for (const Placed& P : In)
+				{
+					const int32_t Key = static_cast<int32_t>(P.What) * 16 + P.Variant;
+					for (int32_t Q = 0; Q < 2; ++Q) if (!Kit[Q].count(Key)) Kit[Q][Key] = Piece(P.What, P.Variant, Q);
+					T0 += Kit[0][Key].Triangles(); PieceTris1 += Kit[1][Key].Triangles();
+					const double Cs = std::cos(P.Yaw / 57.29577951308232), Sn = std::sin(P.Yaw / 57.29577951308232);
+					bool bIn = true;
+					for (const Vert& V : Kit[1][Key].Verts)
+					{
+						const double Lx = V.X * P.Sx / 100, Ly = V.Y * P.Sy / 100, X = P.X + Lx * Cs - Ly * Sn + MAP_HALF, Z = P.Z + Lx * Sn + Ly * Cs + MAP_HALF;
+						bIn &= X > B.Cx + 0.05 && Z > B.Cz + 0.05 && X < B.Cx + B.W - 0.05 && Z < B.Cz + B.D - 0.05;
+					}
+					Ok(bIn, Name + " keeps its " + Info(P.What).Slot + " indoors");
+				}
+				Pieces += static_cast<long>(In.size()); PieceTris0 += T0; MostPieces = std::max(MostPieces, T0);
+				++Storeys; Tris += M.Triangles(); Most = std::max<long>(Most, M.Triangles());
+			}
+		}
+		std::printf("inside: %ld storeys, %ld triangles each (most %ld), %ld pieces each with %ld near and %ld far triangles (most %ld)\n", Storeys, Tris / Storeys, Most, Pieces / Storeys, PieceTris0 / Storeys, PieceTris1 / Storeys, MostPieces);
+	}
 	std::map<int32_t, Mesh> Near;
 	long BlockPieces = 0, PieceTris = 0;
 	for (const Placed& P : All)
@@ -209,6 +298,8 @@ int main(int argc, char** argv)
 	for (const Placed& P : Only) Ok(Block.Holds(P.X + MAP_HALF, P.Z + MAP_HALF), "the first block's pieces stay in it");
 
 	std::printf("first block: walls %ld / %ld / %ld triangles near, middle, far; %ld pieces, %ld triangles at middle distance\n", BlockTris[0], BlockTris[1], BlockTris[2], BlockPieces, PieceTris);
+	std::printf("whole map: %d buildings, walls %ld / %ld / %ld triangles, %ld vertices held, %d pieces outside\n", static_cast<int32_t>(Plans.size()), MapTris[0], MapTris[1], MapTris[2], MapVerts, static_cast<int32_t>(All.size()));
+	Ok(MapTris[0] < 2500000 && MapTris[2] < 150000, "the whole map's walls stay within budget");
 	std::printf("city: %ld checks, %ld failed\n", Checks, Failures);
 	return Failures ? 1 : 0;
 }

@@ -6,8 +6,9 @@
 namespace z1
 {
 constexpr int32_t WORLD_SEED = 1337;
-constexpr int32_t MAP_N = 1536;          // nav cells per side (1 cell = 1 m)
+constexpr int32_t MAP_N = 2048;          // nav cells per side (1 cell = 1 m)
 constexpr int32_t MAP_HALF = MAP_N / 2;  // world spans [-MAP_HALF, MAP_HALF)
+constexpr int32_t GROWN = MAP_HALF - 768;  // how far the old 1536 m map's cells moved when it grew
 constexpr int32_t TGRID = 4;             // terrain vertex spacing
 constexpr int32_t TN = MAP_N / TGRID + 1;
 constexpr double WATER_Y = 0.0;
@@ -23,6 +24,7 @@ constexpr double PLAYER_H = 1.75;
 constexpr double SPEED_SNEAK = 1.5, SPEED_WALK = 3.0, SPEED_RUN = 5.6;
 constexpr int32_t TICK_HZ = 20, SNAP_HZ = 10;
 constexpr double INTEREST_R = 260.0;
+constexpr double TREE_FALL_SECONDS = 1.6; // drawing only, ours: how long a felled tree takes to come down
 
 // Direction index -> cell step. 0=-z(N) 1=+x(E) 2=+z(S) 3=-x(W)
 constexpr int32_t DIR_X[4] = {0, 1, 0, -1};

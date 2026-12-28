@@ -17,9 +17,14 @@ enum class Part : uint8_t
 	// doors
 	DoorShop, DoorPanel, DoorSteel,
 	// on the ground
-	Kerb, Drain, Manhole, Cabinet, NewsBox, Sandbags, Bags, Pallet, Rubble, Weeds, Papers, Leaves, Junk,
+	Kerb, Drain, Manhole, Cabinet, NewsBox, Sandbags, Bags, Pallet, Rubble, Weeds, Papers, Leaves, Junk, Leaning, Billboard,
 	// over the street
 	Cable, Banner,
+	// indoors, first the server's furniture in the order of Furn (Z1CityRooms.h)
+	BedHospital, Wheelchair, CabinetMetal, Chair, Cart, ShelfMetal, MedicalBox, DeskOffice, CabinetDrawer, ShelfWood,
+	TableRound, CrateWood, BoxCardboard, Barrel, BedFrame, Nightstand, CabinetWood, Sofa, TableCoffee, Armchair,
+	Television, Stove, TableWood, Register, CratePlastic, CrateMilitary, PlantPot,
+	KitchenUnit, Fridge, Tub, Toilet, Basin, Rug, Picture, CeilingLamp, Radiator, Curtain, InnerDoor,
 	Count
 };
 
@@ -34,6 +39,8 @@ struct PartInfo
 const PartInfo& Info(Part What);
 /** our own version of a piece: faces +X, origin at the foot (or at the wall it hangs on) */
 Mesh Piece(Part What, int32_t Variant, int32_t Lod);
+/** the indoor half of Piece, in Z1CityFurniture.cpp */
+Mesh Furniture(Part What, int32_t Variant, int32_t Lod);
 
 struct Placed
 {
@@ -71,5 +78,6 @@ Mesh Pane();
 /** the teeth of glass left round a broken one */
 Mesh Shards(int32_t Variant);
 
-constexpr int32_t CityX0 = 606, CityZ0 = 526, CityBlock = 64, CityStreet = 12, CityBlocks = 5;  // shared/worldgen.js CITY
+// counted from the middle of the map, so it holds however big the map grows
+constexpr int32_t CityX0 = MAP_HALF - 162, CityZ0 = MAP_HALF - 242, CityBlock = 64, CityStreet = 12, CityBlocks = 5;  // shared/worldgen.js CITY
 }

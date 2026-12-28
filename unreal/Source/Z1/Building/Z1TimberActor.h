@@ -43,6 +43,10 @@ private:
 	void Apply(const TSharedPtr<FJsonObject>& M);
 	void HandleActors(const z1::ActorSnapshot& Snapshot);
 	void Chop(const TSharedPtr<FJsonObject>& M);
+	/** our own blows, waiting for the axe to get there: (world seconds, message) */
+	TArray<TPair<double, TSharedPtr<FJsonObject>>> LaterChops;
+	/** our own load, drawn where the player's shoulder is this frame */
+	void DrawCarried();
 	/** a piece has swung into place / wood has hit the ground: the noise, the dust, the jolt */
 	void Landed(int32 Id);
 	void Thud(int32 Id, double Weight);
@@ -54,7 +58,9 @@ private:
 	void DrawWood(int32 Id, const z1::Vec3& Offset, bool bLoose);
 	/** where wood rides on the shoulder of someone standing at Feet: its middle */
 	static z1::Vec3 Shoulder(const FVector& Feet, double Yaw, int32 Index, z1::Wood Kind);
-	static void AddLoad(UInstancedStaticMeshComponent* Into, const FVector& Feet, double Yaw, const std::vector<z1::Carried>& Load);
+	static void AddLoad(UInstancedStaticMeshComponent* Into, UInstancedStaticMeshComponent* Ends, const FVector& Feet, double Yaw, const std::vector<z1::Carried>& Load);
+	/** bark, cut wood and pale end grain over the flat placeholder colours, where graphics has made its materials */
+	void Dress();
 	/** where thrown or laid wood sets out from: that person's shoulder */
 	std::optional<z1::Vec3> HandOf(int32 Id) const;
 	void BindKeys();
@@ -77,6 +83,10 @@ private:
 	void OnHands();
 	void OnSlotKey();
 	void OnDemolish();
+	/** Z: with wood on your shoulder, mark the ghost out for later; with empty hands, rub a mark out */
+	void OnMark();
+	/** the marked-out piece under the crosshair, within arm's reach, or null */
+	const z1::Piece* MarkUnder(const FZ1Aim& A) const;
 	void Put();
 	void Drop(bool bAll, const FVector* Throw = nullptr);
 
@@ -84,11 +94,13 @@ private:
 	std::unordered_map<int, z1::Loose> Loose;
 	std::vector<z1::Carried> Mine;
 	std::unordered_map<int, std::vector<z1::Carried>> Others;
+	/** wood marked out but not built (the server's "plans") */
+	std::vector<z1::Piece> Marks;
 
 	struct FPerson { FVector At, To; double Yaw = 0, ToYaw = 0; };
 	TMap<int32, FPerson> People;
 	/** wood on the move: Then 1 = it lands in a wall, 2 = it hits the ground */
-	struct FMove { z1::timberfx::Motion Motion; uint8 Then = 0; float Weight = 1; };
+	struct FMove { z1::timberfx::Motion Motion; uint8 Then = 0; float Weight = 1; bool bHidden = false; };
 	std::unordered_map<int, FMove> Moving;
 	std::unordered_map<int, double> Shaking;   // id -> since when
 	z1::timberfx::Bits Bits;
@@ -130,4 +142,10 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> ChipBits;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DustBits;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CutLines;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MarkLines;
+	/** the pale sawn ends of every log: placed or lying, moving, on your shoulder and on theirs */
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> EndGrain;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingEnds;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CarriedEnds;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TheirEnds;
 };

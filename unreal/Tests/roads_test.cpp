@@ -25,7 +25,7 @@ int main(int argc, char** argv)
 	World Map;
 	{
 		std::ifstream In(Dir + "/height.bin", std::ios::binary);
-		Map.Height.resize(385 * 385);
+		Map.Height.resize(static_cast<size_t>(TN) * TN);
 		In.read(reinterpret_cast<char*>(Map.Height.data()), static_cast<std::streamsize>(Map.Height.size() * sizeof(float)));
 		Ok(In.gcount() == static_cast<std::streamsize>(Map.Height.size() * sizeof(float)), "height.bin read");
 	}
@@ -45,7 +45,7 @@ int main(int argc, char** argv)
 			Lines.push_back(Line);
 		}
 	}
-	Ok(Lines.size() == 22, "all the roads");
+	Ok(Lines.size() == 37, "all the roads");
 
 	const std::vector<roads::Quad> Quads = roads::Build(Lines, Map);
 	Ok(Quads.size() > 20000, "roads are built");
@@ -55,7 +55,7 @@ int main(int argc, char** argv)
 	for (const roads::Quad& Q : Quads)
 	{
 		bool bFinite = true;
-		for (int I = 0; I < 4; ++I) bFinite = bFinite && std::isfinite(Q.X[I]) && std::isfinite(Q.Z[I]) && std::abs(Q.X[I]) < 800 && std::abs(Q.Z[I]) < 800;
+		for (int I = 0; I < 4; ++I) bFinite = bFinite && std::isfinite(Q.X[I]) && std::isfinite(Q.Z[I]) && std::abs(Q.X[I]) < MAP_HALF + 32 && std::abs(Q.Z[I]) < MAP_HALF + 32;
 		Ok(bFinite, "corners are on the map");
 		// both triangles turn the terrain's way (negative in x, z); a sharp bend may pinch one flat
 		auto Turn = [&Q](int A, int B, int C) { return (double(Q.X[B]) - Q.X[A]) * (double(Q.Z[C]) - Q.Z[A]) - (double(Q.Z[B]) - Q.Z[A]) * (double(Q.X[C]) - Q.X[A]); };
@@ -64,7 +64,7 @@ int main(int argc, char** argv)
 			Longest = std::max(Longest, std::hypot(double(Q.X[A]) - Q.X[B], double(Q.Z[A]) - Q.Z[B]));
 		Ok(Q.Lift > 0.0f && Q.Lift < 0.2f, "just above the ground");
 		if (Q.bFar) ++Far;
-		++PerChunk[{static_cast<int>((Q.X[0] + 768) / 64), static_cast<int>((Q.Z[0] + 768) / 64)}];
+		++PerChunk[{static_cast<int>((Q.X[0] + MAP_HALF) / 64), static_cast<int>((Q.Z[0] + MAP_HALF) / 64)}];
 	}
 	Ok(Longest < 7.0, "pieces are short enough to follow the ground");
 	int Most = 0;

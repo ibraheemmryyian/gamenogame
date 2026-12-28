@@ -3,12 +3,18 @@
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Core/Z1PlayerPawnBase.h"
+#include "Graphics/Z1Graphics.h"
 #include "Net/Z1NetSubsystem.h"
 #include "Z1Protocol.h"
+#include "Z1Constants.h"
 #include "Components/InputComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "UObject/UObjectGlobals.h"
 #include "GameFramework/PlayerController.h"
 
 using namespace Z1Build;
@@ -62,11 +68,36 @@ namespace
 		return K == z1::Wood::Log ? z1::timber::HpLog : K == z1::Wood::Plank ? z1::timber::HpPlank : z1::timber::HpDoor;
 	}
 
-	const TCHAR* CutWords(const z1::Cut& C, const int32 Quarters)
+	/** a sawn end: a thin disc just proud of the log */
+	void AddEnd(UInstancedStaticMeshComponent* Into, const z1::Vec3& At, const z1::Vec3& Out)
 	{
-		if (C.m == 's') return TEXT("Split it into planks");
-		if (C.m == 'k') return TEXT("Sharpen it");
-		return Quarters == 4 && C.at == 2 ? TEXT("Cut it in half") : TEXT("Cut a length off");
+		const double D = z1::timber::R * 1.98;
+		Into->AddInstance(Span(z1::Add(At, Out, -0.01), z1::Add(At, Out, 0.006), D, D));
+	}
+
+	/** graphics' own surface shader in a wood's colour; null before its materials are made */
+	UMaterialInterface* WoodSurface(UObject* Outer, const FLinearColor& Tint, const float Pattern, const float Bump)
+	{
+		UMaterialInterface* Master = Z1Graphics::Generated(TEXT("M_Z1_Surface"));
+		if (!Master) return nullptr;
+		UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Master, Outer);
+		Made->SetVectorParameterValue(TEXT("Tint"), Tint);
+		Made->SetScalarParameterValue(TEXT("Roughness"), 0.9f);
+		Made->SetScalarParameterValue(TEXT("Pattern"), Pattern);
+		Made->SetScalarParameterValue(TEXT("Variation"), 0.45f);
+		Made->SetScalarParameterValue(TEXT("Bump"), Bump);
+		Made->SetScalarParameterValue(TEXT("Metal"), 0.f);
+		return Made;
+	}
+
+	/** what the wood will be once the axe is done with it */
+	FString CutWords(const z1::Cut& C, const z1::Wood K, const int32 Quarters)
+	{
+		if (C.m == 's') return Quarters == 4 ? TEXT("Split it into four planks") : TEXT("Split it into four short planks");
+		if (C.m == 'k') return TEXT("Sharpen it into a stake");
+		const FString First = Str(z1::SizeWord(K, C.at)), Rest = Str(z1::SizeWord(K, Quarters - C.at));
+		if (C.at * 2 == Quarters) return FString::Printf(TEXT("Cut it into two %ss"), *First);
+		return FString::Printf(TEXT("Cut it into a %s and a %s"), *First, *Rest);
 	}
 }
 
@@ -96,11 +127,42 @@ void AZ1TimberActor::InitModule(UZ1GameSubsystem& Game)
 	ChipBits = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.62f, 0.42f, 0.22f), false, false);
 	DustBits = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.3f, 0.24f, 0.17f), false, false);
 	CutLines = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.9f, 0.04f, 0.02f), false, false);
+	MarkLines = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.20f, 0.52f, 0.95f), false, false);
+
+	const FLinearColor Pale(0.50f, 0.32f, 0.15f);
+	EndGrain = Z1Art::Instances(this, Z1Art::Cylinder(), Pale, false, false);
+	MovingEnds = Z1Art::Instances(this, Z1Art::Cylinder(), Pale, false, false);
+	CarriedEnds = Z1Art::Instances(this, Z1Art::Cylinder(), Pale, false, false);
+	TheirEnds = Z1Art::Instances(this, Z1Art::Cylinder(), Pale, false, false);
+	Dress();
 
 	Game.OnMessage.AddUObject(this, &AZ1TimberActor::HandleMessage);
 	Game.Net()->OnActors.AddUObject(this, &AZ1TimberActor::HandleActors);
 	Game.OnWorldReset.AddUObject(this, &AZ1TimberActor::HandleReset);
 	Game.Net()->OnZombies.AddUObject(this, &AZ1TimberActor::HandleZombies);
+}
+
+void AZ1TimberActor::Dress()
+{
+	auto Wear = [](UMaterialInterface* Look, std::initializer_list<UInstancedStaticMeshComponent*> On)
+	{
+		if (!Look) return;
+		for (UInstancedStaticMeshComponent* Component : On) Component->SetMaterial(0, Look);
+	};
+	// the trees' photographed bark and the floors' photographed boards, once Tools/import_art.py has brought them in
+	UMaterialInterface* Bark = nullptr;
+	if (FPackageName::DoesPackageExist(TEXT("/Game/Z1/Art/_Trees/M_z1_bark")))
+	{
+		Bark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Z1/Art/_Trees/M_z1_bark.M_z1_bark"));
+	}
+	if (!Bark) Bark = WoodSurface(this, FLinearColor(0.085f, 0.050f, 0.028f), 4.f, 2.f);
+	UMaterialInterface* Boards = Z1Graphics::SlotMaterial(TEXT("Buildings"), TEXT("M_floor"));
+	if (!Boards) Boards = WoodSurface(this, FLinearColor(0.33f, 0.20f, 0.09f), 1.f, 1.f);
+	Wear(Bark, {Logs, MovingLogs, Carried, TheirLoads});
+	Wear(Boards, {Planks, MovingPlanks, Doors, Spikes});
+	Wear(WoodSurface(this, FLinearColor(0.045f, 0.028f, 0.018f), 4.f, 2.5f), {WornLogs});
+	Wear(WoodSurface(this, FLinearColor(0.13f, 0.08f, 0.04f), 1.f, 1.5f), {WornPlanks});
+	Wear(WoodSurface(this, FLinearColor(0.50f, 0.32f, 0.15f), 0.f, 0.6f), {EndGrain, MovingEnds, CarriedEnds, TheirEnds});
 }
 
 void AZ1TimberActor::EndPlay(const EEndPlayReason::Type Reason)
@@ -117,9 +179,11 @@ void AZ1TimberActor::HandleReset()
 	Loose.clear();
 	Mine.clear();
 	Others.clear();
+	Marks.clear();
 	Moving.clear();
 	Shaking.clear();
 	CutDashes.clear();
+	LaterChops.Reset();
 	Plan.reset();
 	bDirty = true;
 }
@@ -202,10 +266,16 @@ void AZ1TimberActor::Chop(const TSharedPtr<FJsonObject>& M)
 {
 	const FString Mode = JText(M, TEXT("m"));
 	const z1::Vec3 At{JNum(M, TEXT("x")), JNum(M, TEXT("y")), JNum(M, TEXT("z"))};
-	Bits.Chips(z1::Add(At, {0, Mode == TEXT("cross") ? z1::timber::R * 0.7 : 0.0, 0}), 10 + static_cast<int32>(JNum(M, TEXT("n"))) * 5);
-	Sound(TEXT("chop"), At);
 	UZ1GameSubsystem* State = GameState();
-	if (State && static_cast<int32>(JNum(M, TEXT("by"))) == State->MyId && State->LocalPlayer.IsValid()) State->LocalPlayer->AddShake(0.28);
+	const bool bMine = State && static_cast<int32>(JNum(M, TEXT("by"))) == State->MyId;
+	if (bMine && GetWorld()->GetTimeSeconds() < State->LocalImpactAt)
+	{
+		LaterChops.Add({State->LocalImpactAt, M});
+		return;
+	}
+	Bits.Chips(z1::Add(At, {0, Mode == TEXT("cross") ? z1::timber::R * 0.7 : 0.0, 0}), 10 + static_cast<int32>(JNum(M, TEXT("n"))) * 5);
+	// our own is heard from the server's "sound" message and felt through the swing's gesture
+	if (!bMine) Sound(TEXT("chop"), At);
 }
 
 std::optional<z1::Vec3> AZ1TimberActor::HandOf(const int32 Id) const
@@ -225,7 +295,7 @@ z1::Vec3 AZ1TimberActor::Shoulder(const FVector& Feet, const double Yaw, const i
 	return {Feet.X - C * 0.3, Feet.Y + 1.55 + Index * (Kind == z1::Wood::Log ? 0.33 : 0.07), Feet.Z + S * 0.3};
 }
 
-void AZ1TimberActor::AddLoad(UInstancedStaticMeshComponent* Into, const FVector& Feet, const double Yaw, const std::vector<z1::Carried>& Load)
+void AZ1TimberActor::AddLoad(UInstancedStaticMeshComponent* Into, UInstancedStaticMeshComponent* Ends, const FVector& Feet, const double Yaw, const std::vector<z1::Carried>& Load)
 {
 	const double S = FMath::Sin(Yaw), C = FMath::Cos(Yaw);
 	for (int32 I = 0; I < static_cast<int32>(Load.size()); I++)
@@ -233,7 +303,13 @@ void AZ1TimberActor::AddLoad(UInstancedStaticMeshComponent* Into, const FVector&
 		const z1::Carried& Q = Load[I];
 		const double Half = Q.q * z1::timber::QL / 2, D = Q.k == z1::Wood::Log ? 0.3 : 0.08;
 		const z1::Vec3 Mid = Shoulder(Feet, Yaw, I, Q.k);
-		Into->AddInstance(Span({Mid.x - S * Half, Mid.y, Mid.z - C * Half}, {Mid.x + S * Half, Mid.y, Mid.z + C * Half}, D, D));
+		const z1::Vec3 Back{Mid.x - S * Half, Mid.y, Mid.z - C * Half}, Front{Mid.x + S * Half, Mid.y, Mid.z + C * Half};
+		Into->AddInstance(Span(Back, Front, D, D));
+		if (Q.k == z1::Wood::Log)
+		{
+			AddEnd(Ends, Back, {-S, 0, -C});
+			if (!Q.sp) AddEnd(Ends, Front, {S, 0, C});
+		}
 	}
 }
 
@@ -334,6 +410,8 @@ void AZ1TimberActor::Apply(const TSharedPtr<FJsonObject>& M)
 			{
 				Move.Motion.from = {0, 0.22, 0};
 				Move.Motion.s = 0.2;
+				Move.Motion.delay = z1::TREE_FALL_SECONDS; // the tree has to come down first
+				Move.bHidden = true;
 			}
 			else continue;
 			Moving[L.id] = Move;
@@ -375,6 +453,18 @@ void AZ1TimberActor::Apply(const TSharedPtr<FJsonObject>& M)
 		}
 		Sound(TEXT("splinter"), Source);
 		Bits.Chips(Source, 26);
+	}
+	if (M->TryGetArrayField(TEXT("pgone"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *List)
+		{
+			const int32 Id = static_cast<int32>(V->AsNumber());
+			std::erase_if(Marks, [Id](const z1::Piece& Mark) { return Mark.id == Id; });
+		}
+	}
+	if (M->TryGetArrayField(TEXT("plans"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *List) Marks.push_back(ReadPiece(V->AsObject()));
 	}
 	const TSharedPtr<FJsonObject>* Carry = nullptr;
 	if (M->TryGetObjectField(TEXT("carry"), Carry))
@@ -550,7 +640,18 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 			if (C.d < Best && FMath::Sqrt(FMath::Square(C.x.x - A.Feet.X) + FMath::Square(C.x.z - A.Feet.Z)) < 2.3) { Best = C.d; L = &Q; S = C.s * Q.q * z1::timber::QL; }
 		}
 		if (L && (bAxe || (bBusy && !Fits(L->k)))) L = nullptr;
-		if (!L) return false;
+		if (!L)
+		{
+			const z1::Piece* Mark = bBusy ? nullptr : MarkUnder(A);
+			if (!Mark) return false;
+			Out.Key = FString::Printf(TEXT("mark:%d"), Mark->id);
+			Out.Point = (ToGameVec(Mark->a) + ToGameVec(Mark->b)) * 0.5;
+			Out.Score = 0.9;
+			Out.bSight = false;
+			Out.bCanAct = false;
+			Out.Text = FString::Printf(TEXT("Marked out: shoulder a %s to fill it. Z rubs it out"), *Str(z1::SizeWord(Mark->k, Mark->q)));
+			return true;
+		}
 	}
 
 	const int32 Id = P ? P->id : L->id;
@@ -600,8 +701,8 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 			}
 			bCutHasChoices = bWall || bSharpen;
 			bCutting = true;
-			const TCHAR* Words = C->m == 'd' ? TEXT("Cut a doorway") : C->m == 'w' ? TEXT("Cut a window") : CutWords(*C, Quarters);
-			Out.Text = FString::Printf(TEXT("%s (swing the axe)%s"), Words, bCutHasChoices ? TEXT(". Right mouse for another cut") : TEXT(""));
+			const FString Words = C->m == 'd' ? FString(TEXT("Cut a doorway")) : C->m == 'w' ? FString(TEXT("Cut a window")) : CutWords(*C, Kind, Quarters);
+			Out.Text = FString::Printf(TEXT("%s (swing the axe)%s"), *Words, bCutHasChoices ? TEXT(". Right mouse for another cut") : TEXT(""));
 			Out.bCanAct = false;
 			return true;
 		}
@@ -666,9 +767,11 @@ FString AZ1TimberActor::GhostText() const
 {
 	if (Mine.empty()) return FString();
 	if (!Plan) return TEXT("On your shoulder. Look where it should go. G puts it down");
-	return Plan->why ? FString::Printf(TEXT("%s: %s"), *Str(Plan->label), *Str(Plan->why))
-		: FString::Printf(TEXT("%s (click). R %s, wheel turns it, G puts it down"), *Str(Plan->label),
-			Mine.back().k == z1::Wood::Plank ? TEXT("turns") : bStand ? TEXT("lays it down") : TEXT("stands it up"));
+	// a plan already there is filled, not marked again
+	const TCHAR* Later = Plan->mark ? TEXT(". Z marks it out for later") : TEXT("");
+	if (Plan->why) return FString::Printf(TEXT("%s: %s%s"), *Str(Plan->label), *Str(Plan->why), Later);
+	return FString::Printf(TEXT("%s (click). R %s, wheel turns it, G puts it down%s"), *Str(Plan->label),
+		Mine.back().k == z1::Wood::Plank ? TEXT("turns") : bStand ? TEXT("lays it down") : TEXT("stands it up"), Later);
 }
 
 void AZ1TimberActor::UpdateGhost()
@@ -689,10 +792,15 @@ void AZ1TimberActor::UpdateGhost()
 	Look.yaw = A.Yaw;
 	Look.turn = Turn;
 	Look.feet = z1::Body{A.Feet.X, A.Feet.Y, A.Feet.Z};
+	Look.plans = &Marks;
 	Plan = Timber->Propose(Look);
 	if (!Plan) return;
 	const z1::Vec3 Low{A.Feet.X, A.Feet.Y + 0.8, A.Feet.Z}, High{A.Feet.X, A.Feet.Y + 1.6, A.Feet.Z};
-	if (!Plan->why && z1::SegSeg(Plan->piece.a, Plan->piece.b, Low, High).d > z1::timber::Reach - 0.15) Plan->why = "Too far away";
+	if (z1::SegSeg(Plan->piece.a, Plan->piece.b, Low, High).d > z1::timber::Reach - 0.15)
+	{
+		Plan->mark = false;
+		if (!Plan->why) Plan->why = "Too far away";
+	}
 	Plan->piece.sp = Top.sp;
 }
 
@@ -700,7 +808,6 @@ void AZ1TimberActor::DrawGhost()
 {
 	GhostGood->ClearInstances();
 	GhostBad->ClearInstances();
-	Carried->ClearInstances();
 	FZ1Aim A;
 	if (!Aim(A)) return;
 	if (Plan)
@@ -715,7 +822,35 @@ void AZ1TimberActor::DrawGhost()
 		}
 		else Into->AddInstance(Span(P.a, P.b, Thick, Thick));
 	}
-	AddLoad(Carried, A.Feet, A.Yaw, Mine);
+}
+
+// the load on your right shoulder, riding with your stride and coming up with the lift
+void AZ1TimberActor::DrawCarried()
+{
+	Carried->ClearInstances();
+	CarriedEnds->ClearInstances();
+	UZ1GameSubsystem* State = GameState();
+	FTransform Frame;
+	if (Mine.empty() || !State || !State->LocalPlayer.IsValid() || !State->LocalPlayer->GetCarryFrame(Frame)) return;
+	auto OnLoad = [&Frame](double Reach, double Above)
+	{
+		const FVector At = Z1Coords::ToGame(Frame.TransformPosition(FVector(Reach, 0, Above)));
+		return z1::Vec3{At.X, At.Y, At.Z};
+	};
+	for (int32 I = 0; I < static_cast<int32>(Mine.size()); I++)
+	{
+		const z1::Carried& Q = Mine[I];
+		const double Half = Q.q * z1::timber::QL / 2 * 100.0, Up = I * (Q.k == z1::Wood::Log ? 33.0 : 7.0);
+		const double D = Q.k == z1::Wood::Log ? 0.3 : 0.08;
+		const z1::Vec3 Back = OnLoad(-Half, Up), Front = OnLoad(Half, Up);
+		Carried->AddInstance(Span(Back, Front, D, D));
+		if (Q.k == z1::Wood::Log)
+		{
+			const z1::Vec3 Along = z1::Norm(z1::Sub(Front, Back));
+			AddEnd(CarriedEnds, Back, z1::Scale(Along, -1));
+			if (!Q.sp) AddEnd(CarriedEnds, Front, Along);
+		}
+	}
 }
 
 void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool bLoose)
@@ -723,12 +858,20 @@ void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool
 	const bool bMoves = Moving.count(Id) || Shaking.count(Id);
 	UInstancedStaticMeshComponent* LogsInto = bMoves ? MovingLogs.Get() : Logs.Get();
 	UInstancedStaticMeshComponent* PlanksInto = bMoves ? MovingPlanks.Get() : Planks.Get();
+	UInstancedStaticMeshComponent* EndsInto = bMoves ? MovingEnds.Get() : EndGrain.Get();
+	auto Ends_ = [EndsInto](const z1::Vec3& A, const z1::Vec3& B, bool bSharp)
+	{
+		const z1::Vec3 Along = z1::Norm(z1::Sub(B, A));
+		AddEnd(EndsInto, A, z1::Scale(Along, -1));
+		if (!bSharp) AddEnd(EndsInto, B, Along);
+	};
 	auto Draw = [&](z1::Wood K, const z1::Vec3& A, const z1::Vec3& B, const z1::Vec3* Side, bool bSharp)
 	{
 		const double D = z1::timber::R * 2;
 		if (K == z1::Wood::Log)
 		{
 			LogsInto->AddInstance(Span(A, B, D, D));
+			Ends_(A, B, bSharp);
 			if (bSharp)
 			{
 				const z1::Vec3 Out = z1::Norm(z1::Sub(B, A));
@@ -762,7 +905,11 @@ void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool
 	else if (!bMoves && P->hp < FullHp(P->k) * 0.45)
 	{
 		// split and battered: darker wood
-		if (P->k == z1::Wood::Log) WornLogs->AddInstance(Span(From, To, z1::timber::R * 2, z1::timber::R * 2));
+		if (P->k == z1::Wood::Log)
+		{
+			WornLogs->AddInstance(Span(From, To, z1::timber::R * 2, z1::timber::R * 2));
+			Ends_(From, To, P->sp);
+		}
 		else WornPlanks->AddInstance(Span(From, To, z1::timber::PlankW, z1::timber::PlankT, P->hasU ? &P->u : nullptr));
 	}
 	else Draw(P->k, From, To, P->hasU ? &P->u : nullptr, P->sp);
@@ -770,7 +917,7 @@ void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool
 
 void AZ1TimberActor::Redraw()
 {
-	for (UInstancedStaticMeshComponent* C : {Logs.Get(), Planks.Get(), Doors.Get(), Spikes.Get(), WornLogs.Get(), WornPlanks.Get()}) C->ClearInstances();
+	for (UInstancedStaticMeshComponent* C : {Logs.Get(), Planks.Get(), Doors.Get(), Spikes.Get(), WornLogs.Get(), WornPlanks.Get(), EndGrain.Get()}) C->ClearInstances();
 	for (const int Id : Timber->Order())
 	{
 		if (!Moving.count(Id) && !Shaking.count(Id)) DrawWood(Id, {}, false);
@@ -779,15 +926,39 @@ void AZ1TimberActor::Redraw()
 	{
 		if (!Moving.count(Pair.first)) DrawWood(Pair.first, {}, true);
 	}
+	// what is marked out: its outline, in pencil blue
+	MarkLines->ClearInstances();
+	for (const z1::Piece& Mark : Marks)
+	{
+		const z1::Vec3 Along = z1::Norm(z1::Sub(Mark.b, Mark.a));
+		const z1::Vec3 Side = z1::Norm(z1::Cross(std::fabs(Along.y) > 0.9 ? z1::Vec3{1, 0, 0} : z1::Vec3{0, 1, 0}, Along)), Up = z1::Cross(Along, Side);
+		const bool bLog = Mark.k == z1::Wood::Log;
+		const double Wide = bLog ? z1::timber::R : z1::timber::PlankW / 2, Tall = bLog ? z1::timber::R : z1::timber::PlankT / 2;
+		const z1::Vec3 Across = Mark.hasU ? z1::Norm(z1::Cross(Mark.u, Along)) : Side, Over = Mark.hasU ? Mark.u : Up;
+		z1::Vec3 Corner[4][2];
+		for (int32 I = 0; I < 4; I++)
+		{
+			const double X = I == 0 || I == 3 ? -Wide : Wide, Y = I < 2 ? -Tall : Tall;
+			Corner[I][0] = z1::Add(z1::Add(Mark.a, Across, X), Over, Y);
+			Corner[I][1] = z1::Add(z1::Add(Mark.b, Across, X), Over, Y);
+			MarkLines->AddInstance(Span(Corner[I][0], Corner[I][1], 0.012, 0.012));
+		}
+		for (int32 I = 0; I < 4; I++)
+		{
+			for (int32 End = 0; End < 2; End++) MarkLines->AddInstance(Span(Corner[I][End], Corner[(I + 1) % 4][End], 0.012, 0.012));
+		}
+	}
 }
 
 void AZ1TimberActor::DrawMoving()
 {
 	MovingLogs->ClearInstances();
 	MovingPlanks->ClearInstances();
+	MovingEnds->ClearInstances();
 	const double Now = GetWorld()->GetTimeSeconds();
 	for (const auto& Pair : Moving)
 	{
+		if (Pair.second.bHidden && Pair.second.Motion.delay > 0) continue;
 		DrawWood(Pair.first, z1::timberfx::Offset(Pair.second.Motion), Loose.count(Pair.first) > 0);
 	}
 	for (const auto& Pair : Shaking)
@@ -798,6 +969,14 @@ void AZ1TimberActor::DrawMoving()
 
 void AZ1TimberActor::StepEffects(const float DeltaSeconds)
 {
+	const double Time = GetWorld()->GetTimeSeconds();
+	for (int32 I = LaterChops.Num() - 1; I >= 0; --I)
+	{
+		if (Time < LaterChops[I].Key) continue;
+		const TSharedPtr<FJsonObject> Message = LaterChops[I].Value;
+		LaterChops.RemoveAt(I);
+		Chop(Message);
+	}
 	// wood on the move: when it arrives it makes its noise and joins the still ones
 	std::vector<std::pair<int, FMove>> Done;
 	for (auto& Pair : Moving)
@@ -822,6 +1001,7 @@ void AZ1TimberActor::StepEffects(const float DeltaSeconds)
 	for (const z1::timberfx::Dash& D : CutDashes) CutLines->AddInstance(Span(D.first, D.second, 0.018, 0.018));
 	// other people's loads, following them smoothly
 	TheirLoads->ClearInstances();
+	TheirEnds->ClearInstances();
 	const double Ease = 1 - FMath::Exp(-DeltaSeconds * 12);
 	for (auto& Pair : People)
 	{
@@ -829,7 +1009,7 @@ void AZ1TimberActor::StepEffects(const float DeltaSeconds)
 		P.At = FMath::Lerp(P.At, P.To, Ease);
 		P.Yaw += FMath::FindDeltaAngleRadians(P.Yaw, P.ToYaw) * Ease;
 		const auto It = Others.find(Pair.Key);
-		if (It != Others.end()) AddLoad(TheirLoads, P.At, P.Yaw, It->second);
+		if (It != Others.end()) AddLoad(TheirLoads, TheirEnds, P.At, P.Yaw, It->second);
 	}
 }
 
@@ -842,7 +1022,12 @@ void AZ1TimberActor::Tick(float DeltaSeconds)
 	// the camera stands back from a log on the shoulder
 	const double Weight = Mine.empty() ? 0.0 : Mine.front().k == z1::Wood::Log ? 0.95 : 0.5;
 	ShoulderLoad += (Weight - ShoulderLoad) * (1 - FMath::Exp(-DeltaSeconds * 5));
-	if (State && State->LocalPlayer.IsValid()) State->LocalPlayer->SetCarried(z1::Load(Mine).slow, IsCarrying(), ShoulderLoad);
+	if (State && State->LocalPlayer.IsValid())
+	{
+		AddTickPrerequisiteActor(State->LocalPlayer.Get()); // the load is drawn where the shoulder is this frame
+		State->LocalPlayer->SetCarried(z1::Load(Mine).slow, IsCarrying(), ShoulderLoad);
+	}
+	DrawCarried();
 	UpdateKeyConsume();
 	StepEffects(DeltaSeconds);
 	if (bDirty) { bDirty = false; Redraw(); }
@@ -879,6 +1064,7 @@ void AZ1TimberActor::BindKeys()
 	// drawing a weapon: the logs go down first, and the player still gets the key
 	for (const TCHAR* Slot : {TEXT("Slot1"), TEXT("Slot2"), TEXT("Slot3"), TEXT("Slot4"), TEXT("Slot5"), TEXT("Slot6")}) Bind(Slot, IE_Pressed, &AZ1TimberActor::OnSlotKey);
 	Bind(TEXT("Demolish"), IE_Pressed, &AZ1TimberActor::OnDemolish);
+	Bind(TEXT("Mark"), IE_Pressed, &AZ1TimberActor::OnMark);
 }
 
 void AZ1TimberActor::UpdateKeyConsume()
@@ -926,6 +1112,48 @@ void AZ1TimberActor::OnDemolish()
 {
 	UZ1GameSubsystem* State = GameState();
 	if (State && TargetPiece && !IsCarrying() && !bSuspended) State->Send(TEXT("ttake"), WithId(TargetPiece));
+}
+
+const z1::Piece* AZ1TimberActor::MarkUnder(const FZ1Aim& A) const
+{
+	const z1::Vec3 O = RayStart(A), End = z1::Add(O, Z1Build::ToRules(A.Dir), 5);
+	const z1::Vec3 Low{A.Feet.X, A.Feet.Y + 0.7, A.Feet.Z}, High{A.Feet.X, A.Feet.Y + 1.6, A.Feet.Z};
+	const z1::Piece* Best = nullptr;
+	double Nearest = 2;
+	for (const z1::Piece& Mark : Marks)
+	{
+		const z1::SegHit Hit = z1::SegSeg(Mark.a, Mark.b, O, End);
+		if (Hit.d < 0.35 && Hit.t < Nearest && z1::SegSeg(Mark.a, Mark.b, Low, High).d < z1::timber::Reach - 0.15) { Best = &Mark; Nearest = Hit.t; }
+	}
+	return Best;
+}
+
+void AZ1TimberActor::OnMark()
+{
+	UZ1GameSubsystem* State = GameState();
+	FZ1Aim A;
+	if (!State || bSuspended || !Aim(A)) return;
+	if (!IsCarrying())
+	{
+		if (const z1::Piece* Mark = MarkUnder(A)) State->Send(TEXT("tunplan"), WithId(Mark->id));
+		return;
+	}
+	if (!Plan || !Plan->mark || (Plan->piece.k != z1::Wood::Log && Plan->piece.k != z1::Wood::Plank))
+	{
+		State->OnToast.Broadcast(Plan && Plan->why ? Str(Plan->why) : FString(TEXT("It cannot be marked out there")), TEXT("warn"));
+		return;
+	}
+	const z1::Piece& P = Plan->piece;
+	TSharedPtr<FJsonObject> Piece = MakeShared<FJsonObject>();
+	Piece->SetStringField(TEXT("k"), Str(z1::WoodName(P.k)));
+	Piece->SetNumberField(TEXT("q"), P.q);
+	Piece->SetArrayField(TEXT("a"), JsonVec(P.a));
+	Piece->SetArrayField(TEXT("b"), JsonVec(P.b));
+	if (P.hasU) Piece->SetArrayField(TEXT("u"), JsonVec(P.u));
+	TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetObjectField(TEXT("p"), Piece);
+	if (State->Send(TEXT("tplan"), Body)) OwnSound(TEXT("pencil"));
+	Tick_ = 0;
 }
 
 void AZ1TimberActor::Drop(bool bAll, const FVector* Throw)

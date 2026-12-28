@@ -1,7 +1,8 @@
 // Units: metres, seconds, radians. +y up. World is centred on the origin.
 export const WORLD_SEED = 1337;
-export const N = 1536;            // nav cells per side (1 cell = 1 m)
+export const N = 2048;            // nav cells per side (1 cell = 1 m). Wire format limit: positions are int16/16 m, swarm cells u8 x 8 m
 export const HALF = N / 2;        // world spans [-HALF, HALF)
+export const GROWN = HALF - 768;  // the map was 1536 cells a side: add this to a cell of that map to find the same spot now
 export const TGRID = 4;           // terrain vertex spacing
 export const TN = N / TGRID + 1;  // terrain vertices per side
 export const WATER_Y = 0;

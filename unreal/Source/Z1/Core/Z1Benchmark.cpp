@@ -79,7 +79,7 @@ void AZ1Benchmark::Start()
 	Views.Add({TEXT("downtown street"), At(-4.0, -46.0, 2.0), 8.0});
 	Views.Add({TEXT("forest"), At(Densest.X * 64.0 + 32.0, Densest.Y * 64.0 + 32.0, 2.5), 0.0});
 	Views.Add({TEXT("lake"), At(Game->Data().LakeCentre.X, Game->Data().LakeCentre.Y, 14.0), -8.0});
-	Views.Add({TEXT("whole map"), FVector(0.0, 360.0, -520.0), -35.0});
+	Views.Add({TEXT("whole map"), FVector(0.0, 480.0, -690.0), -35.0});
 	// with -z1shots, also still pictures of the downtown block of buildings 4 to 7 (x -147..-89, z -151..-93)
 	if (FParse::Param(FCommandLine::Get(), TEXT("z1shots")))
 	{

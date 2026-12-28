@@ -10,7 +10,8 @@ namespace z1::city
 /** what a surface is made of: the material draws its pattern from this (UV1.x) */
 enum class Skin : uint8_t
 {
-	Paint, Boards, Brick, Concrete, Ribbed, Stone, Stucco, Metal, Gravel, Cloth, Spandrel, Shutter, Leaf, RawWood, Paving, Rubber, Count
+	Paint, Boards, Brick, Concrete, Ribbed, Stone, Stucco, Metal, Gravel, Cloth, Spandrel, Shutter, Leaf, RawWood, Paving, Rubber,
+	Tile, Wallpaper, Checker, Floorboards, CeilTile, Clapboard, Shingle, Count
 };
 
 struct Rgb { float R, G, B; };

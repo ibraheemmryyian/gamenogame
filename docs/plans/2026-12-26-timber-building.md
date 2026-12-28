@@ -16,8 +16,12 @@ Blueprints that need logs or planks take them from the shoulder or from a pile w
 ## Snap solver
 `propose(held, mode, ray, yaw, turn)` lists candidates near the view ray, scores each by the distance from ray to piece, drops those that overlap or that nothing holds, returns the best with a label.
 Lay: on ground, stacked on a log, carried on in line, notched corner (half a course up), beam over two posts, across two beams (floor, side by side), rafter from ridge to plate, brace, leaning climbing log.
+Steps: two logs leaned side by side from the ground (a low wall or a platform to rest on) take level boards or short logs across them, one every .3 m, notched in; turning the piece a quarter lays it along the slope instead.
 Stand: in the ground, palisade beside a post, on top of a beam or post (next storey, gable post).
 The client sends the resulting piece, not the click; the server runs `check(piece)`: length, reach, overlap, support, ground, people in the way.
+
+## Plans: marked out, filled later
+With the right wood on your shoulder, Z marks the ghost out (`tplan {p}`) instead of laying it. A plan is judged like a real piece, except that other plans may hold it up, and costs no wood. It holds nothing, stops nobody and the dead ignore it. Anyone holding matching wood who looks at it is offered "Fill the plan" (refused until what is under it is built). Its owner, allies or crew rub it out with Z and empty hands (`tunplan {id}`). A real piece standing where a plan was marked removes the plan. At most 80 a player, 1500 in all; saved with the world. Messages: `timber {plans, pgone}`. Unreal only; the web client ignores them.
 
 ## Support
 Contacts come from geometry: P rests on S when their surfaces meet and S is lower, or either one is upright and P's end touches (lashed). Grounded = an end in the soil, or lying on it.

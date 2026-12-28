@@ -9,7 +9,7 @@ plain HLSL: no arrays, no loops, no textures.
 """
 
 # raise this after any change below: the game asks for the names that end in it (Z1CityModule.cpp says REVISION too)
-REVISION = 1
+REVISION = 2
 
 CITY_SHARED = """
 struct FC
@@ -91,7 +91,59 @@ struct FC
             float vein = abs(F2(uv * 0.8 + 3.0) - 0.5);
             return float3(grit * 0.003, 0.8 + 0.4 * (F2(uv * 8.0) - 0.5) + 0.3 * (grit - 0.5) - 0.45 * (1.0 - smoothstep(0.0, 0.005, vein)), 0.0);
         }
-        return float3(N2(uv * 14.0) * 0.012, 0.85 + 0.3 * N2(uv * 14.0), 0.0);
+        if (kind < 15.5) { return float3(N2(uv * 14.0) * 0.012, 0.85 + 0.3 * N2(uv * 14.0), 0.0); }
+        if (kind < 16.5)
+        {
+            // glazed wall tiles, the odd one cracked off
+            float2 b = uv / 0.15;
+            float joint = max(step(frac(b.x), 0.035), step(frac(b.y), 0.035));
+            float gone = step(0.975, H2(floor(b) + 3.0));
+            return float3((1.0 - joint) * (1.0 - gone) * 0.004, 0.92 + 0.1 * H2(floor(b)) - 0.35 * gone, max(joint, gone * 0.6));
+        }
+        if (kind < 17.5) { return float3(grit * 0.0004, 0.94 + 0.08 * N2(uv * 6.0), 0.0); }
+        if (kind < 18.5)
+        {
+            // floor tiles, light and dark by turns
+            float2 b = uv / 0.4;
+            float joint = max(step(frac(b.x), 0.012), step(frac(b.y), 0.012));
+            float dark = step(0.5, frac((floor(b.x) + floor(b.y)) * 0.5));
+            float gone = step(0.965, H2(floor(b) + 9.0));
+            return float3((1.0 - joint) * (1.0 - gone) * 0.002, lerp(1.0, 0.48, dark) * (0.9 + 0.16 * H2(floor(b))) * lerp(1.0, 0.55, gone), joint);
+        }
+        if (kind < 19.5)
+        {
+            float row = floor(uv.y / 0.11);
+            float along = uv.x / 1.7 + H2(float2(row, 2.0)) * 7.0;
+            float joint = max(step(frac(uv.y / 0.11), 0.045), step(frac(along), 0.004));
+            float grain = N2(float2(uv.x * 5.0, uv.y * 90.0)) * 0.6 + 0.4 * N2(float2(uv.x * 1.3 + row * 9.0, uv.y * 30.0));
+            return float3((1.0 - joint) * 0.003 + grain * 0.0006, (0.74 + 0.34 * H2(float2(floor(along), row))) * (0.8 + 0.4 * grain), joint);
+        }
+        if (kind > 20.5 && kind < 21.5)
+        {
+            // lapped boards: each throws a line of shade on the one under it
+            float at = frac(uv.y / 0.14);
+            float row = floor(uv.y / 0.14);
+            float butt = step(frac(uv.x / 3.1 + H2(float2(row, 4.0))), 0.0016);
+            float grain = N2(float2(uv.x * 3.0, uv.y * 70.0));
+            return float3((1.0 - at) * 0.014 - butt * 0.004 + grain * 0.0008, (0.86 + 0.12 * H2(float2(row, floor(uv.x / 3.1 + H2(float2(row, 4.0)))))) * (0.92 + 0.14 * grain) * lerp(1.0, 0.42, smoothstep(0.86, 0.97, at)) * lerp(1.0, 0.5, butt), 0.0);
+        }
+        if (kind > 21.5)
+        {
+            // shingles in courses, some slipped and some gone
+            float row = floor(uv.y / 0.16);
+            float2 b = float2(uv.x / 0.24 + 0.5 * fmod(abs(row), 2.0) + 0.15 * H2(float2(row, 8.0)), uv.y / 0.16);
+            float2 at = frac(b);
+            float one = H2(floor(b) + 13.0);
+            float slot = step(at.x, 0.05);
+            float gone = step(0.968, one);
+            float lap = smoothstep(0.80, 0.96, at.y);
+            return float3((1.0 - at.y) * 0.013 * (1.0 - gone) - slot * 0.006, (0.70 + 0.55 * one) * (0.85 + 0.3 * N2(uv * 45.0)) * lerp(1.0, 0.4, max(slot, lap)) * lerp(1.0, 0.35, gone), 0.0);
+        }
+        // ceiling tiles in a metal grid; some have come down and show the dark over them
+        float2 t = uv / 0.6;
+        float bar = max(step(frac(t.x), 0.035), step(frac(t.y), 0.035));
+        float down = step(0.90, H2(floor(t) + 5.0)) * (1.0 - bar);
+        return float3((1.0 - down) * 0.004 + grit * 0.001, lerp(0.92 + 0.12 * step(0.72, N2(uv * 90.0)) * -1.0 + 0.06 * H2(floor(t)), 0.06, down), bar * 0.15);
     }
 };
 FC w;
@@ -133,17 +185,31 @@ else { c = c * (1.0 - 0.6 * joint); }
 // plaster that has let go shows the brick under it
 if (kind > 5.5 && kind < 6.5)
 {
-    float gone = step(0.70 - 0.10 * grime, w.F2(uv * 0.42 + 40.0));
+    float let = w.F2(uv * 0.42 + 40.0) + 0.05 * (w.N2(uv * 5.0) - 0.5) + 0.02 * (w.N2(uv * 23.0) - 0.5) - 0.70 + 0.10 * grime;
     float3 under = w.Brick(uv);
-    float3 raw = lerp(float3(0.19, 0.075, 0.045) * under.y, float3(0.21, 0.19, 0.16), under.z);
-    c = lerp(c, raw, gone);
+    float3 raw = lerp(float3(0.150, 0.068, 0.045) * under.y, float3(0.19, 0.175, 0.15), under.z);
+    // a ceiling has lath over it, not brick
+    if (an.z > 0.7) { raw = float3(0.085, 0.062, 0.042) * lerp(1.0, 0.25, step(0.72, frac(uv.y / 0.045))); }
+    c = lerp(c, lerp(float3(0.30, 0.285, 0.25), raw, step(0.012, let)), step(0.0, let));
 }
 // paint that has flaked down to grey wood or primer
-if (kind < 1.5)
+if (kind < 1.5 || (kind > 20.5 && kind < 21.5))
 {
     float flake = smoothstep(0.0, 0.02, w.F2(uv * 19.0 + 7.0) * 0.7 + w.F2(uv * 2.3 + 3.0) * 0.3 - 0.70 + 0.13 * grime);
     c = lerp(c, lerp(VC, float3(0.105, 0.095, 0.080), 0.75), flake * (1.0 - What.y));
     rough = lerp(rough, 0.92, flake);
+}
+// wallpaper: a stripe and a sprig, paler where pictures hung, hanging off in strips
+if (kind > 16.5 && kind < 17.5)
+{
+    float band = step(0.5, frac(uv.x / 0.16));
+    float2 sprig = frac(float2(uv.x / 0.08, uv.y / 0.16 + 0.5 * floor(uv.x / 0.08))) - 0.5;
+    float fig = 1.0 - smoothstep(0.10, 0.16, length(sprig * float2(1.0, 1.6)));
+    c = c * lerp(1.0, 0.86, band * (1.0 - away)) * lerp(1.0, 0.72, fig * (1.0 - band) * (1.0 - away));
+    float torn = step(0.735 - 0.08 * grime, w.F2(float2(uv.x * 1.5, uv.y * 0.55) + 60.0));
+    c = lerp(c, float3(0.30, 0.28, 0.235) * (0.85 + 0.2 * w.N2(uv * 9.0)), torn);
+    float damp = smoothstep(0.55, 0.8, w.F2(uv * 0.6 + 11.0)) * grime;
+    c = lerp(c, float3(0.13, 0.10, 0.06), damp * 0.6);
 }
 // rust
 if ((kind > 3.5 && kind < 4.5) || (kind > 6.5 && kind < 7.5) || (kind > 10.5 && kind < 11.5))

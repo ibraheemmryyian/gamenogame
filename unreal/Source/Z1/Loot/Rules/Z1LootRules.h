@@ -12,7 +12,7 @@ namespace z1
 {
 namespace loot
 {
-constexpr int CityX0 = 606, CityZ0 = 526, CityBlock = 64, CityStreet = 12, CityN = 5;
+constexpr int CityX0 = 606 + 256, CityZ0 = 526 + 256, CityBlock = 64, CityStreet = 12, CityN = 5;
 constexpr int CitySize = CityN * CityBlock + (CityN + 1) * CityStreet;
 
 /** a building as far as loot cares: where worldgen put it */
