@@ -118,6 +118,27 @@ struct FC
             float grain = N2(float2(uv.x * 5.0, uv.y * 90.0)) * 0.6 + 0.4 * N2(float2(uv.x * 1.3 + row * 9.0, uv.y * 30.0));
             return float3((1.0 - joint) * 0.003 + grain * 0.0006, (0.74 + 0.34 * H2(float2(floor(along), row))) * (0.8 + 0.4 * grain), joint);
         }
+        if (kind > 20.5 && kind < 21.5)
+        {
+            // lapped boards: each throws a line of shade on the one under it
+            float at = frac(uv.y / 0.14);
+            float row = floor(uv.y / 0.14);
+            float butt = step(frac(uv.x / 3.1 + H2(float2(row, 4.0))), 0.0016);
+            float grain = N2(float2(uv.x * 3.0, uv.y * 70.0));
+            return float3((1.0 - at) * 0.014 - butt * 0.004 + grain * 0.0008, (0.86 + 0.12 * H2(float2(row, floor(uv.x / 3.1 + H2(float2(row, 4.0)))))) * (0.92 + 0.14 * grain) * lerp(1.0, 0.42, smoothstep(0.86, 0.97, at)) * lerp(1.0, 0.5, butt), 0.0);
+        }
+        if (kind > 21.5)
+        {
+            // shingles in courses, some slipped and some gone
+            float row = floor(uv.y / 0.16);
+            float2 b = float2(uv.x / 0.24 + 0.5 * fmod(abs(row), 2.0) + 0.15 * H2(float2(row, 8.0)), uv.y / 0.16);
+            float2 at = frac(b);
+            float one = H2(floor(b) + 13.0);
+            float slot = step(at.x, 0.05);
+            float gone = step(0.968, one);
+            float lap = smoothstep(0.80, 0.96, at.y);
+            return float3((1.0 - at.y) * 0.013 * (1.0 - gone) - slot * 0.006, (0.70 + 0.55 * one) * (0.85 + 0.3 * N2(uv * 45.0)) * lerp(1.0, 0.4, max(slot, lap)) * lerp(1.0, 0.35, gone), 0.0);
+        }
         // ceiling tiles in a metal grid; some have come down and show the dark over them
         float2 t = uv / 0.6;
         float bar = max(step(frac(t.x), 0.035), step(frac(t.y), 0.035));
@@ -172,7 +193,7 @@ if (kind > 5.5 && kind < 6.5)
     c = lerp(c, lerp(float3(0.30, 0.285, 0.25), raw, step(0.012, let)), step(0.0, let));
 }
 // paint that has flaked down to grey wood or primer
-if (kind < 1.5)
+if (kind < 1.5 || (kind > 20.5 && kind < 21.5))
 {
     float flake = smoothstep(0.0, 0.02, w.F2(uv * 19.0 + 7.0) * 0.7 + w.F2(uv * 2.3 + 3.0) * 0.3 - 0.70 + 0.13 * grime);
     c = lerp(c, lerp(VC, float3(0.105, 0.095, 0.080), 0.75), flake * (1.0 - What.y));

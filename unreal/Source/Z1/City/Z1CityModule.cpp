@@ -23,8 +23,8 @@ namespace
 
 	UMaterialInterface* OurLook(const TCHAR* Name) { return Z1CityMeshes::Generated(*FString::Printf(TEXT("%s_r%d"), Name, REVISION)); }
 
-	TAutoConsoleVariable<int32> CVarZ1City(TEXT("z1.City"), 1,
-		TEXT("Read when Play starts. 0: old plain buildings, 1: the first finished block, 2: all of downtown."));
+	TAutoConsoleVariable<int32> CVarZ1City(TEXT("z1.City"), 2,
+		TEXT("Read when Play starts. 0: old plain buildings, 1: only the first finished block, 2: every building on the map."));
 
 	/** the photo wall made by unreal/Tools/import_art.py for one kind of surface */
 	const TCHAR* PhotoName(city::Skin Kind)
@@ -64,9 +64,12 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 	for (z1::Building& B : Rules.Buildings)
 	{
 		B.OwnShell = false;
-		if (!city::Draws(B.Type) || !city::WholeCity().Holds(B.Cx, B.Cz)) continue;
+		if (!city::Draws(B.Type)) continue;
+		// every town and farm on the map, wherever it stands; only the first block when that is asked for
+		const bool bDowntown = city::WholeCity().Holds(B.Cx, B.Cz);
+		if (!bDowntown && HowMuch == 1) continue;
 		Neighbours.push_back(city::Survey(Rules, B));
-		if (!Within.Holds(B.Cx, B.Cz)) continue;
+		if (HowMuch == 1 && !Within.Holds(B.Cx, B.Cz)) continue;
 		B.OwnShell = true;
 		HouseOf[B.Id] = static_cast<int32>(Plans.size());
 		Plans.push_back(Neighbours.back());

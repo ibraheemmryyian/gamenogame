@@ -28,10 +28,13 @@ namespace
 				N = P.Len(Q);
 				B.F = P.Side(Q);
 				bFront = Q == P.Face;
+				const size_t First = B.M.Verts.size();
+				Kindle();
 				Foot();
 				for (int32_t F = 0; F < P.Floors; ++F) Storey(F);
 				Dressing();
 				Crest();
+				Soot(First);
 			}
 			Roof();
 			return std::move(B.M);
@@ -47,6 +50,66 @@ namespace
 		bool bFront = false;
 
 		// ------------------------------------------------------------------------------------------ small tools
+
+		/** one building in four has had a fire: a few rooms on one side, over one or two storeys */
+		std::vector<Run> Burnt[2];
+		int32_t FireFloor = -1;
+		void Kindle()
+		{
+			Burnt[0].clear();
+			Burnt[1].clear();
+			FireFloor = -1;
+			Dice D(Hash(P.Seed, 901));
+			if (!D.Chance(0.27) || L.How == Facade::Curtain || D.Int(0, 3) != Side) return;
+			const int32_t F0 = D.Int(0, P.Floors - 1), S0 = D.Int(2, std::max(2, N - 3));
+			for (int32_t K = 0; K < 2 && F0 + K < P.Floors; ++K)
+			{
+				for (const Run& R : Runs(F0 + K)) if (R.Class == 1 && R.S0 < S0 + 5 - K * 2 && R.S1 > S0 - 4 + K * 2) Burnt[K].push_back(R);
+			}
+			if (!Burnt[0].empty()) FireFloor = F0;
+		}
+		/** 0 untouched .. 1 black: a tongue above each burnt window that spreads and thins as it climbs */
+		double Sooty(double S, double Y) const
+		{
+			double Clean = 1.0;
+			for (int32_t K = 0; K < 2; ++K) for (const Run& R : Burnt[K])
+			{
+				const double Up = Y - (FireFloor + K) * FLOOR_H - WIN_TOP, Aside = std::max({0.0, R.S0 - S, S - R.S1}) / (0.8 + 0.25 * std::max(0.0, Up));
+				const double Black = std::max(0.0, 1.0 - Aside) * (Up < 0.0 ? std::max(0.0, 1.0 + Up / 1.5) : std::max(0.0, 1.0 - Up / 4.2));
+				Clean *= 1.0 - 0.95 * Black * (2.0 - Black);
+			}
+			return 1.0 - Clean;
+		}
+		/** a wall panel, cut small where the soot has to fade across it */
+		void Sheet(double A, double Y0, double C, double Y1, double Lo, double Hi, const Finish& F, bool bWall)
+		{
+			bool bNear = false;
+			if (FireFloor >= 0 && Lod < 2 && Y1 > FireFloor * FLOOR_H && Y0 < (FireFloor + 1) * FLOOR_H + 7.0)
+			{
+				for (const std::vector<Run>& List : Burnt) for (const Run& R : List) bNear |= A < R.S1 + 2.2 && C > R.S0 - 2.2;
+			}
+			if (!bNear) { Paint(F, Lo, Hi, bWall); B.Panel(A, Y0, C, Y1, T); return; }
+			const int32_t Ns = std::max(1, static_cast<int32_t>(std::ceil((C - A) / 0.8))), Ny = std::max(1, static_cast<int32_t>(std::ceil((Y1 - Y0) / 0.8)));
+			for (int32_t J = 0; J < Ny; ++J)
+			{
+				Paint(F, Lo + (Hi - Lo) * J / Ny, Lo + (Hi - Lo) * (J + 1) / Ny, bWall);
+				for (int32_t I = 0; I < Ns; ++I) B.Panel(A + (C - A) * I / Ns, Y0 + (Y1 - Y0) * J / Ny, A + (C - A) * (I + 1) / Ns, Y0 + (Y1 - Y0) * (J + 1) / Ny, T);
+			}
+		}
+		void Soot(size_t First)
+		{
+			if (FireFloor < 0) return;
+			for (size_t I = First; I < B.M.Verts.size(); ++I)
+			{
+				Vert& V = B.M.Verts[I];
+				const double X = V.X / 100.0 - B.F.X, Z = V.Y / 100.0 - B.F.Z, S = X * B.F.Sx + Z * B.F.Sz, Y = V.Z / 100.0;
+				const float Left = static_cast<float>(1.0 - Sooty(S, Y));
+				V.R = V.R * Left + 0.006f * (1 - Left);
+				V.G = V.G * Left + 0.006f * (1 - Left);
+				V.B = V.B * Left + 0.006f * (1 - Left);
+				V.Gloss *= Left;
+			}
+		}
 
 		/** dirt gathers at the foot, under the roof edge and under every sill */
 		double Dirt(double Y) const
@@ -75,13 +138,9 @@ namespace
 			const double A = S0 <= 0.0 ? -T : S0, C = S1 >= N ? N + T : S1;
 			const Finish& F = FaceOf(Floor);
 			const double Cut = Y0 < 1.0 && Y1 > 1.05 ? 1.0 : Y1;
-			Paint(F, Dirt(Y0) + Extra, Dirt(Cut) + (Cut < Y1 ? 0.0 : Extra * 0.4), F.Kind == L.Wall.Kind && F.Kind != Skin::Spandrel);
-			B.Panel(A, Y0, C, Cut, T);
-			if (Cut < Y1)
-			{
-				Paint(F, Dirt(Cut), Dirt(Y1) + Extra * 0.4, F.Kind == L.Wall.Kind && F.Kind != Skin::Spandrel);
-				B.Panel(A, Cut, C, Y1, T);
-			}
+			const bool bWall = F.Kind == L.Wall.Kind && F.Kind != Skin::Spandrel;
+			Sheet(A, Y0, C, Cut, Dirt(Y0) + Extra, Dirt(Cut) + (Cut < Y1 ? 0.0 : Extra * 0.4), F, bWall);
+			if (Cut < Y1) Sheet(A, Cut, C, Y1, Dirt(Cut), Dirt(Y1) + Extra * 0.4, F, bWall);
 			if (Lod > 0) return;
 			Solid(Skin::Stucco, {0.30f, 0.28f, 0.235f}, 0.45);
 			B.PanelIn(std::max(S0, 0.1), Y0, std::min(S1, N - 0.1), Y1, Inside);
@@ -149,13 +208,65 @@ namespace
 			}
 		}
 
+		/** louvred shutters where there is wall beside the window, some hanging by one hinge, some gone */
+		void Shutters(int32_t Floor, const Run& R, double Y0, double Y1)
+		{
+			if (Lod > 1) return;
+			for (const int32_t Way : {-1, 1})
+			{
+				const int32_t Beside = Way < 0 ? R.S0 - 1 : R.S1;
+				const uint32_t Fate = Hash(P.Seed, static_cast<uint32_t>(Floor * 512 + Beside + 7), static_cast<uint32_t>(Side) + 300u) % 9;
+				if (Beside < 0 || Beside >= N || P.Kind(Side, Floor, Beside) != Edge::WALL || Fate == 0) continue;
+				const double In = Way < 0 ? R.S0 - 0.08 : R.S1 + 0.08, Out = In + Way * 0.36, Drop = Fate == 1 ? 0.11 : 0.0;
+				Solid(Skin::Shutter, L.Accent, 0.55);
+				if (Drop > 0.0) B.Quad({In, Y0 - 0.02, T + 0.04}, {Out, Y0 - 0.02 - Drop, T + 0.04}, {Out, Y1 + 0.02 - Drop, T + 0.04}, {In, Y1 + 0.02, T + 0.04}, {0, 0, 1});
+				else B.Box(std::min(In, Out), Y0 - 0.02, T, std::max(In, Out), Y1 + 0.02, T + 0.04, Lod == 0 ? NoBack : Front);
+				if (Lod > 0 || Drop > 0.0) continue;
+				Solid(Skin::Paint, L.Accent, 0.5);
+				for (const double Y : {Y0 - 0.02, (Y0 + Y1) * 0.5 - 0.03, Y1 - 0.04}) B.Box(std::min(In, Out), Y, T + 0.04, std::max(In, Out), Y + 0.06, T + 0.05, Front | Top | Bottom);
+			}
+		}
+
+		/** a frame planted on the wall round the window, with a small shelf over it */
+		void Surround(double S0, double S1, double Y0, double Y1)
+		{
+			Paint(L.Trim, 0.5, 0.45);
+			const uint32_t Seen = Lod == 0 ? static_cast<uint32_t>(NoBack) : static_cast<uint32_t>(Front);
+			for (const double S : {S0 - 0.12, S1 + 0.0}) B.Box(S, Y0, T, S + 0.12, Y1, T + 0.035, Seen);
+			B.Box(S0 - 0.12, Y1, T, S1 + 0.12, Y1 + 0.15, T + 0.035, Seen);
+			if (Lod == 0 && P.Type != "cabin" && P.Type != "barracks") B.Box(S0 - 0.17, Y1 + 0.15, T, S1 + 0.17, Y1 + 0.2, T + 0.1, NoBack);
+		}
+
+		/** a round head over the server's square one: the filling under the arch, and the stones round it */
+		void Arch(double S0, double S1, double Y)
+		{
+			const double M = (S0 + S1) * 0.5, Half = (S1 - S0) * 0.5, Rise = std::min(0.46, Half * 0.62), R = (Half * Half + Rise * Rise) / (2 * Rise), Low = Y + Rise - R;
+			const double End = std::asin(std::min(1.0, Half / R)), Ring = 0.17;
+			const int32_t Steps = Lod == 0 ? 9 : 4;
+			auto On = [&](int32_t I, double Out) { const double A = -End + 2 * End * I / Steps; return std::pair<double, double>{M + std::sin(A) * Out, Low + std::cos(A) * Out}; };
+			for (int32_t I = 0; I < Steps; ++I)
+			{
+				const auto A = On(I, R), C = On(I + 1, R), D = On(I + 1, R + Ring), E = On(I, R + Ring);
+				Solid(Skin::Paint, L.Frame, 0.5);
+				B.Quad({A.first, Y - 0.001, T + 0.008}, {C.first, Y - 0.001, T + 0.008}, {C.first, C.second, T + 0.008}, {A.first, A.second, T + 0.008}, {0, 0, 1});
+				Paint(L.Trim, 0.4, 0.5);
+				B.Quad({A.first, A.second, T + 0.05}, {C.first, C.second, T + 0.05}, {D.first, D.second, T + 0.05}, {E.first, E.second, T + 0.05}, {0, 0, 1});
+				if (Lod > 0) continue;
+				B.Quad({A.first, A.second, T}, {C.first, C.second, T}, {C.first, C.second, T + 0.05}, {A.first, A.second, T + 0.05}, {(M - A.first) * 0.5, -1, 0});
+				B.Quad({E.first, E.second, T}, {D.first, D.second, T}, {D.first, D.second, T + 0.05}, {E.first, E.second, T + 0.05}, {(A.first - M) * 0.5, 1, 0});
+			}
+			if (Lod == 0) B.Bevel(M - 0.09, Y + Rise - 0.03, T, M + 0.09, Y + Rise + Ring + 0.06, T + 0.09, 0.015);
+		}
+
 		void SillAndLintel(int32_t Floor, double S0, double S1, double Y0, double Y1)
 		{
 			if (Lod > 1) return;
 			Paint(L.Trim, 0.6, 0.45);
 			if (Lod == 0) B.Bevel(S0 - 0.09, Y0 - 0.11, T - 0.04, S1 + 0.09, Y0 + 0.012, T + 0.075, 0.014);
 			else B.Box(S0 - 0.09, Y0 - 0.11, T, S1 + 0.09, Y0 + 0.012, T + 0.075, Front | Top | Bottom);
-			if (!L.Lintels || Floor < L.StoneFloors) return;
+			if (L.bSurrounds) { Surround(S0, S1, Y0, Y1); return; }
+			if (L.bArches && S1 - S0 < 3.2) { Arch(S0, S1, Y1); return; }
+			if (!(L.Lintels || L.bArches) || Floor < L.StoneFloors) return;
 			Paint(L.Trim, 0.35, 0.5);
 			B.Box(S0 - 0.15, Y1 - 0.004, T - 0.02, S1 + 0.15, Y1 + 0.21, T + 0.03, Lod == 0 ? NoBack : Front);
 			if (Lod == 0 && P.Type == "apartment" && P.Seed % 3 == 0)  // a keystone
@@ -204,7 +315,8 @@ namespace
 				Reveal(F, A, C, Lo, Hi);
 				if (bGlassy) continue;  // its bars are drawn in one go over the whole height
 				if (Lod < 2 && (Lod == 0 || P.Floors <= 6 || F < 3)) Frames(A, C, Lo, Hi, L.Sash);
-				if (L.How == Facade::Punched || L.How == Facade::Shop || F < L.StoneFloors) SillAndLintel(F, A, C, Lo, Hi);
+				if (L.bShutters) Shutters(F, R, Lo, Hi);
+				if (L.How == Facade::Punched || L.How == Facade::Shop || F < L.StoneFloors || L.bSurrounds) SillAndLintel(F, A, C, Lo, Hi);
 				else if (Lod < 2) { Paint(L.Trim, 0.6, 0.45); B.Box(A - 0.02, Lo - 0.06, T, C + 0.02, Lo + 0.01, T + 0.05, Front | Top | Bottom); }
 			}
 		}
@@ -257,7 +369,7 @@ namespace
 		void Entrance(int32_t F, const Run& R, double Y0, double Y1, bool bShop = false)
 		{
 			const double A = R.S0 + 0.05, C = R.S1 - 0.05, Hi = Y0 + DOOR_H;
-			const bool bGrand = bFront && F == 0 && !bShop && L.How != Facade::Shed;
+			const bool bGrand = bFront && F == 0 && !bShop && L.How != Facade::Shed && P.Type != "cabin" && P.Type != "barracks";
 			const double Fan = L.How == Facade::Shed ? Hi : Y0 + 2.78;  // the transom light is only look: the server has wall above the door
 			Wall(F, R.S0, R.S1, Fan, Y1);
 			Wall(F, R.S0, A, Y0, Fan);
@@ -288,6 +400,7 @@ namespace
 				B.Bevel(S + 0.03, 0.3, T - 0.02, S + 0.23, 2.62, T + 0.09, 0.02);
 				B.Bevel(S - 0.01, 2.62, T - 0.02, S + 0.27, 2.78, T + 0.13, 0.015);
 			}
+			if (P.Type == "house") return;  // the porch roof is there
 			B.Moulding(A - 0.4, C + 0.4, {{T, 2.78}, {T + 0.1, 2.78}, {T + 0.1, 2.98}, {T + 0.17, 3.0}, {T + 0.24, 3.08}, {T + 0.24, 3.14}, {T, 3.2}});
 		}
 
@@ -297,7 +410,10 @@ namespace
 		{
 			const std::vector<Run> All = Runs(0);
 			const double Head = 2.82;       // top of the high lights; the server's glass stops at WIN_TOP
-			const Finish Joinery{Skin::Paint, L.Accent};
+			// 0 painted joinery, 1 aluminium with a lit box, 2 chrome bands and a neon name, 3 a market with a painted board
+			const int32_t How = L.Shopfront;
+			const Finish Joinery = How == 1 ? Finish{Skin::Metal, {0.17f, 0.17f, 0.165f}} : How == 2 ? Finish{Skin::Metal, {0.24f, 0.24f, 0.235f}} : Finish{Skin::Paint, L.Accent};
+			const Finish Riser = How == 1 ? Finish{Skin::Tile, {L.Accent.R * 0.8f + 0.05f, L.Accent.G * 0.8f + 0.05f, L.Accent.B * 0.8f + 0.05f}} : How == 2 ? Finish{Skin::Tile, {0.30f, 0.29f, 0.25f}} : How == 3 ? Finish{Skin::Boards, L.Accent} : Joinery;
 			for (const Run& R : All)
 			{
 				if (R.Class == 0)
@@ -333,8 +449,9 @@ namespace
 				Wall(0, C, R.S1, 0, Head);
 				Reveal(0, A, C, 0.02, Head);
 				// panelled stall riser under the glass
-				Paint(Joinery, 0.75, 0.4);
+				Paint(Riser, 0.75, 0.4);
 				B.Panel(A, 0.0, C, SILL_H - 0.02, G + 0.09);
+				Paint(Joinery, 0.75, 0.4);
 				if (Lod < 2)
 				{
 					B.Box(A, SILL_H - 0.06, G, C, SILL_H + 0.03, T + 0.02, Front | Top | Bottom);
@@ -346,7 +463,8 @@ namespace
 					for (int32_t S = R.S0; S < R.S1; ++S)
 					{
 						const uint32_t Bill = Hash(P.Seed, static_cast<uint32_t>(S), 415);
-						if (Bill % 4 == 0) { Poster(S + 0.42, SILL_H + 0.06, G + 0.012, Bill >> 4); Paint(Joinery, 0.75, 0.4); }
+						if (Bill % (How == 3 ? 2 : 4) == 0) { Poster(S + 0.42, SILL_H + 0.06, G + 0.012, Bill >> 4); Paint(Joinery, 0.75, 0.4); }
+						if (How != 0) continue;
 						const double Pa = std::max(A, S + 0.0) + 0.1, Pc = std::min(C, S + 1.0) - 0.1;
 						B.Box(Pa, 0.17, G + 0.09, Pc, SILL_H - 0.15, G + 0.115, NoBack);
 					}
@@ -364,8 +482,68 @@ namespace
 					B.Box(C - 0.06, SILL_H, G - 0.03, C, Head, G + 0.08, Front | Left | Back);
 				}
 			}
-			Fascia(Joinery);
-			if (Lod < 2) Awnings(All);
+			if (How == 1) LitBox();
+			else if (How == 2) Neon();
+			else Fascia(Joinery);
+			if (Lod < 2 && (How == 0 || How == 3)) Awnings(All);
+		}
+
+		/** a long box with panels that used to glow. Some have fallen out and show the tubes */
+		void LitBox()
+		{
+			const double Y0 = 2.9, Y1 = 3.78, O = T + 0.26;
+			Paint({Skin::Metal, {0.10f, 0.10f, 0.10f}}, 0.6, 0.4);
+			B.Box(0.25, Y0, T - 0.01, N - 0.25, Y1, O, Lod == 0 ? NoBack : Front | Top | Bottom);
+			if (Lod > 1 || !L.Sign) return;
+			const Rgb Glow = P.Seed & 16 ? Rgb{0.40f, 0.39f, 0.34f} : L.Accent;
+			const int32_t Cells = std::max(3, static_cast<int32_t>((N - 0.7) / 1.5));
+			Dice D(Hash(P.Seed, 431));
+			const int32_t Out1 = D.Chance(0.6) ? (D.Chance(0.5) ? 0 : Cells - 1) : -1;
+			for (int32_t I = 0; I < Cells; ++I)
+			{
+				const double A = 0.32 + (N - 0.64) * I / Cells + 0.012, C = 0.32 + (N - 0.64) * (I + 1) / Cells - 0.012;
+				if (I == Out1)
+				{
+					Solid(Skin::Metal, {0.05f, 0.05f, 0.048f}, 0.8);
+					B.Panel(A, Y0 + 0.07, C, Y1 - 0.07, O + 0.003);
+					Solid(Skin::Paint, {0.33f, 0.33f, 0.32f}, 0.5);
+					if (Lod == 0) for (const double Y : {Y0 + 0.25, Y0 + 0.45, Y0 + 0.65}) B.Rod({A + 0.05, Y, O + 0.02}, {C - 0.05, Y, O + 0.02}, 0.014, 6);
+					continue;
+				}
+				Solid(Skin::Paint, Glow, 0.4 + 0.2 * D.Next(), 0.55);
+				B.Panel(A, Y0 + 0.07, C, Y1 - 0.07, O + 0.004);
+			}
+			double Tall = 0.52;
+			const double Room = N - 0.9 - (Out1 >= 0 ? 2.0 * (N - 0.64) / Cells : 0.0);
+			if (Brush::TextWidth(L.Sign, Tall) > Room) Tall *= Room / Brush::TextWidth(L.Sign, Tall);
+			Solid(Skin::Paint, P.Seed & 16 ? L.Accent : Rgb{0.44f, 0.43f, 0.38f}, 0.4, 0.4);
+			B.Text(L.Sign, (N - Brush::TextWidth(L.Sign, Tall)) * 0.5, (Y0 + Y1 - Tall) * 0.5, O + 0.004, O + 0.012, Tall, Tall * 0.19, Lod == 0);
+		}
+
+		/** three chrome bands round the front, a flat canopy with a round nose, and the name in tube letters on top of it */
+		void Neon()
+		{
+			const double Out = T + 0.95, Y = 2.88;
+			for (int32_t I = 0; I < 3; ++I)
+			{
+				Solid(Skin::Metal, {0.27f, 0.27f, 0.265f}, 0.35, 0.8);
+				B.Box(0.2, 3.62 + I * 0.16, T, N - 0.2, 3.69 + I * 0.16, T + 0.05, Lod == 0 ? NoBack : Front);
+			}
+			Paint({Skin::Paint, L.Accent}, 0.5, 0.4);
+			B.Box(0.3, Y, T - 0.01, N - 0.3, Y + 0.28, Out, NoBack);
+			if (Lod > 1) return;
+			Solid(Skin::Metal, {0.27f, 0.27f, 0.265f}, 0.4, 0.8);
+			for (const double Q : {Y + 0.03, Y + 0.2}) B.Rod({0.28, Q + 0.025, Out}, {N - 0.28, Q + 0.025, Out}, 0.035, Lod == 0 ? 8 : 4);
+			if (!L.Sign) return;
+			double Tall = 0.78;
+			const double Room = N - 1.6;
+			if (Brush::TextWidth(L.Sign, Tall) > Room) Tall *= Room / Brush::TextWidth(L.Sign, Tall);
+			const double W = Brush::TextWidth(L.Sign, Tall), S = (N - W) * 0.5;
+			Letters(L.Sign, S, Y + 0.36, Out - 0.22, Tall, P.Seed & 32 ? Rgb{0.42f, 0.10f, 0.07f} : Rgb{0.12f, 0.34f, 0.38f});
+			if (Lod > 0) return;
+			Solid(Skin::Metal, {0.05f, 0.05f, 0.05f}, 0.6);
+			for (const double Q : {Y + 0.33, Y + 0.38 + Tall}) B.Rod({S - 0.1, Q, Out - 0.24}, {S + W + 0.1, Q, Out - 0.24}, 0.018, 5);
+			for (double At = S; At < S + W + 0.2; At += 1.1) B.Rod({At, Y + 0.28, Out - 0.24}, {At, Y + 0.38 + Tall, Out - 0.24}, 0.018, 5);
 		}
 
 		void Fascia(const Finish& Joinery)
@@ -415,7 +593,7 @@ namespace
 				const char One[2] = {Words[I], 0};
 				const double At = I == 0 ? 0.0 : LetterAt(Words, I, Tall);
 				if (Words[I] == ' ') continue;
-				if (I == Lost)
+				if (I == Lost && I + 1 < Long)  // the last one stays: BAKERY without it is another word
 				{
 					Solid(Skin::Paint, {L.Accent.R * 0.45f + 0.02f, L.Accent.G * 0.45f + 0.02f, L.Accent.B * 0.45f + 0.02f}, 0.8);
 					B.Text(One, S + At, Y, O + 0.003, O + 0.003, Tall, Tall * 0.17, false);
@@ -453,8 +631,8 @@ namespace
 
 		void Awnings(const std::vector<Run>& All)
 		{
-			if (P.Seed % 4 == 3) return;
-			const bool bStripes = P.Seed >> 4 & 1;
+			if (P.Seed % 4 == 3 && L.Shopfront != 3) return;
+			const bool bStripes = L.Shopfront == 3 || (P.Seed >> 4 & 1);
 			const Rgb Dark = L.Accent, Pale{0.36f, 0.33f, 0.27f};
 			for (const Run& R : All)
 			{
@@ -515,11 +693,128 @@ namespace
 			if (L.StoneFloors > 0 && L.StoneFloors < P.Floors) Course(L.StoneFloors * FLOOR_H, 0.32, 0.16);
 			else if (L.Belt && P.Floors > 1 && L.How != Facade::Bands) Course(FLOOR_H, 0.24, 0.09);
 			if (P.Type == "highrise" && P.Floors > 6) for (int32_t F = 6; F < P.Floors; F += 5) Course(F * FLOOR_H, 0.22, 0.07);
+			if (L.bQuoins) Quoins();
+			if (L.bBusiness && bFront && Lod < 2) Businesses();
+			if (P.Type == "house" && bFront) Porch();
+			if (P.Floors >= 9 && P.Type == "tower") TopSign();
+			if (Lod == 0 && bFront && (P.Type == "apartment" || P.Type == "highrise" || P.Type == "house")) Searched();
 			if (P.Type == "hospital" && bFront) HospitalFront();
 			if (P.Type == "police" && bFront) PoliceFront();
 			if ((P.Type == "tower" || P.Type == "highrise") && bFront) Lobby();
 			if (Lod == 0) Pipes();
 			if (Lod == 0 && !bFront && L.How != Facade::Curtain) Tags();
+		}
+
+		/** dressed stones up both corners, long and short by turns */
+		void Quoins()
+		{
+			if (Lod > 1) return;
+			Paint(L.Trim, 0.6, 0.5);
+			const double Base = 0.47, Tall = 0.42, Up = H - (L.Cornice ? 0.46 : 0.05);
+			if (Lod == 1)
+			{
+				for (const double S : {-T - 0.03, N + T - 0.4}) B.Panel(S, Base, S + 0.43, Up, T + 0.03);
+				return;
+			}
+			int32_t K = 0;
+			for (double Y = Base; Y + Tall <= Up + 0.01; Y += Tall, ++K)
+			{
+				const double Long = (K + Side) & 1 ? 0.56 : 0.34;
+				B.Box(-T - 0.03, Y + 0.012, T - 0.01, -T + Long, Y + Tall - 0.012, T + 0.03, Front | Top | Right);
+				B.Box(N + T - Long, Y + 0.012, T - 0.01, N + T + 0.03, Y + Tall - 0.012, T + 0.03, Front | Top | Left);
+			}
+		}
+
+		/** the small firms on the ground floor of an office block: a board over each of their windows, some with a blind */
+		void Businesses()
+		{
+			static const char* const Firms[] = {"TRAVEL", "TAX HELP", "DENTAL", "LAW OFFICE", "INSURANCE", "REALTY", "PRINT & COPY", "OPTICIAN", "BANK", "TAILOR", "EMPLOYMENT", "PHONE REPAIR", "ACCOUNTS", "TRANSLATION", "NOTARY", "PHOTO STUDIO", "TICKETS", "LOANS"};
+			uint32_t K = Hash(P.Seed, 641);
+			const double Door = DoorMiddle();
+			for (const Run& R : Runs(0))
+			{
+				if (R.Class != 1 || R.S1 - R.S0 < 3) continue;
+				// a long run of glass is let to more than one
+				const int32_t Lots = std::max(1, (R.S1 - R.S0) / 6);
+				for (int32_t I = 0; I < Lots; ++I)
+				{
+					const double A = R.S0 + (R.S1 - R.S0) * static_cast<double>(I) / Lots + 0.08, C = R.S0 + (R.S1 - R.S0) * static_cast<double>(I + 1) / Lots - 0.08;
+					if (std::fabs((A + C) * 0.5 - Door) < 2.6 + (C - A) * 0.5 && P.Type == "tower") continue;  // the lobby's canopy hangs there
+					K += 5 + (K >> 9 & 1);
+					const uint32_t Look = Hash(K, static_cast<uint32_t>(R.S0), 3);
+					const Rgb Boards[] = {{0.020f, 0.055f, 0.110f}, {0.130f, 0.020f, 0.018f}, {0.022f, 0.070f, 0.042f}, {0.330f, 0.310f, 0.260f}, {0.030f, 0.030f, 0.032f}, {0.250f, 0.150f, 0.025f}};
+					const uint32_t Pick = Look % std::size(Boards);
+					const double Y0 = 2.44, Y1 = 2.98;
+					Solid(Skin::Paint, Boards[Pick], 0.5, 0.3);
+					B.Box(A, Y0, T, C, Y1, T + 0.09, Lod == 0 ? NoBack : Front);
+					if (Lod > 0) continue;
+					Solid(Skin::Metal, {0.14f, 0.14f, 0.135f}, 0.5, 0.4);
+					for (const double Y : {Y0 - 0.03, Y1}) B.Box(A - 0.02, Y, T, C + 0.02, Y + 0.03, T + 0.11, NoBack);
+					const char* Firm = Firms[K % std::size(Firms)];
+					double Tall = 0.32;
+					const double Wide = Brush::TextWidth(Firm, Tall), Room = C - A - 0.4;
+					if (Wide > Room) Tall *= Room / Wide;
+					Solid(Skin::Paint, Pick == 3 ? Rgb{0.05f, 0.05f, 0.055f} : Rgb{0.42f, 0.40f, 0.35f}, 0.45, 0.2);
+					B.Text(Firm, (A + C) * 0.5 - Brush::TextWidth(Firm, Tall) * 0.5, (Y0 + Y1 - Tall) * 0.5, T + 0.09, T + 0.105, Tall, Tall * 0.17);
+				}
+			}
+		}
+
+		/** a small tiled roof on brackets over a house's door */
+		void Porch()
+		{
+			if (Lod > 1) return;
+			const double M = std::clamp(DoorMiddle(), 1.2, N - 1.2), Half = 1.05, Y = 2.62, Deep = 1.05;
+			Paint(L.Cover, 0.7, 0.6);
+			B.Quad({M - Half, Y, T + Deep}, {M + Half, Y, T + Deep}, {M + Half, Y + 0.52, T}, {M - Half, Y + 0.52, T}, {0, 1, 0.6});
+			Paint(L.Trim, 0.5, 0.5);
+			B.Quad({M - Half, Y - 0.06, T + Deep}, {M + Half, Y - 0.06, T + Deep}, {M + Half, Y - 0.06, T}, {M - Half, Y - 0.06, T}, {0, -1, 0});
+			B.Quad({M - Half, Y - 0.06, T + Deep}, {M + Half, Y - 0.06, T + Deep}, {M + Half, Y, T + Deep}, {M - Half, Y, T + Deep}, {0, 0, 1});
+			for (const double Q : {-1.0, 1.0})
+			{
+				B.Tri({M + Q * Half, Y - 0.06, T + Deep}, {M + Q * Half, Y - 0.06, T}, {M + Q * Half, Y + 0.52, T}, {Q, 0, 0});
+				if (Lod == 0) { B.Bar({M + Q * (Half - 0.1), Y - 0.8, T + 0.05}, {M + Q * (Half - 0.1), Y - 0.1, T + Deep - 0.15}, 0.08, 0.08); B.Box(M + Q * (Half - 0.1) - 0.05, Y - 0.95, T, M + Q * (Half - 0.1) + 0.05, Y - 0.06, T + 0.07, NoBack); }
+			}
+		}
+
+		/** the owner's name in tall letters under a tower's roof, on the two sides that see furthest */
+		void TopSign()
+		{
+			static const char* const Names[] = {"MERIDIAN", "NORTHGATE", "HARBOR", "UNION", "KESTREL", "ATLAS", "PACIFICA", "CORONA", "VANTAGE"};
+			if (Lod > 1 || (Side != P.Face && Side != (P.Face + 1) % 4) || Hash(P.Seed, 75) % 3 == 0) return;
+			const char* Name = Names[P.Rank % std::size(Names)];
+			double Tall = 2.1;
+			const double Room = N * 0.7;
+			if (Brush::TextWidth(Name, Tall) > Room) Tall *= Room / Brush::TextWidth(Name, Tall);
+			const double W = Brush::TextWidth(Name, Tall);
+			Solid(Skin::Paint, {0.40f, 0.39f, 0.36f}, 0.45, 0.2);
+			Letters(Name, (N - W) * 0.5, H + L.Parapet - Tall - 0.15, T + 0.24, Tall, {0.40f, 0.39f, 0.36f});
+			Solid(Skin::Metal, {0.05f, 0.05f, 0.05f}, 0.6);
+			if (Lod == 0) for (const double Y : {0.25, 0.75}) B.Box((N - W) * 0.5 - 0.3, H + L.Parapet - Tall * (1.0 - Y) - 0.15, T, (N + W) * 0.5 + 0.3, H + L.Parapet - Tall * (1.0 - Y) - 0.09, T + 0.2, NoBack);
+		}
+
+		/** what the search teams sprayed beside the door before they stopped coming: a cross, the day, who was in there */
+		void Searched()
+		{
+			const uint32_t Look = Hash(P.Seed, 77);
+			if (Look % 5 > 2) return;
+			const double M = DoorMiddle();
+			double At = -1.0;
+			for (const double Try : {M + 2.0, M - 2.9, M + 3.4, M - 4.3})
+			{
+				if (At < 0.0 && Try > 0.2 && Try < N - 1.2 && P.Kind(Side, 0, static_cast<int32_t>(Try)) == Edge::WALL && P.Kind(Side, 0, static_cast<int32_t>(Try + 0.9)) == Edge::WALL) At = Try;
+			}
+			if (At < 0.0) return;
+			Solid(Skin::Paint, Look >> 4 & 1 ? Rgb{0.38f, 0.10f, 0.01f} : Rgb{0.33f, 0.025f, 0.02f}, 0.3);
+			const double O = T + 0.007, Y = 1.25, W = 0.9, C = 0.035;
+			B.Quad({At, Y, O}, {At + C * 2, Y, O}, {At + W, Y + W, O}, {At + W - C * 2, Y + W, O}, {0, 0, 1});
+			B.Quad({At + W - C * 2, Y, O}, {At + W, Y, O}, {At + C * 2, Y + W, O}, {At, Y + W, O}, {0, 0, 1});
+			static const char* const Days[] = {"9-14", "9-16", "9-21", "10-2"};
+			static const char* const Found[] = {"0", "2", "5", "11"};
+			const char* Day = Days[Look >> 6 & 3];
+			B.Text(Day, At + W * 0.5 - Brush::TextWidth(Day, 0.15) * 0.5, Y + W - 0.13, O, O, 0.15, 0.028, false);
+			B.Text(Found[Look >> 8 & 3], At + W * 0.5 - 0.05, Y - 0.02, O, O, 0.16, 0.03, false);
+			B.Text("Z1", At - 0.12, Y + W * 0.42, O, O, 0.15, 0.028, false);
 		}
 
 		/** a tower's glass skin: upright fins the whole way up and a slim rail at every head and sill */
@@ -605,6 +900,7 @@ namespace
 		void Crest()
 		{
 			if (L.Pitch > 0.0) return;
+			if (L.Mansard > 0.0) { Mansard(); return; }
 			const double Up = H + L.Parapet;
 			const Finish Skirt = L.How == Facade::Curtain ? Finish{Skin::Metal, L.Frame} : L.Wall;
 			Paint(Skirt, 0.6, 0.75, Skirt.Kind != Skin::Metal);
@@ -614,6 +910,17 @@ namespace
 			Paint(L.Trim, 0.75, 0.6);
 			if (Lod == 0) B.Bevel(-T - 0.06, Up, Inside - 0.05, N + T + 0.06, Up + 0.1, T + 0.06, 0.02, NoBack | Back);
 			else B.Box(-T - 0.06, Up, Inside - 0.05, N + T + 0.06, Up + 0.1, T + 0.06, Lod > 1 ? Front | Top : Front | Top | Bottom | Back);
+			if (L.bStepped && (bFront || Side == (P.Face + 2) % 4))
+			{
+				for (const double Half : {N * 0.34, N * 0.17})
+				{
+					const double Y = Up + (Half > N * 0.2 ? 0.0 : 0.55);
+					Paint(L.Wall, 0.5, 0.65, true);
+					B.Box(N * 0.5 - Half, Y, Inside, N * 0.5 + Half, Y + 0.55, T, Front | Back | Left | Right);
+					Paint(L.Trim, 0.75, 0.6);
+					B.Box(N * 0.5 - Half - 0.05, Y + 0.55, Inside - 0.05, N * 0.5 + Half + 0.05, Y + 0.64, T + 0.06);
+				}
+			}
 			// a stepped gable over the middle of some shops
 			if (L.How == Facade::Shop && bFront && P.Seed >> 7 & 1)
 			{
@@ -632,6 +939,45 @@ namespace
 			for (double S = 0.35; S < N - 0.1; S += 0.9)  // brackets
 			{
 				B.Moulding(S, S + 0.13, {{T + 0.05, Y - 0.32}, {T + 0.12, Y - 0.26}, {T + 0.17, Y - 0.02}, {T + 0.36, Y + 0.16}, {T + 0.38, Y + 0.3}, {T + 0.05, Y + 0.3}});
+			}
+		}
+
+		/** the slated top storey: four leaning faces that meet at the corners, with dormers */
+		void Mansard()
+		{
+			const double Y0 = H + 0.12, Y1 = H + L.Mansard, O0 = T + 0.12, O1 = -MansardIn;
+			Paint(L.Trim, 0.6, 0.5);
+			const double E = T + 0.4;
+			if (Lod > 1) B.Box(-E, H - 0.2, T, N + E, H + 0.14, E, Front | Top | Bottom);
+			else B.Moulding(-E, N + E, {{T, H - 0.36}, {T + 0.06, H - 0.34}, {T + 0.1, H - 0.1}, {E - 0.05, H + 0.02}, {E, H + 0.06}, {E, H + 0.14}, {T, H + 0.16}});
+			Paint(L.Cover, 0.75, 0.45);
+			B.Quad({-O0, Y0, O0}, {N + O0, Y0, O0}, {N - MansardIn, Y1, O1}, {MansardIn, Y1, O1}, {0, 0.5, 1});
+			Paint({Skin::Metal, {0.10f, 0.12f, 0.11f}}, 0.6, 0.6);
+			if (Lod < 2) B.Rod({MansardIn, Y1, O1}, {N - MansardIn, Y1, O1}, 0.06, 5);
+			if (Lod > 1) return;
+			const int32_t Count = std::max(1, static_cast<int32_t>(N / 3.4));
+			for (int32_t I = 0; I < Count; ++I)
+			{
+				const double M = N * (I + 0.5) / Count, Half = 0.62, Lo = H + 0.42, Hi = H + 1.92, O = T - 0.08;
+				if (M < 1.9 || M > N - 1.9) continue;
+				Paint(L.Trim, 0.5, 0.45);
+				B.Box(M - Half, Lo, O1, M + Half, Hi, O, Left | Right);
+				B.Panel(M - Half, Lo, M + Half, Lo + 0.12, O);
+				B.Panel(M - Half, Hi - 0.14, M + Half, Hi, O);
+				for (const double Q : {M - Half, M + Half - 0.14}) B.Panel(Q, Lo + 0.12, Q + 0.14, Hi - 0.14, O);
+				Solid(Skin::Spandrel, {0.014f, 0.018f, 0.020f}, 0.6, 1.0);
+				B.Panel(M - Half + 0.14, Lo + 0.12, M + Half - 0.14, Hi - 0.14, O - 0.06);
+				if (Lod == 0)
+				{
+					Solid(Skin::Paint, {0.380f, 0.370f, 0.330f}, 0.45);
+					B.Box(M - 0.025, Lo + 0.12, O - 0.06, M + 0.025, Hi - 0.14, O - 0.03, Front | Left | Right);
+					B.Box(M - Half + 0.14, (Lo + Hi) * 0.5 - 0.02, O - 0.06, M + Half - 0.14, (Lo + Hi) * 0.5 + 0.02, O - 0.03, Front | Top | Bottom);
+				}
+				// a little gable of its own
+				Paint(L.Trim, 0.5, 0.5);
+				B.Tri({M - Half, Hi, O}, {M + Half, Hi, O}, {M, Hi + 0.42, O}, {0, 0, 1});
+				Paint(L.Cover, 0.6, 0.5);
+				for (const double Q : {-1.0, 1.0}) B.Quad({M + Q * (Half + 0.1), Hi - 0.05, O + 0.1}, {M, Hi + 0.46, O + 0.1}, {M, Hi + 0.46, O1}, {M + Q * (Half + 0.1), Hi - 0.05, O1}, {Q, 1, 0});
 			}
 		}
 
@@ -763,10 +1109,30 @@ namespace
 			const double W = P.W, D = P.D;
 			if (L.Pitch > 0.0) { Gables(W, D); return; }
 			Paint({Skin::Gravel, {0.115f, 0.11f, 0.10f}}, 0.6, 0.6);
-			B.Quad({0, H + 0.03, 0}, {D, H + 0.03, 0}, {D, H + 0.03, W}, {0, H + 0.03, W}, {0, 1, 0});
+			const double In = L.Mansard > 0.0 ? MansardIn : 0.0, Y = P.Deck();
+			B.Quad({In, Y, In}, {D - In, Y, In}, {D - In, Y, W - In}, {In, Y, W - In}, {0, 1, 0});
 			if (Lod > 0) return;
 			Solid(Skin::Stucco, {0.27f, 0.26f, 0.23f}, 0.55);  // the ceiling of the top storey
 			B.Quad({0, H - 0.08, 0}, {D, H - 0.08, 0}, {D, H - 0.08, W}, {0, H - 0.08, W}, {0, -1, 0});
+		}
+
+		void Chimney(double Len, double Half, double Rise)
+		{
+			const double S = Len * (P.Seed >> 6 & 1 ? 0.24 : 0.76), O = Half * 0.3 * (P.Seed >> 7 & 1 ? 1 : -1), Foot = H + Rise * 0.45, Up = H + Rise + 0.75;
+			if (P.Type == "cabin")  // a stove pipe with a hat
+			{
+				Solid(Skin::Metal, {0.07f, 0.068f, 0.065f}, 0.7);
+				B.Drum(S, O, Foot, Up, 0.09, 0.09, Lod > 0 ? 5 : 10);
+				if (Lod < 2) B.Drum(S, O, Up + 0.08, Up + 0.2, 0.17, 0.03, Lod > 0 ? 5 : 10);
+				return;
+			}
+			Paint({Skin::Brick, {0.165f, 0.066f, 0.045f}}, 0.4, 0.7);
+			B.Box(S - 0.38, Foot, O - 0.28, S + 0.38, Up, O + 0.28, All & ~Bottom);
+			if (Lod > 1) return;
+			Paint({Skin::Concrete, {0.22f, 0.215f, 0.20f}}, 0.7, 0.8);
+			B.Box(S - 0.45, Up, O - 0.35, S + 0.45, Up + 0.1, O + 0.35);
+			Solid(Skin::Stucco, {0.20f, 0.095f, 0.060f}, 0.7);
+			for (const double Q : {-0.17, 0.17}) B.Drum(S + Q, O, Up + 0.1, Up + 0.42, 0.1, 0.085, Lod > 0 ? 5 : 10);
 		}
 
 		void Gables(double W, double D)
@@ -781,7 +1147,7 @@ namespace
 			for (const double Q : {-1.0, 1.0})
 			{
 				const double Z = Q * (Half + T + Over);
-				Paint({Skin::Ribbed, {0.17f, 0.165f, 0.155f}}, 0.85, 0.6);
+				Paint(L.Cover, 0.85, 0.6);
 				B.Quad({-T - Over, H + Eave + 0.1, Z}, {Len + T + Over, H + Eave + 0.1, Z}, {Len + T + Over, H + Rise + 0.1, 0}, {-T - Over, H + Rise + 0.1, 0}, {0, 1, 0});
 				if (Lod > 1) continue;
 				B.Quad({-T - Over, H + Eave, Z}, {Len + T + Over, H + Eave, Z}, {Len + T + Over, H + Rise, 0}, {-T - Over, H + Rise, 0}, {0, -1, 0});
@@ -789,6 +1155,7 @@ namespace
 				B.Box(-T - Over, H + Eave - 0.06, Q > 0 ? Z - 0.02 : Z - 0.13, Len + T + Over, H + Eave + 0.1, Q > 0 ? Z + 0.13 : Z + 0.02);
 				for (const double S : {-T - Over, Len + T + Over}) B.Bar({S, H + Eave + 0.03, Z}, {S, H + Rise + 0.03, 0}, 0.05, 0.2);
 			}
+			if (P.Type == "house" || P.Type == "cabin") Chimney(Len, Half, Rise);
 			if (Lod < 2) { Solid(Skin::Metal, {0.10f, 0.10f, 0.095f}, 0.7); B.Rod({-T - Over, H + Rise + 0.1, 0}, {Len + T + Over, H + Rise + 0.1, 0}, 0.09, 8); }
 		}
 	};

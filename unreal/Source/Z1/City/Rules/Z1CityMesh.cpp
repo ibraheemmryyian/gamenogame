@@ -156,8 +156,9 @@ void Brush::Rod(V3 A, V3 B, double Radius, int32_t Sides, bool Caps, double Radi
 	{
 		const double T = 2.0 * Pi * I / Sides;
 		const V3 Out = Add(Mul(U, std::cos(T)), Mul(W, std::sin(T)));
-		Put(Add(A, Mul(Out, Radius)), Out, T * Radius, 0.0, Lo);
-		Put(Add(B, Mul(Out, Rb)), Out, T * Radius, Len, Hi);
+		const V3 Lean = Unit(Add(Mul(Out, std::max(Len, 1e-6)), Mul(Axis, Radius - Rb)));  // a taper faces its thin end
+		Put(Add(A, Mul(Out, Radius)), Lean, T * Radius, 0.0, Lo);
+		Put(Add(B, Mul(Out, Rb)), Lean, T * Radius, Len, Hi);
 	}
 	for (int32_t I = 0; I < Sides; ++I)
 	{
