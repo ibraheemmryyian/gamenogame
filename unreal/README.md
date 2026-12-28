@@ -43,11 +43,13 @@ Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,
 
 What is real art and what is still a stand-in: [ART-AUDIT.md](ART-AUDIT.md). Downloads only the owner can make: [FAB-PACKS.md](FAB-PACKS.md).
 
-## Downtown
+## Buildings, inside and out
 
-The console variable `z1.City` is read when Play starts: `0` the old plain boxes, `1` (default) the finished block (buildings 4 to 7) among plain ones, `2` all of downtown. The log line `z1 city: ...` says how many pieces were made and whether the materials were found. They are made, like the other graphics materials, a few seconds after the editor opens; `import_art.py` then adds photo brick, concrete, plaster and metal under the same paint and dirt. After changing shader text in `z1_city.py`, raise `REVISION` there and in `City/Z1CityModule.cpp`.
+The console variable `z1.City` is read when Play starts: `0` the old plain boxes, `1` only the first finished block (buildings 4 to 7) among plain ones, `2` (default) every building on the map. Looks go by a building's type and how many of its type come before it, never by its place, so the map can grow: six kinds of apartment house, four kinds of shopfront, three of office, and houses, cabins, barns, barracks, warehouses, fuel stations and towers. The log line `z1 city: ...` says how many pieces were made and whether the materials were found. They are made, like the other graphics materials, a few seconds after the editor opens; `import_art.py` then adds photo brick, concrete, plaster and metal under the same paint and dirt. After changing shader text in `z1_city.py`, raise `REVISION` there and in `City/Z1CityModule.cpp`.
 
-For pictures of the block, run the game with `-game -z1bench -z1shots`: it saves one picture per view, eight of them of buildings 4 to 7, to `unreal/Saved/Screenshots/z1-<view>.png`, writes the frame rates to `unreal/Saved/z1-benchmark-<date>.txt` and quits.
+Rooms are drawn whatever `z1.City` says: `City/Rules/Z1CityRooms.cpp` repeats `shared/building.js` draw for draw, so every desk and bed stands where the server blocks the way (the log says how many: `z1 city: N pieces of furniture placed`). Change both together; `unreal/Tests/city_test.cpp` compares them. Storeys are built as the viewer comes within 26 m, one a frame, and put away later.
+
+For pictures of the first block, run the game with `-game -z1bench -z1shots`: it saves one picture per view, eight of them of buildings 4 to 7, to `unreal/Saved/Screenshots/z1-<view>.png`, writes the frame rates to `unreal/Saved/z1-benchmark-<date>.txt` and quits.
 
 `tools/unreal-preview/run.sh` draws the same meshes with the same shader text, without Unreal (needs clang). Its light, ground and cars are stand-ins.
 
@@ -62,7 +64,7 @@ Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `c
 | `Source/Z1/Building`, `Vehicles`, `Loot` | building task | blueprints and structures, timber (`z1::TimberHook`), cars, loot on the ground, corpses |
 | `Source/Z1/Graphics` (new), and the sky, sun, fog and foliage now in `World/Z1WorldActor.cpp` | graphics task | lighting, sky, weather, foliage. Tell the lead before changing other parts of `World` |
 | `Source/Z1/Events` (new) | the "everything left" task | world events, server joining, gaps nobody else has |
-| `Source/Z1/City` (new), `Plugins/Z1Graphics/Content/Python/z1_city.py`, `tools/unreal-preview` | downtown task | the outsides of downtown's buildings, kerbs, street clutter. Rooms, floors and stairs stay in `World/Z1Buildings.cpp` |
+| `Source/Z1/City` (new), `Plugins/Z1Graphics/Content/Python/z1_city.py`, `tools/unreal-preview` | downtown task | the outsides of all buildings, what rooms are lined and furnished with, stairs and railings, kerbs, street clutter. The plain walls and floors behind them stay in `World/Z1Buildings.cpp` |
 | `docs/unreal/ASSETS.md`, `unreal/Content/Z1/`, `ArtSource/`, `Tools/`, `Source/Z1/Art`, `CREDITS-assets.md` | assets task | art. The repository is public: only CC0, MIT (with its notice) or our own files may be committed |
 | `Source/Z1/Zombies`, `UI`, `Audio` | zombies task | the horde (`Net.OnZombies`, `OnSwarm`), HUD, menus, map, chat, all sound |
 

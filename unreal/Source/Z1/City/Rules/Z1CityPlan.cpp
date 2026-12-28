@@ -11,8 +11,13 @@ namespace
 	const Rgb Stuccos[] = {{0.360f, 0.315f, 0.230f}, {0.300f, 0.300f, 0.275f}, {0.330f, 0.245f, 0.170f}, {0.200f, 0.250f, 0.240f}, {0.390f, 0.360f, 0.310f}};
 	const Rgb Frames[] = {{0.050f, 0.055f, 0.050f}, {0.028f, 0.040f, 0.034f}, {0.330f, 0.310f, 0.270f}, {0.110f, 0.048f, 0.034f}, {0.045f, 0.060f, 0.080f}};
 	const Rgb Accents[] = {{0.150f, 0.020f, 0.016f}, {0.018f, 0.062f, 0.045f}, {0.022f, 0.040f, 0.090f}, {0.200f, 0.120f, 0.030f}, {0.050f, 0.050f, 0.055f}, {0.110f, 0.040f, 0.090f}};
-	const char* const FoodShops[] = {"CORNER MARKET", "DELI", "GROCERY", "BAKERY", "SUNRISE DINER", "LIQUOR", "PIZZA", "BUTCHER", "24 HOUR MARKET", "FRUIT & VEG", "NOODLE HOUSE", "COFFEE"};
-	const char* const ToolShops[] = {"HARDWARE", "CITY TOOL", "PAINT & TOOLS", "LUMBER & NAILS", "LOCKSMITH", "AUTO PARTS"};
+	const Rgb Pastels[] = {{0.330f, 0.205f, 0.130f}, {0.225f, 0.270f, 0.215f}, {0.360f, 0.290f, 0.150f}, {0.180f, 0.235f, 0.285f}, {0.350f, 0.320f, 0.260f}, {0.300f, 0.150f, 0.120f}};
+	const Rgb Sidings[] = {{0.400f, 0.385f, 0.340f}, {0.185f, 0.235f, 0.250f}, {0.330f, 0.290f, 0.185f}, {0.170f, 0.205f, 0.150f}, {0.240f, 0.095f, 0.065f}, {0.280f, 0.275f, 0.265f}};
+	const Rgb Slates[] = {{0.060f, 0.062f, 0.068f}, {0.085f, 0.060f, 0.048f}, {0.055f, 0.068f, 0.058f}, {0.095f, 0.090f, 0.085f}};
+	const char* const FoodShops[] = {"BUTCHER", "CORNER MARKET", "SUNRISE DINER", "BAKERY", "FRUIT & VEG", "PIZZA", "LIQUOR", "NOODLE HOUSE", "DELI", "24 HOUR MARKET", "COFFEE", "GROCERY",
+		"SEAFOOD", "DONUTS", "CHICKEN SHACK", "TEA ROOM", "KEBAB HOUSE", "ICE CREAM", "MINI MART", "TAQUERIA", "CHEESE & WINE", "CANDY", "SOUP KITCHEN", "PANTRY", "THE BLUE PLATE", "BURGERS", "SPICE SHOP", "FROZEN FOODS"};
+	const char* const ToolShops[] = {"HARDWARE", "LOCKSMITH", "PAINT & TOOLS", "AUTO PARTS", "CITY TOOL", "PLUMBING SUPPLY", "LUMBER & NAILS", "BIKE REPAIR", "ELECTRICAL", "FIX IT SHOP", "HOME & GARDEN", "TOOL HIRE"};
+	const char* const Pumps[] = {"ROUTE 9 FUEL", "NORTH FUEL", "GAS & GO", "LAST STOP FUEL"};
 
 	template <size_t N> const Rgb& Pick(const Rgb (&List)[N], uint32_t H) { return List[H % N]; }
 }
@@ -41,7 +46,7 @@ void Plan::Cell(int32_t Side, int32_t S, int32_t& X, int32_t& Z) const
 
 bool Draws(const std::string& Type)
 {
-	for (const char* T : {"hospital", "apartment", "office", "tower", "highrise", "store", "hardware", "police", "warehouse"})
+	for (const char* T : {"hospital", "apartment", "office", "tower", "highrise", "store", "hardware", "police", "warehouse", "house", "cabin", "barn", "barracks", "gas"})
 	{
 		if (Type == T) return true;
 	}
@@ -53,29 +58,135 @@ static Style Dress(const Plan& P)
 	Style L;
 	const uint32_t H = Hash(P.Seed, 11), H2 = Hash(P.Seed, 12), H3 = Hash(P.Seed, 13);
 	L.Frame = Pick(Frames, H >> 4);
-	L.Accent = Pick(Accents, static_cast<uint32_t>(P.Id) * 2u + (H >> 8 & 1u));  // neighbours differ
+	L.Accent = Pick(Accents, static_cast<uint32_t>(P.Rank) * 2u + static_cast<uint32_t>(P.Id) + (H >> 8 & 1u));  // neighbours differ
 	L.Trim = {Skin::Stone, Pick(Stones, H >> 12)};
 	L.Base = {Skin::Stone, Pick(Stones, H >> 16)};
 	if (P.Type == "apartment")
 	{
-		L.Wall = {Skin::Brick, Pick(Bricks, H2)};
-		L.Cornice = L.Belt = L.Lintels = L.Sash = true;
 		L.Parapet = 0.7 + 0.1 * (H3 % 5);
+		switch ((P.Rank + P.Rank / 6 * 2) % 6)
+		{
+		case 0:  // a brick walk-up
+			L.Wall = {Skin::Brick, Pick(Bricks, H2)};
+			L.Cornice = L.Belt = L.Lintels = L.Sash = true;
+			break;
+		case 1:  // painted plaster, a frame round every window
+			L.Wall = {Skin::Stucco, Pick(Pastels, H2)};
+			L.Trim = {Skin::Paint, {0.390f, 0.370f, 0.320f}};
+			L.Belt = L.bSurrounds = L.Sash = true;
+			L.bShutters = H3 >> 3 & 1;
+			L.StoneFloors = P.Floors > 2 ? 1 : 0;
+			L.Parapet = 0.45;
+			break;
+		case 2:  // a brown stone house front with round heads
+			L.Wall = {Skin::Stone, H2 & 1 ? Rgb{0.185f, 0.105f, 0.072f} : Rgb{0.225f, 0.165f, 0.115f}};
+			L.Trim = L.Base = {Skin::Stone, H2 & 1 ? Rgb{0.215f, 0.130f, 0.092f} : Rgb{0.275f, 0.215f, 0.155f}};
+			L.Cornice = L.Belt = L.bArches = L.bQuoins = L.Sash = true;
+			break;
+		case 3:  // a slab of the sixties, balconies up its face
+			L.How = Facade::Grid;
+			L.Wall = H2 & 1 ? Finish{Skin::Concrete, Pick(Stones, H2 >> 3)} : Finish{Skin::Stucco, Pick(Stuccos, H2 >> 3)};
+			L.Trim = {Skin::Concrete, Stones[1]};
+			L.Piers = 4;
+			L.bBalconies = true;
+			L.Parapet = 0.9;
+			break;
+		case 4:  // buff brick with piers that run up through a stepped top
+			L.Wall = {Skin::Brick, H2 & 1 ? Rgb{0.310f, 0.235f, 0.150f} : Rgb{0.255f, 0.205f, 0.155f}};
+			L.Trim = {Skin::Stone, Stones[2]};
+			L.Piers = 5;
+			L.Belt = L.bStepped = L.Sash = true;
+			L.StoneFloors = P.Floors > 2 ? 1 : 0;
+			L.Parapet = 1.0;
+			break;
+		default:  // red brick and white frames under a slate top
+			L.Wall = {Skin::Brick, Bricks[H2 % 3]};
+			L.Trim = {Skin::Paint, {0.390f, 0.375f, 0.330f}};
+			L.Belt = L.bSurrounds = L.bQuoins = L.Sash = true;
+			L.Cover = {Skin::Shingle, Pick(Slates, H3 >> 4)};
+			L.Mansard = 2.5;
+			L.Parapet = 0.0;
+			break;
+		}
 	}
 	else if (P.Type == "store" || P.Type == "hardware")
 	{
 		L.How = Facade::Shop;
-		L.Wall = H3 % 3 == 0 ? Finish{Skin::Stucco, Pick(Stuccos, H2)} : Finish{Skin::Brick, Pick(Bricks, H2)};
+		L.Shopfront = (P.Rank + (P.Type == "hardware" ? 1 : 0)) % 4;
+		L.Wall = L.Shopfront == 2 || H3 % 3 == 0 ? Finish{Skin::Stucco, Pick(Stuccos, H2)} : Finish{Skin::Brick, Pick(Bricks, H2)};
 		L.Cornice = L.Lintels = true;
 		L.Parapet = 1.1 + 0.1 * (H3 >> 4 & 3);
-		L.Sign = P.Type == "store" ? FoodShops[H2 % std::size(FoodShops)] : ToolShops[H2 % std::size(ToolShops)];
+		L.Sign = P.Type == "store" ? FoodShops[P.Rank % std::size(FoodShops)] : ToolShops[P.Rank % std::size(ToolShops)];
 	}
 	else if (P.Type == "office")
 	{
-		L.Wall = {Skin::Concrete, Pick(Stones, H2)};
-		L.Piers = 4;
+		L.bBusiness = true;
 		L.Belt = true;
 		L.Parapet = 1.0;
+		switch (P.Rank % 3)
+		{
+		case 0:
+			L.Wall = {Skin::Concrete, Pick(Stones, H2)};
+			L.Piers = 4;
+			break;
+		case 1:
+			L.How = Facade::Bands;
+			L.Wall = {Skin::Stucco, Pick(Stuccos, H2)};
+			L.StoneFloors = 1;
+			break;
+		default:
+			L.Wall = {Skin::Brick, Pick(Bricks, H2)};
+			L.bArches = L.Cornice = L.bQuoins = true;
+			break;
+		}
+	}
+	else if (P.Type == "house")
+	{
+		const uint32_t Kind = H2 % 4;
+		L.Wall = Kind == 0 ? Finish{Skin::Brick, Pick(Bricks, H3)} : Kind == 1 ? Finish{Skin::Stucco, Pick(Pastels, H3)} : Finish{Skin::Clapboard, Pick(Sidings, H3 + static_cast<uint32_t>(P.Rank))};
+		L.Trim = {Skin::Paint, {0.400f, 0.390f, 0.350f}};
+		L.Base = {Skin::Brick, Bricks[1]};
+		L.Frame = {0.390f, 0.380f, 0.345f};
+		L.Cover = {Skin::Shingle, Pick(Slates, H3 >> 5)};
+		L.bSurrounds = L.Sash = true;
+		L.bShutters = H3 >> 8 & 1;
+		L.Belt = P.Floors > 1 && Kind == 0;
+		L.Pitch = 0.62;
+		L.Parapet = 0.0;
+	}
+	else if (P.Type == "cabin" || P.Type == "barn")
+	{
+		const bool bBarn = P.Type == "barn";
+		L.How = bBarn ? Facade::Shed : Facade::Punched;
+		L.Wall = {Skin::Clapboard, bBarn ? (H2 & 1 ? Rgb{0.190f, 0.040f, 0.026f} : Rgb{0.150f, 0.115f, 0.085f}) : (H2 & 1 ? Rgb{0.115f, 0.066f, 0.036f} : Rgb{0.090f, 0.070f, 0.052f})};
+		L.Trim = {Skin::Boards, bBarn ? Rgb{0.360f, 0.350f, 0.310f} : Rgb{0.150f, 0.095f, 0.055f}};
+		L.Base = {Skin::Stone, Stones[3]};
+		L.Frame = bBarn ? Frames[2] : Frames[3];
+		L.Cover = bBarn ? Finish{Skin::Ribbed, {0.150f, 0.120f, 0.100f}} : Finish{Skin::Shingle, Slates[H3 % 3]};
+		L.bSurrounds = true;
+		L.Pitch = bBarn ? 0.75 : 0.7;
+		L.Parapet = 0.0;
+	}
+	else if (P.Type == "barracks")
+	{
+		L.Wall = {Skin::Clapboard, {0.120f, 0.130f, 0.082f}};
+		L.Trim = {Skin::Paint, {0.085f, 0.092f, 0.060f}};
+		L.Base = {Skin::Concrete, Stones[1]};
+		L.Frame = {0.055f, 0.060f, 0.042f};
+		L.Accent = {0.045f, 0.052f, 0.032f};
+		L.Cover = {Skin::Ribbed, {0.110f, 0.115f, 0.090f}};
+		L.bSurrounds = true;
+		L.Pitch = 0.22;
+		L.Parapet = 0.0;
+	}
+	else if (P.Type == "gas")
+	{
+		L.How = Facade::Shop;
+		L.Shopfront = 1;
+		L.Wall = {Skin::Stucco, {0.390f, 0.375f, 0.330f}};
+		L.Lintels = false;
+		L.Parapet = 1.0;
+		L.Sign = Pumps[P.Rank % std::size(Pumps)];
 	}
 	else if (P.Type == "police")
 	{
@@ -91,7 +202,7 @@ static Style Dress(const Plan& P)
 	else if (P.Type == "hospital")
 	{
 		L.How = Facade::Bands;
-		L.Wall = {Skin::Stucco, {0.410f, 0.400f, 0.360f}};
+		L.Wall = {Skin::Concrete, {0.360f, 0.350f, 0.315f}};
 		L.Trim = {Skin::Concrete, Stones[1]};
 		L.Accent = {0.260f, 0.018f, 0.014f};
 		L.StoneFloors = 1;
@@ -102,6 +213,7 @@ static Style Dress(const Plan& P)
 	{
 		L.How = Facade::Shed;
 		L.Wall = {Skin::Ribbed, H2 % 2 ? Rgb{0.150f, 0.180f, 0.180f} : Rgb{0.200f, 0.130f, 0.080f}};
+		if (P.Rank % 3 == 1) L.Wall = {Skin::Brick, Pick(Bricks, H2 >> 5)};
 		L.Base = {Skin::Brick, Pick(Bricks, H2 >> 3)};
 		L.Pitch = 0.2;
 		L.Parapet = 0.0;
@@ -111,6 +223,7 @@ static Style Dress(const Plan& P)
 		L.How = Facade::Grid;
 		L.Wall = H2 % 3 == 0 ? Finish{Skin::Brick, Pick(Bricks, H2 >> 4)} : H2 % 3 == 1 ? Finish{Skin::Stucco, Pick(Stuccos, H2 >> 4)} : Finish{Skin::Concrete, Pick(Stones, H2 >> 4)};
 		L.Piers = 3 + static_cast<int32_t>(H3 % 2);
+		L.bBalconies = true;
 		L.StoneFloors = 2;
 		L.Belt = true;
 		L.Parapet = 1.1;
@@ -127,6 +240,7 @@ static Style Dress(const Plan& P)
 		L.Piers = L.How == Facade::Grid ? 2 : 0;
 		L.Parapet = 1.4;
 	}
+	if (P.Type == "tower") L.bBusiness = true;
 	if (L.How == Facade::Curtain) L.Glass = 0.03;
 	return L;
 }
@@ -135,6 +249,7 @@ Plan Survey(const World& Map, const Building& B)
 {
 	Plan P;
 	P.Id = B.Id; P.W = B.W; P.D = B.D; P.Floors = B.Floors; P.Face = B.Face; P.Seed = B.Seed; P.Type = B.Type;
+	for (const Building& Other : Map.Buildings) P.Rank += Other.Id < B.Id && Other.Type == B.Type;
 	P.X0 = B.Cx - MAP_HALF; P.Z0 = B.Cz - MAP_HALF; P.BaseY = B.BaseY;
 	for (int32_t Side = 0; Side < 4; ++Side)
 	{
