@@ -50,5 +50,6 @@ private:
 	float SinceApply = 1.0f, SinceQuality = 1.0f;
 	float FlashIn = 9.0f, FlashLeft = 0.0f;
 	float SetPitch = 0.0f, SetYaw = 0.0f;
+	float CloudBottom = 0.0f, CloudHeight = 0.0f;  // km, as last set
 	int32 Level = -1;
 };

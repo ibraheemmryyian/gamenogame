@@ -165,6 +165,10 @@ Look Compose(double Hour, const Conditions& C)
 	// muted greens and a cold, flat look in bad weather and at night
 	L.Saturation = 1.02 - 0.02 * Golden - 0.18 * Grey - 0.20 * L.Night;
 	L.Contrast = 1.06 - 0.05 * C.Fog + 0.03 * L.Night;
+	// thicker air when the sun is low makes the glow around it; mist thickens it at any hour
+	L.MieScale = 0.004 + 0.008 * Golden * (1.0 - Grey) + 0.012 * C.Fog;
+	L.CloudBottomKm = Lerp(4.5, 1.4, Smooth(0.1, 0.9, C.Cloud));
+	L.CloudHeightKm = Lerp(0.7, 4.0, Smooth(0.1, 0.9, C.Cloud));
 	// by day cool shadows under warm light; a stronger split when the sun is low; a blue night; bad weather stays flat
 	const double ShadowDay[3] = {0.95, 1.00, 1.05}, ShadowLow[3] = {0.91, 0.98, 1.10}, ShadowNight[3] = {0.90, 0.97, 1.12};
 	const double LightDay[3] = {1.03, 1.00, 0.95}, LightLow[3] = {1.08, 1.00, 0.90}, LightNight[3] = {0.96, 0.99, 1.06};

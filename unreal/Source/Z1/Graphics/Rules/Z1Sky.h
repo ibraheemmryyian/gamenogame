@@ -42,6 +42,10 @@ struct Look
 	// the grade: what the dark and the bright parts of the picture are multiplied by
 	double ShadowTint[3] = {1, 1, 1};
 	double HighlightTint[3] = {1, 1, 1};
+	// the air: how much it scatters forward around the sun (Unreal's clear day is 0.004)
+	double MieScale = 0.004;
+	// the cloud layer, kilometres: a thin high one gives scattered clouds, a deep low one a closed sky
+	double CloudBottomKm = 4, CloudHeightKm = 1;
 };
 
 Conditions Preset(Weather W);

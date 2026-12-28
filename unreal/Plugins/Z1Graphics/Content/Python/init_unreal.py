@@ -9,7 +9,7 @@ import traceback
 
 import unreal
 
-VERSION = "3"
+VERSION = "4"
 FOLDER = "/Z1Graphics/Materials/V" + VERSION
 
 lib = unreal.MaterialEditingLibrary
@@ -205,17 +205,46 @@ float push = UV.y * UV.y * (1.5 + 13.0 * Wind * (0.4 + gust));
 return float3(sin(T * 2.3 + phase) * push, cos(T * 1.9 + phase) * push * 0.6, 0.0);
 """
 
-WATER_NORMAL = """
-float2 m = P.xy * 0.01;
-float2 g = float2(0, 0);
-float2 dirs[4] = { float2(1.0, 0.2), float2(-0.5, 0.87), float2(0.3, -0.95), float2(-0.9, -0.43) };
-float len[4] = { 7.0, 3.7, 1.9, 0.9 };
-for (int k = 0; k < 4; k++)
+# Swells big enough to move the surface (the grid near the viewer) and small ripples that only bend the light.
+WATER_SHARED = """
+struct FA
 {
-    float f = 6.28318 / len[k];
-    g += dirs[k] * cos(dot(dirs[k], m) * f + T * (1.0 + 0.45 * k)) * (0.02 + 0.03 * Wind);
-}
-return normalize(float3(-g, 1.0));
+    // x: height in metres, yz: slope
+    float3 W(float2 p, float2 d, float len, float amp, float t)
+    {
+        float k = 6.28318 / len;
+        float ph = dot(d, p) * k + t * sqrt(9.81 * k) * 0.7;
+        return float3(amp * sin(ph), d * (amp * k * cos(ph)));
+    }
+};
+FA a;
+float2 m = P.xy * 0.01;
+float A = lerp(0.04, 0.13, Wind);
+float3 swell = a.W(m, float2(0.98, 0.20), 9.0, A * 0.5, T) + a.W(m, float2(-0.50, 0.87), 6.1, A * 0.3, T)
+    + a.W(m, float2(0.30, -0.95), 4.3, A * 0.2, T);
+"""
+
+WATER_OFFSET = WATER_SHARED + """
+return float3(0.0, 0.0, swell.x * 100.0 * Waves * Fade);
+"""
+
+WATER_NORMAL = WATER_SHARED + """
+float3 ripple = a.W(m, float2(-0.90, -0.43), 1.9, 0.008 + 0.012 * Wind, T * 1.3) + a.W(m, float2(0.60, 0.80), 0.9, 0.004 + 0.006 * Wind, T * 1.6)
+    + a.W(m, float2(-0.20, -0.98), 0.47, 0.002 + 0.003 * Wind, T * 1.9);
+float calm = saturate(1.0 - length(P - Eye) / 9000.0);
+float2 slope = swell.yz + ripple.yz * calm;
+return normalize(float3(-slope, 1.0));
+"""
+
+WATER_COLOUR = WATER_SHARED + """
+float3 v = normalize(Eye - P);
+float facing = saturate(v.z);
+float3 c = lerp(Tint * 2.6, Tint * 0.7, facing);
+// crests are thinner and let light through; in a hard wind they break white
+float crest = saturate(swell.x / A);
+c += float3(0.0, 0.015, 0.014) * crest * Waves;
+float foam = saturate((crest - 0.7) * 5.0) * saturate(Wind * 2.0 - 1.0) * Waves * Fade;
+return lerp(c, float3(0.45, 0.48, 0.5), foam);
 """
 
 LEAF_COLOUR = NOISE + """
@@ -224,66 +253,6 @@ float3 c = lerp(Tint, Tint * float3(1.45, 1.2, 0.75), saturate((patchy - 0.5) * 
 c *= 0.85 + 0.3 * z.N3(P / 45.0);
 return c * (0.55 + UV.y) * VC.r * lerp(1.0, 0.75, Wet);
 """
-
-# The photo material: one master for every ground and wall texture set. UVs are laid on whichever way a face looks.
-PHOTO_UV = """
-float3 an = abs(N);
-float2 uv = an.z > 0.7 ? P.xy : (an.x > an.y ? float2(P.y, -P.z) : float2(P.x, -P.z));
-return uv / max(Tile, 1.0);
-"""
-PHOTO_UV_FAR = """
-return UV * 0.317 + float2(0.37, 0.61);
-"""
-# big soft patches borrow the texture at another size, so the repeat does not show; rain darkens and glosses
-PHOTO_SHARED = """
-struct FP
-{
-    float H2(float2 p) { float3 q = frac(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
-    float N2(float2 p)
-    {
-        float2 i = floor(p), f = frac(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return lerp(lerp(H2(i), H2(i + float2(1, 0)), f.x), lerp(H2(i + float2(0, 1)), H2(i + float2(1, 1)), f.x), f.y);
-    }
-};
-FP o;
-float2 m = (P.xy + P.zz * 0.7) * 0.01;
-float blot = o.N2(m / 3.1);
-float wide = o.N2(m / 11.0 + 19.0);
-float puddle = saturate((o.N2(m / 4.3 + 31.0) - 0.55) * 8.0) * saturate(Wet * 1.5 - 0.5) * step(0.97, N.z) * Puddles;
-"""
-PHOTO_COLOUR = PHOTO_SHARED + """
-float3 c = lerp(Near, Far, 0.6 * saturate((blot - 0.45) * 3.0)) * Tint;
-c *= 0.82 + 0.36 * wide;
-c *= lerp(1.0, AO, 0.35 * AOStrength);
-return c * lerp(1.0, 0.6, Wet);
-"""
-PHOTO_ROUGH = PHOTO_SHARED + """
-return lerp(lerp(Rough, Rough * 0.4, Wet), 0.04, puddle);
-"""
-PHOTO_NORMAL = PHOTO_SHARED + """
-float3 an = abs(N);
-float3 t = an.z > 0.7 ? float3(1, 0, 0) : (an.x > an.y ? float3(0, 1, 0) : float3(1, 0, 0));
-float3 b = an.z > 0.7 ? float3(0, 1, 0) : float3(0, 0, -1);
-float fade = saturate(1.2 - length(P - Eye) / 6000.0) * (1.0 - puddle);
-return normalize(N + (t * M.x + b * M.y) * fade);
-"""
-
-# the texture sets import_art.py brings in; any one of them can stand in as the master's default
-PHOTO_SETS = ["Bricks059", "Plaster001", "Concrete034", "Planks023C", "Ground037", "Ground048", "Asphalt025C",
-              "PavingStones092", "Rocks012", "PaintedPlaster001", "Concrete049", "CorrugatedSteel005",
-              "WoodFloor040", "Wood023"]
-
-
-def photo_set():
-    """the textures of one imported set, or None before import_art.py has run"""
-    folder = full_path(unreal.Paths.project_content_dir()) + "/Z1/Art/_Textures"
-    for name in PHOTO_SETS:
-        names = ["T_%s_2K_JPG_%s" % (name, m) for m in ("Color", "NormalDX", "Roughness")]
-        if all(os.path.isfile(folder + "/" + n + ".uasset") for n in names):
-            return [unreal.load_asset("/Game/Z1/Art/_Textures/" + n) for n in names]
-    return None
-
 
 # ------------------------------------------------------------------------------------------------------- building
 
@@ -391,45 +360,6 @@ class Builder:
             raise RuntimeError("could not connect " + prop)
 
 
-def photo(textures):
-    colour_map, normal_map, rough_map = textures
-
-    def build(b, material):
-        material.set_editor_property("tangent_space_normal", False)
-
-        def sample(name, texture, sampler, uv):
-            n = b.node(unreal.MaterialExpressionTextureSampleParameter2D, -500)
-            n.set_editor_property("parameter_name", name)
-            n.set_editor_property("texture", texture)
-            n.set_editor_property("sampler_type", sampler)
-            b.join(uv, n, "UVs")
-            return n
-
-        tile = b.scalar("Tile", 300.0)
-        uv = b.code(PHOTO_UV, 2, [("P", b.position()), ("N", b.normal()), ("Tile", tile)])
-        far_uv = b.code(PHOTO_UV_FAR, 2, [("UV", uv)])
-        near = sample("ColourMap", colour_map, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, uv)
-        far = sample("ColourMap", colour_map, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, far_uv)
-        normal = sample("NormalMap", normal_map, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, uv)
-        rough = sample("RoughMap", rough_map, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, uv)
-        # the roughness picture stands in until a set has an occlusion picture; its strength is zero till then
-        occlusion = sample("AOMap", rough_map, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, uv)
-        strength = b.scalar("AOStrength", 0.0)
-        wet = b.sky("Wetness")
-        puddles = b.scalar("Puddles", 0.0)
-        shared = [("P", b.position()), ("N", b.normal()), ("Wet", wet), ("Puddles", puddles)]
-        b.out(b.code(PHOTO_COLOUR, 3, shared + [
-            ("Near", near, "RGB"), ("Far", far, "RGB"), ("Tint", b.colour("Tint", 1.0, 1.0, 1.0)),
-            ("AO", occlusion, "R"), ("AOStrength", strength)]), "MP_BASE_COLOR")
-        b.out(b.code(PHOTO_ROUGH, 1, shared + [("Rough", rough, "R")]), "MP_ROUGHNESS")
-        b.out(b.code(PHOTO_NORMAL, 3, shared + [("Eye", b.eye()), ("M", normal, "RGB")]), "MP_NORMAL")
-        b.out(b.code("return lerp(1.0, AO, Strength);", 1, [("AO", occlusion, "R"), ("Strength", strength)]),
-              "MP_AMBIENT_OCCLUSION")
-        b.out(b.scalar("Metal", 0.0), "MP_METALLIC")
-
-    return build
-
-
 def ground(b, material):
     material.set_editor_property("tangent_space_normal", False)
     look = b.code(GROUND_COLOUR, 4, [
@@ -506,9 +436,15 @@ def glass(b, material):
 
 def water(b, material):
     material.set_editor_property("tangent_space_normal", False)
-    b.out(b.colour("Tint", 0.008, 0.03, 0.04), "MP_BASE_COLOR")
-    b.out(b.scalar("Roughness", 0.04), "MP_ROUGHNESS")
-    b.out(b.code(WATER_NORMAL, 3, [("P", b.position()), ("T", b.time()), ("Wind", b.sky("Wind"))]), "MP_NORMAL")
+    fade = b.one("Fade", unreal.MaterialExpressionVertexColor)
+    waves = b.scalar("Waves", 0.0)  # 1 on the grid around the viewer, 0 on the flat far plane
+    shared = [("P", b.position()), ("T", b.time()), ("Wind", b.sky("Wind"))]
+    b.out(b.code(WATER_COLOUR, 3, shared + [("Eye", b.eye()), ("Tint", b.colour("Tint", 0.008, 0.03, 0.04)),
+                                           ("Waves", waves), ("Fade", fade, "R")]), "MP_BASE_COLOR")
+    b.out(b.scalar("Roughness", 0.06), "MP_ROUGHNESS")
+    b.out(b.constant(0.25), "MP_SPECULAR")  # water reflects about 2% head on
+    b.out(b.code(WATER_NORMAL, 3, shared + [("Eye", b.eye())]), "MP_NORMAL")
+    b.out(b.code(WATER_OFFSET, 3, shared + [("Waves", waves), ("Fade", fade, "R")]), "MP_WORLD_POSITION_OFFSET")
 
 
 def rain(b, material):
@@ -594,14 +530,7 @@ def build():
     skip = crashed_before()
     if skip:
         unreal.log_error("z1 graphics: skipping %s, which crashed the editor before" % ", ".join(sorted(skip)))
-    wanted = list(MATERIALS)
-    if not on_disk("M_Z1_Photo"):
-        textures = photo_set()
-        if textures:
-            wanted.insert(0, ("M_Z1_Photo", photo(textures), True))
-        else:
-            unreal.log("z1 graphics: no photo textures yet. Run Tools/import_art.py, then restart the editor.")
-    missing = [m for m in wanted if not on_disk(m[0]) and m[0] not in skip]
+    missing = [m for m in MATERIALS if not on_disk(m[0]) and m[0] not in skip]
     if not missing or "MPC_Z1_Weather" in skip:
         return
     tools = unreal.AssetToolsHelpers.get_asset_tools()
