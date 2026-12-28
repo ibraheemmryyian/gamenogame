@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <sstream>
 
 using namespace z1;
 
@@ -161,6 +162,31 @@ static void Sound(const models::Mesh& M, double Lo, double Hi, const char* What)
 	}
 }
 
+// the photo table must name exactly what the import script brings in
+static void Photos()
+{
+	std::string Path = __FILE__;
+	const size_t Cut = Path.find_last_of("/\\");
+	std::ifstream In((Cut == std::string::npos ? std::string(".") : Path.substr(0, Cut)) + "/../Tools/import_art.py");
+	Ok(In.good(), "the import script is there");
+	std::stringstream Text;
+	Text << In.rdbuf();
+	const std::string Script = Text.str();
+	const char* Slots[] = {"M_ground_grass", "M_ground_dirt", "M_ground_asphalt", "M_ground_pavement", "M_ground_rock",
+		"M_wall_cabin", "M_wall_barn", "M_wall_hardware", "M_wall_apartment", "M_wall_police", "M_wall_store", "M_wall_house",
+		"M_wall_hospital", "M_wall_gas", "M_wall_office", "M_wall_tower", "M_wall_highrise", "M_wall_warehouse",
+		"M_wall_barracks", "M_floor", "M_door"};
+	for (const char* Slot : Slots)
+	{
+		const look::Photo* P = look::PhotoFor(Slot);
+		Ok(P != nullptr, "every imported slot has a photo set");
+		if (!P) continue;
+		const std::string Line = std::string("\"") + P->Slot + "\": (\"" + P->Asset + "\", " + std::to_string(P->TileCm) + ")";
+		Ok(Script.find(Line) != std::string::npos, "same texture and size as import_art.py");
+	}
+	Ok(look::PhotoFor("M_ground_sand") == nullptr && look::PhotoFor("") == nullptr, "no set, no photo");
+}
+
 static void Models()
 {
 	using models::TreeKind;
@@ -199,6 +225,7 @@ static void Models()
 int main(int Argc, char** Argv)
 {
 	Sky();
+	Photos();
 	Surfaces();
 	Models();
 	Ground(Argc > 1 ? Argv[1] : ".");
