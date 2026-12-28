@@ -468,6 +468,13 @@ MATERIALS = [
     ("M_Z1_Ground", ground, True),
 ]
 
+# downtown's own (z1_city.py). They go before the ground, for the same reason
+try:
+    import z1_city
+    MATERIALS[-1:-1] = z1_city.recipes(unreal, lib)
+except Exception:
+    unreal.log_error("z1 graphics: no city materials\n" + traceback.format_exc())
+
 WEATHER = [("Wetness", 0.0), ("Wind", 0.25), ("CloudCover", 0.2), ("Night", 0.0)]
 
 

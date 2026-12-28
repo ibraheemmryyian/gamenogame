@@ -15,19 +15,28 @@ The Unreal client, being ported from the Godot client on `claude/z1-godot-main`.
 
 To join another server or set a name, add to the command line (Editor Preferences > Level Editor > Play > Additional Launch Parameters, with Standalone Game): `-server=ws://host:3000/ws -name=Ana -password=...`. `-offline` starts without a server. Or write `unreal/z1.cfg` with `server=ws://...` and `name=...` lines. To measure speed, open the console (the ` key) in Play and type `z1.Bench`: it looks round from six places and writes `unreal/Saved/z1-benchmark-<date>.txt`. F3 shows frame rate and frame time; a gamepad works (the right stick turns the camera).
 
-## Real art (zombies, survivors, trees, surfaces)
+## Real art (zombies, survivors, trees, surface textures): the order of steps
 
-Run `unreal/Tools/import_art.py` once after each pull. No clicks, from a command line:
+After each pull, in this order. Nothing needs a click.
 
-```
-UnrealEditor.exe "<repo>\unreal\Z1.uproject" -ExecutePythonScript="<repo>\unreal\Tools\import_art.py" -unattended -stdout
-```
+1. **Build** the editor target, so the project opens with no rebuild prompt:
+   `"<engine>\Engine\Build\BatchFiles\Build.bat" Z1Editor Win64 Development -Project="<repo>\unreal\Z1.uproject" -WaitMutex`
+2. **Import** (the editor opens, imports, makes the materials and closes by itself):
+   `UnrealEditor.exe "<repo>\unreal\Z1.uproject" -ExecutePythonScript="<repo>\unreal\Tools\import_art.py" -unattended -stdout`
+3. **Read** `unreal/Saved/z1-art-import.txt`. Its last line starts `Z1 ART IMPORT:` and counts what was imported and what failed.
+4. **Play or take pictures** (`-game` works straight after step 2; no second editor start). For zombies with no horde nearby add `-hordedemo=40`.
 
-or in an open editor with Play stopped: **Tools > Execute Python Script**. It imports the zombies, survivors and trees from `ArtSource/`, downloads the surface photo textures, and ends with a list of what was imported and what failed (also in `unreal/Saved/z1-art-import.txt`; the last line starts `Z1 ART IMPORT:`). Without it the game draws the placeholder shapes.
+In an open editor, step 2 is **Tools > Execute Python Script** with Play stopped. Without the import the game draws the placeholder shapes. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
 
-For zombie pictures with no horde nearby, add `-hordedemo=40` to the game's command line. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
+Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}` (2048 px, DirectX normals; occlusion only where the set has one). Which asset goes on which wall and ground slot is the table in the script; `Plugins/Z1Graphics/Content/Python/z1_surface.py` shades them.
 
-Surface textures for materials: `/Game/Z1/Art/Surfaces/T_<surface>_{Color,Normal,Roughness,AO}` for `asphalt pavement brick concrete plaster metal wood grass dirt rock` (2048 px, DirectX normals). The script makes plain materials in the ground and wall slots; to shade them differently, add `z1_surface.py` (a `VERSION` string and `build(graph, material, textures, tile_cm)`) to `Plugins/Z1Graphics/Content/Python/`.
+## Downtown
+
+The console variable `z1.City` is read when Play starts: `0` the old plain boxes, `1` (default) the finished block (buildings 4 to 7) among plain ones, `2` all of downtown. The log line `z1 city: ...` says how many pieces were made and whether the materials were found. They are made, like the other graphics materials, a few seconds after the editor opens; `import_art.py` then adds photo brick, concrete, plaster and metal under the same paint and dirt. After changing shader text in `z1_city.py`, raise `REVISION` there and in `City/Z1CityModule.cpp`.
+
+For pictures of the block, run the game with `-game -z1bench -z1shots`: it saves one picture per view, eight of them of buildings 4 to 7, to `unreal/Saved/Screenshots/z1-<view>.png`, writes the frame rates to `unreal/Saved/z1-benchmark-<date>.txt` and quits.
+
+`tools/unreal-preview/run.sh` draws the same meshes with the same shader text, without Unreal (needs clang). Its light, ground and cars are stand-ins.
 
 ## Who owns what
 
@@ -40,12 +49,13 @@ Edit only your own folders. Each task branches off `claude/z1-unreal-main` as `c
 | `Source/Z1/Building`, `Vehicles`, `Loot` | building task | blueprints and structures, timber (`z1::TimberHook`), cars, loot on the ground, corpses |
 | `Source/Z1/Graphics` (new), and the sky, sun, fog and foliage now in `World/Z1WorldActor.cpp` | graphics task | lighting, sky, weather, foliage. Tell the lead before changing other parts of `World` |
 | `Source/Z1/Events` (new) | the "everything left" task | world events, server joining, gaps nobody else has |
+| `Source/Z1/City` (new), `Plugins/Z1Graphics/Content/Python/z1_city.py`, `tools/unreal-preview` | downtown task | the outsides of downtown's buildings, kerbs, street clutter. Rooms, floors and stairs stay in `World/Z1Buildings.cpp` |
 | `docs/unreal/ASSETS.md`, `unreal/Content/Z1/`, `ArtSource/`, `Tools/`, `Source/Z1/Art`, `CREDITS-assets.md` | assets task | art. The repository is public: only CC0, MIT (with its notice) or our own files may be committed |
 | `Source/Z1/Zombies`, `UI`, `Audio` | zombies task | the horde (`Net.OnZombies`, `OnSwarm`), HUD, menus, map, chat, all sound |
 
 ## How the folders meet
 
-Folders do not include each other. Each has one (or more) `AZ1ModuleActor` subclass (`Core/Z1ModuleActor.h`): the game mode finds and spawns every one by itself, so nothing shared needs editing. Explosions, fires, blood and other people's tracers are drawn by `World/Z1Effects` (lead); don't draw them a second time. Order: Platform 5, World 10, Effects 15, Building 20, Vehicles 30, Loot 40, Zombies 50, Player 60, UI 80, Audio 90.
+Folders do not include each other. Each has one (or more) `AZ1ModuleActor` subclass (`Core/Z1ModuleActor.h`): the game mode finds and spawns every one by itself, so nothing shared needs editing. Explosions, fires, blood and other people's tracers are drawn by `World/Z1Effects` (lead); don't draw them a second time. Order: Platform 5, City 9, World 10, Effects 15, Building 20, Vehicles 30, Loot 40, Zombies 50, Player 60, UI 80, Audio 90.
 
 - `UZ1GameSubsystem` (`Core/Z1GameSubsystem.h`): the map rules (`Rules()`), map data (`Data()`), server state (`You`, `Hour`, `Cards`), shared tables (`Tables`, `Item()`, `HeldItem()`), and events (`OnMessage`, `OnEdgeChanged`, `OnYouChanged`, `OnToast`, `OnLocalSound`...). Bind in `InitModule`.
 - `Send(type, body)` sends to the server. `Interact`, `Melee` and `Prompt` ask the folders in order, so the player can use E and the axe without knowing about doors or timber, and the HUD can show the prompt.

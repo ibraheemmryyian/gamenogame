@@ -110,6 +110,7 @@ void AZ1WorldActor::BuildRocksAndProps()
 	UInstancedStaticMeshComponent* Blocks = Z1Art::Instances(this, Z1Art::Cube(), Concrete, true);
 	for (const FZ1Prop& Prop : Data.Props)
 	{
+		if (GameState()->Rules().Dressed(Prop.Pos.X + z1::MAP_HALF, Prop.Pos.Z + z1::MAP_HALF)) continue;  // City/
 		const double Yaw = Z1Coords::YawToUE(Prop.Rot);
 		auto Put = [&Prop, Yaw](UInstancedStaticMeshComponent* Component, const FVector& Size)
 		{

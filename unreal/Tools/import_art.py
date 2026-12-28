@@ -11,14 +11,11 @@ Lines start with IMPORTED, UPDATED, ALREADY, WARNING or FAILED; the last line, "
 Running it again is safe: only what is missing, or has changed in git since the last run, is done again.
 
  1. Zombies, survivors and trees from unreal/ArtSource go to Content/Z1/Art, with materials of our own.
- 2. Surface photo textures (colour, normal, roughness, occlusion) are downloaded from ambientCG.com (CC0) to
-    Content/Z1/Art/Surfaces/T_<surface>_{Color,Normal,Roughness,AO}, and the ground and wall slots get materials.
-    Surfaces: asphalt pavement brick concrete plaster metal wood grass dirt rock.
+ 2. Surface photo textures are downloaded from ambientCG.com (CC0) into Content/Z1/Art/_Textures as
+    T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}, and the ground and wall slots get materials,
+    shaded by Plugins/Z1Graphics/Content/Python/z1_surface.py (plain_surface below if that is missing). Graphics'
+    other materials (init_unreal.build) are made in the same run.
  3. Loose .fbx or .glb files in unreal/ArtDrop/<Category>/<SlotName>.glb are imported under that slot.
-
-To shade surfaces differently, add z1_surface.py to Plugins/Z1Graphics/Content/Python with a VERSION string
-and build(graph, material, textures, tile_cm); textures has 'color', 'normal', 'roughness' and 'ao'. It
-replaces plain_surface below, in place, the next time this runs.
 """
 import glob
 import hashlib
@@ -46,29 +43,30 @@ MATERIAL_VERSION = "2"
 lib = unreal.MaterialEditingLibrary
 assets = unreal.EditorAssetLibrary
 
-# surface -> (ambientCG materials, the first that downloads wins; centimetres one copy covers)
-SURFACES = {
-    "asphalt": (("Asphalt025C", "Asphalt025B"), 400),
-    "pavement": (("PavingStones092", "PavingStones138", "PavingStones128"), 300),
-    "brick": (("Bricks059",), 250),
-    "concrete": (("Concrete034", "Concrete049"), 320),
-    "plaster": (("Plaster001", "PaintedPlaster001"), 300),
-    "metal": (("CorrugatedSteel005", "CorrugatedSteel007A"), 250),
-    "wood": (("Planks023C", "WoodFloor040", "Wood023"), 250),
-    "grass": (("Ground037", "Grass003", "Grass007"), 400),
-    "dirt": (("Ground048", "Ground047", "Ground003"), 400),
-    "rock": (("Rocks012",), 400),
+# material slot the game loads -> (ambientCG material, centimetres one copy covers). Graphics' Rules/Z1Surface.cpp
+# repeats this table and a test compares the two.
+GROUND = {
+    "M_ground_grass": ("Ground037", 400),
+    "M_ground_dirt": ("Ground048", 400),
+    "M_ground_asphalt": ("Asphalt025C", 400),
+    "M_ground_pavement": ("PavingStones092", 300),
+    "M_ground_rock": ("Rocks012", 400),
 }
-# material slot the game loads -> surface
-GROUND = {"M_ground_grass": "grass", "M_ground_dirt": "dirt", "M_ground_asphalt": "asphalt",
-          "M_ground_pavement": "pavement", "M_ground_rock": "rock"}
 BUILDINGS = {
-    "M_wall_apartment": "brick", "M_wall_police": "brick", "M_wall_store": "brick",
-    "M_wall_office": "concrete", "M_wall_tower": "concrete", "M_wall_highrise": "concrete",
-    "M_wall_house": "plaster", "M_wall_hospital": "plaster", "M_wall_gas": "plaster",
-    "M_wall_warehouse": "metal", "M_wall_barracks": "metal",
-    "M_wall_cabin": "wood", "M_wall_barn": "wood", "M_wall_hardware": "wood",
-    "M_floor": "wood", "M_door": "wood",
+    "M_wall_cabin": ("Planks023C", 250), "M_wall_barn": ("Planks023C", 300), "M_wall_hardware": ("Planks023C", 300),
+    "M_wall_apartment": ("Bricks059", 250), "M_wall_police": ("Bricks059", 250), "M_wall_store": ("Bricks059", 250),
+    "M_wall_house": ("Plaster001", 300), "M_wall_hospital": ("PaintedPlaster001", 300), "M_wall_gas": ("PaintedPlaster001", 300),
+    "M_wall_office": ("Concrete034", 320), "M_wall_tower": ("Concrete049", 320), "M_wall_highrise": ("Concrete049", 320),
+    "M_wall_warehouse": ("CorrugatedSteel005", 250), "M_wall_barracks": ("CorrugatedSteel005", 250),
+    "M_floor": ("WoodFloor040", 250), "M_door": ("Wood023", 150),
+}
+# if a download fails, another of the same kind is used, saved under the first one's name so materials find it
+FALLBACKS = {
+    "Ground037": ("Grass003", "Grass007"), "Ground048": ("Ground047", "Ground003"), "Asphalt025C": ("Asphalt025B",),
+    "PavingStones092": ("PavingStones138", "PavingStones128"), "Concrete034": ("Concrete049",),
+    "Concrete049": ("Concrete034",), "Plaster001": ("PaintedPlaster001",), "PaintedPlaster001": ("Plaster001",),
+    "CorrugatedSteel005": ("CorrugatedSteel007A",), "Planks023C": ("WoodFloor040",), "WoodFloor040": ("Planks023C",),
+    "Wood023": ("Planks023C",),
 }
 
 # world-space texture coordinates on whichever of the three planes a face looks along
@@ -207,20 +205,6 @@ def make_material(folder, name, build, usage, version=MATERIAL_VERSION):
 
 # ------------------------------------------------------------------------------------------------ textures
 
-def white_png():
-    """a plain white picture, for surfaces whose download has no occlusion map"""
-    path = os.path.join(DOWNLOADS, "white.png")
-    if not os.path.exists(path):
-        def chunk(kind, data):
-            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-        os.makedirs(DOWNLOADS, exist_ok=True)
-        rows = (b"\x00" + b"\xff" * 8 * 3) * 8
-        with open(path, "wb") as f:
-            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0))
-                    + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
-    return path
-
-
 def texture(path, folder, name, kind, source):
     """imports a picture as <folder>/<name>; kind: colour, normal or data"""
     target = "%s/%s" % (folder, name)
@@ -238,6 +222,23 @@ def texture(path, folder, name, kind, source):
             made.set_editor_property("srgb", False)
         set_tag(made, source)
     return assets.load_asset(target)
+
+
+def plain_occlusion():
+    """a white picture stands in as occlusion for the sets that have none, so shaders can always sample one"""
+    target = ART + "/_Textures/T_white_AO"
+    if assets.does_asset_exist(target):
+        return assets.load_asset(target)
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    path = os.path.join(DOWNLOADS, "white.png")
+    os.makedirs(DOWNLOADS, exist_ok=True)
+    rows = (b"\x00" + b"\xff" * 8 * 3) * 8
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return texture(path, ART + "/_Textures", "T_white_AO", "data", "white")
 
 
 def download(asset):
@@ -263,39 +264,41 @@ def download(asset):
     return folder
 
 
-def surface_textures(name):
-    """{'color', 'normal', 'roughness', 'ao'} for one surface, importing what is missing"""
-    folder = ART + "/Surfaces"
-    paths = {key: "%s/T_%s_%s" % (folder, name, suffix)
-             for key, suffix in (("color", "Color"), ("normal", "Normal"), ("roughness", "Roughness"), ("ao", "AO"))}
-    if all(assets.does_asset_exist(p) for p in paths.values()):
-        note("ALREADY", "surface " + name)
-        return {key: assets.load_asset(p) for key, p in paths.items()}
+def surface_textures(wanted):
+    """{'color', 'normal', 'roughness', 'ao'} for one surface set, importing what is missing"""
+    folder = ART + "/_Textures"
+    paths = {key: "%s/T_%s_2K_JPG_%s" % (folder, wanted, map_name)
+             for key, map_name in (("color", "Color"), ("normal", "NormalDX"), ("roughness", "Roughness"),
+                                   ("ao", "AmbientOcclusion"))}
+    if all(assets.does_asset_exist(paths[key]) for key in ("color", "normal", "roughness")):
+        note("ALREADY", "surface " + wanted)
+        return {key: assets.load_asset(p) if assets.does_asset_exist(p) else plain_occlusion() for key, p in paths.items()}
     errors = []
-    for asset in SURFACES[name][0]:
+    for asset in (wanted,) + FALLBACKS.get(wanted, ()):
         try:
             files = download(asset)
 
-            def one(suffix):
-                matches = glob.glob(os.path.join(files, "*_%s.jpg" % suffix))
-                return matches[0] if matches else None
+            def one(map_name, kind):
+                matches = glob.glob(os.path.join(files, "*_%s.jpg" % map_name))
+                if not matches:
+                    return None
+                return texture(matches[0], folder, "T_%s_2K_JPG_%s" % (wanted, map_name), kind, asset)
 
-            colour, normal, rough = one("Color"), one("NormalDX"), one("Roughness")
-            if not (colour and normal and rough):
+            if not all(glob.glob(os.path.join(files, "*_%s.jpg" % m)) for m in ("Color", "NormalDX", "Roughness")):
                 raise RuntimeError("the download lacks a colour, normal or roughness map")
-            occlusion = one("AmbientOcclusion")
-            out = {
-                "color": texture(colour, folder, "T_%s_Color" % name, "colour", asset),
-                "normal": texture(normal, folder, "T_%s_Normal" % name, "normal", asset),
-                "roughness": texture(rough, folder, "T_%s_Roughness" % name, "data", asset),
-                "ao": texture(occlusion or white_png(), folder, "T_%s_AO" % name, "data", asset),
-            }
-            note("IMPORTED", "surface " + name, asset + ("" if occlusion else " (no occlusion map, plain white)"))
+            out = {"color": one("Color", "colour"), "normal": one("NormalDX", "normal"),
+                   "roughness": one("Roughness", "data"), "ao": one("AmbientOcclusion", "data")}
+            stand_in = "" if asset == wanted else " (%s stands in)" % asset
+            text = stand_in.strip()
+            if not out["ao"]:
+                out["ao"] = plain_occlusion()
+                text = (text + " no occlusion map in this set").strip()
+            note("IMPORTED", "surface " + wanted, text)
             return out
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
             errors.append("%s %s" % (asset, error))
-    note("FAILED", "surface " + name, "; ".join(errors))
+    note("FAILED", "surface " + wanted, "; ".join(errors))
     return None
 
 
@@ -319,24 +322,33 @@ def surfaces():
     except ImportError:
         shade, version = plain_surface, MATERIAL_VERSION
     textures = {}
-    for name in SURFACES:
-        try:
-            textures[name] = surface_textures(name)
-        except Exception as error:
-            unreal.log_warning(traceback.format_exc())
-            note("FAILED", "surface " + name, str(error))
     for category, table in (("Ground", GROUND), ("Buildings", BUILDINGS)):
-        for slot, name in table.items():
-            if not textures.get(name):
-                note("FAILED", slot, "no %s textures" % name)
-                continue
+        for slot, (asset, tile) in table.items():
             try:
+                if asset not in textures:
+                    textures[asset] = surface_textures(asset)
+                if not textures[asset]:
+                    note("FAILED", slot, "no %s textures" % asset)
+                    continue
                 make_material("%s/%s" % (ART, category), slot,
-                              lambda g, m, n=name: shade(g, m, textures[n], SURFACES[n][1]),
+                              lambda g, m, t=textures[asset], size=tile: shade(g, m, t, size),
                               ("MATUSAGE_INSTANCED_STATIC_MESHES",), version)
             except Exception as error:
                 unreal.log_warning(traceback.format_exc())
                 note("FAILED", slot, str(error))
+
+
+def graphics_materials():
+    """graphics' own materials (sky, water, trees), made now so that no second editor start is needed"""
+    if "-game" in unreal.SystemLibrary.get_command_line().lower().split():
+        return  # making materials under -game has crashed the editor
+    import init_unreal
+    init_unreal.build()
+    missing = [name for name, *_ in init_unreal.MATERIALS if not init_unreal.on_disk(name)]
+    if missing:
+        note("WARNING", "graphics materials", "not made: %s (see 'z1 graphics' in the log)" % ", ".join(missing))
+    else:
+        note("ALREADY", "graphics materials", "all %d are there" % len(init_unreal.MATERIALS))
 
 
 # ------------------------------------------------------------------------------------------------ characters
@@ -459,6 +471,71 @@ def characters():
             dress(slot[3:], folder, meshes[0], masters)
             measure(slot, meshes[0])
             note(status, slot, "%d animations" % len(clips))
+        except Exception as error:
+            unreal.log_warning(traceback.format_exc())
+            note("FAILED", slot, str(error))
+
+
+# downtown's walls: the same photos, coloured, dirtied and rained on building by building (Source/Z1/City)
+CITY = {"M_city_brick": ("Bricks059", 250), "M_city_concrete": ("Concrete034", 320), "M_city_stucco": ("Plaster001", 300),
+        "M_city_ribbed": ("CorrugatedSteel005", 250)}
+
+
+def weather():
+    """the graphics plugin's rain and wind values; None until the editor has made them"""
+    for version in range(30, 0, -1):
+        path = "/Z1Graphics/Materials/V%d/MPC_Z1_Weather" % version
+        if assets.does_asset_exist(path):
+            return assets.load_asset(path)
+    return None
+
+
+def city_walls():
+    import z1_city  # Plugins/Z1Graphics/Content/Python
+
+    sky = weather()
+    kinds = unreal.MaterialSamplerType
+    for slot, (name, size) in CITY.items():
+        try:
+            textures = surface_textures(name)
+            if not textures:
+                note("FAILED", slot, "no %s textures" % name)
+                continue
+
+            def build(g, material, textures=textures, tile=size):
+                position = g.node(unreal.MaterialExpressionWorldPosition, -1200)
+                face = g.node(unreal.MaterialExpressionVertexNormalWS, -1200)
+                eye = g.node(unreal.MaterialExpressionCameraPositionWS, -1200)
+                if sky:
+                    wet = g.node(unreal.MaterialExpressionCollectionParameter, -1200)
+                    wet.set_editor_property("collection", sky)
+                    wet.set_editor_property("parameter_name", "Wetness")
+                else:
+                    wet = g.constant(0.0)
+                sets = []
+                for index in (1, 2, 3):
+                    n = g.node(unreal.MaterialExpressionTextureCoordinate, -1200)
+                    n.set_editor_property("coordinate_index", index)
+                    sets.append(n)
+                uv = g.code(z1_city.PHOTO_UV, 2, [("P", position, ""), ("N", face, ""), ("Tile", g.constant(tile), "")])
+                photo = g.sample(textures["color"], kinds.SAMPLERTYPE_COLOR, uv)
+                # its smallest mip is the photo's average colour
+                mean = g.sample(textures["color"], kinds.SAMPLERTYPE_COLOR, uv)
+                mean.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
+                mean.set_editor_property("const_mip_value", 11)
+                rough = g.sample(textures["roughness"], kinds.SAMPLERTYPE_MASKS, uv)
+                hollow = g.sample(textures["ao"], kinds.SAMPLERTYPE_MASKS, uv)
+                bumps = g.sample(textures["normal"], kinds.SAMPLERTYPE_NORMAL, uv)
+                g.out(g.code(z1_city.PHOTO_COLOUR, 3, [
+                    ("P", position, ""), ("N", face, ""), ("Eye", eye, ""), ("What", sets[0], ""), ("T2", sets[1], ""),
+                    ("T3", sets[2], ""), ("Photo", photo, "RGB"), ("Mean", mean, "RGB"), ("Wet", wet, "")]), "MP_BASE_COLOR")
+                g.out(g.code("return lerp(Rough, Rough * 0.45, Wet);", 1, [("Rough", rough, "R"), ("Wet", wet, "")]), "MP_ROUGHNESS")
+                g.out(hollow, "MP_AMBIENT_OCCLUSION", "R")
+                material.set_editor_property("tangent_space_normal", False)
+                g.out(g.code(z1_city.PHOTO_NORMAL, 3, [("N", face, ""), ("M", bumps, "RGB")]), "MP_NORMAL")
+
+            make_material(ART + "/Buildings", slot, build, ("MATUSAGE_INSTANCED_STATIC_MESHES",),
+                          "%s-city%d%s" % (MATERIAL_VERSION, z1_city.REVISION, "" if sky else "-dry"))
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
             note("FAILED", slot, str(error))
@@ -611,8 +688,8 @@ def main():
         if levels and levels.is_in_play_in_editor():
             note("FAILED", "start", "stop Play first, then run this again")
             return
-        unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game/Z1"], True)
-        for step in (characters, trees, surfaces, drops):
+        unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game/Z1", "/Z1Graphics"], True)
+        for step in (characters, trees, graphics_materials, surfaces, city_walls, drops):
             try:
                 step()
             except Exception:
