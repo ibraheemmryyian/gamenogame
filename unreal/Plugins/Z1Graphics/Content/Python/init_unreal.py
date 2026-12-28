@@ -9,7 +9,7 @@ import traceback
 
 import unreal
 
-VERSION = "3"
+VERSION = "4"
 FOLDER = "/Z1Graphics/Materials/V" + VERSION
 
 lib = unreal.MaterialEditingLibrary
@@ -205,17 +205,46 @@ float push = UV.y * UV.y * (1.5 + 13.0 * Wind * (0.4 + gust));
 return float3(sin(T * 2.3 + phase) * push, cos(T * 1.9 + phase) * push * 0.6, 0.0);
 """
 
-WATER_NORMAL = """
-float2 m = P.xy * 0.01;
-float2 g = float2(0, 0);
-float2 dirs[4] = { float2(1.0, 0.2), float2(-0.5, 0.87), float2(0.3, -0.95), float2(-0.9, -0.43) };
-float len[4] = { 7.0, 3.7, 1.9, 0.9 };
-for (int k = 0; k < 4; k++)
+# Swells big enough to move the surface (the grid near the viewer) and small ripples that only bend the light.
+WATER_SHARED = """
+struct FA
 {
-    float f = 6.28318 / len[k];
-    g += dirs[k] * cos(dot(dirs[k], m) * f + T * (1.0 + 0.45 * k)) * (0.02 + 0.03 * Wind);
-}
-return normalize(float3(-g, 1.0));
+    // x: height in metres, yz: slope
+    float3 W(float2 p, float2 d, float len, float amp, float t)
+    {
+        float k = 6.28318 / len;
+        float ph = dot(d, p) * k + t * sqrt(9.81 * k) * 0.7;
+        return float3(amp * sin(ph), d * (amp * k * cos(ph)));
+    }
+};
+FA a;
+float2 m = P.xy * 0.01;
+float A = lerp(0.04, 0.13, Wind);
+float3 swell = a.W(m, float2(0.98, 0.20), 9.0, A * 0.5, T) + a.W(m, float2(-0.50, 0.87), 6.1, A * 0.3, T)
+    + a.W(m, float2(0.30, -0.95), 4.3, A * 0.2, T);
+"""
+
+WATER_OFFSET = WATER_SHARED + """
+return float3(0.0, 0.0, swell.x * 100.0 * Waves * Fade);
+"""
+
+WATER_NORMAL = WATER_SHARED + """
+float3 ripple = a.W(m, float2(-0.90, -0.43), 1.9, 0.008 + 0.012 * Wind, T * 1.3) + a.W(m, float2(0.60, 0.80), 0.9, 0.004 + 0.006 * Wind, T * 1.6)
+    + a.W(m, float2(-0.20, -0.98), 0.47, 0.002 + 0.003 * Wind, T * 1.9);
+float calm = saturate(1.0 - length(P - Eye) / 9000.0);
+float2 slope = swell.yz + ripple.yz * calm;
+return normalize(float3(-slope, 1.0));
+"""
+
+WATER_COLOUR = WATER_SHARED + """
+float3 v = normalize(Eye - P);
+float facing = saturate(v.z);
+float3 c = lerp(Tint * 2.6, Tint * 0.7, facing);
+// crests are thinner and let light through; in a hard wind they break white
+float crest = saturate(swell.x / A);
+c += float3(0.0, 0.015, 0.014) * crest * Waves;
+float foam = saturate((crest - 0.7) * 5.0) * saturate(Wind * 2.0 - 1.0) * Waves * Fade;
+return lerp(c, float3(0.45, 0.48, 0.5), foam);
 """
 
 LEAF_COLOUR = NOISE + """
@@ -290,23 +319,23 @@ class Builder:
             self.cache[key] = n
         return self.cache[key]
 
-    def join(self, source, target, pin):
-        if not lib.connect_material_expressions(source, "", target, pin):
+    def join(self, source, target, pin, output=""):
+        if not lib.connect_material_expressions(source, output, target, pin):
             raise RuntimeError("could not connect " + pin)
 
     def code(self, text, width, inputs):
         """A custom HLSL node. inputs: list of (name, expression)."""
         n = self.node(unreal.MaterialExpressionCustom, -300)
         pins = []
-        for name, _ in inputs:
+        for name, *_ in inputs:
             pin = unreal.CustomInput()
             pin.set_editor_property("input_name", name)
             pins.append(pin)
         n.set_editor_property("code", text)
         n.set_editor_property("output_type", getattr(unreal.CustomMaterialOutputType, "CMOT_FLOAT%d" % width))
         n.set_editor_property("inputs", pins)
-        for name, source in inputs:
-            self.join(source, n, name)
+        for name, source, *output in inputs:
+            self.join(source, n, name, *output)
         return n
 
     def channels(self, source, rgb):
@@ -407,9 +436,15 @@ def glass(b, material):
 
 def water(b, material):
     material.set_editor_property("tangent_space_normal", False)
-    b.out(b.colour("Tint", 0.008, 0.03, 0.04), "MP_BASE_COLOR")
-    b.out(b.scalar("Roughness", 0.04), "MP_ROUGHNESS")
-    b.out(b.code(WATER_NORMAL, 3, [("P", b.position()), ("T", b.time()), ("Wind", b.sky("Wind"))]), "MP_NORMAL")
+    fade = b.one("Fade", unreal.MaterialExpressionVertexColor)
+    waves = b.scalar("Waves", 0.0)  # 1 on the grid around the viewer, 0 on the flat far plane
+    shared = [("P", b.position()), ("T", b.time()), ("Wind", b.sky("Wind"))]
+    b.out(b.code(WATER_COLOUR, 3, shared + [("Eye", b.eye()), ("Tint", b.colour("Tint", 0.008, 0.03, 0.04)),
+                                           ("Waves", waves), ("Fade", fade, "R")]), "MP_BASE_COLOR")
+    b.out(b.scalar("Roughness", 0.06), "MP_ROUGHNESS")
+    b.out(b.constant(0.25), "MP_SPECULAR")  # water reflects about 2% head on
+    b.out(b.code(WATER_NORMAL, 3, shared + [("Eye", b.eye())]), "MP_NORMAL")
+    b.out(b.code(WATER_OFFSET, 3, shared + [("Waves", waves), ("Fade", fade, "R")]), "MP_WORLD_POSITION_OFFSET")
 
 
 def rain(b, material):
@@ -432,6 +467,13 @@ MATERIALS = [
     ("M_Z1_Rain", rain, True),
     ("M_Z1_Ground", ground, True),
 ]
+
+# downtown's own (z1_city.py). They go before the ground, for the same reason
+try:
+    import z1_city
+    MATERIALS[-1:-1] = z1_city.recipes(unreal, lib)
+except Exception:
+    unreal.log_error("z1 graphics: no city materials\n" + traceback.format_exc())
 
 WEATHER = [("Wetness", 0.0), ("Wind", 0.25), ("CloudCover", 0.2), ("Night", 0.0)]
 

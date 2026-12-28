@@ -222,10 +222,11 @@ def fresh_import(path):
 
 
 CLIPS = {}
+STANDING = {}  # pelvis height of the source body when standing, per gender
 
 
 def source_clip(rox, gender, name):
-    """world rotations of every bone and the pelvis path, sampled at FPS"""
+    """world rotations of every bone and the pelvis path, sampled at FPS; load an idle clip first"""
     key = gender + "_" + name
     if key not in CLIPS:
         found = glob.glob(os.path.join(rox, "Assets/Animations/*/%s.max.fbx" % key))
@@ -240,9 +241,12 @@ def source_clip(rox, gender, name):
             bpy.context.view_layer.update()
             rot = {pb.name: (arm.matrix_world @ pb.matrix).to_quaternion() for pb in arm.pose.bones}
             frames.append((rot, (arm.matrix_world @ arm.pose.bones["Bip01 Pelvis"].matrix).translation.copy()))
-        rest = (arm.matrix_world @ arm.data.bones["Bip01 Pelvis"].head_local).z
-        CLIPS[key] = (frames, rest)
-    return CLIPS[key]
+        CLIPS[key] = frames
+        if name.startswith("idle"):
+            STANDING[gender] = frames[0][1].z
+    # one height for every clip: an animation file's own "rest" pose is its first
+    # frame, so scaling by it would stretch a crouch or a sit back up to standing
+    return CLIPS[key], STANDING[gender]
 
 
 class Rig:

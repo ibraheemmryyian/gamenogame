@@ -7,6 +7,7 @@ Surface Classify(Shape S, float R, float G, float B)
 	switch (S)
 	{
 	case Shape::Ground:
+		if (R > 0.4f) return Surface::None;  // road paint keeps its flat colour
 		// World/Z1Terrain.cpp GroundColor
 		if (R < 0.04f && G < 0.04f) return Surface::Asphalt;
 		if (G > R * 1.4f && G > B * 2.0f) return Surface::Grass;

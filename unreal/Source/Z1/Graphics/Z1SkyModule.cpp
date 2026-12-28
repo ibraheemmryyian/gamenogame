@@ -75,9 +75,9 @@ void AZ1SkyModule::InitModule(UZ1GameSubsystem& Game)
 	Post->SetupAttachment(RootComponent);
 	Post->RegisterComponent();
 
-	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/V3/MPC_Z1_Weather")))
+	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/V4/MPC_Z1_Weather")))
 	{
-		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/V3/MPC_Z1_Weather.MPC_Z1_Weather"));
+		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/V4/MPC_Z1_Weather.MPC_Z1_Weather"));
 	}
 
 	// the engine's cloud material: our own blacked out the view
@@ -87,8 +87,7 @@ void AZ1SkyModule::InitModule(UZ1GameSubsystem& Game)
 		Clouds->SetupAttachment(RootComponent);
 		Clouds->RegisterComponent();
 		Clouds->SetMaterial(EngineCloud);
-		Clouds->SetLayerBottomAltitude(1.5f);  // km
-		Clouds->SetLayerHeight(3.0f);
+		// height and depth follow the weather: see Apply
 	}
 
 	RainDrops = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.35f, 0.4f, 0.45f), false, false);
@@ -115,6 +114,8 @@ void AZ1SkyModule::ApplyQuality(int32 NewLevel)
 	SetScalability(TEXT("r.VolumetricCloud"), L >= 1 ? 1 : 0);
 
 	if (Fog) Fog->SetVolumetricFog(L >= 1);
+	// samples along each ray through the clouds, the main thing they cost
+	if (Clouds) Clouds->SetViewSampleCountScale(L >= 3 ? 1.0f : (L == 2 ? 0.55f : 0.35f));
 
 	// rain: fixed pool, sized by quality
 	static const int32 Count[] = {400, 900, 1600, 2400};
@@ -215,6 +216,7 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 	{
 		const float Glow = static_cast<float>(Now.SkyGlow);
 		Atmosphere->SetSkyLuminanceFactor(FLinearColor(Glow, Glow, Glow));
+		Atmosphere->SetMieScatteringScale(static_cast<float>(Now.MieScale));
 	}
 	if (SkyLight) SkyLight->SetIntensity(static_cast<float>(Now.SkyLight) + (FlashLeft > 0.0f ? 6.0f : 0.0f));
 	if (Fog)
@@ -241,19 +243,21 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 	S.ColorSaturation = FVector4(1.0, 1.0, 1.0, Now.Saturation);
 	S.bOverride_ColorContrast = true;
 	S.ColorContrast = FVector4(1.0, 1.0, 1.0, Now.Contrast);
-	// warm highlights against cold shadows
 	S.bOverride_ColorGainHighlights = true;
-	S.ColorGainHighlights = FVector4(1.03, 1.0, 0.95, 1.0);
+	S.ColorGainHighlights = FVector4(Now.HighlightTint[0], Now.HighlightTint[1], Now.HighlightTint[2], 1.0);
 	S.bOverride_ColorGainShadows = true;
-	S.ColorGainShadows = FVector4(0.95, 1.0, 1.05, 1.0);
+	S.ColorGainShadows = FVector4(Now.ShadowTint[0], Now.ShadowTint[1], Now.ShadowTint[2], 1.0);
 	S.bOverride_VignetteIntensity = true;
 	S.VignetteIntensity = 0.25f;
 	S.bOverride_FilmGrainIntensity = true;
 	S.FilmGrainIntensity = 0.08f * static_cast<float>(Now.Night);
 	S.bOverride_BloomIntensity = true;
 	S.BloomIntensity = 0.55f;
+	// a little, and never long smears; the menu's "Motion blur" turns it off altogether (r.MotionBlurQuality)
 	S.bOverride_MotionBlurAmount = true;
-	S.MotionBlurAmount = 0.0f;
+	S.MotionBlurAmount = 0.3f;
+	S.bOverride_MotionBlurMax = true;
+	S.MotionBlurMax = 2.0f;  // of the screen's width, in percent
 	S.bOverride_AmbientOcclusionIntensity = true;
 	S.AmbientOcclusionIntensity = 0.7f;
 	S.bOverride_LumenSceneLightingQuality = true;
@@ -261,8 +265,22 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 	S.bOverride_LumenFinalGatherQuality = true;
 	S.LumenFinalGatherQuality = Level >= 3 ? 2.0f : 1.0f;
 
-	// the engine's cloud can't thin out, so it only shows when the sky is clouding over
-	if (Clouds) Clouds->SetVisibility(Level >= 1 && Sky.Cloud > 0.35);
+	// The engine's cloud material can't thin out, so the weather changes the layer's height and depth instead.
+	// Volumetric clouds are the dearest thing in the sky: none on Low, and on Medium only when it is clouding over.
+	if (Clouds)
+	{
+		Clouds->SetVisibility(Level >= 2 || (Level == 1 && Sky.Cloud > 0.35));
+		// in steps: a new height makes the engine redraw the clouds from nothing
+		const float Bottom = 0.25f * FMath::RoundToFloat(static_cast<float>(Now.CloudBottomKm) * 4.0f);
+		const float Height = 0.25f * FMath::RoundToFloat(static_cast<float>(Now.CloudHeightKm) * 4.0f);
+		if (Bottom != CloudBottom || Height != CloudHeight)
+		{
+			CloudBottom = Bottom;
+			CloudHeight = Height;
+			Clouds->SetLayerBottomAltitude(Bottom);
+			Clouds->SetLayerHeight(FMath::Max(0.5f, Height));
+		}
+	}
 
 	if (WeatherValues)
 	{

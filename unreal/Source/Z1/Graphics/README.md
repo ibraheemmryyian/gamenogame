@@ -54,3 +54,10 @@ Without a building type's own `M_wall_<type>`, four stand-ins are tried by colou
 - The sky, sun, fog and trees moved out of `World/Z1WorldActor` into this folder (the lead's table gives them to
   graphics). Materials and pack rocks are still swapped on the world actor from outside.
 - The menu's own shadow, resolution, anti-aliasing and view distance settings are left alone.
+
+## Photo textures and water
+
+`Tools/import_art.py` imports the ground and wall textures and calls `Plugins/Z1Graphics/Content/Python/z1_surface.py`
+for each slot material: rain, puddles, occlusion and broken-up tiling. Raise its `VERSION` after a change, and it is
+rebuilt on the next import. Water near the viewer is a grid with waves (`Z1Water.cpp`, moved by `M_Z1_Water`); it is
+left out on the Low picture setting.

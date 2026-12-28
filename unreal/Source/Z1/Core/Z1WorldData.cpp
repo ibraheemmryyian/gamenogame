@@ -118,6 +118,23 @@ bool Z1WorldLoader::Load(const FString& Dir, z1::World& Rules, FZ1WorldData& Dat
 		const TSharedPtr<FJsonObject> O = V->AsObject();
 		Data.Sites.Add({Str(O, TEXT("id")), Str(O, TEXT("name")), Str(O, TEXT("kind")), Pos(O), Num(O, TEXT("r"))});
 	}
+	const TArray<TSharedPtr<FJsonValue>>* Roads = nullptr;
+	if (Meta->TryGetArrayField(TEXT("roads"), Roads))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *Roads)
+		{
+			const TSharedPtr<FJsonObject> O = V->AsObject();
+			FZ1Road Road;
+			Road.Kind = Str(O, TEXT("kind"));
+			Road.Half = Num(O, TEXT("half"));
+			for (const TSharedPtr<FJsonValue>& P : O->GetArrayField(TEXT("pts")))
+			{
+				const TArray<TSharedPtr<FJsonValue>>& Pair = P->AsArray();
+				if (Pair.Num() == 2) Road.Points.Add(FVector2D(Pair[0]->AsNumber(), Pair[1]->AsNumber()));
+			}
+			Data.Roads.Add(Road);
+		}
+	}
 	const TSharedPtr<FJsonObject> Lake = Meta->GetObjectField(TEXT("lake"));
 	Data.LakeCentre = FVector2D(Num(Lake, TEXT("x")), Num(Lake, TEXT("z")));
 	Data.LakeRadius = Num(Lake, TEXT("r"));

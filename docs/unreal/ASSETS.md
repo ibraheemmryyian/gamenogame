@@ -41,6 +41,8 @@ placeholder shape, so the game always runs with any slot empty.
 | Ground | `M_ground_grass`, `_dirt`, `_asphalt`, `_pavement`, `_sand`, `_rock` | UVs repeat every 4 m |
 | Buildings (first) | `M_wall_<type>`: hospital office apartment store hardware gas police barracks warehouse tower highrise house cabin barn; `M_floor`, `M_door`, `M_glass` | world-aligned materials, because walls are stretched boxes |
 | Buildings (later) | `SM_wall`, `SM_wall_window`, `SM_wall_doorway`, `SM_door`, `SM_floor` | 1 m wide, 3.2 m high, 0.2 m thick; door 2.2 m; window from 0.9 to 2.3 m |
+| Downtown walls | `M_city_brick`, `M_city_concrete`, `M_city_stucco`, `M_city_ribbed` | made by `import_art.py`; tint and dirt come from the mesh (UV1 to UV3) |
+| Downtown pieces | in Buildings: `SM_fire_escape`, `SM_window_ac`, `SM_balcony`, `SM_blade_sign`, `SM_roof_ac`, `SM_water_tank`, `SM_door_shop`, `SM_door_panel`, `SM_door_steel`; in Props: `SM_traffic_signal`, `SM_kerb`, `SM_manhole`, `SM_news_box`, `SM_pallet`, `SM_rubble`, `SM_papers`, `SM_street_junk`; the whole list is `Table` in `Source/Z1/City/Rules/Z1CityKit.cpp` | a mesh in a slot replaces ours; faces +X, origin at the foot or at the wall it hangs on |
 | Timber | `SM_log`, `SM_plank`, `SM_stake` | sizes from `shared/timber-spec.json` |
 | Weapons | `SM_<item id>` (`SM_pistol`, `SM_rifle`, `SM_axe` ...), ids as in `shared/items.js` | grip at origin, pointing +X; socket `Muzzle` on guns |
 | Vehicles | `SM_car_sedan`, `SM_car_hatch`, `SM_car_van`, `SM_car_pickup` | length 4.65 / 4.05 / 5.1 / 5.45 m, height 1.45 / 1.49 / 2.02 / 1.8 m |

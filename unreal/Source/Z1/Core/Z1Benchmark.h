@@ -24,6 +24,8 @@ private:
 		const TCHAR* Name;
 		FVector Eye;  // game space
 		double Pitch;  // degrees
+		double Yaw = 90.0;  // degrees, where the turn starts
+		bool bTurn = true;  // false: hold still, for a picture of one thing
 	};
 	void Finish();
 

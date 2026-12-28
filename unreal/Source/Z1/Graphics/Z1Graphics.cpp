@@ -55,7 +55,7 @@ namespace Z1Graphics
 	UMaterialInterface* Generated(const TCHAR* Name)
 	{
 		// the folder number is VERSION in init_unreal.py
-		return LoadIfThere<UMaterialInterface>(FString(TEXT("/Z1Graphics/Materials/V3/")) + Name, Name);
+		return LoadIfThere<UMaterialInterface>(FString(TEXT("/Z1Graphics/Materials/V4/")) + Name, Name);
 	}
 
 	int32 Quality()

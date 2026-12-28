@@ -1,0 +1,75 @@
+// The shared pieces that dress downtown, and where they go. Each has a slot name, so a better mesh can replace ours
+// without touching the code (docs/unreal/ASSETS.md). Plain C++.
+#pragma once
+#include <vector>
+#include "Z1CityPlan.h"
+
+namespace z1::city
+{
+enum class Part : uint8_t
+{
+	// the map's own street furniture: the server knows where it stands and blocks it
+	Lamp, Signal, Hydrant, TrashCan, Trashbag, Barrier, Searchlight,
+	// on walls
+	FireEscape, EscapeLadder, WindowAc, Balcony, BladeSign, MeterBox, WallBit, Ivy,
+	// on roofs
+	RoofAc, RoofVent, WaterTank, RoofHut, PlantRoom, Mast, Dish,
+	// doors
+	DoorShop, DoorPanel, DoorSteel,
+	// on the ground
+	Kerb, Drain, Manhole, Cabinet, NewsBox, Sandbags, Bags, Pallet, Rubble, Weeds, Papers, Leaves, Junk,
+	// over the street
+	Cable, Banner,
+	Count
+};
+
+struct PartInfo
+{
+	const char* Category;
+	const char* Slot;      // SM_... name to look for under Z1/Art/<Category>/
+	int32_t Variants;
+	double Seen;           // metres at which it stops being drawn
+	bool Shadow;
+};
+const PartInfo& Info(Part What);
+/** our own version of a piece: faces +X, origin at the foot (or at the wall it hangs on) */
+Mesh Piece(Part What, int32_t Variant, int32_t Lod);
+
+struct Placed
+{
+	Part What;
+	uint8_t Variant;
+	double X, Y, Z;         // game metres
+	double Yaw;             // Unreal degrees
+	double Sx = 1, Sy = 1, Sz = 1;  // Unreal local axes: out, sideways, up
+	int32_t Building = -1;
+};
+
+/** one of the map's street props */
+struct Prop { Part What; double X, Y, Z, Rot; };
+
+/** the part of the map this folder dresses, in cells, Hi left out */
+struct Area
+{
+	int32_t Lo[2] = {0, 0}, Hi[2] = {0, 0};
+	bool Holds(double Cx, double Cz) const { return Cx >= Lo[0] && Cz >= Lo[1] && Cx < Hi[0] && Cz < Hi[1]; }
+};
+/** the block that has to look right first (buildings 4 to 7), with the streets round it */
+Area FirstBlock();
+Area WholeCity();
+
+/** what hangs on and stands on one building */
+void DressBuilding(const Plan& P, std::vector<Placed>& Out);
+/** kerbs, street furniture and litter inside Within. Plans are all the city's, for what hangs between two. Surface is one byte per ground cell, as in FZ1WorldData */
+void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, const std::vector<Plan>& Plans, const std::vector<Prop>& Props, std::vector<Placed>& Out);
+
+/** the leaves of an outside door as it stands now (closed or open) */
+void DoorLeaves(const Plan& P, const World& Map, std::vector<Placed>& Out);
+
+/** one pane, 1 m wide, the server's sill to head, facing +X; its middle is over the origin and its foot on the floor */
+Mesh Pane();
+/** the teeth of glass left round a broken one */
+Mesh Shards(int32_t Variant);
+
+constexpr int32_t CityX0 = 606, CityZ0 = 526, CityBlock = 64, CityStreet = 12, CityBlocks = 5;  // shared/worldgen.js CITY
+}

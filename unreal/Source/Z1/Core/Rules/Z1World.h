@@ -20,6 +20,7 @@ struct Building
 	uint32_t Seed = 0;
 	double BaseY = 0;
 	int32_t NodeBase = 0;
+	bool OwnShell = false;  // the City folder draws the outside; World draws only the rooms
 };
 
 struct Tree
@@ -78,6 +79,10 @@ public:
 	std::vector<int16_t> BOf;             // building index per node, -1 outdoors
 	TimberHook* Timber = nullptr;
 	std::vector<RaisedDeck> Decks;        // filled by the building code
+
+	/** the cells (Lo to Hi, Hi left out) whose kerbs and street furniture the City folder draws; empty until it says so */
+	int32_t DressedLo[2] = {0, 0}, DressedHi[2] = {0, 0};
+	bool Dressed(double Cx, double Cz) const { return Cx >= DressedLo[0] && Cz >= DressedLo[1] && Cx < DressedHi[0] && Cz < DressedHi[1]; }
 
 	/** Raw = the unzipped nav.bin: edges u8x4, flags, ramp, rampStep, bOf i16, back to back. Set NodeCount first. */
 	bool LoadNav(const uint8_t* Raw, size_t Len);
