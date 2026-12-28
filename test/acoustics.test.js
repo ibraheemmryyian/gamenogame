@@ -50,3 +50,14 @@ test('a building in the street casts a sound shadow: longer way round, much weak
   assert.ok(got.len > b.w + 10 + 5, 'round the corner: ' + got.len); assert.ok(got.T < 0.3, 'weaker: ' + got.T); assert.ok(got.clear < 0.8, 'duller: ' + got.clear);
   const south = w.groundCell(b.x - HALF - 5, z + 8), open = soundAt(w, w.worldX(west), y, w.worldZ(west), west, 45, 45, 'scream')(w.worldX(south), y, w.worldZ(south), south); assert.equal(open.T > 0.999, true);
 });
+
+test('a sound that lost its high notes on the way is harder to place', () => {
+  const w = new World(1337), h = new Horde(w, { seed: 1, place: [{ x: 0, z: 0 }] }); h.rng.next = () => 0.5;
+  const o = { x: 40, y: h.y[0], z: 0, node: h.node[0], relay: false, slot: -1, gen: 0, kind: 'melee', src: -1, r: 60, heat: 1, hop: 0 };
+  h._heard(0, o, 0.8, 1); const sharp = h.spread[0]; h.mode[0] = 0; h._heard(0, o, 0.8, 0.2); assert.ok(h.spread[0] > sharp + 3, `${sharp} -> ${h.spread[0]}`);
+});
+test('a machine that keeps running stops being news', () => {
+  const w = new World(1337), place = Array.from({ length: 120 }, (_, i) => ({ x: 30 * Math.cos(i / 120 * 6.283), z: 30 * Math.sin(i / 120 * 6.283), type: 0 }));
+  const woke = forget => { const h = new Horde(w, { seed: 2, place }), s = new Set(); for (let t = 0; t < 12; t++) { if (forget) h.droneT.fill(-99); h.noise(0, h.y[0] + 1, 0, 34, { kind: 'generator', node: w.groundCell(0, 0) }); for (let k = 0; k < 70; k++) { h.tick(0.05, t * 3.5 + k / 20, []); for (let j = 0; j < h.actN; j++) if (h.mode[h.act[j]]) s.add(h.act[j]); } } return s.size; };
+  const fresh = woke(true), used = woke(false); console.log(`generator: ${fresh} woke if every time were the first, ${used} with habituation`); assert.ok(used > 0 && used < fresh * 0.85, `${used} of ${fresh}`);
+});

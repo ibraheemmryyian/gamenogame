@@ -38,7 +38,8 @@ export class Horde {
     this.slot = new Int8Array(n).fill(-1); this.slotGen = new Uint16Array(n); this.spread = F(); this.gx = F(); this.gz = F(); this.hasGoal = B(); this.goalT = F();
     this.atkT = F(); this.atkCd = F(); this.lungeT = F(); this.lungeCd = F(); this.atkKind = B(); this.atkA = I(); this.atkD = B(); this.vaultT = F(); this.fallY = F(); this.burnT = F(); this.hitT = F(); this.last = F();
     this.side = new Int8Array(n); this.rand = F(); this.stuck = F(); this.stuckX = F(); this.stuckZ = F(); this.stuckT = F(); this.herdN = I(); this.jamT = F(); this.flank = B(); this.exitQ = new Int8Array(n).fill(-1); this.mx = F(); this.mz = F(); this.px = 0; this.pz = 0; this.press = new Int16Array(n).fill(-1); this.pressT = F(); this.rank = F(); this.herd = Int16Array.from(pop.herd);
-    this.pendAt = new Float32Array(n); this.pendN = new Int16Array(n).fill(-1); this.pendC = F(); this.pendNext = I();
+    this.pendAt = new Float32Array(n); this.pendN = new Int16Array(n).fill(-1); this.pendC = F(); this.pendClear = F(); this.pendNext = I();
+    this.droneKey = I(); this.droneN = B(); this.droneT = F();
     this.act = I(); this.actN = 0; this.actPos = I().fill(-1);
     this.sp = new Spatial(world.nodeCount, n);
     this.now = 0; this.tickN = 0; this.night = 0; this.provider = null; this.actors = new Map(); this.actorList = []; this.herds = pop.herds; this.herdI = 0;

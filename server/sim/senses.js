@@ -12,6 +12,7 @@ const MASKS_FROM = 80, MASKED_BELOW = 50, MASK_NEAR = 0.35, MASKED = 0.6, MASK_S
 // The horde's own racket, kept from feeding on itself. In the open only the ones that truly saw or heard something call out, a call stirs a few,
 // and that patch of storey then stays hushed. Indoors they are packed, so a call may be passed on once more, but it never carries out of the building second-hand.
 const CALL_REACH = 0.6, SMASH_REACH = 0.4, CALL_CAP = 4, HOPS_OUT = 1, HOPS_IN = 2, HUSH_S = 10, PATCH_M = 32;
+const DRONE = { generator: 1, sawmill: 1, car_alarm: 1 }, FORGET_S = 30, DRONE_EACH = 0.7, DRONE_FLOOR = 0.08, MUFFLED_M = 12;
 const OWN = { glass: 1, door_bash: 1, moan: 1, scream: 1, body_fall: 1 }, MOAN_HEAT = 0.5, CURIOUS = 0.3; // CURIOUS: share of the dead that drift towards a sound too faint to wake them
 
 export const senses = {
@@ -49,21 +50,29 @@ export const senses = {
       if (relay && this.mode[i] === CALM && ++stirred > CALL_CAP) continue;
       if (q < 0) { q = this.noiseI = (this.noiseI + 1) % this.noises.length; const o = this.noises[q]; o.x = x; o.y = y; o.z = z; o.node = node; o.r = r; o.heat = heat; o.relay = relay; o.slot = slot; o.gen = gen; o.kind = kind; o.src = src; o.hop = hop; }
       const c = 1 - d / er;
-      if (this.pendN[i] >= 0) { if (this.noises[this.pendN[i]].heat * (0.3 + this.pendC[i]) < heat * (0.3 + c)) { this.pendN[i] = q; this.pendC[i] = c; } continue; }
-      this.pendN[i] = q; this.pendC[i] = c;
+      if (this.pendN[i] >= 0) { if (this.noises[this.pendN[i]].heat * (0.3 + this.pendC[i]) < heat * (0.3 + c)) { this.pendN[i] = q; this.pendC[i] = c; this.pendClear[i] = got.clear; } continue; }
+      this.pendN[i] = q; this.pendC[i] = c; this.pendClear[i] = got.clear;
       const at = (this.ringPos + Math.min(this.ringHead.length - 1, 1 + ((d / SOUND / TICK) | 0))) % this.ringHead.length;
       this.pendNext[i] = this.ringHead[at]; this.ringHead[at] = i;
     }
   },
   _hearDue() {
     this.ringPos = (this.ringPos + 1) % this.ringHead.length; let i = this.ringHead[this.ringPos]; this.ringHead[this.ringPos] = -1;
-    while (i >= 0) { const nx = this.pendNext[i], q = this.pendN[i]; this.pendN[i] = -1; if (this.state[i] !== ZS.DEAD) this._heard(i, this.noises[q], this.pendC[i]); i = nx; }
+    while (i >= 0) { const nx = this.pendNext[i], q = this.pendN[i]; this.pendN[i] = -1; if (this.state[i] !== ZS.DEAD) this._heard(i, this.noises[q], this.pendC[i], this.pendClear[i]); i = nx; }
   },
-  _heard(i, o, c) {
+  /** 1 for a sound that is news. A machine that has been running on the same spot draws less each time it is heard again, never nothing */
+  _used(i, o) {
+    if (!DRONE[o.kind]) return 1;
+    const key = 1 + Math.floor((o.x + HALF) / 16) + 128 * Math.floor((o.z + HALF) / 16), again = this.droneKey[i] === key && this.now - this.droneT[i] < FORGET_S;
+    const n = again ? Math.min(20, this.droneN[i] + 1) : 0; this.droneKey[i] = key; this.droneN[i] = n; this.droneT[i] = this.now;
+    return Math.max(DRONE_FLOOR, DRONE_EACH ** n);
+  },
+  _heard(i, o, c, clear = 1) {
     const calm = this.mode[i] === CALM, h = o.relay ? o.heat * (0.68 + 0.17 * c) : o.heat * (0.35 + 0.65 * c);
     const face = Math.atan2(o.x - this.x[i], o.z - this.z[i]);
     if (calm) {
-      if (h < 0.08 || this.rng.next() > 0.25 + 1.3 * c) { // a head turns, nothing more. The curious ones shuffle a few steps towards it
+      const used = this._used(i, o);
+      if (h < 0.08 || this.rng.next() > (0.25 + 1.3 * c) * used) { // a head turns, nothing more. The curious ones shuffle a few steps towards it
         if (this.ph[i] === 0 && c > 0.05) { this.yaw[i] = face; if (this.rand[i] < CURIOUS && o.src >= 0 && !o.relay && this.state[i] !== ZS.DORMANT) this._drift(i, o.x, o.z, 2 + 5 * c); } return;
       }
     } else {
@@ -72,7 +81,9 @@ export const senses = {
     }
     const s = this._noiseSlot(o); if (!s) return;
     this.hop[i] = calm ? o.hop : Math.min(this.hop[i], o.hop);
-    this.target[i] = -1; this._join(i, s); this.spread[i] = (1 - c) * Math.min(20, o.r * 0.14) * this.rng.next();
+    // a faint sound is hard to place, and one that lost its high notes on the way harder still: they search a wider patch
+    const lost = (1 - clear) * Math.min(MUFFLED_M, Math.hypot(o.x - this.x[i], o.z - this.z[i]) * 0.25);
+    this.target[i] = -1; this._join(i, s); this.spread[i] = ((1 - c) * Math.min(20, o.r * 0.14) + lost) * this.rng.next();
     this.heat[i] = calm ? h : Math.max(this.heat[i], h); const d = Math.hypot(s.x - this.x[i], s.z - this.z[i]), u = this.now + 26 + 34 * h + d / 1.4; this.until[i] = calm ? u : Math.max(this.until[i], u); // the walk is to where it leads, not to who moaned
     if (calm) this._rouse(i, (0.25 + 1.6 * (1 - c)) * this.rng.range(0.6, 1.4), face); else { this.mode[i] = SEEK; this.hasGoal[i] = 0; }
   },
