@@ -97,7 +97,7 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 						Piece(View.Walls, 0.0, z1::FLOOR_H, z1::WALL_T);
 						break;
 					case z1::Edge::RAIL:
-						Piece(View.Doors, 0.0, z1::RAIL_H, 0.08);
+						if (!B.OwnStairs) Piece(View.Doors, 0.0, z1::RAIL_H, 0.08);
 						break;
 					case z1::Edge::WINDOW:
 					case z1::Edge::WINDOW_BROKEN:
@@ -150,7 +150,7 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 					View.Floors->AddInstance(Z1Art::Box(FVector(X0 + (Start + X) * 0.5, Y - 0.1, Z0 + Z + 0.5), FVector(X - Start, 0.2, 1.0)), true);
 					Start = -1;
 				}
-				if (Node >= 0 && Rules.Ramp[Node])
+				if (Node >= 0 && Rules.Ramp[Node] && !B.OwnStairs)
 				{
 					const double Top = Rules.NodeY(Node, Rules.WorldX(Node), Rules.WorldZ(Node));
 					View.Floors->AddInstance(Z1Art::Box(FVector(X0 + X + 0.5, Top - 0.15, Z0 + Z + 0.5), FVector(1.0, 0.3, 1.0)), true);
