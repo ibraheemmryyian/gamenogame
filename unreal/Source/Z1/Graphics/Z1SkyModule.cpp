@@ -241,19 +241,21 @@ void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sk
 	S.ColorSaturation = FVector4(1.0, 1.0, 1.0, Now.Saturation);
 	S.bOverride_ColorContrast = true;
 	S.ColorContrast = FVector4(1.0, 1.0, 1.0, Now.Contrast);
-	// warm highlights against cold shadows
 	S.bOverride_ColorGainHighlights = true;
-	S.ColorGainHighlights = FVector4(1.03, 1.0, 0.95, 1.0);
+	S.ColorGainHighlights = FVector4(Now.HighlightTint[0], Now.HighlightTint[1], Now.HighlightTint[2], 1.0);
 	S.bOverride_ColorGainShadows = true;
-	S.ColorGainShadows = FVector4(0.95, 1.0, 1.05, 1.0);
+	S.ColorGainShadows = FVector4(Now.ShadowTint[0], Now.ShadowTint[1], Now.ShadowTint[2], 1.0);
 	S.bOverride_VignetteIntensity = true;
 	S.VignetteIntensity = 0.25f;
 	S.bOverride_FilmGrainIntensity = true;
 	S.FilmGrainIntensity = 0.08f * static_cast<float>(Now.Night);
 	S.bOverride_BloomIntensity = true;
 	S.BloomIntensity = 0.55f;
+	// a little, and never long smears; the menu's "Motion blur" turns it off altogether (r.MotionBlurQuality)
 	S.bOverride_MotionBlurAmount = true;
-	S.MotionBlurAmount = 0.0f;
+	S.MotionBlurAmount = 0.3f;
+	S.bOverride_MotionBlurMax = true;
+	S.MotionBlurMax = 2.0f;  // of the screen's width, in percent
 	S.bOverride_AmbientOcclusionIntensity = true;
 	S.AmbientOcclusionIntensity = 0.7f;
 	S.bOverride_LumenSceneLightingQuality = true;
