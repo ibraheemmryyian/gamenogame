@@ -49,7 +49,7 @@ export class Net {
   _do(S, p, m) {
     const wood = S.timber.handle(p, m); if (wood !== undefined) return wood;
     switch (m.t) {
-      case 'state': S.players.state(p, m); return null; case 'fire': return S.combat.fire(p, m); case 'melee': return S.combat.melee(p, m.yaw, m.pitch || 0); case 'reload': return S.combat.reload(p); case 'throw': return S.combat.throwItem(p, m);
+      case 'state': S.players.state(p, m); return null; case 'fire': return S.combat.fire(p, m); case 'melee': return m.shove ? S.combat.shove(p, m.yaw) : S.combat.melee(p, m.yaw, m.pitch || 0, 1, m.v >= 2); case 'reload': return S.combat.reload(p, m.v >= 2); case 'throw': return S.combat.throwItem(p, m);
       case 'equip': return S.players.equip(p, m.slot); case 'use': return S.players.use(p, m.i); case 'move': return S.players.move(p, m); case 'drop': return S.players.drop(p, m.i, m.n); case 'craft': return S.players.craft(p, m.id); case 'attach': return S.players.attach(p, m.i);
       case 'store': return S.loot.store(p, m); case 'build': return S.structs.place(p, m); case 'hammer': return S.structs.hammer(p, m.id); case 'demolish': return S.structs.demolish(p, m.id);
       case 'dialog': return S.people.talk(p, m.npc, m.choice); case 'trade': return S.people.trade(p, m.npc, m.give, m.take); case 'order': return S.people.order(p, m.npc, m.job); case 'respawn': return S.players.respawn(p, m.at); case 'chat': return S.players.chat(p, m.text);
