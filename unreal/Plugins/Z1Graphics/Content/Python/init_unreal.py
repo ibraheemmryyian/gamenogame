@@ -638,8 +638,14 @@ def build():
             material = tools.create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
             recipe(Builder(material, weather), material)
             if instanced:
-                lib.set_material_usage(material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
-            lib.recompile_material(material)
+                flag = unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
+                if hasattr(lib, "set_base_material_usage"):  # 5.8's name for it
+                    lib.set_base_material_usage(material, flag, True)
+                else:
+                    lib.set_material_usage(material, flag)
+            errors = list(lib.recompile_material(material) or [])
+            if errors:  # left unsaved, so the game keeps its plain look and not a checkerboard
+                raise RuntimeError("the shader does not compile: " + str(errors[0])[:200])
             save(material)  # only a finished material reaches the disk, so the game never loads half of one
             made += 1
         except Exception:
