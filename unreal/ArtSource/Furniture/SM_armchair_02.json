@@ -1,0 +1,12 @@
+{
+ "P0_M0_modern_arm_chair_01_legs": {
+  "colour": "T_modern_arm_chair_01_modern_arm_chair_01_legs_c_1024.jpg",
+  "normal": "T_modern_arm_chair_01_modern_arm_chair_01_legs_n_1024.jpg",
+  "orm": "T_modern_arm_chair_01_modern_arm_chair_01_legs_orm_1024.jpg"
+ },
+ "P0_M1_modern_arm_chair_01_pillow": {
+  "colour": "T_modern_arm_chair_01_modern_arm_chair_01_pillow_c_1024.jpg",
+  "normal": "T_modern_arm_chair_01_modern_arm_chair_01_pillow_n_1024.jpg",
+  "orm": "T_modern_arm_chair_01_modern_arm_chair_01_pillow_orm_1024.jpg"
+ }
+}

@@ -15,6 +15,9 @@ map's own data, a home for each 128 m of suitable ground, so a bigger map gets m
 | Dogs | town and its edge | a wild pack: follows you, and goes for you when you are hurt or let it get close. Shots and losses scare it off |
 | Rat | streets, near bodies | scatter when you come near |
 
+**For now none of them comes nearer than 9 m** (`SHY`), because the shapes are plain up close: boar warn and leave, dogs
+circle and bark but do not bite.
+
 Any of them can be shot or cut down. A carcass gives meat (the game's jerky) and cloth if you carry a blade; it takes
 four seconds and makes noise. The dead smell wounded animals and eat what is left lying.
 

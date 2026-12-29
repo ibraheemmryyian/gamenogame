@@ -56,11 +56,11 @@ const Piece* Timber::PlanAt(const std::vector<Piece>& plans, const z1::Held& hel
 
 std::optional<Plan> Timber::Propose(const Look& look)
 {
-	std::vector<Piece> near;
+	std::vector<Piece> close;
 	if (look.plans)
 		for (const Piece& p : *look.plans)
-			if (Hypot(p.a.x - look.o.x, p.a.z - look.o.z) < 11) near.push_back(p);
-	if (near.empty())
+			if (Hypot(p.a.x - look.o.x, p.a.z - look.o.z) < 11) close.push_back(p);
+	if (close.empty())
 	{
 		std::optional<Plan> built = ProposeBuilt(look);
 		if (built) built->mark = !built->why && built->piece.k != Wood::Door;
@@ -71,7 +71,7 @@ std::optional<Plan> Timber::Propose(const Look& look)
 		const char* e = Check(p);
 		return e && std::string(e) == "Nothing holds it up there" ? "Build what is under it first" : e;
 	};
-	if (const Piece* P = PlanAt(near, look.held, look.o, look.d))
+	if (const Piece* P = PlanAt(close, look.held, look.o, look.d))
 	{
 		Plan out;
 		out.piece.k = P->k; out.piece.q = P->q; out.piece.a = P->a; out.piece.b = P->b; out.piece.hasU = P->hasU; out.piece.u = P->u;
@@ -81,7 +81,7 @@ std::optional<Plan> Timber::Propose(const Look& look)
 		out.plan = P->id;
 		return out;
 	}
-	std::optional<Plan> r = WithPlans(near, [&] { return ProposeBuilt(look); });
+	std::optional<Plan> r = WithPlans(close, [&] { return ProposeBuilt(look); });
 	if (!r) return r;
 	r->mark = !r->why && r->piece.k != Wood::Door; // it may be marked out on top of a plan before it can be built
 	if (!r->why) r->why = why(r->piece);

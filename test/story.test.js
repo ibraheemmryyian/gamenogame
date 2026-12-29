@@ -94,3 +94,28 @@ test('the story is saved with the world', () => {
 });
 
 test('every chapter has its words', () => { for (const C of CHAPTERS) assert.ok(C.title && C.brief && C.talk && C.beat.length === 2 && (C.needs || C.goal)); });
+
+test('each player is told what to do now, and where', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'), H = sim.story.haven();
+  let v = sim.story.view(p);
+  assert.equal(v.next, 'Go to Haven and talk to Oren Tak'); assert.equal(v.where.label, 'Oren Tak, Haven');
+  const [first, opening] = sim.story.welcome(p);
+  assert.equal(first.t, 'story'); assert.equal(opening.t, 'storyBeat'); assert.match(opening.text, /talk to Oren Tak/); assert.match(opening.hint, /E talks/);
+  assert.equal(sim.story.welcome(p).length, 1, 'the opening is told once');
+  talk(sim, p, 'story:ask'); teleport(sim, p, H.x - H.r - 120, H.z);
+  v = sim.story.view(p);
+  assert.equal(v.next, 'Find 4 more Electronics'); assert.match(v.where.label, /^Electronics: /);
+  assert.ok(Math.abs(v.where.x - H.x) > H.r || Math.abs(v.where.z - H.z) > H.r, 'never points at what Haven owns');
+  give(p, ['electronics', 4]); assert.match(sim.story.view(p).next, /more Scrap Metal/);
+  give(p, ['scrap', 6]); assert.equal(sim.story.view(p).next, 'Take what you carry to Oren Tak in Haven');
+  sim.story.chapter = 3; assert.match(sim.story.view(p).next, /tallest tower/);
+  climb(sim, p); assert.equal(sim.story.view(p).next, 'Press E to call Kestrel');
+});
+
+test('a player is sent the view again only when it changes', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); p.connected = true;
+  const views = () => sim.sent.filter(m => m.t === 'story' && m.to === p.id).length;
+  run(sim, 1.2); const n = views(); assert.ok(n >= 1);
+  run(sim, 5, () => { p.hp = 100; }); assert.equal(views(), n);
+  give(p, ['electronics', 1]); talk(sim, p, 'story:give'); assert.ok(views() > n);
+});
