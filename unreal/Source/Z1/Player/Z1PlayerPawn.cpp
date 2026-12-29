@@ -1,4 +1,5 @@
 #include "Z1PlayerPawn.h"
+#include "Rules/Z1Fell.h"
 #include "Art/Rules/Z1ArtClips.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
@@ -335,9 +336,9 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 	}
 	bFirePressed = false;
 
-	std::vector<z1::player::Target> Bodies;
-	if (BodiesProvider) BodiesProvider(Bodies);
-	Play->Frame(Delta, Input, Bodies);
+	Around.clear();
+	if (BodiesProvider) BodiesProvider(Around);
+	Play->Frame(Delta, Input, Around);
 	WriteLook(); // recoil moved the aim
 	Drain();     // noises and effects, and what the camera should feel of them
 	UpdateFeel(Delta);
@@ -439,6 +440,14 @@ void AZ1PlayerPawn::Drain()
 			bHitStrong = Event.head || Event.kill;
 			View.Hit(Event.melee ? 1.0 : 0.25);
 			Feeling.Hit(Event.melee, Event.head, Event.kill);
+			if (Event.melee && BodySwing.Active())
+			{
+				// whichever body the eye is nearest to took the blow
+				double Nearest = 9.0;
+				for (const z1::player::Target& Other : Around)
+					Nearest = FMath::Min(Nearest, Glance(Other.x, Other.y, Other.z, Other.h, Other.r));
+				BodySwing.Strike(Event.head || Event.kill || Nearest > 8.0 ? 0.0 : Nearest * 0.8); // a killing blow always goes in
+			}
 			Sound(Event.kill ? TEXT("hit_kill") : TEXT("hit_tick"), At);
 			if (Event.melee) Sound(TEXT("smack"), At);
 			break;
@@ -650,6 +659,13 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 		Pose.r = { .5, .1, 0 };
 	}
 
+	if (!Gesture.Active())
+	{
+		// a plain swing bites or glances too
+		const z1::player::GesturePose After = BodySwing.Aftermath();
+		Pose.p = { Pose.p.x + After.grip.x, Pose.p.y + After.grip.y, Pose.p.z + After.grip.z };
+		Pose.r = { Pose.r.x + After.rot.x, Pose.r.y + After.rot.y, Pose.r.z + After.rot.z };
+	}
 	FTransform GripAt(Z1FromViewRotation(Pose.r), Z1FromViewSpace(Pose.p));
 	const FTransform Rest = GripAt;
 	const double Weight = Gesture.Weight();
@@ -752,7 +768,12 @@ void AZ1PlayerPawn::HandleSent(const FString& Type, const TSharedPtr<FJsonObject
 		StartGesture(Mode == TEXT("split") ? GestureKind::Split : Mode == TEXT("spike") ? GestureKind::Whittle
 			: (Mode == TEXT("door") || Mode == TEXT("window")) ? GestureKind::Cleave : GestureKind::CrossCut, Swing);
 	}
-	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("tree")) StartGesture(GestureKind::Fell, Swing);
+	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("tree"))
+	{
+		double Id = -1;
+		ChopTree = Message.IsValid() && Message->TryGetNumberField(TEXT("id"), Id) ? static_cast<int32>(Id) : -1;
+		StartGesture(GestureKind::Fell, Swing);
+	}
 	else if (Type == TEXT("interact") && (Text(TEXT("kind")) == TEXT("corpse") || Text(TEXT("kind")) == TEXT("car") || Text(TEXT("kind")) == TEXT("event"))) StartGesture(GestureKind::Search, 0);
 	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("loot")) StartGesture(GestureKind::PickUp, 0);
 	else if (Type == TEXT("hammer") || Type == TEXT("tfix")) StartGesture(GestureKind::Hammer, 0.45);
@@ -855,7 +876,21 @@ void AZ1PlayerPawn::UpdateGesture(double DeltaSeconds)
 	{
 		if (Event.type == z1::player::GestureEvent::Sound) Sound(UTF8_TO_TCHAR(Event.sound), GetGamePos());
 		else if (Z1Crafting(Gesture.Kind()) && !CraftSound.IsEmpty()) Sound(*CraftSound, GetGamePos());
+		else if (Gesture.Kind() == z1::player::GestureKind::Fell && Game())
+		{
+			const std::vector<z1::Tree>& Trees = Game()->Rules().Trees;
+			if (ChopTree < 0 || ChopTree >= static_cast<int32>(Trees.size())) continue;
+			const z1::Tree& Tree = Trees[ChopTree];
+			Gesture.Strike(Glance(Tree.X, Tree.Y, Tree.Z, 3.0, z1::player::TRUNK_RADIUS * Tree.S));
+			if (Gesture.Glanced()) Sound(TEXT("place"), GetGamePos()); // a dull knock: the edge never got in
+		}
 	}
+}
+
+double AZ1PlayerPawn::Glance(double X, double Y, double Z, double Height, double Radius) const
+{
+	if (!Play.IsValid()) return 0;
+	return z1::player::GlanceOf(Play->cam.eye, Play->cam.dir, { X, Y, Z }, { X, Y + Height, Z }, Radius);
 }
 
 void AZ1PlayerPawn::Reach(UStaticMeshComponent* Arm, const FVector& From, const FVector& To)

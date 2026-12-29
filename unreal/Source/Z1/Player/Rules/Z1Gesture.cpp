@@ -423,7 +423,7 @@ namespace z1::player
 		cross = fromWeight > 0 ? 0 : 1;
 		kind = inKind;
 		total = seconds > 0 && !g.loop ? seconds : g.seconds;
-		elapsed = 0; fade = 1; stopping = false; struck = false; nextSound = 0;
+		elapsed = 0; fade = 1; stopping = false; struck = false; nextSound = 0; took = 0; since = 0;
 	}
 
 	void GesturePlayer::Stop()
@@ -433,7 +433,7 @@ namespace z1::player
 
 	void GesturePlayer::Clear()
 	{
-		kind = GestureKind::None; elapsed = 0; fade = 1; stopping = false; cross = 1;
+		kind = GestureKind::None; elapsed = 0; fade = 1; stopping = false; cross = 1; took = 0; since = 0;
 		shakeP = shakeR = shakeVP = shakeVR = 0;
 	}
 
@@ -474,7 +474,59 @@ namespace z1::player
 	GesturePose GesturePlayer::Pose() const
 	{
 		if (!Active()) return GesturePose();
-		return cross < 1 ? MixPose(from, OwnPose(), Smooth01(cross)) : OwnPose();
+		GesturePose pose = cross < 1 ? MixPose(from, OwnPose(), Smooth01(cross)) : OwnPose();
+		Took(pose);
+		return pose;
+	}
+
+	void GesturePlayer::Strike(double glance)
+	{
+		if (!Active()) return;
+		took = glance > GLANCE ? 2 : 1;
+		since = 0;
+		if (took == 2) Shake(.3); // the handle jumps
+	}
+
+	// what the wood did to the swing, on top of its keys
+	void GesturePlayer::Took(GesturePose& p) const
+	{
+		if (took == 0) return;
+		if (took == 1)
+		{
+			// stuck: two or three tugs, working the edge loose
+			const double k = since < .05 || since > .32 ? 0 : std::sin((since - .05) / .27 * Pi);
+			const double tug = std::sin(since * 48) * k;
+			p.grip.z += .035 * k; p.grip.y += .012 * tug;
+			p.rot.z += .09 * tug;
+			p.handR.z -= .04 * k; p.tool.z += .09 * tug;
+			p.twist += .035 * tug;
+			return;
+		}
+		// skidding: the edge runs off across the thing and drags the hands after it
+		const double k = since < .08 ? Smooth01(since / .08) : 1 - Smooth01((since - .08) / .32);
+		p.grip.x -= .14 * k; p.grip.y -= .06 * k;
+		p.rot.y += .45 * k; p.rot.z += .5 * k;
+		p.handR.x -= .18 * k; p.handR.y -= .08 * k; p.tool.y += .4 * k;
+		p.twist -= .12 * k;
+		p.camRoll -= 1.6 * k;
+	}
+
+	double GlanceOf(const Vec3& eye, const Vec3& look, const Vec3& a, const Vec3& b, double radius)
+	{
+		if (radius <= 0) return 0;
+		// the nearest the line of sight comes to the thing, within an arm and a long tool
+		double best = 1e9;
+		const Vec3 along{ b.x - a.x, b.y - a.y, b.z - a.z };
+		const double len2 = along.x * along.x + along.y * along.y + along.z * along.z;
+		for (int i = 0; i <= 80; i++)
+		{
+			const double t = i * .05;
+			const Vec3 at{ eye.x + look.x * t, eye.y + look.y * t, eye.z + look.z * t };
+			const double s = len2 > 0 ? Clamp(((at.x - a.x) * along.x + (at.y - a.y) * along.y + (at.z - a.z) * along.z) / len2, 0, 1) : 0;
+			const double dx = at.x - (a.x + along.x * s), dy = at.y - (a.y + along.y * s), dz = at.z - (a.z + along.z * s);
+			best = std::min(best, std::sqrt(dx * dx + dy * dy + dz * dz));
+		}
+		return best / radius;
 	}
 
 	GesturePose GesturePlayer::OwnPose() const
@@ -519,6 +571,7 @@ namespace z1::player
 			shakeVR -= (shakeR * 360 + shakeVR * 20) * h; shakeR += shakeVR * h;
 		}
 		if (!Active()) return;
+		if (took != 0) since += dt;
 		const GestureDef& g = Def();
 		const double len = AnimLength(), before = elapsed;
 		elapsed += dt;

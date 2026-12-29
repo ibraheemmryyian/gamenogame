@@ -16,6 +16,7 @@
 #include "Net/Z1NetSubsystem.h"
 #include "Weapons/Z1HeldItemComponent.h"
 #include "Z1BodyComponent.h"
+#include "Rules/Z1Fell.h"
 #include "Rules/Z1PlayerItems.h"
 #include "Rules/Z1Rig.h"
 #include "Z1Constants.h"
@@ -131,6 +132,23 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		const z1::player::ItemDef* Def = Item.IsEmpty() ? nullptr : z1::player::FindItem(TCHAR_TO_UTF8(*Item));
 		Motions.FindOrAdd(Who).Gesture.Start(Def && Def->chop ? z1::player::GestureKind::Fell : z1::player::SwingGesture(Def),
 			Def && Def->rate > 0 ? FMath::Min(Def->rate, 1.0) : 0.6);
+	}
+	else if (Type == TEXT("treehit") && Message->TryGetNumberField(TEXT("by"), Id))
+	{
+		// their axe takes the way ours does: it bites, or skids off the side of the trunk
+		const int32 Who = static_cast<int32>(Id);
+		const TArray<FSample>* Track = Samples.Find(Who);
+		FMotion* Motion = Motions.Find(Who);
+		const UZ1GameSubsystem* State = GameState();
+		double Tree = -1;
+		if (!Track || Track->Num() == 0 || !Motion || !State || Who == State->MyId || !Message->TryGetNumberField(TEXT("id"), Tree)) return;
+		const std::vector<z1::Tree>& Trees = State->Rules().Trees;
+		const int32 Which = static_cast<int32>(Tree);
+		if (Which < 0 || Which >= static_cast<int32>(Trees.size())) return;
+		const z1::ActorRec& Rec = Track->Last().Rec;
+		const z1::Tree& Trunk = Trees[Which];
+		const z1::player::Vec3 Eye{ Rec.X, Rec.Y + 1.6, Rec.Z }, Look = z1::player::LookDir(Rec.Yaw, Rec.Pitch);
+		Motion->Gesture.Strike(z1::player::GlanceOf(Eye, Look, { Trunk.X, Trunk.Y, Trunk.Z }, { Trunk.X, Trunk.Y + 3.0, Trunk.Z }, z1::player::TRUNK_RADIUS * Trunk.S));
 	}
 	else if (Type == TEXT("actorGone") && Message->TryGetNumberField(TEXT("id"), Id)) RemovePerson(static_cast<int32>(Id));
 	else if (Type == TEXT("zdead") && Message->TryGetNumberField(TEXT("id"), Id)) Zombies.Remove(static_cast<int32>(Id));

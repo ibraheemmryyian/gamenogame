@@ -61,6 +61,11 @@ namespace z1::player
 
 	const GestureDef& GestureOf(GestureKind kind);
 
+	/** how near the edge a blow lands on something upright or lying: 0 dead centre, 1 just touching, more is past it.
+	    The thing is the line a..b (a trunk, a body) of this radius; look is where the eye points, length 1 */
+	double GlanceOf(const Vec3& eye, const Vec3& look, const Vec3& a, const Vec3& b, double radius);
+	constexpr double GLANCE = 0.9; // past this the tool skids off
+
 	struct GestureEvent
 	{
 		enum Type { Sound, Impact } type = Sound;
@@ -88,6 +93,12 @@ namespace z1::player
 		/** seconds until the blow lands, 0 when it has or there is none */
 		double ImpactIn() const;
 
+		/** how the blow that just landed took (GlanceOf): square on it bites and has to be wrenched free, near the edge it skids off */
+		void Strike(double glance);
+		bool Glanced() const { return took == 2; }
+		/** only what Strike did, to lay over hands something else is moving */
+		GesturePose Aftermath() const { GesturePose p; if (Active()) Took(p); return p; }
+
 		/** the camera's recoil from blows, degrees; runs on after the gesture ends */
 		double ShakePitch() const { return shakeP; }
 		double ShakeRoll() const { return shakeR; }
@@ -100,6 +111,9 @@ namespace z1::player
 		size_t nextSound = 0;
 		double shakeP = 0, shakeR = 0, shakeVP = 0, shakeVR = 0;
 		int blows = 0;
+		int took = 0;       // 0 nothing yet, 1 bit, 2 glanced
+		double since = 0;   // seconds since Strike
+		void Took(GesturePose& pose) const;
 		GesturePose from;
 		double fromWeight = 0, cross = 1; // 0..1 of the way from the gesture this one cut into
 		GesturePose OwnPose() const;
