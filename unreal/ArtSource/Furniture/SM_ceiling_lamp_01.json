@@ -1,0 +1,17 @@
+{
+ "P0_M0_modern_ceiling_lamp_01_glass": {
+  "colour": "T_modern_ceiling_lamp_01_modern_ceiling_lamp_01_glass_c_512.jpg",
+  "normal": "T_modern_ceiling_lamp_01_modern_ceiling_lamp_01_glass_n_512.jpg",
+  "orm": "T_modern_ceiling_lamp_01_modern_ceiling_lamp_01_glass_orm_512.jpg"
+ },
+ "P0_M1_modern_ceiling_lamp_01": {
+  "colour": "T_modern_ceiling_lamp_01_modern_ceiling_lamp_01_c_512.jpg",
+  "normal": "T_modern_ceiling_lamp_01_modern_ceiling_lamp_01_n_512.jpg",
+  "orm": "T_modern_ceiling_lamp_01_modern_ceiling_lamp_01_orm_512.jpg"
+ },
+ "P0_M2_modern_ceiling_globe": {
+  "colour": "T_modern_ceiling_lamp_01_modern_ceiling_globe_c_512.jpg",
+  "normal": "T_modern_ceiling_lamp_01_modern_ceiling_globe_n_512.jpg",
+  "orm": "T_modern_ceiling_lamp_01_modern_ceiling_globe_orm_512.jpg"
+ }
+}

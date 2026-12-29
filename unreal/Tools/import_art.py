@@ -548,7 +548,8 @@ def body_levels(slot, mesh):
 
 
 def characters():
-    files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb")))
+    files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb"))) + \
+        sorted(glob.glob(os.path.join(SOURCE, "Animals", "SK_*.glb")))
     if not files:
         note("FAILED", "characters", "nothing in ArtSource/Characters; pull the branch")
         return
@@ -560,7 +561,10 @@ def characters():
         masters = None
     for path in files:
         slot = os.path.splitext(os.path.basename(path))[0]
-        folder = "%s/%s/%s" % (ART, "Zombies" if "zombie" in slot else "Characters", slot)
+        group = "Zombies" if "zombie" in slot else "Characters"
+        if os.path.basename(os.path.dirname(path)) == "Animals":
+            group = "Animals"  # where the wildlife plugin looks for real ones
+        folder = "%s/%s/%s" % (ART, group, slot)
         if left_out(slot):
             drop_body(folder)
             continue
@@ -611,7 +615,8 @@ def body(path, slot, folder, masters):
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
             note("WARNING", slot, "kept the imported materials (%s)" % error)
-    measure(slot, meshes[0])
+    if "/Animals/" not in folder:
+        measure(slot, meshes[0])
     body_levels(slot, meshes[0])
     note(status, slot, "%d animations" % len(clips))
 
@@ -880,7 +885,7 @@ def trees():
 # ------------------------------------------------------------------------------------------------ scanned models
 
 # ArtSource/<folder>/SM_<name>.glb becomes Content/Z1/Art/<folder>/SM_<name>, the slot the game loads
-MODELS = ("Items", "Props", "Buildings", "Vehicles", "Rocks", "Foliage")
+MODELS = ("Items", "Props", "Buildings", "Vehicles", "Rocks", "Foliage", "Furniture")
 
 
 def solid_picture(name, rgb, kind):

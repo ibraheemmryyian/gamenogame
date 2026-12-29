@@ -22,7 +22,8 @@ namespace z1::player
 		}
 		hold = kill ? .11 : head ? .09 : .065;
 		forward.v -= kill ? 1.3 : .9;       // the blow stops against something
-		roll.v += kill ? 40 : 26;
+		roll.v += (kill ? 40 : 26) * swingSide;
+		swingSide = -swingSide;
 		fov.v -= kill ? 45 : 22;
 	}
 

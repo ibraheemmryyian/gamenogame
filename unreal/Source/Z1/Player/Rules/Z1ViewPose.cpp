@@ -48,6 +48,7 @@ namespace z1::player
 		aimS += ((s.aim > .5 && def && def->Is("weapon") ? 1 : 0) - aimS) * Ease(14, dt);
 		runS += (s.run - runS) * Ease(8, dt);
 		blockS += (s.block - blockS) * Ease(10, dt);
+		guardS += (s.guard - guardS) * Ease(14, dt);
 		equipT = std::min(1.0, equipT + dt / .32);
 		if (s.shotAt != lastShot) { lastShot = s.shotAt; kickV += 1 + (def && def->recoil != 0 ? def->recoil : .02) * 22; }
 		kickV -= (kick * 260 + kickV * 22) * dt; kick += kickV * dt;
@@ -74,6 +75,7 @@ namespace z1::player
 		if (s.use > 0) { const double u = std::sqrt(std::sin(Pi * Clamp(s.use, 0, 1))); q.x = Lerp(q.x, .02, u); q.y = Lerp(q.y, -.1, u); q.z = Lerp(q.z, -.16, u); q.rx = Lerp(q.rx, .9, u); } // to the mouth
 		const double e = 1 - equipT; q.y -= .32 * e * e; q.rx -= .9 * e * e;
 		const double b = ViewSmooth(blockS); q.y -= .06 * b; q.z += .1 * b; q.rx -= .75 * b; q.ry += .3 * b;
+		const double g = ViewSmooth(guardS); q.x -= .11 * g; q.y += .07 * g; q.z -= .02 * g; q.rz += 1.05 * g; q.rx += .3 * g; // across the body
 		const double bob = s.bob * (1 - .85 * aimS) * (1 - .4 * runS), ph = s.bobPh;
 		q.x += std::sin(ph) * .014 * bob + swayX;
 		q.y += std::sin(ph * 2) * .011 * bob + swayY - .004 * std::sin(s.t * 1.3) * (1 - aimS);
@@ -83,6 +85,7 @@ namespace z1::player
 		ViewPose out;
 		out.p = { q.x, q.y, q.z }; out.r = { q.rx, q.ry, q.rz }; out.kind = kind;
 		out.fistL = { -.15 + swayX - std::sin(ph) * .014 * bob, -.21 + swayY + std::sin(ph * 2) * .011 * bob - .32 * e * e - .06 * b, -.29 + .1 * b };
+		out.fistL.x += .06 * g; out.fistL.y += .11 * g; out.fistL.z += .03 * g;
 		return out;
 	}
 }

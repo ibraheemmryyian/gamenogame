@@ -40,6 +40,8 @@ int main()
 	const Place Top{100, 105, -40, 20, 16};
 	OK(AtPlace(Top, 100, 105, -40) && AtPlace(Top, 109.9, 106, -47.9));
 	OK(!AtPlace(Top, 111, 105, -40) && !AtPlace(Top, 100, 101.5, -40) && !AtPlace(Top, 100, 105, -31));
+	const Place Note{10, 2, 10, 0, 0};
+	OK(InReach(Note, 12, 2.5, 11) && !InReach(Note, 13.5, 2, 10) && !InReach(Note, 10, 5.5, 10));
 	OK(Countdown(300) == "5:00" && Countdown(64.2) == "1:05" && Countdown(-3) == "0:00");
 
 	std::printf("goals: %d passed, %d failed\n", Passed, Failed);
