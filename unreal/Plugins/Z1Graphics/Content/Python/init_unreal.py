@@ -469,8 +469,10 @@ def leaves(b, material):
     b.out(colour, "MP_BASE_COLOR")
     b.out(colour, "MP_SUBSURFACE_COLOR")
     b.out(b.constant(0.8), "MP_ROUGHNESS")
+    # the same wind as the grass; bushes and crowns do not sink away
     b.out(b.code(GRASS_WIND, 3, [
-        ("P", b.position()), ("UV", b.uv()), ("T", b.time()), ("Wind", b.sky("Wind"))]), "MP_WORLD_POSITION_OFFSET")
+        ("P", b.position()), ("UV", b.uv()), ("T", b.time()), ("Wind", b.sky("Wind")), ("Eye", b.eye()),
+        ("FadeStart", b.constant(1.0e9)), ("FadeSpan", b.constant(1.0))]), "MP_WORLD_POSITION_OFFSET")
 
 
 def glass(b, material):
