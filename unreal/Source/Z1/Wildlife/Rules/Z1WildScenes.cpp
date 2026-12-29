@@ -309,8 +309,8 @@ namespace
 			return V3{X, Y, 223 - 9 * (T * 2 - 1) - Sag + 2 * std::sin(T * 17) * std::sin(K * 13)};
 		}, [](const V3& P, const V3&)
 		{
-			const bool Cross = (std::fabs(P.X) < 17 && std::fabs(P.Y) < 52) || (std::fabs(P.Y) < 17 && std::fabs(P.X) < 52);
-			const Paint C = Cross ? Green : Cloth; const double G = 0.62 + 0.42 * Noise(Mul(P, 0.03));
+			const bool bCross = (std::fabs(P.X) < 17 && std::fabs(P.Y) < 52) || (std::fabs(P.Y) < 17 && std::fabs(P.X) < 52);
+			const Paint C = bCross ? Green : Cloth; const double G = 0.62 + 0.42 * Noise(Mul(P, 0.03));
 			return Paint{C.R * G, C.G * G, C.B * G * 0.96, 0.95};
 		});
 		Drape(M, 14, 8, [&](double T, double K) { return V3{(T * 2 - 1) * Px, Py + 5 * std::sin(T * 11) * K, 222 - 9 * (T * 2 - 1) - 175 * K * (0.8 + 0.2 * std::sin(T * 7))}; }, Stained(Cloth, 60));

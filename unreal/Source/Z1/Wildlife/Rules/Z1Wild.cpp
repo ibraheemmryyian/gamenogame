@@ -276,14 +276,14 @@ namespace
 		case Flock::Feed:
 		{
 			// a few hops, a peck, a few hops
-			const double Beat = Now * (0.55 + 0.3 * A) + C * 50, Step = std::floor(Beat), Part = Beat - Step;
+			const double Beat = Now * (0.55 + 0.3 * A) + C * 50, Step = std::floor(Beat), Rest = Beat - Step;
 			const auto Spot = [&](double K) { const uint32_t Q = static_cast<uint32_t>(static_cast<int64_t>(K) & 0xFFFF); const double T = TURN * A + (Hash01(N + Id, Q) - 0.5) * 0.9; return V3{std::cos(T), 0, std::sin(T)}; };
 			const V3 P = Spot(Step), Q = Spot(Step + 1);
-			const double Go = Smooth(Part * 3.2), Rr = R * std::sqrt(C) + 0.3;
+			const double Go = Smooth(Rest * 3.2), Rr = R * std::sqrt(C) + 0.3;
 			S.At = {Lerp(P.X, Q.X, Go) * Rr, 0, Lerp(P.Z, Q.Z, Go) * Rr};
 			S.Yaw = std::atan2(Q.X - P.X, Q.Z - P.Z);
-			if (Part < 0.32) S.At.Y = 0.05 * std::fabs(std::sin(Part / 0.32 * PI_ * 3));
-			else S.Pitch = -0.75 * std::pow(std::max(0.0, std::sin((Part - 0.32) * PI_ * 6)), 2.0) * (D > 0.25 ? 1 : 0);
+			if (Rest < 0.32) S.At.Y = 0.05 * std::fabs(std::sin(Rest / 0.32 * PI_ * 3));
+			else S.Pitch = -0.75 * std::pow(std::max(0.0, std::sin((Rest - 0.32) * PI_ * 6)), 2.0) * (D > 0.25 ? 1 : 0);
 			break;
 		}
 		case Flock::Swim:

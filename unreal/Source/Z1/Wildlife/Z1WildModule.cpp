@@ -337,8 +337,8 @@ AZ1WildModule::FBakery AZ1WildModule::Bake()
 		for (int32 V = 0; V <= CoatOf(static_cast<Beast>(K), 1); ++V)
 			for (int32 P = 0; P < PART_COUNT; ++P)
 			{
-				const auto Part = [K, V, P](int32 L) { return BeastPart(static_cast<Beast>(K), static_cast<z1::wild::Part>(P), V, L); };
-				Add(KeyOf(FamilyBeast, K, V, P, 0), {Part(0), Part(1), Part(2)});
+				const auto AtLevel = [K, V, P](int32 L) { return BeastPart(static_cast<Beast>(K), static_cast<z1::wild::Part>(P), V, L); };
+				Add(KeyOf(FamilyBeast, K, V, P, 0), {AtLevel(0), AtLevel(1), AtLevel(2)});
 			}
 	return Out;
 }
