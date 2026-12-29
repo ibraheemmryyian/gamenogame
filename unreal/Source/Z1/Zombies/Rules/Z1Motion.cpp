@@ -59,8 +59,10 @@ int LookFor(uint8_t Type, int Variant, int Looks)
 	if (Looks <= 0) return 0;
 	const int V = Variant < 0 ? -Variant : Variant;
 	static constexpr int Men[] = {0, 2, 4, 5}, Women[] = {1, 3};
-	if (Type == Zt::BRUTE) return Men[V % 4] % Looks;
-	if (Type == Zt::SCREAMER) return Women[V % 2] % Looks;
+	// with the whole cast loaded (zombie_01 to _22): the heavily built are the brutes, any of the women screams
+	static constexpr int Heavy[] = {4, 12, 15, 18}, AllWomen[] = {1, 3, 6, 9, 11, 13, 16, 17};
+	if (Type == Zt::BRUTE) return Looks >= 22 ? Heavy[V % 4] : Men[V % 4] % Looks;
+	if (Type == Zt::SCREAMER) return Looks >= 22 ? AllWomen[V % 8] : Women[V % 2] % Looks;
 	return V % Looks;
 }
 
