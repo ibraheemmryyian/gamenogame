@@ -1017,9 +1017,23 @@ std::vector<Piece> Timber::Openings(const Vec3& A)
 		const auto up = Hit({mx, y + 0.2, mz}, {mx, y + 3.2, mz});
 		const double h = std::min(2.15, up ? 0.2 + up->f * 3 - 0.03 : 2.15);
 		if (h < 1.45) return;
+		for (const Piece& o : out)
+			if (Hypot(o.a.x - a.x, o.a.z - a.z) < 0.2 && Hypot(o.b.x - b.x, o.b.z - b.z) < 0.2) return;
 		Piece door = Span2(Wood::Door, 4, {a.x, y + 0.03, a.z}, {b.x, y + 0.03, b.z});
 		door.h = R3(h);
 		out.push_back(door);
+	};
+	// a gap too wide for one door takes two, each hinged on its own side and meeting in the middle: a gate
+	auto span = [&](const Vec3& a, const Vec3& b)
+	{
+		const double l = Hypot(b.x - a.x, b.z - a.z);
+		if (l <= 2.2) tryIt(a, b);
+		else if (l <= 4.4)
+		{
+			const Vec3 m = Mix(a, b, 0.5);
+			tryIt(a, m);
+			tryIt(b, m);
+		}
 	};
 	for (size_t i = 0; i < logs.size(); i++)
 		for (size_t j = 0; j < logs.size(); j++)
@@ -1038,20 +1052,16 @@ std::vector<Piece> Timber::Openings(const Vec3& A)
 					const double l = Hypot(p.x - q.x, p.z - q.z);
 					if (!has || l < bl) { has = true; bl = l; bp = p; bq = q; }
 				}
-			bool dup = false;
-			for (const Piece& o : out)
-				if (Hypot(o.a.x - bp.x, o.a.z - bp.z) < 0.2 && Hypot(o.b.x - bq.x, o.b.z - bq.z) < 0.2) dup = true;
-			if (dup) continue;
-			tryIt(bp, bq);
+			span(bp, bq);
 		}
 	for (size_t i = 0; i < ups.size(); i++)
 		for (size_t j = i + 1; j < ups.size(); j++)
 		{
 			const Vec3 S = ups[i]->a, T = ups[j]->a;
 			const double l = Hypot(T.x - S.x, T.z - S.z);
-			if (l < 1.1 || l > 2.6) continue;
+			if (l < 1.1 || l > 4.7) continue;
 			const double ux = (T.x - S.x) / l * R, uz = (T.z - S.z) / l * R;
-			tryIt({S.x + ux, S.y + 1, S.z + uz}, {T.x - ux, T.y + 1, T.z - uz});
+			span({S.x + ux, S.y + 1, S.z + uz}, {T.x - ux, T.y + 1, T.z - uz});
 		}
 	return out;
 }

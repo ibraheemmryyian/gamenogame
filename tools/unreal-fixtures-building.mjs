@@ -168,6 +168,25 @@ function planned(cx, cz) {
   probe(); T.clear(); emit('clear');
 }
 { let made = 0; for (let k = 0; k < 400 && made < 10; k++) { const x = rng.range(-700, 700), z = rng.range(-700, 700), n = w.groundCell(x, z); if (w.bOf[n] < 0 && !(w.flags[n] & 3) && !(made && rng.chance(.3))) { made++; planned(x, z); } } }
+// gates: posts too far apart for one door, and a wall with a wide gap, looked at with a door's worth of boards in hand
+function gates(cx, cz) {
+  emit('scene', 'gates');
+  let y = -1e9; for (let a = -5; a <= 5; a++) for (let b = -2; b <= 2; b++) y = Math.max(y, T.ground(cx + a, cz + b));
+  const add = (k, q, a, b) => { const P = { k, q, a: a.map(v => Math.round(v * 1000) / 1000), b: b.map(v => Math.round(v * 1000) / 1000), id: nextId++, hp: 300 }; const changed = T.add(P); emit('add', P.id, P.hp, piece(P), changed.length, ...changed); state(P); };
+  const gap = rng.range(2.4, 4.3);
+  for (const x of [-gap / 2 - .17, gap / 2 + .17]) add('log', 4, [cx + x, y - .4, cz], [cx + x, y + 2.8, cz]);
+  for (let k = 0; k < 3; k++) for (const s of [-1, 1]) add('log', 4, [cx + s * gap / 2, y + .145 + k * .35, cz + 3], [cx + s * (gap / 2 + 3.2), y + .145 + k * .35, cz + 3]);
+  for (let i = 0; i < 30; i++) {
+    const held = { k: 'plank', q: 4, n: 4, sp: 0 }, far = rng.chance(.5) ? 3 : 0, to = [cx + jit(gap / 2), y + rng.range(.4, 1.8), cz + far + jit(.2)], eye = [cx + jit(1.5), y + 1.62, cz + far - 3 + jit(.4)];
+    const d0 = to.map((v, j) => v - eye[j]), l = Math.hypot(...d0), d = d0.map(v => v / l), yaw = Math.atan2(d[0], d[2]), r = T.propose({ held, mode: 'lay', o: eye, d, yaw, turn: 0, feet: null });
+    emit('look', held.k, held.q, held.n, held.sp, 'lay', nums(eye), nums(d), yaw, 0, 0, '0 0 0');
+    if (!r) { emit('nothing'); continue; }
+    emit('gives', esc(r.label), esc(r.why), r.cost ?? 0, piece(r.piece));
+    if (r.piece.k === 'door' && !r.why && rng.chance(.3)) { const P = { k: 'door', q: 4, a: [...r.piece.a], b: [...r.piece.b], h: r.piece.h, open: false, id: nextId++, hp: 300 }; const changed = T.add(P); emit('add', P.id, P.hp, piece(P), changed.length, ...changed); state(P); }
+  }
+  probe(); T.clear(); emit('clear');
+}
+{ let made = 0; for (let k = 0; k < 400 && made < 8; k++) { const x = rng.range(-700, 700), z = rng.range(-700, 700), n = w.groundCell(x, z); if (w.bOf[n] < 0 && !(w.flags[n] & 3)) { made++; gates(x, z); } } }
 writeFileSync(`${out}/timber.trace`, lines.join('\n') + '\n');
 const count = t => lines.filter(l => l.startsWith(t)).length;
 if (process.env.TRACE_STATS) console.log(`${count('look ')} looks, ${count('add ')} pieces placed, ${count('gives ')} answers, ${count('edge ')} edge checks, ${lines.length} lines`);

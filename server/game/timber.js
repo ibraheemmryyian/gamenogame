@@ -129,8 +129,18 @@ export class TimberYard {
   friendly(p, q) { const P = this.sim.players; if (q.cr && P.crews.has(q.cr)) return P.inCrew(p, q.cr); return !q.own || q.own === p.id || P.allied(p.id, q.own); } // crew wood is the crew's: not a member's who left, and never a stranger's
   door(p, id) {
     const q = this.T.pieces.get(id); if (!q || q.k !== 'door') return 'Nothing there'; if (!this.reach(p, q.a, add(q.b, [0, 1, 0], 1), 3.2)) return 'Too far away'; if (!this.friendly(p, q)) return 'It is barred from the inside';
-    if (q.open) { q.open = false; const h = this.sim.horde; let who = null; for (const a of this.sim.actors.values()) if (a.alive && this.T.blocksBody(q, a)) who = 'Someone is in the doorway'; h.queryRadius((q.a[0] + q.b[0]) / 2, (q.a[2] + q.b[2]) / 2, 1.6, i => { if (h.state[i] !== ZS.DEAD && this.T.blocksBody(q, { x: h.x[i], y: h.y[i], z: h.z[i] }, .22)) who = 'The dead are in the doorway'; }); if (who) { q.open = true; return who; } } else q.open = true;
-    this._nav(this.T.raster(q)); this.sim.noise((q.a[0] + q.b[0]) / 2, q.a[1] + 1, (q.a[2] + q.b[2]) / 2, 'door', { by: p.id, scale: p.crouch ? 0 : 1 }); this.say({ pieces: [view(q)], why: 'door', by: p.id }); return null;
+    // the two leaves of a gate meet in the middle and swing together
+    const leaves = [q, ...[...this.T.pieces.values()].filter(o => o !== q && o.k === 'door' && o.open === q.open && Math.hypot(o.b[0] - q.b[0], o.b[1] - q.b[1], o.b[2] - q.b[2]) < .15 && this.friendly(p, o))];
+    if (q.open) { const why = leaves.map(o => this._shut(o)).find(Boolean); if (why) { for (const o of leaves) o.open = true; return why; } } else for (const o of leaves) o.open = true;
+    for (const o of leaves) this._nav(this.T.raster(o));
+    this.sim.noise((q.a[0] + q.b[0]) / 2, q.a[1] + 1, (q.a[2] + q.b[2]) / 2, 'door', { by: p.id, scale: p.crouch ? 0 : 1 }); this.say({ pieces: leaves.map(view), why: 'door', by: p.id }); return null;
+  }
+  /** swing one door to. Null if it closed; otherwise what is standing in it */
+  _shut(q) {
+    q.open = false; const h = this.sim.horde; let who = null;
+    for (const a of this.sim.actors.values()) if (a.alive && this.T.blocksBody(q, a)) who = 'Someone is in the doorway';
+    h.queryRadius((q.a[0] + q.b[0]) / 2, (q.a[2] + q.b[2]) / 2, 1.6, i => { if (h.state[i] !== ZS.DEAD && this.T.blocksBody(q, { x: h.x[i], y: h.y[i], z: h.z[i] }, .22)) who = 'The dead are in the doorway'; });
+    return who;
   }
   /** a few pegs and wedges put a battered piece right again: no wood, but every blow is heard */
   fix(p, id) {
