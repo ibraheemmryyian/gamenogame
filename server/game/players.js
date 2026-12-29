@@ -77,7 +77,7 @@ export class Players {
   respawn(p, at) {
     if (p.alive) return 'You are still alive'; if (this.sim.time - p.diedAt < 2) return null; let node = -1;
     if (isCount(at)) { const s = this.sim.structs.all.get(at); if (!s || !BUILDABLES[s.def].spawn || !this.sim.structs.complete(s)) return 'That bed is gone'; if (!this.sim.structs.friendly(p, s)) return 'That bed is not yours'; node = s.cells.find(n => !(this.sim.world.flags[n] & NF.BLOCKED)) ?? -1; if (node < 0) return 'That bed is blocked'; }
-    else if (at !== undefined && at !== 'coast') return 'Unknown place'; this._reset(p); this._place(p, node >= 0 ? node : this.coast()); this.sim.actors.set(p.id, p); this.sim.out.all({ t: 'actor', ...this.sim.people.card(p) });
+    else if (at !== undefined && at !== 'coast') return 'Unknown place'; if (node < 0) node = this.sim.story?.rally(p) ?? -1; this._reset(p); this._place(p, node >= 0 ? node : this.coast()); this.sim.actors.set(p.id, p); this.sim.out.all({ t: 'actor', ...this.sim.people.card(p) });
     this.sim.out.to(p.id, { t: 'spawned', you: this.you(p, true) }); return null;
   }
 

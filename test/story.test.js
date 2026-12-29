@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeSim, spawn, teleport, give, run, count } from '../server/game/testkit.mjs';
-import { CHAPTERS, HOLD_S, AWAY_S, RETRY_S, CALL_S } from '../server/game/story.js';
+import { CHAPTERS, HOLD_S, AWAY_S, RETRY_S, CALL_S, AMENDS } from '../server/game/story.js';
 import { SIDES } from '../server/game/sides.js';
 
 const at = (sim, id) => { sim.story.chapter = CHAPTERS.findIndex(C => C.id === id); };
@@ -201,4 +201,50 @@ test('places and choices are saved, and a five-chapter save finds its chapter', 
   const data = JSON.parse(JSON.stringify(sim.serialize())), again = makeSim({ data });
   assert.deepEqual(again.story.sides.airfield, { stage: 'read' }); assert.ok(again.story.found.has('airfield')); assert.equal(again.story.level, 2);
   data.story = { chapter: 3, got: {}, helpers: [], done: false }; assert.equal(makeSim({ data }).story.C.id, 'climb');
+});
+
+const banish = (sim, p) => sim.society.add('haven', p.id, -45, 'test');
+const toGate = (sim, p) => { const G = sim.story.gate(); teleport(sim, p, G.x, G.z); };
+
+test('somebody Haven has turned away can make it right at the gate', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); banish(sim, p);
+  assert.ok(sim.story.shunned(p));
+  const v = sim.story.view(p); assert.match(v.next, /gate/); assert.equal(v.where.label, "Haven's gate");
+  assert.match(sim.story.call(p, 50), /Too far/);
+  toGate(sim, p); assert.equal(sim.story.call(p, 50), null);
+  const d = last(sim, 'dialog'); assert.ok(d.choices.filter(c => AMENDS.some(a => a.id === c.id)).every(c => c.locked), 'nothing to give yet');
+  assert.match(sim.story.answer(p, d.npc, 'scrap'), /do not have/);
+  give(p, ['scrap', 8]); assert.equal(sim.story.answer(p, d.npc, 'scrap'), null);
+  assert.equal(count(p.inv, 'scrap'), 0); assert.equal(sim.society.standing('haven', p.id), 'stranger'); assert.ok(!sim.story.shunned(p));
+});
+
+test('when nobody is left in Haven the set at the gate carries the story on', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana');
+  for (const a of sim.people.npcs.values()) if (a.faction === 'haven') a.alive = false;
+  give(p, ['electronics', 4], ['scrap', 6]); toGate(sim, p);
+  assert.equal(sim.story.call(p, 50), null); const d = last(sim, 'dialog');
+  assert.equal(sim.story.answer(p, d.npc, 'story:give'), null); assert.equal(sim.story.C.id, 'walls');
+});
+
+test('the one the story needs can be woken, and a house they are in is open', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'), a = sim.story.giver(); a.task = 'sleep'; nextTo(sim, p, a);
+  assert.equal(sim.people.talk(p, a.id), null); assert.match(last(sim, 'dialog').text, /up/);
+  const other = [...sim.people.npcs.values()].find(b => b.alive && b.faction === 'haven' && b !== a); other.task = 'sleep'; nextTo(sim, p, other);
+  assert.match(sim.people.talk(p, other.id), /asleep/);
+  const b = sim.world.buildings.find(q => q.site === 'haven' && q.type === 'house'); a.node = sim.world.bnode(b, 0, 1, 1); assert.ok(sim.story.expects(p, b));
+});
+
+test('on the night of the beacon nobody is arrested, blamed for the dead, or left outside for dying', () => {
+  const sim = makeSim({ npcs: true }), p = light(sim), H = sim.story.haven();
+  const guard = [...sim.people.npcs.values()].find(a => a.role === 'guard' && a.faction === 'haven'); banish(sim, p);
+  assert.equal(sim.people.police(guard), false);
+  sim.society.add('haven', p.id, 45, 'test'); p.hp = 0; p.alive = false; p.diedAt = sim.time - 3;
+  assert.equal(sim.players.respawn(p, 'coast'), null); assert.ok(Math.hypot(p.x - H.x, p.z - H.z) < 20, 'gets up inside Haven');
+});
+
+test('a slow thing that is interrupted carries on where it stopped', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); at(sim, 'climb'); climb(sim, p);
+  assert.equal(sim.story.call(p), null); run(sim, 6); p.busy = null; run(sim, 1.2);
+  assert.equal(sim.story.call(p), null); assert.ok(last(sim, 'storyCall').s < CALL_S - 5, `left ${last(sim, 'storyCall').s}`);
+  run(sim, CALL_S - 5); assert.equal(sim.story.C.id, 'lights');
 });

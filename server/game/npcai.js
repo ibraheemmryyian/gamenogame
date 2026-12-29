@@ -99,7 +99,8 @@ export const npcAi = {
   },
   /** guards deal with people the community has a problem with */
   police(a) {
-    const sim = this.sim, t = sim.time, S = sim.society; for (const p of sim.players.online()) {
+    const sim = this.sim, t = sim.time, S = sim.society; if (sim.story?.hold) return false; // nobody is arrested or turned out while the beacon burns
+    for (const p of sim.players.online()) {
       const d = hyp(a.x, a.z, p.x, p.z); if (d > 40) continue; const st = S.standing('haven', p.id); if (st !== 'wanted' && st !== 'banished') continue; const inside = S.inHaven(p.x, p.z, 6); if (!inside) { if (d > 25) delete a.warned[p.id]; continue; } if (!this.sees(a, p, 40)) continue;
       if (st === 'banished') { if (!a.warned[p.id]) { a.warned[p.id] = t; this.say(a, p, 'You are not welcome here. Turn round and walk, or we shoot.', 'bad'); } else if (t - a.warned[p.id] > 14) a.angry[p.id] = t + 45; a.yaw = Math.atan2(p.x - a.x, p.z - a.z); a.lock = t + .5; return true; }
       if (t < (p.arrestAt || 0)) continue; a.task = 'arrest'; this.go(a, p.x, p.z, { node: p.node, near: 2.2, speed: JOG }); if (d < 3) { this.halt(a); p.arrestAt = t + 40; p.arrests = (p.arrests || 0) + 1; if (p.arrests > 3) { p.arrests = 0; S.add('haven', p.id, -12, 'You ignored the guards'); } else this.openArrest(a, p); } return true;

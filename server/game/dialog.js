@@ -19,7 +19,7 @@ const GIVER = { doctor: 'antibiotics', leader: 'clear', scavenger: 'missing', ca
 export const dialog = {
   _talkable(p, id) {
     const a = this.npcs.get(id); if (!a || !a.alive) return { err: 'Nobody there' }; if (hyp(a.x, a.z, p.x, p.z) > 4 || Math.abs(a.y - p.y) > 2) return { err: 'Too far away' };
-    if (this.hostile(a, p) || a.faction === 'dogs') return { err: `${a.name} is not here to talk` }; if (this.asleep(a)) return { err: `${a.name} is asleep` }; if (a.task === 'fight') return { err: `${a.name} is busy staying alive` }; return { a };
+    if (this.hostile(a, p) || a.faction === 'dogs') return { err: `${a.name} is not here to talk` }; if (this.asleep(a) && !this.sim.story.wakes(a)) return { err: `${a.name} is asleep` }; if (a.task === 'fight') return { err: `${a.name} is busy staying alive` }; return { a };
   },
   sendDialog(a, p, m) {
     a.talkTo = p.id; a.talkUntil = this.sim.time + (m.arrest ? 25 : 12); if (a.speed < 3 && !a.escort) { this.halt(a); a.lock = this.sim.time + 5; a.yaw = Math.atan2(p.x - a.x, p.z - a.z); } const msg = { t: 'dialog', npc: a.id, name: a.name, text: m.text, choices: m.choices || [BYE] }; if (m.trade) msg.trade = this.tradeView(a, p); this.sim.out.to(p.id, msg);
@@ -33,6 +33,7 @@ export const dialog = {
   greeting(a, p) {
     const S = this.sim.society, st = S.standing('haven', p.id), op = this.op(a, p); if (a.missing) return a.escort ? 'I can walk. Just not fast. Lead on.' : 'Who is that? I am hurt. Twisted my leg getting away from them. Did Priya send you?'; if (a.boss === p.id) return a.loyalty < 40 ? 'I am still here. Do not make me regret it.' : 'What do you need?'; if (a.boss) return 'I work with somebody else now.';
     if (a.faction === 'haven') {
+      if (this.asleep(a) && st !== 'banished') return 'What time is it? All right. I am up.';
       const lost = this.dead.filter(d => d.faction === 'haven').slice(-1)[0]; if (st === 'banished') return 'You have some nerve. Go before the guards see you.'; if (op < -30) return 'I have nothing to say to you.'; if (lost && lost.known && lost.byId === p.id) return `We know what you did to ${lost.name}.`;
       if (lost && this.sim.day - lost.day < 3) return lost.by && lost.known ? `We buried ${lost.name}. ${lost.by} did that. We will not forget it.` : `We lost ${lost.name}. Keep your voice down, all right?`;
       if (this.quests.antibiotics.state === 'done' && a.role === 'cook') return 'I owe you my life. That is not a thing I say lightly.'; const line = { leader: 'Haven stands because we stay quiet and look after each other. Do both and you are welcome.', guard: 'Keep your gun holstered inside the walls. One shot brings all of them.', doctor: 'If you are bleeding, sit. If you are bitten, tell me now, not later.', trader: 'Fair weight, fair price. For friends, better than fair.', farmer: 'Soil does not care that the world ended.', carpenter: 'Every hammer blow carries. Remember that when you build.', scavenger: 'You go out there too? Then you know.', cook: 'Soup is thin today.', tailor: 'Cloth, if you find any. I can always use cloth.', hunter: 'A bow does not wake the city. A rifle does.', mechanic: 'I could light this place up with a generator. Marta says no. Marta is right.' }[a.role] || a.line || 'Stay safe.';

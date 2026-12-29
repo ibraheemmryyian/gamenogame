@@ -6,7 +6,7 @@ import { clamp, hyp } from './util.js';
 export const VALUE = { pistol: 60, rifle: 140, carbine: 170, shotgun: 120, bow: 45, knife: 10, machete: 24, bat: 12, crowbar: 16, axe: 20, sledge: 24, ammo_9mm: 1, ammo_762: 3, ammo_556: 1.5, ammo_12g: 2.5, arrow: 1.5, suppressor: 80, beans: 6, jerky: 4, apple: 2, potato: 3, water: 5, soda: 3, bandage: 6, medkit: 45, antibiotics: 40, painkillers: 9, hammer: 14, flashlight: 8, noisemaker: 14, grenade: 50, molotov: 18, log: 3, plank: 1.2, scrap: 1.5, nails: .15, cloth: 1.5, electronics: 7, fuel: 22, tin: .4, duct_tape: 6, herbs: 1, poultice: 6, repair_kit: 25, ext_mag: 70, bat_nailed: 16, sheet_metal: 7, schematic: 60 };
 export const CRIMES = {
   theft: { rep: -6, op: -12, text: 'stealing' }, trespass: { rep: -3, op: -6, text: 'breaking into a home' }, vandal: { rep: -8, op: -10, text: 'wrecking our defences' },
-  assault: { rep: -16, op: -40, text: 'attacking someone' }, murder: { rep: -65, op: -90, text: 'murder' }, horde: { rep: -30, op: -35, text: 'leading the dead to our gate' },
+  assault: { rep: -16, op: -40, text: 'attacking someone' }, murder: { rep: -65, op: -90, text: 'murder' }, horde: { rep: -12, op: -15, text: 'leading the dead to our gate' },
 };
 export const FACTION_NAME = { haven: 'Haven', dogs: 'The Quarry Dogs' };
 
@@ -62,10 +62,11 @@ export class Society {
   isPublic(b) { const h = this.sim.hour; if (h < 6 || h >= 22) return false; for (const a of this.sim.people.npcs.values()) if (a.faction === 'haven' && !a.boss && a.role !== 'guard' && this.sim.world.bOf[a.work] === b.id) return true; return false; }
   inHaven(x, z, m = 0) { const f = this.sim.world.fences.find(q => q.site === 'haven'); return x + HALF > f.x0 - m && x + HALF < f.x1 + m && z + HALF > f.z0 - m && z + HALF < f.z1 + m; }
   tick(dt) {
+    // on the night of the beacon the dead come for the radio, so nobody is blamed for them
     if ((this.t -= dt) > 0) return; this.t = 2; this.fresh = this.fresh.filter(r => this.sim.time - r.at < 30); const sim = this.sim, w = sim.world, h = sim.horde;
     for (const p of sim.players.online()) {
-      const b = w.bOf[p.node] >= 0 ? w.buildings[w.bOf[p.node]] : null; if (b && b.site === 'haven' && (b.type === 'house' || b.type === 'cabin') && !this.isPublic(b) && this.get('haven', p.id) < 20 && !(p.welcomeUntil > sim.time)) this.crime('trespass', p, { x: p.x, y: p.y, z: p.z });
-      if (this.inHaven(p.x, p.z, 45)) { let n = 0; h.queryRadius(p.x, p.z, 45, i => { if (h.target[i] === p.id && h.state[i] >= 3 && h.state[i] <= 4) n++; }); if (n >= 8) this.crime('horde', p, { x: p.x, y: p.y, z: p.z }); }
+      const b = w.bOf[p.node] >= 0 ? w.buildings[w.bOf[p.node]] : null; if (b && b.site === 'haven' && (b.type === 'house' || b.type === 'cabin') && !this.isPublic(b) && this.get('haven', p.id) < 20 && !(p.welcomeUntil > sim.time) && !sim.story?.expects(p, b)) this.crime('trespass', p, { x: p.x, y: p.y, z: p.z });
+      if (!sim.story?.hold && this.inHaven(p.x, p.z, 45)) { let n = 0; h.queryRadius(p.x, p.z, 45, i => { if (h.target[i] === p.id && h.state[i] >= 3 && h.state[i] <= 4) n++; }); if (n >= 8) this.crime('horde', p, { x: p.x, y: p.y, z: p.z }); }
     }
     for (const [k, t] of this.cool) if (t < sim.time) this.cool.delete(k);
   }

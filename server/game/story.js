@@ -27,6 +27,9 @@ import { dirName } from './events.js';
 import { hyp, log } from './util.js';
 
 export const CALL_S = 10, HOLD_S = 300, HOLD_R = 90, AWAY_S = 30, RETRY_S = 90, FETCH_S = 8, REACH = 3;
+/** what buys a way back in, left at the gate by somebody Haven has turned away */
+export const AMENDS = [{ id: 'food', text: 'Leave food for the store', needs: { beans: 4 } }, { id: 'scrap', text: 'Leave scrap for the wall', needs: { scrap: 8 } }, { id: 'meds', text: 'Leave dressings for the sick', needs: { bandage: 4 } }];
+const GATE_ID = 50, GATE_NPC = -300;
 /** deeds at which Haven becomes something more */
 export const LEVELS_AT = [3, 8, 14];
 const LEVEL_WORDS = ['Haven is holding on', 'Haven keeps a store: draw rations from Marta each day', 'Haven has grown: a new watcher, and better rations', 'Haven is a town: the fullest store there is'];
@@ -75,7 +78,7 @@ const WATCH = [{ name: 'Cass Ilves', sex: 'f', role: 'guard', gun: 'rifle', ammo
 
 export class Story {
   constructor(sim) {
-    this.sim = sim; this.chapter = 0; this.got = {}; this.helpers = []; this.done = false; this.hold = null; this.retryAt = 0; this.callers = new Map(); this.acc = 0;
+    this.sim = sim; this.chapter = 0; this.got = {}; this.helpers = []; this.done = false; this.hold = null; this.retryAt = 0; this.callers = new Map(); this.partial = new Map(); this.acc = 0;
     this.heard = new Set(); this.told = new Set(); this.sent = new Map();   // who has asked about this chapter, who has had the opening, what each last got
     this.found = new Set(); this.sides = {}; this.level = 0; this.rations = {}; this.radioDay = 0; this.spots = new Map();
   }
@@ -101,9 +104,24 @@ export class Story {
     }
     this.spots.set(key, out); return out;
   }
-  /** everything that can be pressed right now: the chapter's own errand, then the places' */
-  points() {
+  /** just outside Haven's gate: where somebody who is not let in can still be heard */
+  gate() {
+    if (this._gate) return this._gate;
+    const w = this.sim.world, f = w.fences.find(q => q.site === 'haven'), g = f.gates[0];
+    const n = this.sim.nav.free(w.groundCell((g.dir === 1 ? f.x1 + 2 : f.x0 - 3) - HALF, g.at + g.w / 2 - HALF)), x = w.worldX(n), z = w.worldZ(n);
+    return (this._gate = { x, y: +w.nodeY(n, x, z).toFixed(2), z, node: n });
+  }
+  /** Haven, or the one the story goes through, will not have this player */
+  shunned(p) { const g = this.giver(); return ['banished', 'kill'].includes(this.sim.society.standing('haven', p.id)) || (!!g && this.sim.people.op(g, p) < -30); }
+  /** the one the story needs can be woken for it, and following them indoors is not breaking in */
+  wakes(a) { return !this.done && a === this.giver(); }
+  expects(p, b) { const g = !this.done && this.giver(); return !!g && this.sim.world.bOf[g.node] === b.id; }
+  /** somebody who dies defending Haven gets up again inside it */
+  rally(p) { const H = this.haven(); return this.hold && !this.shunned(p) && hyp(p.x, p.z, H.x, H.z) <= HOLD_R ? this.sim.nav.free(this.sim.world.groundCell(H.x, H.z)) : -1; }
+  /** everything that can be pressed right now: the chapter's own errand, then the places', then the gate */
+  points(p = null) {
     const out = [], C = this.C;
+    if (p && (this.shunned(p) || (!this.done && !this.giver()))) out.push({ id: GATE_ID, ...this.gate(), label: 'Haven\'s gate', verb: 'Call through the gate' });
     if (!this.done && C.kind === 'fetch') { const s = this.spot(C.site, C.at); if (s) out.push({ id: 1, ...s, label: C.verb, verb: C.verb }); }
     SIDES.forEach((S, i) => {
       if (!this.found.has(S.id)) return; const state = this.sides[S.id];
@@ -124,7 +142,7 @@ export class Story {
   view(p = null) {
     const C = this.C, H = this.haven(), b = this.tower(), who = this.giver()?.name || C.giver;
     const v = { t: 'story', n: this.chapter + 1, of: CHAPTERS.length, title: C.title, brief: C.brief, done: this.done, hold: 0, call: false, goals: [], where: null, next: '', points: [], extra: [], book: this._book(p) };
-    v.points = this.points().filter(q => !p || hyp(p.x, p.z, q.x, q.z) < 200).map(q => ({ id: q.id, x: q.x, y: q.y, z: q.z, label: q.label, verb: q.verb }));
+    v.points = this.points(p).filter(q => !p || hyp(p.x, p.z, q.x, q.z) < 200).map(q => ({ id: q.id, x: q.x, y: q.y, z: q.z, label: q.label, verb: q.verb }));
     if (this.done) v.brief = 'Haven got through. Kestrel is coming back.';
     else if (C.kind === 'bring') {
       v.goals = Object.entries(C.needs).map(([id, n]) => ({ text: ITEMS[id].name, have: this.got[id] || 0, goal: n }));
@@ -183,14 +201,19 @@ export class Story {
     const toGiver = text => {
       if (g && inHaven) v.where = { x: Math.round(g.x / 3) * 3, z: Math.round(g.z / 3) * 3, label: who };
       else v.where = { x: H.x, z: H.z, label: `${who}, Haven` };
-      v.next = atGate ? 'Stand at Haven\'s gate and a guard will let you in' : g && inHaven && this.sim.people.asleep(g) ? `${who} is asleep until morning` : text;
+      v.next = atGate ? 'Stand at Haven\'s gate and a guard will let you in' : g && inHaven && this.sim.people.asleep(g) ? `Wake ${who}: press E` : text;
     };
+    if (this.shunned(p) || !g) {
+      const G = this.gate(); v.where = { x: G.x, z: G.z, label: 'Haven\'s gate' };
+      v.next = g ? 'Haven will not have you. Call through the gate to make it right' : 'Nobody is left in Haven. Use the set at the gate'; return;
+    }
     if (this.hold) { v.next = 'Stay inside Haven until Kestrel is down'; return; }
+    if (this.sim.society.standing('haven', p.id) === 'wanted' && (g.role === 'leader' || g.role === 'guard')) return toGiver(`Haven says you owe it. Talk to ${who} and settle up`);
     if (C.kind === 'call') {
       const b = this.tower(); if (!b) return; const inside = this.sim.world.bOf[p.node] === b.id;
       v.next = this.atTop(p) ? 'Press E to call Kestrel' : inside ? `Climb: floor ${this.sim.world.floorOf(p.node) + 1} of ${b.floors}` : 'Go to the tallest tower and take the stairs up'; return;
     }
-    if (!this.heard.has(p.id)) return toGiver(inHaven ? `Find ${who} and press E to talk` : `Go to Haven and talk to ${who}`);
+    if (!this.heard.has(p.id) && !(C.kind === 'fetch' && this.heard.size)) return toGiver(inHaven ? `Find ${who} and press E to talk` : `Go to Haven and talk to ${who}`);
     if (C.kind === 'fetch') { const s = this.spot(C.site, C.at); v.next = s && this._near(p, s) ? `Press E: ${C.verb.toLowerCase()}` : `${C.goal}. Follow the mark`; return; }
     if (C.kind === 'hold') return toGiver(`When Haven is ready, tell ${who} to light the beacon`);
     const lack = Object.entries(C.needs).map(([id, n]) => [id, n - (this.got[id] || 0) - Inv.count(p.inv, id)]).find(([, n]) => n > 0);
@@ -203,7 +226,7 @@ export class Story {
   _nearest(item, p) {
     const L = this.sim.loot, w = this.sim.world; let best = null, bd = Infinity;
     for (let i = 0; i < L.spots.length; i++) {
-      const s = L.spots[i]; if (s.own) continue; const d = hyp(s.x, s.z, p.x, p.z) + s.f * 25; if (d >= bd || L.get(i)?.item !== item) continue;
+      const s = L.spots[i]; if (s.own || w.buildings[s.b].site === 'haven') continue; const d = hyp(s.x, s.z, p.x, p.z) + s.f * 25; if (d >= bd || L.get(i)?.item !== item) continue;
       bd = d; best = w.buildings[s.b];
     }
     return best && { x: best.x + best.w / 2 - HALF, z: best.z + best.d / 2 - HALF, type: best.type };
@@ -269,9 +292,31 @@ export class Story {
     const wants = o => o.needs ? ` (${Object.entries(o.needs).map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')})` : '';
     this._ask(p, -(100 + i), S.name, S.ask, [...S.options.map(o => ({ id: o.id, text: o.text + wants(o), locked: lack(o) || undefined })), { id: 'bye', text: 'Not now' }]);
   }
+  _atGate(p) {
+    const wants = o => ` (${Object.entries(o.needs).map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', ')})`, lack = o => Object.entries(o.needs).some(([id, n]) => Inv.count(p.inv, id) < n);
+    if (this.shunned(p)) return this._ask(p, GATE_NPC, 'Sentry at the gate', 'Not one step further. People got hurt. What have you brought to make it right?', [...AMENDS.map(o => ({ id: o.id, text: o.text + wants(o), locked: lack(o) || undefined })), { id: 'bye', text: 'Walk away' }]);
+    const out = []; if (this.C.kind === 'bring' && this._offer(p).length) out.push({ id: 'story:give', text: 'Leave what the job needs' }); if (this.C.kind === 'hold' && !this.hold) out.push({ id: 'story:light', text: 'Light the beacon', locked: this.sim.time < this.retryAt || undefined });
+    this._ask(p, GATE_NPC, 'The set at the gate', this.C.talk, [...out, { id: 'bye', text: 'Leave' }]);
+  }
+  /** Haven starts over with somebody */
+  _forgive(p) {
+    const sim = this.sim, S = sim.society;
+    S.add('haven', p.id, -S.get('haven', p.id), 'Haven gives you one more chance'); S.clearFine(p.id); S.crimes = S.crimes.filter(c => c.by !== p.id);
+    for (const a of sim.people.npcs.values()) if (a.faction === 'haven') { if (a.op[p.id] < 0) a.op[p.id] = 0; delete a.angry?.[p.id]; }
+  }
   /** a dialog answer whose npc is below zero */
   answer(p, npc, choice) {
     if (choice === 'bye' || choice === undefined) return null;
+    if (npc === GATE_NPC) {
+      if (!this._near(p, this.gate())) return 'Too far away';
+      if (this.shunned(p)) {
+        const o = AMENDS.find(q => q.id === choice); if (!o || Object.entries(o.needs).some(([id, n]) => Inv.count(p.inv, id) < n)) return 'You do not have what that takes';
+        for (const [id, n] of Object.entries(o.needs)) Inv.take(p.inv, id, n);
+        p.invDirty = true; this._forgive(p); this._ask(p, npc, 'Sentry at the gate', 'All right. Once. Keep your head down in there.', [{ id: 'bye', text: 'Leave' }]); this.show(); return null;
+      }
+      if (this.giver() || !['story:give', 'story:light'].includes(choice)) return 'Nobody there';
+      this.choose(null, p, choice); return null;
+    }
     if (npc === -200) {
       const c = pending(p, rankOf(p.record?.done || []))?.find(q => q.id === choice); if (!c) return 'You cannot choose that now';
       (p.record.calls ||= []).push(c.id); this.sim.players.sendProg(p); this.sim.out.to(p.id, { t: 'storyBeat', title: c.name, text: `${c.does}.` }); this.show(); return null;
@@ -326,19 +371,20 @@ export class Story {
       if (!this.atTop(p)) return 'You need to be on the top floor of the tallest tower';
       return this._slow(p, CALL_S, 'Calling Kestrel, stay still', () => this.atTop(p));
     }
-    const at = this.points().find(q => q.id === id); if (!at) return 'Nothing there';
+    const at = this.points(p).find(q => q.id === id); if (!at) return 'Nothing there';
     if (!this._near(p, at)) return 'Too far away';
+    if (id === GATE_ID) { this._atGate(p); return null; }
     if (id === 1) return this._slow(p, FETCH_S, `${this.C.verb}, stay still`, () => this._near(p, at));
     if (id >= 30) { this._meet(p, id - 30); return null; }
     const S = SIDES[id - 10]; this.sides[S.id] = { stage: 'read', ...(S.days ? { until: this.sim.time + S.days * DAY_SECONDS } : {}) };
     this.sim.out.to(p.id, { t: 'storyBeat', title: S.title, text: S.log }); this.show(); return null;
   }
-  /** something that takes a while and can be heard: moving off or being hurt drops it */
+  /** something that takes a while and can be heard: moving off or being hurt stops it, and the next go starts where it stopped */
   _slow(p, seconds, text, still) {
     if (p.busy) return null;
-    const chapter = this.chapter; this.sim.combat.anim(p, ANIM.WORK, seconds); this.callers.set(p.id, 0);
-    p.busy = { until: this.sim.time + seconds, story: true, done: () => { if (this.chapter !== chapter || !still()) return null; if (!this.helpers.includes(p.id)) this.helpers.push(p.id); this._turn(); return null; } };
-    this.sim.out.to(p.id, { t: 'storyCall', s: seconds, text }); return null;
+    const chapter = this.chapter, key = `${p.id}:${chapter}`, left = seconds - (this.partial.get(key) || 0); this.sim.combat.anim(p, ANIM.WORK, left); this.callers.set(p.id, { next: 0, since: this.sim.time, key, seconds });
+    p.busy = { until: this.sim.time + left, story: true, done: () => { if (this.chapter !== chapter || !still()) return null; if (!this.helpers.includes(p.id)) this.helpers.push(p.id); this._turn(); return null; } };
+    this.sim.out.to(p.id, { t: 'storyCall', s: left, text }); return null;
   }
 
   // --- turning a chapter ---------------------------------------------------------------------------
@@ -357,7 +403,7 @@ export class Story {
     }
   }
   _turn() {
-    this._beat(); this._reward(); this.got = {}; this.helpers = []; this.heard.clear();
+    this._beat(); this._reward(); this.got = {}; this.helpers = []; this.heard.clear(); this.partial.clear();
     if (this.chapter < CHAPTERS.length - 1) this.chapter++; else { this.done = true; this._epilogue(); }
     this._grow(); this.show();
   }
@@ -415,9 +461,9 @@ export class Story {
 
   tick(dt) {
     for (const [id] of this.callers) {
-      const p = this.sim.players.all.get(id);
-      if (!p || !p.alive || !p.busy?.story) { this.callers.delete(id); continue; }
-      if (this.sim.time >= this.callers.get(id)) { this.callers.set(id, this.sim.time + CALL_EVERY); this.sim.noise(p.x, p.y + 1, p.z, 'radio', { by: p.id, node: p.node }); }
+      const p = this.sim.players.all.get(id), c = this.callers.get(id);
+      if (!p || !p.alive || !p.busy?.story) { this.partial.set(c.key, Math.min(c.seconds - 2, (this.partial.get(c.key) || 0) + this.sim.time - c.since)); this.callers.delete(id); continue; }
+      if (this.sim.time >= c.next) { c.next = this.sim.time + CALL_EVERY; this.sim.noise(p.x, p.y + 1, p.z, 'radio', { by: p.id, node: p.node }); }
     }
     if (this.hold) this._siege(dt);
     if ((this.acc += dt) >= GUIDE_EVERY) { this.acc = 0; this._watch(); this.show(); }
