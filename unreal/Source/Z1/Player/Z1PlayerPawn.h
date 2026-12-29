@@ -21,6 +21,7 @@ class UStaticMeshComponent;
 class UZ1BodyComponent;
 class UZ1GameSubsystem;
 class UZ1HeldItemComponent;
+class APlayerController;
 class FJsonObject;
 
 UCLASS()
@@ -82,6 +83,9 @@ private:
 	TSharedPtr<SZ1HitMarker> Marker;
 	double HitAt = -9;
 	bool bHitStrong = false;
+	bool bHitLegs = false;
+	bool bHitPlaced = false;
+	FVector HitPoint = FVector::ZeroVector;
 	bool bJoinedOnce = false;
 	bool bFirePressed = false;
 	float MoveForward = 0.f;
@@ -148,6 +152,8 @@ private:
 	void OnView();
 	void OnShoulder();
 	void OnReload();
+	void OnShove();
+	static bool Held(const APlayerController& PC, const TCHAR* Action);
 	void OnFireMode();
 	void OnLight();
 	void OnEmptyHands();

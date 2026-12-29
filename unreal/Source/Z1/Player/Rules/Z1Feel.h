@@ -58,5 +58,6 @@ namespace z1::player
 		Spring right, up, forward, roll, fov, lean, wide, trailRight, trailForward;
 		double hold = 0, lag = 0;
 		double strikeIn = -1;           // seconds until the swing reaches the target
+		double swingSide = 1;           // blows come from alternate sides
 	};
 }

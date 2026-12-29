@@ -1,0 +1,12 @@
+{
+ "M0_boat": {
+  "colour": "T_made_place_boat_c.jpg",
+  "normal": "T_made_place_boat_n.jpg",
+  "orm": "T_made_place_boat_orm.jpg"
+ },
+ "M1_boat_paint": {
+  "colour": "T_made_place_boat_paint_c.jpg",
+  "normal": "T_made_place_boat_paint_n.jpg",
+  "orm": "T_made_place_boat_paint_orm.jpg"
+ }
+}

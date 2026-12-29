@@ -1,0 +1,26 @@
+{
+ "M0_drum_red": {
+  "colour": "T_made_place_drum_red_c.jpg",
+  "normal": "T_made_place_drum_red_n.jpg",
+  "orm": "T_made_place_drum_red_orm.jpg"
+ },
+ "M1_drum_blue": {
+  "colour": "T_made_place_drum_blue_c.jpg",
+  "normal": "T_made_place_drum_blue_n.jpg",
+  "orm": "T_made_place_drum_blue_orm.jpg"
+ },
+ "M2_drum_green": {
+  "colour": "T_made_place_drum_green_c.jpg",
+  "normal": "T_made_place_drum_green_n.jpg",
+  "orm": "T_made_place_drum_green_orm.jpg"
+ },
+ "M3_rim": {
+  "flat": [
+   0.0452,
+   0.0343,
+   0.0273
+  ],
+  "metallic": 0.6,
+  "roughness": 0.6
+ }
+}

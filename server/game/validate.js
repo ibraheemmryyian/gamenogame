@@ -11,14 +11,14 @@ const T = {
 };
 export const SCHEMA = {
   join: { name: 's', token: 's?', password: 's?' },
-  state: { x: 'n', y: 'n', z: 'n', yaw: 'n', pitch: 'n', mv: 'i', crouch: 'b?', aim: 'b?', light: 'b?', seq: 'i?' },
-  fire: { o: 'v3', d: 'v3', seed: 'i?' }, melee: { yaw: 'n', pitch: 'n?' }, reload: {}, equip: { slot: 'i' }, throw: { d: 'v3' },
+  state: { x: 'n', y: 'n', z: 'n', yaw: 'n', pitch: 'n', mv: 'i', crouch: 'b?', aim: 'b?', light: 'b?', block: 'b?', seq: 'i?' },
+  fire: { o: 'v3', d: 'v3', seed: 'i?', v: 'i?' }, melee: { yaw: 'n', pitch: 'n?', v: 'i?', shove: 'b?' }, reload: { v: 'i?' }, equip: { slot: 'i' }, throw: { d: 'v3' },
   use: { i: 'i' }, move: { from: 'i', to: 'i', n: 'i?' }, drop: { i: 'i', n: 'i?' }, craft: { id: 's' }, attach: { i: 'i' },
   interact: { kind: 's', id: 'target' }, store: { id: 'i', dir: 's', i: 'i', n: 'i?' },
   build: { id: 's', x: 'i', z: 'i', node: 'i?', rot: 'i' }, hammer: { id: 'i' }, demolish: { id: 'i' },
   dialog: { npc: 'i', choice: 's?' }, trade: { npc: 'i', give: 'pairs', take: 'pairs' }, order: { npc: 'i', job: 's' },
   respawn: { at: 'id?' }, chat: { text: 's' }, hearing: { on: 'b' },
-  tpick: { id: 'i' }, tplace: { p: 'wood' }, tdrop: { n: 'i?', v: 'v3?' }, tcut: { id: 'i', m: 's', at: 'i' }, ttake: { id: 'i' }, tdoor: { id: 'i' }, tfix: { id: 'i' }, tplan: { p: 'wood' }, tunplan: { id: 'i' }, tsled: { do: 's', id: 'i?' },
+  tpick: { id: 'i' }, tplace: { p: 'wood' }, tdrop: { n: 'i?', v: 'v3?' }, tcut: { id: 'i', m: 's', at: 'i' }, ttake: { id: 'i' }, tdoor: { id: 'i' }, tfix: { id: 'i' }, tbrace: { id: 'i' }, tplan: { p: 'wood' }, tunplan: { id: 'i' }, tsled: { do: 's', id: 'i?' },
 };
 /** -> {msg} | {err} */
 export function parse(raw) {

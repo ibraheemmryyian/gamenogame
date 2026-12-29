@@ -40,11 +40,11 @@ void AZ1VehiclesActor::InitModule(UZ1GameSubsystem& Game)
 		const FVector Ground = Z1Coords::ToUE(C.x, Pose.y, C.z);
 		auto At = [&](double Side, double Rise, double Ahead) { return Ground + (Right * Side + Up * Rise + Forward * Ahead) * 100.0; };
 		// the model is named as the slot is, car_sedan and so on, and already has the table's size.
-		// car_sedan_02 and _03 are other cars of the same kind, shared out among the parked ones
+		// car_sedan_02 to _04 are other cars of the same kind, shared out among the parked ones
 		const FString Kind = UTF8_TO_TCHAR(C.model.c_str());
 		TArray<UStaticMesh*> Looks;
 		if (UStaticMesh* First = Z1Models3D::Find(TEXT("Vehicles"), Kind)) Looks.Add(First);
-		for (int32 Other = 2; Other <= 3; ++Other)
+		for (int32 Other = 2; Other <= 4; ++Other)
 		{
 			if (UStaticMesh* Next = Z1Models3D::Find(TEXT("Vehicles"), FString::Printf(TEXT("%s_%02d"), *Kind, Other))) Looks.Add(Next);
 		}

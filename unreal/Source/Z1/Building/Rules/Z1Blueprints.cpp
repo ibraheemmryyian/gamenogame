@@ -252,7 +252,7 @@ Action StructAction(const Struct& s, const Buildable& def, bool standingOnIt)
 	}
 	else if (def.convertsFrom) { a.verb = "Feed and empty"; a.detail = std::string(s.on ? (s.queue ? "Cutting" : "Ready") : "No power") + ". Cutting carries " + carries + " m"; }
 	else if (def.needs) a.detail = s.on ? "Powered" : "No power. It needs a running generator within 30 m";
-	else if (def.cook) { a.verb = s.on ? "Put out" : "Light"; a.detail = hurt; }
+	else if (def.cook || (def.light > 0 && !def.needs)) { a.verb = s.on ? "Put out" : "Light"; a.detail = hurt; }
 	else if (def.grows || def.gives)
 	{
 		a.verb = s.stock ? (def.grows ? "Dig up" : "Collect") : "";

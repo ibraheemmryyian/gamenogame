@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "Art/Z1CharacterArt.h"
 #include "Core/Z1ModuleActor.h"
+#include "Rules/Z1Gore.h"
 #include "Rules/Z1Horde.h"
 #include "Rules/Z1Motion.h"
 #include <vector>
@@ -50,6 +51,9 @@ private:
 	void Add(const z1::HordeInstance& I, const z1::Motion& M, FBatch& Body, FBatch& Head) const;
 	static void Flush(UInstancedStaticMeshComponent* Component, FBatch& Batch);
 	void TickDemo(double Now, const FVector& Camera, const FVector& Forward);
+	// arms and legs that have just come off, and the marks on doors and barricades
+	void DrawGore(float DeltaSeconds, const FVector& Eye, double Now);
+	void HideLost(int32 Slot, const z1::HordeInstance& I);
 	// the nearest bodies as real animated zombies, when art is imported; takes them out of Near
 	void DressNearest(float DeltaSeconds, const FVector& Eye, TSet<int32>& Dressed);
 
@@ -58,6 +62,9 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FarBodies;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FarHeads;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CrowdBodies;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Limbs;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Cracks;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Splinters;
 
 	static constexpr int32 MaxDressed = 32;  // skinned bodies cost a small GPU the most
 	static constexpr float DressedDistance = 50.f;  // metres
@@ -79,4 +86,14 @@ private:
 	TArray<FDemoBody> Demo;
 	float DemoYaw = 0;
 	float DemoOriginX = 0, DemoOriginY = 0, DemoOriginZ = 0;
+
+	struct FWear { int32 Node = 0; int32 Dir = 0; int32 Stage = 0; double Since = 0; };
+	TMap<int64, FWear> DoorWear;                  // by node * 4 + direction, from the server's "wear"
+	TMap<int32, uint8> Whole;                     // by zombie id: arms gone (z1::Zm) and 1 if it crawls
+	std::vector<z1::Gib> Gibs;
+	std::vector<z1::Splint> Splints;
+	TArray<uint8> Stowed;                         // by body slot: which limbs that body has put away
+	TArray<int32> StowedArt;                      // and on which look, since a new mesh shows them all again
+	double WearTimer = 0;
+	bool bWearDirty = false;
 };

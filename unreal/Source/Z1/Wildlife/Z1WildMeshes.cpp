@@ -129,43 +129,43 @@ namespace Z1WildMeshes
 		Out.Reset();
 		for (auto& Row : At) for (int32& Index : Row) Index = INDEX_NONE;
 		IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-		TArray<FAssetData> Found;
-		for (const TCHAR* Folder : {TEXT("/Game/Z1/Art/Animals"), TEXT("/Game/AnimalVarietyPack")})
+		// the Fab pack first, if the player added it, then the game's own (ArtSource/Animals) for what it lacks;
+		// one folder at a time, so a mesh never gets another skeleton's movements
+		for (const TCHAR* Folder : {TEXT("/Game/AnimalVarietyPack"), TEXT("/Game/Z1/Art/Animals")})
 		{
 			Registry.ScanPathsSynchronous({FString(Folder)});
-			TArray<FAssetData> Here;
-			Registry.GetAssetsByPath(FName(Folder), Here, true);
-			for (const FAssetData& Data : Here) Found.Add(Data);
-		}
-		if (Found.Num() == 0) return;
-		// which word in an asset's name fills which animal: the pack's wolf stands in for the dog, its pig for the boar
-		struct FMatch { const TCHAR* Word; int32 Beast, Variant; };
-		for (const FMatch& M : {FMatch{TEXT("stag"), 0, 0}, FMatch{TEXT("doe"), 0, 1}, FMatch{TEXT("boar"), 1, 0}, FMatch{TEXT("pig"), 1, 0}, FMatch{TEXT("rabbit"), 2, 0},
-			FMatch{TEXT("fox"), 3, 0}, FMatch{TEXT("dog"), 4, 0}, FMatch{TEXT("wolf"), 4, 0}, FMatch{TEXT("rat"), 5, 0}})
-		{
-			if (At[M.Beast][M.Variant] != INDEX_NONE) continue;
-			FZ1CharacterArt Art;
-			for (const FAssetData& Data : Found)
+			TArray<FAssetData> Found;
+			Registry.GetAssetsByPath(FName(Folder), Found, true);
+			if (Found.Num() == 0) continue;
+			// which word in an asset's name fills which animal: the pack's wolf stands in for the dog, its pig for the boar
+			struct FMatch { const TCHAR* Word; int32 Beast, Variant; };
+			for (const FMatch& M : {FMatch{TEXT("stag"), 0, 0}, FMatch{TEXT("doe"), 0, 1}, FMatch{TEXT("boar"), 1, 0}, FMatch{TEXT("pig"), 1, 0}, FMatch{TEXT("rabbit"), 2, 0},
+				FMatch{TEXT("fox"), 3, 0}, FMatch{TEXT("dog"), 4, 0}, FMatch{TEXT("wolf"), 4, 0}, FMatch{TEXT("rat"), 5, 0}})
 			{
-				if (Data.AssetClassPath != USkeletalMesh::StaticClass()->GetClassPathName() || !Data.AssetName.ToString().ToLower().Contains(M.Word)) continue;
-				Art.Mesh = Cast<USkeletalMesh>(Data.GetAsset());
-				if (Art.Mesh) break;
+				if (At[M.Beast][M.Variant] != INDEX_NONE) continue;
+				FZ1CharacterArt Art;
+				for (const FAssetData& Data : Found)
+				{
+					if (Data.AssetClassPath != USkeletalMesh::StaticClass()->GetClassPathName() || !Data.AssetName.ToString().ToLower().Contains(M.Word)) continue;
+					Art.Mesh = Cast<USkeletalMesh>(Data.GetAsset());
+					if (Art.Mesh) break;
+				}
+				if (!Art.Mesh) continue;
+				const auto Add = [&](const TCHAR* Ours, std::initializer_list<const TCHAR*> Words)
+				{
+					if (UAnimSequence* Sequence = Clip(Found, M.Word, Words)) Art.Clips.Add(FName(Ours), Sequence);
+				};
+				Add(TEXT("idle"), {TEXT("idle")});
+				Add(TEXT("walk"), {TEXT("walk")});
+				Add(TEXT("run"), {TEXT("run"), TEXT("gallop")});
+				Add(TEXT("graze"), {TEXT("graz"), TEXT("eat"), TEXT("feed")});
+				Add(TEXT("attack"), {TEXT("attack"), TEXT("bite")});
+				Add(TEXT("rest"), {TEXT("sleep"), TEXT("lie"), TEXT("rest"), TEXT("sit")});
+				Add(TEXT("dead"), {TEXT("death"), TEXT("die")});
+				// it has to stand, walk and lie dead, or the one made in code is better
+				if (!Art.Clips.Contains(FName(TEXT("idle"))) || !Art.Clips.Contains(FName(TEXT("walk"))) || !Art.Clips.Contains(FName(TEXT("dead")))) continue;
+				At[M.Beast][M.Variant] = Out.Add(MoveTemp(Art));
 			}
-			if (!Art.Mesh) continue;
-			const auto Add = [&](const TCHAR* Ours, std::initializer_list<const TCHAR*> Words)
-			{
-				if (UAnimSequence* Sequence = Clip(Found, M.Word, Words)) Art.Clips.Add(FName(Ours), Sequence);
-			};
-			Add(TEXT("idle"), {TEXT("idle")});
-			Add(TEXT("walk"), {TEXT("walk")});
-			Add(TEXT("run"), {TEXT("run"), TEXT("gallop")});
-			Add(TEXT("graze"), {TEXT("graz"), TEXT("eat"), TEXT("feed")});
-			Add(TEXT("attack"), {TEXT("attack"), TEXT("bite")});
-			Add(TEXT("rest"), {TEXT("sleep"), TEXT("lie"), TEXT("rest"), TEXT("sit")});
-			Add(TEXT("dead"), {TEXT("death"), TEXT("die")});
-			// it has to stand, walk and lie dead, or the one made in code is better
-			if (!Art.Clips.Contains(FName(TEXT("idle"))) || !Art.Clips.Contains(FName(TEXT("walk"))) || !Art.Clips.Contains(FName(TEXT("dead")))) continue;
-			At[M.Beast][M.Variant] = Out.Add(MoveTemp(Art));
 		}
 		for (auto& Row : At)   // one of a kind does for both coats
 		{

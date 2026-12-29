@@ -107,7 +107,7 @@ export class Structs {
   }
   _finish(s) {
     const def = BUILDABLES[s.def]; const k = slotsFor(def); if (k) s.store = Inv.empty(k);
-    if (def.power) { s.fuel = ITEMS.fuel.fuel; s.on = false; } if (def.grows || def.gives) { s.stock = 0; s.t = 0; } if (def.converts) { s.queue = 0; s.t = 0; } if (def.cook) s.on = true; if (def.logs) s.logs = 0; if (def.trap) s.on = true;
+    if (def.power) { s.fuel = ITEMS.fuel.fuel; s.on = false; } if (def.grows || def.gives) { s.stock = 0; s.t = 0; } if (def.converts) { s.queue = 0; s.t = 0; } if (def.cook || (def.light && !def.needs)) s.on = true; if (def.logs) s.logs = 0; if (def.trap) s.on = true;
     this._apply(s);
   }
   /** one unit of material, or one repair. a = any actor with an inventory. Returns an error text or null. */
@@ -148,6 +148,7 @@ export class Structs {
     if (!(dmg > 0) || !this.all.has(s.id)) return 0; s.hp -= dmg; const c = this.pos(s);
     if (by && typeof s.owner === 'string') { const a = this.sim.actors.get(by); if (a) this.sim.society.crime('vandal', a, { faction: s.owner, x: c.x, y: s.y, z: c.z }); }
     if (typeof s.owner === 'number') s.hitAt = this.sim.time;
+    const left = s.hp / BUILDABLES[s.def].hp; for (const [n, d] of s.edges) this.sim.wearEdge(n, d, left); // what zombies and axes have done to it shows
     if (s.hp <= 0) { this.remove(s); this._spill(s, 0.3); this.sim.noise(c.x, s.y + 1, c.z, 'door_bash', { by }); return 0; }
     this.dirty.add(s); return s.hp;
   }
@@ -172,7 +173,7 @@ export class Structs {
     if (def.grows || def.gives) { const item = def.grows || def.gives; if (!s.stock) return 'Nothing ready yet'; const left = Inv.add(p.inv, item, s.stock); if (left === s.stock) return 'You cannot carry more'; s.stock = left; p.invDirty = true; this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); this.send(s); return null; }
     if (def.converts) { const k = Math.min(12 - s.queue, Inv.count(p.inv, def.converts[0])); if (k > 0) { Inv.take(p.inv, def.converts[0], k); s.queue += k; p.invDirty = true; this.send(s); } }
     if (s.store) { p.openStore = s.id; this.sim.out.to(p.id, { t: 'struct', ...this.view(s, true) }); return null; }
-    if (def.cook) { s.on = !s.on; this.send(s); return null; } if (def.spawn) return 'You can wake up here'; return null;
+    if (def.cook || (def.light && !def.needs)) { s.on = !s.on; this.send(s); return null; } if (def.spawn) return 'You can wake up here'; return null;
   }
   climb(p, s) {
     const w = this.sim.world, def = BUILDABLES[s.def];

@@ -1,0 +1,39 @@
+{
+ "M0_yellow": {
+  "colour": "T_made_place_yellow_c.jpg",
+  "normal": "T_made_place_yellow_n.jpg",
+  "orm": "T_made_place_yellow_orm.jpg"
+ },
+ "M1_track": {
+  "flat": [
+   0.016,
+   0.0144,
+   0.013
+  ],
+  "metallic": 0.3,
+  "roughness": 0.85
+ },
+ "M2_steel": {
+  "colour": "T_made_place_steel_c.jpg",
+  "normal": "T_made_place_steel_n.jpg",
+  "orm": "T_made_place_steel_orm.jpg"
+ },
+ "M3_glass": {
+  "flat": [
+   0.016,
+   0.0273,
+   0.0343
+  ],
+  "metallic": 0.5,
+  "roughness": 0.12
+ },
+ "M4_chrome": {
+  "flat": [
+   0.402,
+   0.402,
+   0.3813
+  ],
+  "metallic": 1.0,
+  "roughness": 0.25
+ }
+}

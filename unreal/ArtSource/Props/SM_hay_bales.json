@@ -1,0 +1,16 @@
+{
+ "M0_hay": {
+  "colour": "T_made_place_hay_c.jpg",
+  "normal": "T_made_place_hay_n.jpg",
+  "orm": "T_made_place_hay_orm.jpg"
+ },
+ "M1_twine": {
+  "flat": [
+   0.0802,
+   0.0578,
+   0.0252
+  ],
+  "metallic": 0.0,
+  "roughness": 0.9
+ }
+}

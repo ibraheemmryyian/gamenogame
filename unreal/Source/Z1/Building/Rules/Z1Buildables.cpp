@@ -17,6 +17,7 @@ const std::vector<Buildable>& Buildables()
 		{"spikes", "Stake Line", Place::Cell, {{"log", 2}}, 260, 0, 2, 1, 1, 0, 0, 18, 0, 0, 0, 0, 0, 0, false, false, false, false, false, false, false, false, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0},
 		{"deadfall", "Deadfall Trap", Place::Cell, {{"log", 3}}, 200, 0, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, false, false, false, false, false, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 260},
 		{"campfire", "Campfire", Place::Cell, {{"log", 1}}, 80, 0, 1, 1, 1, 0, 0, 0, 9, 0, 0, 0, 0, 0, false, true, false, true, false, false, false, false, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0},
+		{"lantern", "Lantern Post", Place::Cell, {{"log", 1}, {"cloth", 1}, {"fuel", 1}}, 90, 0, 1, 1, 1, 0, 0, 0, 16, 0, 0, 0, 0, 0, false, true, false, false, false, false, false, false, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0},
 		{"shelter", "Log Shelter", Place::Cell, {{"log", 8}}, 700, 0, 3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, true, false, false, false, false, false, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0},
 		{"bed", "Bedroll", Place::Cell, {{"cloth", 5}}, 60, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, true, false, false, false, false, false, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0},
 		{"chest", "Storage Crate", Place::Cell, {{"plank", 6}, {"nails", 8}}, 220, 0, 1, 1, 1, 24, 0, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false, false, false, false, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0},

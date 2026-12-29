@@ -11,6 +11,7 @@
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -134,7 +135,14 @@ void SZ1Menus::Rebuild()
 		SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 		.BorderBackgroundColor(Z1MenuStyle::Night(Screen == EZ1Screen::Settings ? 0.97f : 0.85f))
 		.HAlign(HAlign_Center).VAlign(VAlign_Center)
-		[ SNew(SBox).WidthOverride(820).MaxDesiredHeight(900)[ Box ] ]
+		[
+			SNew(SDPIScaler).DPIScale_Lambda([this]()
+			{
+				const float High = static_cast<float>(GetCachedGeometry().GetLocalSize().Y);
+				return High > 0.f ? FMath::Clamp(High / 1080.f, 1.f, 1.34f) : 1.f;
+			})
+			[ SNew(SBox).WidthOverride(820).MaxDesiredHeight(900)[ Box ] ]
+		]
 	];
 }
 

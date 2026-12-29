@@ -1,0 +1,21 @@
+{
+ "M0_pipe": {
+  "colour": "T_made_place_pipe_c.jpg",
+  "normal": "T_made_place_pipe_n.jpg",
+  "orm": "T_made_place_pipe_orm.jpg"
+ },
+ "M1_dark": {
+  "flat": [
+   0.0052,
+   0.0044,
+   0.004
+  ],
+  "metallic": 0.0,
+  "roughness": 0.95
+ },
+ "M2_wood": {
+  "colour": "T_made_place_wood_c.jpg",
+  "normal": "T_made_place_wood_n.jpg",
+  "orm": "T_made_place_wood_orm.jpg"
+ }
+}

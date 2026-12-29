@@ -548,7 +548,8 @@ def body_levels(slot, mesh):
 
 
 def characters():
-    files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb")))
+    files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb"))) + \
+        sorted(glob.glob(os.path.join(SOURCE, "Animals", "SK_*.glb")))
     if not files:
         note("FAILED", "characters", "nothing in ArtSource/Characters; pull the branch")
         return
@@ -560,7 +561,10 @@ def characters():
         masters = None
     for path in files:
         slot = os.path.splitext(os.path.basename(path))[0]
-        folder = "%s/%s/%s" % (ART, "Zombies" if "zombie" in slot else "Characters", slot)
+        group = "Zombies" if "zombie" in slot else "Characters"
+        if os.path.basename(os.path.dirname(path)) == "Animals":
+            group = "Animals"  # where the wildlife plugin looks for real ones
+        folder = "%s/%s/%s" % (ART, group, slot)
         if left_out(slot):
             drop_body(folder)
             continue
@@ -611,7 +615,8 @@ def body(path, slot, folder, masters):
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
             note("WARNING", slot, "kept the imported materials (%s)" % error)
-    measure(slot, meshes[0])
+    if "/Animals/" not in folder:
+        measure(slot, meshes[0])
     body_levels(slot, meshes[0])
     note(status, slot, "%d animations" % len(clips))
 
@@ -731,17 +736,25 @@ def tree_materials(folder, files):
     # wind comes from the graphics folder's shader file; without it the trees stand still
     try:
         import z1_surface
-        sway, moving = z1_surface.sway, "%s-sway%s" % (MATERIAL_VERSION, z1_surface.SWAY)
+        sway, moving = z1_surface.sway, "%s-sway%s-detail%s" % (MATERIAL_VERSION, z1_surface.SWAY, z1_surface.DETAIL)
+        detail, fade_out = z1_surface.detail, z1_surface.fade_out
     except ImportError:
         sway, moving = (lambda g, material: None), MATERIAL_VERSION
+
+        def fade_out(g, material, sample):
+            g.out(sample, "MP_OPACITY_MASK", "A")
+
+        def detail(g, sample, leaf):
+            g.out(g.constant(0.85 if leaf else 0.9), "MP_ROUGHNESS")
 
     def bark(colours, bumps):
         def build(g, material):
             sway(g, material)
-            g.out(g.sample(colours, colour), "MP_BASE_COLOR", "RGB")
+            sample = g.sample(colours, colour)
+            g.out(sample, "MP_BASE_COLOR", "RGB")
             if bumps:
                 g.out(g.sample(bumps, normal_map), "MP_NORMAL", "RGB")
-            g.out(g.constant(0.9), "MP_ROUGHNESS")
+            detail(g, sample, False)
         return build
 
     def leaf(cards):
@@ -753,8 +766,8 @@ def tree_materials(folder, files):
             sample = g.sample(cards, colour)
             g.out(sample, "MP_BASE_COLOR", "RGB")
             g.out(sample, "MP_SUBSURFACE_COLOR", "RGB")
-            g.out(sample, "MP_OPACITY_MASK", "A")
-            g.out(g.constant(0.85), "MP_ROUGHNESS")
+            fade_out(g, material, sample)
+            detail(g, sample, True)
         return build
 
     usage = ("MATUSAGE_INSTANCED_STATIC_MESHES",)

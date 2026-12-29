@@ -688,7 +688,7 @@ void AZ1BookModule::Open(EView Next)
 		Bye->SetStringField(TEXT("choice"), TEXT("bye"));
 		Send(TEXT("dialog"), Bye);
 	}
-	if (Next != View) { Sel = -1; MoveFrom = -1; bSelBox = false; bPinned = false; }
+	if (Next != View) { Sel = -1; MoveFrom = -1; bSelBox = false; bPinned = false; bPicked = false; Hover = -1; }
 	View = Next;
 	bDirty = true;
 	if (Panel.IsValid()) return;
@@ -712,7 +712,13 @@ void AZ1BookModule::Close(bool bSayBye)
 	const TSharedPtr<SZ1Panel> Old = Panel;
 	Panel.Reset();
 	Body.Reset();
+	AboutBox.Reset();
 	View = EView::None;
+	// nothing is under the mouse or clicked the next time it opens
+	Sel = -1;
+	Hover = -1;
+	bPicked = false;
+	MoveFrom = -1;
 	bHasBox = false;
 	bDirty = false;
 	Z1Panel::Close(GetWorld(), Old);
@@ -736,6 +742,7 @@ bool AZ1BookModule::HandleKey(const FKey& Key)
 	const bool bTalking = View == EView::Talk || View == EView::Trade;
 	if (IsBound(TEXT("Interact"), Key) && (bTalking || bHasBox)) { Close(); return true; }
 	if (bTalking) return false;
+	if (View == EView::Pack && PackKey(Key)) return true;
 	const TPair<const TCHAR*, EView> Pages[] = {{TEXT("Pack"), EView::Pack}, {TEXT("Journal"), EView::Journal}, {TEXT("Map"), EView::Map}};
 	for (const auto& Page : Pages)
 	{
