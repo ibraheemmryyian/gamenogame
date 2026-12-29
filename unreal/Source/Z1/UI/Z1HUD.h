@@ -56,6 +56,9 @@ public:
 	// where the story wants you, marked on the compass (server metres)
 	FString StoryMark;
 	float StoryMarkX = 0.f, StoryMarkZ = 0.f;
+	// things of the story that can be pressed, marked in the world (server metres)
+	struct FStorySpot { FVector At = FVector::ZeroVector; FString Label; };
+	TArray<FStorySpot> StorySpots;
 
 	/** a title card over the middle of the screen for a few seconds: a new rank, a new chapter */
 	void ShowCard(const FString& Title, const FString& Line, const FString& Extra = TEXT(""));
@@ -75,6 +78,7 @@ private:
 	TArray<TPair<int32, FString>> OwnBeds() const;
 	void StepTimers(float Dt);
 	void DrawNames(float U);
+	void DrawStorySpots(float U);
 	// other players, smoothed towards where the server last had them
 	struct FOther { FVector Target = FVector::ZeroVector, Shown = FVector::ZeroVector; bool bNpc = false; };
 	TMap<int32, FOther> Others;
