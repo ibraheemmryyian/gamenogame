@@ -6,7 +6,9 @@
 #include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerInput.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -126,6 +128,7 @@ void UZ1SettingsSubsystem::Set(const FString& Key, const z1::settings::Value& V)
 {
 	const std::vector<std::string> Changed = Store.Set(TCHAR_TO_UTF8(*Key), V);
 	if (Changed.empty()) return;
+	if (Key == TEXT("window")) bWindowChosen = true;
 	Apply();
 	Save();
 	for (const std::string& Name : Changed) OnChanged.Broadcast(UTF8_TO_TCHAR(Name.c_str()));
@@ -168,11 +171,24 @@ void UZ1SettingsSubsystem::Apply() const
 	UGameUserSettings* User = GEngine ? GEngine->GetGameUserSettings() : nullptr;
 	if (User && !GIsEditor)
 	{
-		const std::string& Mode = Store.Text("window");
-		User->SetFullscreenMode(Mode == "windowed" ? EWindowMode::Windowed : (Mode == "borderless" ? EWindowMode::WindowedFullscreen : EWindowMode::Fullscreen));
 		User->SetVSyncEnabled(Store.Flag("vsync"));
 		User->SetFrameRateLimit(static_cast<float>(Store.Number("fps_cap")));
-		User->ApplySettings(false);
+		// -windowed -resx=... on the command line stands until a window mode is picked in the menu
+		int32 Ignored = 0;
+		const TCHAR* Line = FCommandLine::Get();
+		const bool bFromLine = FParse::Param(Line, TEXT("windowed")) || FParse::Param(Line, TEXT("fullscreen")) || FParse::Value(Line, TEXT("resx="), Ignored);
+		if (bFromLine && !bWindowChosen)
+		{
+			User->ApplyNonResolutionSettings();
+		}
+		else
+		{
+			const std::string& Mode = Store.Text("window");
+			User->SetFullscreenMode(Mode == "windowed" ? EWindowMode::Windowed : (Mode == "borderless" ? EWindowMode::WindowedFullscreen : EWindowMode::Fullscreen));
+			// the engine's own default is 1280x720: a full screen should be the size of the screen
+			if (Mode != "windowed") User->SetScreenResolution(User->GetDesktopResolution());
+			User->ApplySettings(false);
+		}
 	}
 	const std::string& Shadows = Store.Text("shadows");
 	Z1Console(TEXT("r.ScreenPercentage"), static_cast<float>(Store.Number("render_scale") * 100.0));
