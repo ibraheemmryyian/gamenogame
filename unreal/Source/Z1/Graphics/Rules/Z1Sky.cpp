@@ -77,6 +77,7 @@ Weather Pick(uint32_t Seed, int64_t Block)
 	return Weather::Storm;
 }
 
+// the server plays by the same weather (shared/weather.js): change both, wildlife_test.cpp compares them
 Conditions At(uint32_t Seed, int Day, double Hour)
 {
 	const double Total = static_cast<double>(Day) * 24.0 + Hour;

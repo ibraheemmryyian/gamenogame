@@ -15,8 +15,9 @@ export function pick(seed, block) {
 export const preset = kind => Object.fromEntries(KEYS.map((k, i) => [k, PRESET[kind][i]]));
 /** what it is like at a moment: {cloud, fog, rain, wind, wet} */
 export function weatherAt(seed, day, hour) {
-  const total = day * 24 + hour, block = Math.floor(total / BLOCK_H), into = total - block * BLOCK_H, now = PRESET[pick(seed, block)]; if (into >= CHANGE_H) return Object.fromEntries(KEYS.map((k, i) => [k, now[i]]));
-  const was = PRESET[pick(seed, block - 1)], q = into / CHANGE_H, t = q * q * (3 - 2 * q); return Object.fromEntries(KEYS.map((k, i) => [k, was[i] + (now[i] - was[i]) * t]));
+  const total = day * 24 + hour, block = Math.floor(total / BLOCK_H), into = total - block * BLOCK_H, was = PRESET[pick(seed, block - 1)]; let now = PRESET[pick(seed, block)];
+  if (into < CHANGE_H) { const q = into / CHANGE_H, t = q * q * (3 - 2 * q); now = now.map((v, i) => was[i] + (v - was[i]) * t); }
+  const w = Object.fromEntries(KEYS.map((k, i) => [k, now[i]])); if (was[2] > .1) w.wet = Math.max(w.wet, .65 * (1 - into / BLOCK_H)); return w; // the ground takes its time to dry after rain
 }
 
 // --- what it does ------------------------------------------------------------------------------------------

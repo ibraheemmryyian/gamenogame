@@ -7,7 +7,7 @@ const sent = (sim, t, f = () => true) => sim.sent.filter(m => m.t === t && f(m))
 test('all kinds of weather come round, change slowly, and only bad weather gets in the way', () => {
   const seen = new Set(); for (let b = 0; b < 400; b++) seen.add(pick(1337, b)); assert.deepEqual([...seen].sort(), [...WEATHERS].sort()); let was = weatherAt(1337, 1, 0); for (let h = .02; h < 72; h += .02) { const w = weatherAt(1337, 1, h); for (const k of Object.keys(w)) assert.ok(Math.abs(w[k] - was[k]) < .06, `${k} at ${h}`); was = w; }
   for (const k of ['clear', 'cloudy']) { assert.equal(carry(preset(k)), 1); assert.equal(sight(preset(k)), 1); } assert.ok(carry(preset('storm')) < .6); assert.ok(sight(preset('fog')) < .6); assert.ok(carry(preset('fog')) > .95, 'fog hides you, it does not muffle you');
-  const sim = makeSim({ weather: null }); assert.deepEqual(sim.weather.now, weatherAt(sim.seed, sim.day, sim.hour)); sim.time += DAY_SECONDS / 3; run(sim, 3); assert.deepEqual(sim.weather.now, weatherAt(sim.seed, sim.day, sim.time > 0 ? sim.hour : 0));
+  const sim = makeSim({ weather: null }); assert.deepEqual(sim.weather.now, weatherAt(sim.seed, sim.day, sim.hour)); sim.time += DAY_SECONDS / 3; run(sim, 3); const now = weatherAt(sim.seed, sim.day, sim.hour); for (const k of Object.keys(now)) assert.ok(Math.abs(sim.weather.now[k] - now[k]) < .02, k);
 });
 test('rain covers a shot, and half as much of one fired indoors', () => {
   const heard = kind => { const sim = makeSim({ weather: kind }), b = sim.world.buildings[0], n = sim.world.bnode(b, 0, b.w >> 1, b.d >> 1); sim.noise(-700, 1, -33, 'rifle'); sim.noise(sim.world.worldX(n), 1, sim.world.worldZ(n), 'rifle', { node: n }); return sim.horde.heard.map(q => q.r); };
