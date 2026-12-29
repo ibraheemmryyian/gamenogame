@@ -6,6 +6,7 @@
 #include "Core/Z1GameSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
@@ -28,6 +29,13 @@ void AZ1DressingModule::UpdateGround()
 		Tiles.GetKeys(All);
 		for (const FIntPoint& Where : All) DropTile(Where);
 		GroundLevel = Level;
+		if (GrassMaterial)
+		{
+			if (!GrassLook) GrassLook = UMaterialInstanceDynamic::Create(GrassMaterial, this);
+			const double Reach = GroundReach[Level] * Z1Coords::CM;
+			GrassLook->SetScalarParameterValue(TEXT("FadeStart"), static_cast<float>(Reach * 0.6));
+			GrassLook->SetScalarParameterValue(TEXT("FadeSpan"), static_cast<float>(Reach * 0.35));
+		}
 	}
 
 	const FVector Viewer = Game->ViewerGamePos();
@@ -142,7 +150,7 @@ void AZ1DressingModule::BuildTile(const FIntPoint& Where)
 	Mesh->RegisterComponent();
 	const TArray<FProcMeshTangent> NoTangents;
 	Mesh->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, Colours, NoTangents, false);
-	Mesh->SetMaterial(0, GrassMaterial ? GrassMaterial.Get() : static_cast<UMaterialInterface*>(Z1Art::Color(Mesh, GrassTint)));
+	Mesh->SetMaterial(0, GrassLook ? static_cast<UMaterialInterface*>(GrassLook.Get()) : static_cast<UMaterialInterface*>(Z1Art::Color(Mesh, GrassTint)));
 	Tile.Grass = Mesh;
 }
 

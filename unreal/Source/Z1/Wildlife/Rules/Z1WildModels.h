@@ -60,6 +60,9 @@ enum class Scene : uint8_t { Camp, Stand, Graves, Roadblock, Hunter, Triage, Cou
 Mesh SceneShape(Scene Kind);
 /** a dried pool or splash, a metre across, lying flat */
 Mesh BloodShape(int32_t Variant);
+/** a few footprints going the way of +X, pressed into soft ground */
+enum class Print : uint8_t { Hoof, Paw, Boot, Count };
+Mesh PrintShape(Print Kind);
 /** a firefly, a butterfly's wing, a fly */
 enum class Mote : uint8_t { Firefly, Butterfly, Fly, Count };
 Mesh MoteShape(Mote Kind);

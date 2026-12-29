@@ -94,7 +94,7 @@ void AZ1PlayerPawn::BeginPlay()
 	Super::BeginPlay(); // registers this as Game.LocalPlayer
 
 	Body->Build(FLinearColor(0.05f, 0.07f, 0.04f));
-	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, SurvivorArt);
+	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 8, SurvivorArt);
 	ArmRight->SetStaticMesh(Z1Shapes::Arm());
 	ArmLeft->SetStaticMesh(Z1Shapes::Arm());
 	ArmRight->SetCastShadow(false);

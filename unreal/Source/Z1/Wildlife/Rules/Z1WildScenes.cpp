@@ -351,6 +351,44 @@ Mesh SceneShape(Scene Kind)
 	}
 }
 
+Mesh PrintShape(Print Kind)
+{
+	Mesh M;
+	// one pressed shape: an oval, narrower towards the front by Point, with the dark deepest in the middle
+	const auto Press = [&M](double Cx, double Cy, double Lx, double Ly, double Point, double Turn)
+	{
+		const int32_t First = static_cast<int32_t>(M.Verts.size()), Sides = 10;
+		const auto Dot = [&](double X, double Y, double Edge)
+		{
+			const Paint C = Mix(Paint{0.020, 0.014, 0.009, 0.45}, Paint{0.036, 0.027, 0.018, 0.9}, Edge);
+			const double Qx = Cx + X * std::cos(Turn) - Y * std::sin(Turn), Qy = Cy + X * std::sin(Turn) + Y * std::cos(Turn);
+			M.Verts.push_back({static_cast<float>(Qx), static_cast<float>(Qy), 0.2f, 0.0f, 0.0f, 1.0f, static_cast<float>(Qx / 100), static_cast<float>(Qy / 100),
+				static_cast<float>(C.R), static_cast<float>(C.G), static_cast<float>(C.B), static_cast<float>(C.Rough)});
+		};
+		Dot(0, 0, 0);
+		for (int32_t I = 0; I < Sides; ++I)
+		{
+			const double A = I * 2 * PI_ / Sides;
+			Dot(std::cos(A) * Lx, std::sin(A) * Ly * (1 - Point * std::cos(A)), 1);
+		}
+		for (int32_t I = 0; I < Sides; ++I) for (const int32_t T : {First, First + 1 + (I + 1) % Sides, First + 1 + I}) M.Tris.push_back(T);
+	};
+	const int32_t Steps = Kind == Print::Boot ? 2 : 4;
+	const double Stride = Kind == Print::Boot ? 72 : 36, Wide = Kind == Print::Boot ? 10 : Kind == Print::Hoof ? 8 : 6;
+	for (int32_t I = 0; I < Steps; ++I)
+	{
+		const double X = (I - (Steps - 1) * 0.5) * Stride + 5 * Rnd(I, 71), S = I % 2 ? -1 : 1, Y = S * Wide + 2 * Rnd(I, 72), Turn = -S * 0.10 + 0.1 * Rnd(I, 73);
+		if (Kind == Print::Hoof) for (const double T : {-1.0, 1.0}) Press(X, Y + T * 1.7, 4.2, 1.5, 0.45, Turn - T * 0.12);   // two toes
+		else if (Kind == Print::Paw)
+		{
+			Press(X - 1.5, Y, 2.0, 2.3, 0.2, Turn);
+			for (int32_t K = 0; K < 4; ++K) Press(X + 2.2 + (K == 1 || K == 2 ? 1.2 : 0), Y + (K - 1.5) * 1.7, 1.2, 0.8, 0.2, Turn + (K - 1.5) * 0.12);
+		}
+		else { Press(X + 5, Y, 9.5, 4.6, 0.12, Turn); Press(X - 11, Y, 4.4, 3.6, 0, Turn); }                                 // sole and heel
+	}
+	return M;
+}
+
 Mesh BloodShape(int32_t Variant)
 {
 	// a pool with a ragged edge and a few drops thrown clear. Slightly domed, so the light catches it

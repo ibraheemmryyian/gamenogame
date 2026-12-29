@@ -28,3 +28,10 @@ it lowers the picture to as little as 50% when frames run long, which by estimat
 
 If the measurement says otherwise, turn these down first, in this order: shadow reach and tree draw distance
 (`Z1SkyModule.cpp`, `Z1DressingModule.cpp`), cloud samples, then make Medium the default.
+
+## Memory (models)
+
+Estimates again. The art import caps body pictures and every normal map of people at 1024 and leaves faces at 2048
+(`smaller` in `Tools/import_art.py`): about 200 MB of textures for all thirty people if every one is in view, against
+about 400 MB without the cap. Characters and animals get three levels of detail, still models get lower levels too,
+and nothing uses Nanite.

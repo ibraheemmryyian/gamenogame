@@ -23,7 +23,7 @@ inline const ItemModel ItemModels[] = {
 	{"beans", "beans"}, {"soda", "soda"}, {"tin", "tin"}, {"apple", "apple"}, {"potato", "potato"}, {"water", "water"},
 	{"ammo_9mm", "ammo"}, {"ammo_762", "ammo"}, {"ammo_556", "ammo"}, {"ammo_12g", "ammo"}, {"ext_mag", "ammo"},
 	{"bow", "bow"}, {"arrow", "arrow"}, {"molotov", "molotov"}, {"suppressor", "suppressor"}, {"plank", "plank"},
-	{"painkillers", "painkillers"}, {"antibiotics", "antibiotics"}, {"nails", "nails"}, {"cloth", "cloth"}, {"jerky", "jerky"},
+	{"painkillers", "painkillers"}, {"antibiotics", "antibiotics"}, {"nails", "nails"}, {"cloth", "cloth"}, {"jerky", "jerky"}, {"raw_meat", "jerky"}, {"cooked_meat", "jerky"},
 	{"fuel", "fuel"}, {"repair_kit", "repair_kit"}, {"electronics", "electronics"}, {"schematic", "schematic"}, {"scrap", "scrap"},
 };
 

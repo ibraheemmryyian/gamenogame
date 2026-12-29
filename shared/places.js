@@ -99,7 +99,7 @@ export function buildPlaces({ site, add, fences }) {
 }
 
 // what stands at each place: [model, x, z from the centre, turn, cells it blocks along its front, and across]
-const PROPS = {
+export const PROPS = {
   millbrook: [['water_tower', 30, -44, 0, 1, 1], ['bus_stop', 0, -8, 0, 1, 3]],
   airfield: [['wreck_plane', 70, 16, 0.35, 8, 1], ['windsock', -24, 14, 0, 1, 1], ['fuel_drums', -62, 15, 0.3, 2, 2], ['fuel_drums', 40, 10, 1.9, 2, 2]],
   quarry: [['excavator', -15, 27, 0.7, 3, 3], ['stone_blocks', 14, 16, 0.2, 3, 2], ['stone_blocks', 18, 34, 1.7, 3, 2], ['stone_blocks', -12, -39, 0.1, 3, 2], ['fuel_drums', 30, -36, 0, 2, 2]],

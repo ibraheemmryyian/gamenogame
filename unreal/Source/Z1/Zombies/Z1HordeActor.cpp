@@ -57,7 +57,7 @@ void AZ1HordeActor::InitModule(UZ1GameSubsystem& Game)
 	Cracks = MakeBatch(Z1Art::Cube(), FLinearColor(0.015f, 0.012f, 0.01f), false);
 	Splinters = MakeBatch(Z1Art::Cube(), FLinearColor(0.34f, 0.22f, 0.11f), false);
 
-	Z1Characters::Load(TEXT("Zombies"), TEXT("zombie_"), 10, ZombieArt);
+	Z1Characters::Load(TEXT("Zombies"), TEXT("zombie_"), 22, ZombieArt);
 
 	Game.Net()->OnZombies.AddUObject(this, &AZ1HordeActor::HandleZombies);
 	Game.Net()->OnSwarm.AddUObject(this, &AZ1HordeActor::HandleSwarm);
@@ -447,7 +447,7 @@ void AZ1HordeActor::StartDemo(int32 Count)
 	{
 		// a disc of bodies, ~1.2 m apart
 		const float A = I * 2.399f, R = 1.f + FMath::Sqrt(static_cast<float>(I)) * 0.7f;
-		Demo.Add({FMath::Cos(A) * R, FMath::Sin(A) * R, I % 10, static_cast<float>(I)});
+		Demo.Add({FMath::Cos(A) * R, FMath::Sin(A) * R, I % 22, static_cast<float>(I)});
 	}
 }
 
