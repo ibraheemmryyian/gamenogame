@@ -26,8 +26,21 @@ Forest, rain at night and a horde come out over. The resolution governor (`Rules
 it lowers the picture to as little as 50% when frames run long, which by estimate takes the worst of these to about
 16 ms. So High stays the default. A horde may also be short of processor time, which resolution does not help.
 
-If the measurement says otherwise, turn these down first, in this order: shadow reach and tree draw distance
-(`Z1SkyModule.cpp`, `Z1DressingModule.cpp`), cloud samples, then make Medium the default.
+## What to switch off first if frames are low
+
+In this order, cheapest loss of looks first. The `z1.Profile` table says which are worth it.
+
+1. Motion blur (the menu's own setting).
+2. Shadows from room lights (`Rules/Z1Budget.cpp`, `RoomShadows`).
+3. Cloud shadows on the ground (`Z1Lights.cpp`, the light function).
+4. Fog in the air (`SetVolumetricFog`, `Z1SkyModule.cpp`).
+5. See-through panes on city windows near the player (`Source/Z1/City`, the city's own).
+6. Clouds (`r.VolumetricCloud 0`), or fewer samples.
+7. Shadow reach and tree draw distance (`Z1SkyModule.cpp`, `Z1DressingModule.cpp`).
+8. Make Medium the default.
+
+No two materials were found doing the same job, and no extra texture reads worth removing. The lights outside this
+folder already cast no shadows, apart from the player's own torch.
 
 ## Memory (art)
 

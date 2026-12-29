@@ -54,12 +54,8 @@ namespace Z1Graphics
 
 	UMaterialInterface* Generated(const TCHAR* Name)
 	{
-		// the folder number is VERSION in init_unreal.py. A material changed since it first shipped is made again
-		// with "_r2" on its name, because the script never remakes one that is there.
-		const FString Folder(TEXT("/Z1Graphics/Materials/V4/"));
-		const FString Newer = FString(Name) + TEXT("_r2");
-		if (UMaterialInterface* Found = LoadIfThere<UMaterialInterface>(Folder + Newer, Newer)) return Found;
-		return LoadIfThere<UMaterialInterface>(Folder + Name, Name);
+		// the folder number is VERSION in init_unreal.py
+		return LoadIfThere<UMaterialInterface>(FString(TEXT("/Z1Graphics/Materials/V5/")) + Name, Name);
 	}
 
 	int32 Quality()

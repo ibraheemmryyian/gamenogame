@@ -93,9 +93,9 @@ void AZ1SkyModule::InitModule(UZ1GameSubsystem& Game)
 	Post->SetupAttachment(RootComponent);
 	Post->RegisterComponent();
 
-	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/V4/MPC_Z1_Weather")))
+	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/V5/MPC_Z1_Weather")))
 	{
-		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/V4/MPC_Z1_Weather.MPC_Z1_Weather"));
+		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/V5/MPC_Z1_Weather.MPC_Z1_Weather"));
 	}
 
 	// the engine's cloud material: our own blacked out the view
@@ -135,6 +135,8 @@ void AZ1SkyModule::ApplyQuality(int32 NewLevel)
 	SetScalability(TEXT("r.VolumetricCloud"), L >= 1 ? 1 : 0);
 
 	if (Fog) Fog->SetVolumetricFog(L >= 1);
+	// a coarser grid for the fog in the air costs less and looks the same in haze this thin
+	SetScalability(TEXT("r.VolumetricFog.GridPixelSize"), L >= 3 ? 8 : 16);
 
 	// Virtual shadow maps redraw every one of the forest's trees into their pages: too dear below Epic. The older
 	// cascades only reach as far as these distances, beyond which the haze covers for missing shadows.

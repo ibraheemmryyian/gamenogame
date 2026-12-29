@@ -128,6 +128,8 @@ private:
 	std::vector<z1::Piece> Marks;
 	/** logs and boards strapped with iron: twice the health */
 	std::unordered_set<int> Braced;
+	/** pieces holding close to, or more than, they can: id -> percent of their limit */
+	std::unordered_map<int, int> Strained;
 	double FullOf(const z1::Piece& Piece) const;
 	/** iron straps, and splinters where a piece has been beaten on: what a glance should tell you */
 	void DrawWear(const z1::Piece& Piece);

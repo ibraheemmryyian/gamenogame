@@ -524,6 +524,15 @@ void AZ1BuildingActor::Redraw()
 				for (const double Side : {-0.82, 0.82}) Place(End, Side, 0, 0.16, 0.16, 1.2);
 			for (int I = 0; I < S.logs && I < 12; I++) Place(0, (I % 4 - 1.5) * 0.36, 0.08 + (I / 4) * 0.34, 3.2, 0.33, 0.33);
 		}
+		else if (Id == "dryrack")
+		{
+			// two frames and a rail; raw strips hang low and dark red things dry out higher and shorter
+			for (const double End : {-0.85, 0.85})
+				for (const double Side : {-0.3, 0.3}) Box(Timberwork, End, 0, Side, 0.1, 1.55, 0.1);
+			Box(Timberwork, 0, 1.55, 0, 1.9, 0.08, 0.08);
+			for (int I = 0; I < S.queue && I < 6; I++) Box(Cloth, -0.65 + I * 0.26, 1.05, 0, 0.1, 0.48, 0.04);
+			for (int I = 0; I < S.stock && I < 12; I++) Box(Timberwork, -0.66 + (I % 6) * 0.26, 1.3, I < 6 ? -0.1 : 0.1, 0.05, 0.24, 0.02);
+		}
 		else if (Id == "spikes")
 		{
 			for (int I = 0; I < Wide * 3; I++) Spikes->AddInstance(Z1Art::Box(Mid + FVector(-Wide / 2.0 + 0.2 + I * 0.33, 0.35, I % 2 ? 0.15 : -0.15), FVector(0.15, 0.7, 0.15)));

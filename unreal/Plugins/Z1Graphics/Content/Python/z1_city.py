@@ -227,8 +227,8 @@ if (kind > 9.5 && kind < 10.5)
     return float4(c, lerp(0.07, 0.6, saturate(dust * 1.3)));
 }
 """ + CITY_DIRT + """
-c = c * lerp(1.0, 0.65, Wet);
-return float4(max(c, 0.0), lerp(rough, rough * 0.45, Wet));
+c = min(c, Z1_ALBEDO_MAX) * lerp(1.0, Z1_WET_DARKEN, Wet);
+return float4(max(c, 0.0), lerp(rough, rough * Z1_WET_GLOSS, Wet));
 """
 
 # the same colour and dirt over a photo of the surface (unreal/Tools/import_art.py). Mean is the photo's average colour
@@ -238,7 +238,7 @@ float3 one = Photo / max(Mean, 0.01);
 float grey = dot(Photo, float3(0.3, 0.6, 0.1)) / max(dot(Mean, float3(0.3, 0.6, 0.1)), 0.01);
 float3 c = VC * lerp(min(one, 3.0), float3(1.0, 1.0, 1.0) * min(grey, 3.0), 0.6);
 """ + CITY_DIRT + """
-return max(c, 0.0) * lerp(1.0, 0.65, Wet);
+return clamp(c, 0.0, Z1_ALBEDO_MAX) * lerp(1.0, Z1_WET_DARKEN, Wet);
 """
 
 PHOTO_UV = """

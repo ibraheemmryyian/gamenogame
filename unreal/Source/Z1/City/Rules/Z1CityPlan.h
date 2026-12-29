@@ -11,6 +11,9 @@ namespace z1::city
 /** how the front of a building is put together */
 enum class Facade : uint8_t { Punched, Curtain, Bands, Grid, Shop, Shed };
 
+/** what is laid over a pitched roof's space */
+enum class Cap : uint8_t { Gable, Barrel, Sawtooth };
+
 struct Finish { Skin Kind; Rgb Tint; };
 
 struct Style
@@ -39,6 +42,11 @@ struct Style
 	double Mansard = 0.0;      // height of a slated top storey over the last one
 	Finish Cover{Skin::Ribbed, {0.17f, 0.165f, 0.155f}};  // what a pitched roof is laid with
 	int32_t Shopfront = 0;     // which of the four kinds
+	Cap Over = Cap::Gable;
+	const char* Painted = nullptr;   // big letters on the walls of a shed
+	const char* RoofSign = nullptr;  // standing letters along the front of a flat roof
+	bool bGallery = false;     // a walkway along the upper rooms, as motels have
+	bool bBigDoors = false;    // a hangar's sliding leaves either side of the way in
 };
 
 constexpr double MansardIn = 1.35;  // how far its deck stands in from the wall
@@ -49,7 +57,8 @@ struct Plan
 	int32_t Id = 0, W = 0, D = 0, Floors = 1, Face = 0;
 	uint32_t Seed = 0;
 	int32_t Rank = 0;                  // how many of its type come before it, so that looks and names go round
-	std::string Type;
+	std::string Type, Site;
+	int32_t SiteRank = 0;              // the same, counted at its own place
 	double X0 = 0, Z0 = 0, BaseY = 0;  // game position of the min corner
 	double Drop = 0.2;                 // how far the ground falls below the floor round the walls
 	Style Look;

@@ -64,6 +64,7 @@ bool Z1WorldLoader::Load(const FString& Dir, z1::World& Rules, FZ1WorldData& Dat
 		B.Floors = static_cast<int32>(Num(O, TEXT("floors")));
 		B.Face = static_cast<int32>(Num(O, TEXT("face")));
 		B.Seed = static_cast<uint32>(Num(O, TEXT("seed")));
+		B.Site = TCHAR_TO_UTF8(*Str(O, TEXT("site")));
 		B.BaseY = Num(O, TEXT("y"));
 		B.NodeBase = static_cast<int32>(Num(O, TEXT("nodeBase")));
 		Rules.Buildings.push_back(B);

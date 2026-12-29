@@ -50,8 +50,9 @@ void AZ1SkyModule::RunCommands(const std::vector<std::string>& Commands)
 	}
 }
 
-void AZ1SkyModule::StartProfile()
+void AZ1SkyModule::StartProfile(const FString& File)
 {
+	ProfileFile = File.IsEmpty() ? FPaths::ProjectSavedDir() / TEXT("z1-frame-times.txt") : File;
 	std::vector<std::string> Commands;
 	// a capped or synced frame rate would hide every cost under it
 	SyncBefore = static_cast<int32>(ConsoleValue(TEXT("r.VSync"), 0.0f));
@@ -82,8 +83,7 @@ void AZ1SkyModule::UpdateProfile()
 	const FString Text = FString::Printf(TEXT("== %s  at %.0f, %.0f  hour %.1f  weather '%s'  quality %d\n%s\n"),
 		*FDateTime::Now().ToString(), At.X, At.Z, Clock.Hour(),
 		*IConsoleManager::Get().FindConsoleVariable(TEXT("z1.Weather"))->GetString(), Z1Graphics::Quality(), UTF8_TO_TCHAR(Profile.Report().c_str()));
-	const FString Path = FPaths::ProjectSavedDir() / TEXT("z1-frame-times.txt");
-	FFileHelper::SaveStringToFile(Text, *Path, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
+	FFileHelper::SaveStringToFile(Text, *ProfileFile, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
 	UE_LOG(LogTemp, Display, TEXT("%s"), *Text);
-	if (GEngine) GEngine->AddOnScreenDebugMessage(0x5A31, 12.0f, FColor::White, TEXT("Timing done: Saved/z1-frame-times.txt"));
+	if (GEngine) GEngine->AddOnScreenDebugMessage(0x5A31, 12.0f, FColor::White, FString::Printf(TEXT("Timing done: %s"), *ProfileFile));
 }
