@@ -132,7 +132,7 @@ return float3(sin(T * 1.1 + phase) * push, cos(T * 0.9 + phase * 1.3) * push * 0
 """
 
 
-DETAIL = "2"  # the same, for the roughness and occlusion below
+DETAIL = "3"  # the same, for the roughness and occlusion below
 
 # The tree scans came with no roughness or occlusion maps, so both are worked out. Without them every trunk and
 # crown is lit evenly all over, which reads as flat.
@@ -155,6 +155,25 @@ def detail(graph, sample, leaf):
         graph.out(graph.code(LEAF_SHADE, 1, [("L", local, "")]), "MP_AMBIENT_OCCLUSION")
     else:
         graph.out(graph.code(BARK_SHADE, 1, colour + [("L", local, "")]), "MP_AMBIENT_OCCLUSION")
+
+
+# Trees stop being drawn far off (Z1DressingModule). Over the last stretch the leaves go a clump at a time, so a whole
+# crown never vanishes at once. Fade is 1 up close and on anything that is not an instance.
+LEAF_FADE = """
+float n = frac(sin(dot(floor(P / 25.0), float3(12.9898, 78.233, 37.719))) * 43758.5453);
+return n <= Fade ? A : 0.0;
+"""
+
+
+def fade_out(graph, material, sample):
+    """the leaves' opacity mask, thinning with distance; also no visible step between levels of detail"""
+    try:
+        material.set_editor_property("dithered_lod_transition", True)
+    except Exception:
+        unreal.log_warning("z1 graphics: levels of detail will step on %s" % material.get_name())
+    position = graph.node(unreal.MaterialExpressionWorldPosition, -1400)
+    fade = graph.node(unreal.MaterialExpressionPerInstanceFadeAmount, -1400)
+    graph.out(graph.code(LEAF_FADE, 1, [("P", position, ""), ("Fade", fade, ""), ("A", sample, "A")]), "MP_OPACITY_MASK")
 
 
 def sway(graph, material):
