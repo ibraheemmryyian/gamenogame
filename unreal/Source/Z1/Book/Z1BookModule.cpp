@@ -714,6 +714,11 @@ void AZ1BookModule::Close(bool bSayBye)
 	Body.Reset();
 	AboutBox.Reset();
 	View = EView::None;
+	// nothing is under the mouse or clicked the next time it opens
+	Sel = -1;
+	Hover = -1;
+	bPicked = false;
+	MoveFrom = -1;
 	bHasBox = false;
 	bDirty = false;
 	Z1Panel::Close(GetWorld(), Old);
