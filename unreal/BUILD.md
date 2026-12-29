@@ -1,11 +1,13 @@
 # Which version to build, and how
 
-**Build this commit:** `9166e41`
-**Fallback if it fails:** `03d7cc8` (older, much less in it)
+**Build this commit:** `17cb49a` (the 2,048 m map, scanned trees, sharper people and zombies)
+**Fallback if it fails:** `9166e41` (the 1,536 m map), then `03d7cc8` (older, much less in it)
 
 Read this file as it is at the tip of `claude/z1-unreal-main` (on GitHub, or before you check anything out): the copy inside the commit you check out is older than these steps.
 
-Checked without Unreal on `9166e41`: all the C++ rule tests pass, 233 of 237 server tests pass (the other four could not load because the `ws` and `three` packages are not installed where they were run), and the code was read for things that stop a UE 5.8 build. **It has never been compiled in Unreal**, so a first error is possible.
+Checked without Unreal on `17cb49a`: all the C++ rule tests pass, the code was read for things that stop a UE 5.8 build, and the art import script ran to the end against a stand-in for the editor, also with every download failing. 233 of 237 server tests pass on the same server code (the other four could not load because the `ws` and `three` packages are not installed where they were run). **It has never been compiled in Unreal**, so a first error is possible.
+
+A saved world from the 1,536 m map is renamed to `*.old` when the new server starts, and a new world begins. If you go back to a fallback, start its server once with `npm start -- --fresh`: the newer world is set aside, not deleted.
 
 ## Steps (Windows, Command Prompt)
 
@@ -16,7 +18,7 @@ Keep the repository in a folder whose path has no spaces. Change `UE` if your en
 ```
 cd /d <your z1 folder>
 git fetch
-git checkout 9166e41
+git checkout 17cb49a
 npm install
 npm start
 ```
@@ -39,6 +41,16 @@ start /wait "" "%UE%\Engine\Binaries\Win64\UnrealEditor.exe" "%CD%\unreal\Z1.upr
 ```
 
 The `node` line writes the sounds (about 240 files, not kept in git). Without it, sounds are missing. The last line takes the pictures (`unreal\Saved\Screenshots\`), writes the frame rates (`unreal\Saved\z1-benchmark-<date>.txt`) and closes. To play instead, drop `-z1bench -z1shots -ExecCmds=...`.
+
+The art step downloads surface pictures from ambientCG.com. If a download fails, `unreal\Saved\z1-art-import.txt` says `FAILED` for that surface and the rest goes on: run the same line again once you are online.
+
+## If frames drop (Radeon 780M)
+
+There are now about 33,000 trees, each 3,000 to 4,500 triangles close up. Try these in order and watch the frame rate (F3):
+
+1. Press `P` for the menu: **Shadows** to Low or Off.
+2. Same menu: **Render scale** down, and **Picture** to Low.
+3. Plain trees instead of scanned ones: close the game and delete the folder `unreal\Content\Z1\Art\Trees`. The next art import brings them back.
 
 ## If something fails, send this file
 
