@@ -188,7 +188,7 @@ int main(int argc, char** argv)
 		else if (op == "action")
 		{
 			Struct s;
-			s.def = f[1]; s.done = I(f[2]); s.need = I(f[3]); s.hp = D(f[4]); s.fuel = D(f[5]); s.stock = I(f[6]); s.queue = I(f[7]); s.on = f[8] == "1"; s.open = f[9] == "1";
+			s.def = f[1]; s.done = I(f[2]); s.need = I(f[3]); s.hp = D(f[4]); s.fuel = D(f[5]); s.stock = I(f[6]); s.queue = I(f[7]); s.on = f[8] == "1"; s.open = f[9] == "1"; s.logs = I(f[11]);
 			const Action a = StructAction(s, *build::Find(s.def), f[10] == "1");
 			got = a.name + "|" + a.verb + "|" + a.detail + "|" + a.act;
 		}

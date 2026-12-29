@@ -30,7 +30,7 @@ export class TimberYard {
   snapshot() { const carry = {}; for (const p of this.sim.players.all.values()) if (p.carry?.length && this.sim.actors.has(p.id)) carry[p.id] = p.carry; return { t: 'timber', full: true, pieces: [...this.T.pieces.values()].map(view), loose: [...this.loose.values()].map(viewLoose), carry, plans: [...this.plans.values()].map(planView), sleds: [...this.sleds.values()].map(sledView) }; }
   showCarry(p) { this.say({ carry: { [p.id]: this.carry(p) } }); }
   /** every sixteenth of a log there is, for tests and /health */
-  wood() { let n = 0; for (const p of this.T.pieces.values()) n += mass(p); for (const l of this.loose.values()) n += mass(l); for (const p of this.sim.players.all.values()) for (const c of p.carry || []) n += mass(c); for (const s of this.sleds.values()) n += SLED_FRAME + sledMass(s); return n; }
+  wood() { let n = 0; for (const p of this.T.pieces.values()) n += mass(p); for (const l of this.loose.values()) n += mass(l); for (const p of this.sim.players.all.values()) for (const c of p.carry || []) n += mass(c); for (const s of this.sleds.values()) n += SLED_FRAME + sledMass(s); for (const s of this.sim.structs.all.values()) n += (s.logs || 0) * 16; return n; }
 
   // --- requests. handle() answers undefined when the message is none of its business, else an error text or null
   handle(p, m) {
@@ -214,7 +214,24 @@ export class TimberYard {
   }
 
   // --- blueprints, the mill and errands take real logs too: from the shoulder, or from a pile at your feet
-  _grab(p, k, r = PILE_R) { const c = this.carry(p), i = c.findLastIndex(q => q.k === k && q.q === 4 && !q.sp); if (i >= 0) { const [q] = c.splice(i, 1); this.showCarry(p); return () => { c.push(q); this.showCarry(p); }; } for (const l of this.loose.values()) if (l.k === k && l.q === 4 && !l.sp && hyp(l.x, l.z, p.x, p.z) < r && Math.abs(l.y - p.y) < 2.5) { this.loose.delete(l.id); this.cuts.delete(l.id); this.say({ lgone: [l.id] }); return () => { this.loose.set(l.id, l); this.say({ loose: [viewLoose(l)] }); }; } return null; }
+  _grab(p, k, r = PILE_R) { const c = this.carry(p), i = c.findLastIndex(q => q.k === k && q.q === 4 && !q.sp); if (i >= 0) { const [q] = c.splice(i, 1); this.showCarry(p); return () => { c.push(q); this.showCarry(p); }; } for (const l of this.loose.values()) if (l.k === k && l.q === 4 && !l.sp && hyp(l.x, l.z, p.x, p.z) < r && Math.abs(l.y - p.y) < 2.5) { this.loose.delete(l.id); this.cuts.delete(l.id); this.say({ lgone: [l.id] }); return () => { this.loose.set(l.id, l); this.say({ loose: [viewLoose(l)] }); }; } const S = this.sim.structs; if (k === 'log') for (const s of S.all.values()) if (s.logs > 0 && S.complete(s) && S.friendly(p, s) && S.dist(s, p) < r) { s.logs--; S.send(s); return () => { s.logs++; S.send(s); }; } return null; }
+
+  // --- the log holder
+  /** with whole logs on the shoulder they go on the holder; empty-handed, as many come off as a shoulder takes */
+  rack(p, s) {
+    const max = BUILDABLES[s.def].logs, c = this.carry(p), now = this.sim.clock(); if (now < (p.nextRack || 0)) return null; let how = 'load';
+    if (c.length) {
+      if (c[0].k !== 'log') return 'Only logs go on the holder';
+      let n = 0; for (let i = c.length - 1; i >= 0 && s.logs < max; i--) if (c[i].k === 'log' && c[i].q === 4 && !c[i].sp) { c.splice(i, 1); s.logs++; n++; }
+      if (!n) return s.logs >= max ? 'The holder is full' : 'Only whole logs go on the holder';
+    } else {
+      if (p.sled) return 'Let go of the sled first'; if (!s.logs) return 'The holder is empty'; how = 'take';
+      while (s.logs > 0 && this.room(p, 'log') > 0) { s.logs--; c.push({ k: 'log', q: 4 }); }
+    }
+    p.nextRack = now + .4; this.sim.combat.anim(p, ANIM.USE, .45); this.sim.noise(p.x, p.y + 1, p.z, 'place', { by: p.id, node: p.node }); this.say({ carry: { [p.id]: c }, why: how, by: p.id }); this.sim.structs.send(s); return null;
+  }
+  /** a holder knocked down or taken apart: the stack rolls out as real logs */
+  spillRack(s, at) { if (!s.logs) return; const out = []; for (let i = 0; i < s.logs; i++) out.push(this._lay({ k: 'log', q: 4 }, at.x + (i % 4 - 1.5) * .4, s.y + 1, at.z + (i >> 2) * .3 - .3, Math.PI / 2)); s.logs = 0; this.say({ loose: out.map(viewLoose), why: 'slump' }); }
   hammer(p, id) {
     const s = this.sim.structs.all.get(id), S = this.sim.structs; if (!s || this.sim.clock() < (p.nextHammer || 0)) return S.hammer(p, id); const cost = BUILDABLES[s.def].cost, k = S.complete(s) ? null : ['log', 'plank'].find(m => (s.got[m] || 0) < (cost[m] || 0) && !Inv.count(p.inv, m)); if (!k || Object.keys(cost).some(m => m !== k && (s.got[m] || 0) < cost[m] && Inv.count(p.inv, m))) return S.hammer(p, id);
     const slot = p.inv.indexOf(null), back = slot < 0 ? null : this._grab(p, k); if (!back) return S.hammer(p, id); p.inv[slot] = [k, 1]; const e = S.hammer(p, id); if (Inv.count(p.inv, k)) { Inv.take(p.inv, k, 1); back(); } p.invDirty = true; return e;
