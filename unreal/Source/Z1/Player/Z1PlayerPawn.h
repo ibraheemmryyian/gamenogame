@@ -94,6 +94,12 @@ private:
 	z1::player::GesturePlayer Gesture;
 	z1::player::GesturePlayer BodySwing; // the third person figure's own melee swing (first person has Z1ViewPose's)
 	double LastReload = -1;          // 0..1 through the reload last frame, for its knocks
+	int32 ChopTree = -1;             // the tree the axe is going into
+	double LastFeet = 0, Rising = 0; // how fast the feet are going up, smoothed: a climbing log
+	bool bHasFeet = false;
+	std::vector<z1::player::Target> Around; // bodies near enough to be hit, as of this frame
+	/** how near the edge our blow lands on a standing thing (z1::player::GlanceOf) */
+	double Glance(double X, double Y, double Z, double Height, double Radius) const;
 	// yourself in third person as an imported survivor, when there are any
 	UPROPERTY() TArray<FZ1CharacterArt> SurvivorArt;
 	UPROPERTY() FZ1CharacterBody Survivor;
@@ -104,6 +110,8 @@ private:
 	void DrawSurvivor(const z1::player::RigInput& In, const z1::player::Rig& Rig, double DeltaSeconds);
 	double GestureStartedAt = -9;    // world seconds
 	double CraftUntil = 0;           // world seconds: the longest the recipe can take
+	double WorkUntil = 0;            // world seconds: butchering or searching a find, as long as the server said
+	double BodyUntil = 0;            // world seconds: bandaging, seen in third person
 	FString CraftSound;              // what each knock of this recipe sounds like, or empty
 	double CrouchSmooth = 0;
 	double CarryYaw = 0;             // the load swings round a moment after you do

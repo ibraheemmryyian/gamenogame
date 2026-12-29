@@ -44,6 +44,10 @@ private:
 	void HandleReset();
 	void HandleZombies(const z1::ZombieSnapshot& Snapshot);
 	void Apply(const TSharedPtr<FJsonObject>& M);
+	/** the log two people have between their shoulders */
+	void DrawShared(int32 Carrier, int32 Helper);
+	/** whose far end this player has, or 0 */
+	int32 HelpingWith(int32 Id) const;
 	void HandleActors(const z1::ActorSnapshot& Snapshot);
 	void Chop(const TSharedPtr<FJsonObject>& M);
 	/** our own blows, waiting for the axe to get there: (world seconds, message) */
@@ -118,6 +122,8 @@ private:
 	std::unordered_map<int, z1::Loose> Loose;
 	std::vector<z1::Carried> Mine;
 	std::unordered_map<int, std::vector<z1::Carried>> Others;
+	/** carrier to whoever has the other end of their top log (the server's "help") */
+	std::unordered_map<int, int> Helpers;
 	/** wood marked out but not built (the server's "plans") */
 	std::vector<z1::Piece> Marks;
 	/** logs and boards strapped with iron: twice the health */
