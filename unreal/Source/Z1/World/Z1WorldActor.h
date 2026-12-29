@@ -36,18 +36,31 @@ private:
 	void HandleEdge(int32 Node, int32 Dir);
 
 	void BuildRoads();
+	std::vector<z1::roads::Line> RoadLines() const;
 	void BuildWater();
 	void BuildRocksAndProps();
 	void BuildFences();
+	/** finger posts at the junctions, and the tall things at the new places (Z1Wayfinding.cpp) */
+	void BuildSigns();
+	void BuildLandmarks();
+	void InitGround();
+	UProceduralMeshComponent* NewGround();
+	/** keep the ground round the viewer made and sharp, and far tiles standing in for the rest */
+	void StreamGround(const FVector& Viewer);
 	void BuildChunk(int32 Index, bool bNear);
+	void BuildGround(UProceduralMeshComponent* Mesh, int32 X0, int32 Z0, int32 Cells, int32 Step, const TArray<int32>& Pieces);
 	void BuildBuilding(int32 Index, bool bDetail);
 
-	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Chunks;
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Chunks;  // null until the viewer first comes near
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Tiles;
 	UPROPERTY() TArray<FZ1BuildingView> BuildingViews;
 
 	std::vector<z1::roads::Quad> Roads;
 	TArray<TArray<int32>> ChunkRoads;  // which of Roads lie in each ground chunk
 	TArray<uint8> ChunkNear;
+	TArray<uint8> TileShown;
+	FVector2D LastViewer = FVector2D::ZeroVector;
+	bool bStreamed = false;
 	TSet<int32> DirtyBuildings;
 	bool bReady = false;
 };

@@ -54,6 +54,7 @@ export class World {
     for (const t of this.trees) { const c = this.groundCell(t.x, t.z); this.flags[c] |= NF.BLOCKED; this.treeAt.set(c, t.id); }
     for (const r of this.rocks) if (r.s > 1) this.flags[this.groundCell(r.x, r.z)] |= NF.BLOCKED;
     for (const p of this.props) if (p.blocks) { const c = this.groundCell(p.x, p.z); if (this.bOf[c] < 0) this.flags[c] |= NF.BLOCKED; }
+    for (const l of this.landmarks) for (let j = -l.half; j <= l.half; j++) for (let i = -l.half; i <= l.half; i++) this.flags[this.groundCell(l.x + i + 0.5 - HALF, l.z + j + 0.5 - HALF)] |= NF.BLOCKED;
     for (const c of this.cars) for (let u = -1.6; u <= 1.6; u += 0.8) for (const v of [-0.5, 0.5]) {
       const n = this.groundCell(c.x + Math.sin(c.rot) * u + Math.cos(c.rot) * v, c.z + Math.cos(c.rot) * u - Math.sin(c.rot) * v);
       if (this.bOf[n] < 0) this.flags[n] |= NF.BLOCKED;

@@ -86,6 +86,14 @@ const BUILDINGS = {
 // fenced yards: [id, half side, kind, gates [{dir, offset from the centre, width}]]
 const FENCES = [['ironworks', 60, 'concrete', [{ dir: 0, at: -2, w: 8 }, { dir: 3, at: -4, w: 6 }]], ['station', 34, 'concrete', [{ dir: 3, at: -3, w: 8 }]]];
 
+/** tall things you can see from a long way off, one or two to a place: [place, what, x, z (from its centre), half side of the ground it takes] */
+const LANDMARKS = [
+  ['millbrook', 'water_tower', -24, -46, 3], ['airfield', 'radar_mast', 33, 47, 2], ['ironworks', 'chimney', -8, -4, 2], ['ironworks', 'chimney', 6, -4, 2],
+  ['orchard', 'wind_pump', -4, 0, 2], ['motel', 'motel_sign', 40, -8, 1], ['blackwater', 'beacon', -34, 30, 2], ['quarry', 'crane', -46, -6, 2], ['station', 'radio_mast', -10, -4, 2],
+];
+/** in cells: what stands where, and the half side nobody can walk through */
+export const landmarksOf = site => LANDMARKS.map(([id, kind, dx, dz, half]) => { const s = site(id); return { kind, x: s.x + dx, z: s.z + dz, half }; });
+
 /** puts the places' buildings, fences, rocks and orchard rows into the world being generated. site(id) gives cells */
 export function buildPlaces({ site, add, fences }) {
   for (const [id, list] of Object.entries(BUILDINGS)) {

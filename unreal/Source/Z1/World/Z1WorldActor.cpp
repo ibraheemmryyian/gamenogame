@@ -23,15 +23,14 @@ void AZ1WorldActor::InitModule(UZ1GameSubsystem& Game)
 	if (!Game.IsWorldLoaded()) return;
 	const z1::World& Rules = Game.Rules();
 
-	const int32 ChunkCount = FMath::Square(z1::MAP_N / 64);
-	Chunks.SetNum(ChunkCount);
-	ChunkNear.Init(0, ChunkCount);
 	BuildRoads();
-	for (int32 I = 0; I < ChunkCount; ++I) BuildChunk(I, false);
+	InitGround();
 
 	BuildWater();
 	BuildRocksAndProps();
 	BuildFences();
+	BuildSigns();
+	BuildLandmarks();
 	BuildingViews.SetNum(static_cast<int32>(Rules.Buildings.size()));
 	for (int32 I = 0; I < BuildingViews.Num(); ++I) BuildBuilding(I, false);
 
@@ -47,16 +46,7 @@ void AZ1WorldActor::Tick(float DeltaSeconds)
 	if (!bReady || !Game) return;
 	const FVector Viewer = Game->ViewerGamePos();
 
-	// sharpen the ground around the viewer, a couple of chunks a frame
-	const int32 PerSide = z1::MAP_N / 64;
-	int32 Budget = 2;
-	for (int32 I = 0; I < Chunks.Num() && Budget > 0; ++I)
-	{
-		const double Cx = (I % PerSide) * 64 + 32 - z1::MAP_HALF, Cz = (I / PerSide) * 64 + 32 - z1::MAP_HALF;
-		const double Distance = FMath::Sqrt(FMath::Square(Cx - Viewer.X) + FMath::Square(Cz - Viewer.Z));
-		const bool bWant = ChunkNear[I] ? Distance < 200.0 : Distance < 160.0;
-		if (bWant != (ChunkNear[I] != 0)) { BuildChunk(I, bWant); --Budget; }
-	}
+	StreamGround(Viewer);
 
 	// interiors only for buildings close by; one rebuild a frame unless a door or window changed
 	const z1::World& Rules = Game->Rules();
@@ -137,6 +127,10 @@ void AZ1WorldActor::BuildRocksAndProps()
 		else if (Prop.Model == TEXT("road_barrier")) Put(Blocks, FVector(0.5, 1.0, 2.4));
 		else Put(Blocks, FVector(0.8, 1.2, 0.8));
 	}
+	// small things are not drawn from across the map (cm)
+	Rocks->SetCullDistances(60000, 70000);
+	for (UInstancedStaticMeshComponent* Small : {Poles, Hydrants, Bags, Blocks}) Small->SetCullDistances(25000, 30000);
+	for (const auto& Pair : Scanned) if (Pair.Value) Pair.Value->SetCullDistances(25000, 30000);
 }
 
 void AZ1WorldActor::BuildFences()
@@ -155,4 +149,5 @@ void AZ1WorldActor::BuildFences()
 			Fence->AddInstance(Z1Art::Box(FVector(X, Rules.HeightAt(X, Z) + 1.3, Z), Size), true);
 		}
 	}
+	Fence->SetCullDistances(40000, 45000);
 }

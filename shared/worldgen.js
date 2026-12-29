@@ -4,7 +4,7 @@
 import { N, HALF, GROWN, TGRID, TN, WATER_Y } from './constants.js';
 import { RNG, fbm, noise2, hash32 } from './rng.js';
 import { erosion } from './erosion.js';
-import { PLACES, ROADS, BLACKWATER, PIT, buildPlaces, dressPlaces, growPlaces } from './places.js';
+import { PLACES, ROADS, BLACKWATER, PIT, buildPlaces, dressPlaces, growPlaces, landmarksOf } from './places.js';
 
 const smooth = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
 // numbers below are cells of the first, 1536 m map, moved out to where they are now (+ GROWN)
@@ -284,5 +284,5 @@ export function generateWorld(seed) {
     const free = (x, z) => x > 3 && z > 3 && x < N - 3 && z < N - 3 && cellHeight(x, z) > WATER_Y + .3 && !buildings.some(b => x > b.x - 2.5 && x < b.x + b.w + 2.5 && z > b.z - 2.5 && z < b.z + b.d + 2.5);
     for (const c of cars) { const x0 = c.x + HALF, z0 = c.z + HALF; if (span(x0, z0, c.rot) <= 1) continue; const fx = Math.sin(c.rot), fz = Math.cos(c.rot);
       o: for (let d = 2; d <= 70; d += 2) for (const sg of [1, -1]) { const x = x0 + fx * d * sg, z = z0 + fz * d * sg; if (free(x, z) && span(x, z, c.rot) <= 1) { Object.assign(c, W(x, z)); break o; } } } }
-  return { seed, H, cellHeight, buildings, roads, surface, sites: SITES, suburbs, parks, lots, cars, props: streetProps, fences, trees, rocks, lake: LAKE, city: C, cityMid };
+  return { seed, H, cellHeight, buildings, roads, surface, sites: SITES, suburbs, parks, lots, cars, props: streetProps, fences, trees, rocks, landmarks: landmarksOf(S), lake: LAKE, city: C, cityMid };
 }

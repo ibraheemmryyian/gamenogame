@@ -118,6 +118,15 @@ bool Z1WorldLoader::Load(const FString& Dir, z1::World& Rules, FZ1WorldData& Dat
 		const TSharedPtr<FJsonObject> O = V->AsObject();
 		Data.Sites.Add({Str(O, TEXT("id")), Str(O, TEXT("name")), Str(O, TEXT("kind")), Pos(O), Num(O, TEXT("r"))});
 	}
+	const TArray<TSharedPtr<FJsonValue>>* Landmarks = nullptr;
+	if (Meta->TryGetArrayField(TEXT("landmarks"), Landmarks))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *Landmarks)
+		{
+			const TSharedPtr<FJsonObject> O = V->AsObject();
+			Data.Landmarks.Add({Str(O, TEXT("kind")), Pos(O), Num(O, TEXT("half"), 2)});
+		}
+	}
 	const TArray<TSharedPtr<FJsonValue>>* Roads = nullptr;
 	if (Meta->TryGetArrayField(TEXT("roads"), Roads))
 	{
