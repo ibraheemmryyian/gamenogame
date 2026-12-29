@@ -126,9 +126,9 @@ namespace
 		}
 		else  // where something burnt: soot, ash and what did not burn
 		{
-			B.Use(Skin::Gravel, Soot, 0.95);
+			B.Use(Skin::Rubber, Soot, 0.15);
 			Patch(B, 0, 0, 0.006, 2.9, 1.9, 2151u, N);
-			B.Use(Skin::Gravel, {0.085f, 0.082f, 0.078f}, 0.6);
+			B.Use(Skin::Cloth, {0.075f, 0.072f, 0.068f}, 0.2);
 			for (int32_t I = 0; I < (Lod == 0 ? 9 : 3); ++I) Patch(B, D.Range(-2.2, 2.2), D.Range(-1.3, 1.3), 0.009, D.Range(0.15, 0.4), D.Range(0.12, 0.3), 2160u + static_cast<uint32_t>(I), 7);
 			B.Use(Skin::Metal, {0.030f, 0.020f, 0.014f}, 0.9);
 			if (Lod == 0) for (int32_t I = 0; I < 9; ++I) { const double S = D.Range(-2.6, 2.6), O = D.Range(-1.7, 1.7), A = D.Range(0, 3); B.Bar({S, 0.03, O}, {S + std::cos(A) * 0.4, 0.05, O + std::sin(A) * 0.4}, 0.05, 0.02); }
@@ -271,15 +271,15 @@ namespace
 	{
 		if (Variant == 0)
 		{
-			B.Use(Skin::Gravel, Soot, 0.9);
+			B.Use(Skin::Rubber, Soot, 0.15);
 			Patch(B, 0, 0, 0.008, 0.62, 0.6, 2501u, Lod == 0 ? 14 : 8);
-			B.Use(Skin::Gravel, {0.15f, 0.145f, 0.14f}, 0.3);
+			B.Use(Skin::Cloth, {0.12f, 0.115f, 0.11f}, 0.15);
 			B.Lump(0, 0, 0, 0.27, 0.25, 0.07, 2502u, 8);
 			const int32_t N = Lod == 0 ? 9 : 5;
 			for (int32_t I = 0; I < N; ++I)
 			{
 				const double A = 2 * StoryPi * I / N;
-				B.Use(Skin::Stone, I % 3 ? Rgb{0.115f, 0.11f, 0.10f} : Rgb{0.15f, 0.072f, 0.05f}, 0.8);
+				B.Use(Skin::Stone, I % 3 ? Rgb{0.115f, 0.11f, 0.10f} : Rgb{0.15f, 0.072f, 0.05f}, 0.3);
 				B.Lump(std::cos(A) * 0.42, std::sin(A) * 0.42, 0, 0.12, 0.10, 0.13, 2510u + static_cast<uint32_t>(I), 6);
 			}
 			B.Use(Skin::RawWood, {0.022f, 0.018f, 0.015f}, 0.8);
@@ -473,11 +473,12 @@ namespace
 		static const Rgb Sheets[] = {{0.25f, 0.24f, 0.215f}, {0.018f, 0.018f, 0.020f}};
 		for (int32_t I = 0; I < 3; ++I)
 		{
-			const double S = -0.85 + I * 0.85, O = 0.22 + 0.08 * (I % 2);
-			if (Variant == 1 && I == 2) continue;  // one place left empty
+			const bool bAlone = Variant == 2;  // somebody covered where they lay, with the piece's origin in their middle
+			const double S = bAlone ? 0.0 : -0.85 + I * 0.85, O = bAlone ? -0.88 : 0.22 + 0.08 * (I % 2);
+			if (Variant > 0 && I > (bAlone ? 0 : 1)) continue;  // one place left empty
 			const float Worn = 1.0f - 0.12f * static_cast<float>(I);
 			const Rgb C = Sheets[Variant % 2];
-			B.Use(Skin::Cloth, {C.R * Worn, C.G * Worn, C.B * Worn}, 0.75, 0.5, Variant ? 0.35 : 0.0);
+			B.Use(Skin::Cloth, {C.R * Worn, C.G * Worn, C.B * Worn}, 0.75, 0.5, Variant == 1 ? 0.35 : 0.0);
 			Shrouded(B, S, O, 1.62 + 0.07 * ((I * 2 + Variant) % 3), 3000u + static_cast<uint32_t>(I + Variant * 7), Lod);
 		}
 		Soften(B, 0);

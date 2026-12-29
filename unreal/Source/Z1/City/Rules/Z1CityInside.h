@@ -10,4 +10,6 @@ namespace z1::city
 Mesh Inside(const World& Map, const Building& B, const Layout& L, int32_t Floor);
 /** the furniture and what hangs and lies about on that storey */
 void FurnishStorey(const World& Map, const Building& B, const Layout& L, int32_t Floor, std::vector<Placed>& Out);
+/** what its last people left in the rooms of one storey (Z1CityLives.cpp). FurnishStorey calls it */
+void LiveIn(const World& Map, const Building& B, const Layout& L, int32_t Floor, std::vector<Placed>& Out);
 }

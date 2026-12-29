@@ -270,6 +270,7 @@ int main(int argc, char** argv)
 		// from inside: every wall, floor and ceiling is covered, and nothing solid sticks out of the metre blocked for it
 		long Storeys = 0, Tris = 0, Most = 0, Pieces = 0, PieceTris1 = 0, PieceTris0 = 0, MostPieces = 0;
 		std::map<int32_t, Mesh> Kit[2];
+		std::map<std::string, int> Left;
 		for (const Building& B : Map.Buildings)
 		{
 			const Layout L = LayoutRooms(B);
@@ -310,12 +311,30 @@ int main(int argc, char** argv)
 						bIn &= X > B.Cx + 0.05 && Z > B.Cz + 0.05 && X < B.Cx + B.W - 0.05 && Z < B.Cz + B.D - 0.05;
 					}
 					Ok(bIn, Name + " keeps its " + Info(P.What).Slot + " indoors");
+					if (P.What < Part::BedHospital || P.What >= Part::OnWall)
+					{
+						// what the last people left is low, or flat against a wall, and in one room with its middle
+						const int32_t Home = L.At(Fl, static_cast<int32_t>(P.X + MAP_HALF - B.Cx), static_cast<int32_t>(P.Z + MAP_HALF - B.Cz));
+						bool bOne = true, bLow = true;
+						for (const Vert& V : Kit[0][Key].Verts)
+						{
+							const double Lx = V.X * P.Sx / 100, Ly = V.Y * P.Sy / 100, X = P.X + Lx * Cs - Ly * Sn + MAP_HALF - B.Cx, Z = P.Z + Lx * Sn + Ly * Cs + MAP_HALF - B.Cz;
+							bOne &= L.At(Fl, static_cast<int32_t>(X), static_cast<int32_t>(Z)) == Home;
+							bLow &= V.Z * P.Sz < 36 || P.What == Part::OnWall || (P.What == Part::ByWall && V.X < 46);
+						}
+						const bool bScatter = P.What == Part::Papers || P.What == Part::Junk || P.What == Part::Rubble;
+						Ok(bOne || bScatter, Name + " keeps its " + Info(P.What).Slot + " in one room");
+						Ok(bLow || bScatter, Name + " leaves no " + Info(P.What).Slot + " in the way");
+						++Left[P.What == Part::OnWall ? "walls" : P.What == Part::ByWall ? "heaps" : bScatter ? "litter" : "floors"];
+					}
 				}
 				Pieces += static_cast<long>(In.size()); PieceTris0 += T0; MostPieces = std::max(MostPieces, T0);
 				++Storeys; Tris += M.Triangles(); Most = std::max<long>(Most, M.Triangles());
 			}
 		}
 		std::printf("inside: %ld storeys, %ld triangles each (most %ld), %ld pieces each with %ld near and %ld far triangles (most %ld)\n", Storeys, Tris / Storeys, Most, Pieces / Storeys, PieceTris0 / Storeys, PieceTris1 / Storeys, MostPieces);
+		std::printf("signs of life: %d on walls, %d on floors, %d stacked against walls\n", Left["walls"], Left["floors"], Left["heaps"]);
+		Ok(Left["walls"] > 800 && Left["floors"] > 800 && Left["heaps"] > 100, "rooms show who lived there");
 	}
 	std::map<int32_t, Mesh> Near;
 	long BlockPieces = 0, PieceTris = 0;

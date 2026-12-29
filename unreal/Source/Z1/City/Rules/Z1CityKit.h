@@ -31,6 +31,8 @@ enum class Part : uint8_t
 	TableRound, CrateWood, BoxCardboard, Barrel, BedFrame, Nightstand, CabinetWood, Sofa, TableCoffee, Armchair,
 	Television, Stove, TableWood, Register, CratePlastic, CrateMilitary, PlantPot,
 	KitchenUnit, Fridge, Tub, Toilet, Basin, Rug, Picture, CeilingLamp, Radiator, Curtain, InnerDoor,
+	// what the last people in a room left there (Z1CityLives.cpp)
+	OnWall, OnFloor, ByWall,
 	Count
 };
 
@@ -47,6 +49,8 @@ const PartInfo& Info(Part What);
 Mesh Piece(Part What, int32_t Variant, int32_t Lod);
 /** what people left behind, in Z1CityStoryKit.cpp: false when What is not one of those */
 bool StoryPiece(Brush& B, Part What, int32_t Variant, int32_t Lod);
+/** signs of life indoors, in Z1CityLives.cpp: false when What is not one of those */
+bool LifePiece(Brush& B, Part What, int32_t Variant, int32_t Lod);
 /** metres of wall a sprayed message needs */
 double GraffitiWidth(int32_t Variant);
 /** the indoor half of Piece, in Z1CityFurniture.cpp */

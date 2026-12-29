@@ -1177,7 +1177,7 @@ namespace
 		{"Props", "SM_leaning_junk", 4, 150, true}, {"Buildings", "SM_billboard", 6, 700, true},
 		{"Props", "SM_skid_marks", 3, 90, false}, {"Props", "SM_ground_stain", 4, 80, false}, {"Props", "SM_glass_spill", 2, 35, false}, {"Props", "SM_luggage", 4, 90, true},
 		{"Props", "SM_bedding", 3, 80, true}, {"Props", "SM_campfire", 2, 70, true}, {"Props", "SM_canopy", 3, 160, true}, {"Props", "SM_barricade_heap", 3, 160, true},
-		{"Props", "SM_graffiti", 16, 90, false}, {"Props", "SM_missing_posters", 4, 60, false}, {"Props", "SM_memorial", 2, 60, true}, {"Props", "SM_covered_bodies", 2, 110, true},
+		{"Props", "SM_graffiti", 16, 90, false}, {"Props", "SM_missing_posters", 4, 60, false}, {"Props", "SM_memorial", 2, 60, true}, {"Props", "SM_covered_bodies", 3, 110, true},
 		{"Props", "SM_police_tape", 3, 60, false}, {"Props", "SM_shell_casings", 1, 25, false}, {"Props", "SM_wheelie_bin", 3, 140, true}, {"Props", "SM_payphone", 1, 120, true},
 		{"Props", "SM_vending_machine", 2, 150, true}, {"Props", "SM_dropped_goods", 4, 70, false},
 		{"Buildings", "SM_control_tower_cab", 1, 1500, true}, {"Buildings", "SM_mill_chimney", 1, 2500, true}, {"Buildings", "SM_windsock", 1, 500, true}, {"Buildings", "SM_quarry_hopper", 1, 1200, true},
@@ -1196,6 +1196,7 @@ namespace
 		{"Furniture", "SM_toilet", 1, 45, true}, {"Furniture", "SM_basin", 1, 45, true}, {"Furniture", "SM_rug", 3, 45, false},
 		{"Furniture", "SM_picture", 4, 45, false}, {"Furniture", "SM_ceiling_lamp", 3, 45, false}, {"Furniture", "SM_radiator", 1, 45, false},
 		{"Furniture", "SM_curtain", 2, 45, true}, {"Furniture", "SM_door_inner", 3, 45, true},
+		{"Furniture", "SM_wall_life", 12, 45, false}, {"Furniture", "SM_floor_life", 7, 45, false}, {"Furniture", "SM_wall_heap", 3, 45, true},
 	};
 	static_assert(sizeof(Table) / sizeof(Table[0]) == static_cast<size_t>(Part::Count));
 }
@@ -1257,7 +1258,7 @@ Mesh Piece(Part What, int32_t Variant, int32_t Lod)
 	case Part::Cable: Cable(B, Lod, Variant); break;
 	case Part::Banner: Banner(B, Lod, Variant); break;
 	default:
-		if (StoryPiece(B, What, Variant, Lod)) break;
+		if (StoryPiece(B, What, Variant, Lod) || LifePiece(B, What, Variant, Lod)) break;
 		return Furniture(What, Variant, Lod);
 	}
 	return std::move(B.M);

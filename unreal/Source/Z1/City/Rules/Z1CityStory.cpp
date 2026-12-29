@@ -163,7 +163,7 @@ namespace
 		const bool bEmpty = P.Site == "haven" || P.Site == "raiders" || P.Site == "military";  // lived in still: their yards are kept clear
 		if (P.Type == "hospital")
 		{
-			for (int32_t K = 0; K < 5; ++K) T.Place(D, Part::Covered, K, K < 3 ? Face : Beside, 2.7, 2.2, false);
+			for (int32_t K = 0; K < 5; ++K) T.Place(D, Part::Covered, K % 2, K < 3 ? Face : Beside, 2.7, 2.2, false);
 			for (int32_t K = 0; K < 4; ++K) T.Place(D, Part::Posters, K, K < 2 ? Face : Beside, 1.6, 0.8);
 			T.Place(D, Part::Memorial, 1, Face, 2.3, 0.8, false);
 			T.Place(D, Part::Tape, 0, Face, 7.0, 1.6, false);
@@ -192,7 +192,7 @@ namespace
 		{
 			if (P.Rank % 3 == 0) T.Barricade(D);
 			else if (P.Rank % 4 == 1) T.Place(D, Part::Memorial, 1, Behind, 2.3, 0.8, false);
-			else if (P.Rank % 4 == 2) T.Place(D, Part::Covered, P.Rank, Beside, 2.7, 2.2, false);
+			else if (P.Rank % 4 == 2) T.Place(D, Part::Covered, P.Rank % 2, Beside, 2.7, 2.2, false);
 		}
 		if (bEmpty) return;
 
