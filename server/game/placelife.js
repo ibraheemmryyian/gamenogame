@@ -43,7 +43,7 @@ export class PlaceLife {
   _settle(s, name, sex, dispo, goods) {
     const w = this.sim.world, r = this.rng, hs = this._houses(s), b = hs.length ? hs.reduce((q, c) => hyp(c.x - HALF, c.z - HALF, s.x, s.z) < hyp(q.x - HALF, q.z - HALF, s.x, s.z) ? c : q) : null, room = b?.layout.rooms.find(q => q.f === 0 && !['corridor', 'stairs', 'bath'].includes(q.kind));
     let bed = this.sim.nav.free(room ? w.bnode(b, 0, room.x + (room.w >> 1), room.z + (room.d >> 1)) : w.groundCell(s.x, s.z)), gun = r.pick(GUNS); const taken = new Set(this.folk(s.id).map(a => a.home)); for (let k = 0; taken.has(bed) && k < 40; k++) { const d = r.int(0, 3), m = w.neighbor(bed, d); if (m >= 0 && w.bOf[m] === w.bOf[bed] && this.sim.nav.step(bed, d, null) >= 0) bed = m; } // a bed each
-    const a = this.sim.people.add({ name, role: 'survivor', sex, faction: 'survivors', dispo, node: bed, home: bed, items: [[gun, 1], [r.pick(['axe', 'machete', 'bat']), 1], [ITEMS[gun].ammo, r.int(14, 24)], ['bandage', 2], ['beans', 2], ...goods] }); a.stay = s.id; return a;
+    const dice = this.sim.rng.s, a = this.sim.people.add({ name, role: 'survivor', sex, faction: 'survivors', dispo, node: bed, home: bed, items: [[gun, 1], [r.pick(['axe', 'machete', 'bat']), 1], [ITEMS[gun].ammo, r.int(14, 24)], ['bandage', 2], ['beans', 2], ...goods] }); this.sim.rng.s = dice; a.stay = s.id; return a; // on our own dice: who lives out here never changes what happens elsewhere
   }
   folk(id) { return [...this.sim.people.npcs.values()].filter(a => a.stay === id && !a.boss); }
 
