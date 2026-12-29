@@ -731,17 +731,22 @@ def tree_materials(folder, files):
     # wind comes from the graphics folder's shader file; without it the trees stand still
     try:
         import z1_surface
-        sway, moving = z1_surface.sway, "%s-sway%s" % (MATERIAL_VERSION, z1_surface.SWAY)
+        sway, moving = z1_surface.sway, "%s-sway%s-detail%s" % (MATERIAL_VERSION, z1_surface.SWAY, z1_surface.DETAIL)
+        detail = z1_surface.detail
     except ImportError:
         sway, moving = (lambda g, material: None), MATERIAL_VERSION
+
+        def detail(g, sample, leaf):
+            g.out(g.constant(0.85 if leaf else 0.9), "MP_ROUGHNESS")
 
     def bark(colours, bumps):
         def build(g, material):
             sway(g, material)
-            g.out(g.sample(colours, colour), "MP_BASE_COLOR", "RGB")
+            sample = g.sample(colours, colour)
+            g.out(sample, "MP_BASE_COLOR", "RGB")
             if bumps:
                 g.out(g.sample(bumps, normal_map), "MP_NORMAL", "RGB")
-            g.out(g.constant(0.9), "MP_ROUGHNESS")
+            detail(g, sample, False)
         return build
 
     def leaf(cards):
@@ -754,7 +759,7 @@ def tree_materials(folder, files):
             g.out(sample, "MP_BASE_COLOR", "RGB")
             g.out(sample, "MP_SUBSURFACE_COLOR", "RGB")
             g.out(sample, "MP_OPACITY_MASK", "A")
-            g.out(g.constant(0.85), "MP_ROUGHNESS")
+            detail(g, sample, True)
         return build
 
     usage = ("MATUSAGE_INSTANCED_STATIC_MESHES",)

@@ -118,6 +118,29 @@ return float3(sin(T * 1.1 + phase) * push, cos(T * 0.9 + phase * 1.3) * push * 0
 """
 
 
+DETAIL = "1"  # the same, for the roughness and occlusion below
+
+# The tree scans came with no roughness or occlusion maps, so both are worked out. Without them every trunk and
+# crown is lit evenly all over, which reads as flat.
+BARK_ROUGH = "return lerp(0.97, 0.72, saturate(dot(C, float3(0.3, 0.59, 0.11)) * 4.0));"
+# cracks are the dark of the photo; the foot of the trunk sits in its own shade
+BARK_SHADE = "return lerp(0.45, 1.0, saturate(dot(C, float3(0.3, 0.59, 0.11)) * 7.0)) * lerp(0.6, 1.0, saturate(L.z / 80.0));"
+LEAF_ROUGH = "return lerp(0.9, 0.6, saturate(C.g * 3.0));"
+# dark in the heart of the crown, open at its edge
+LEAF_SHADE = "return lerp(0.4, 1.0, saturate(length(L.xy) / 220.0));"
+
+
+def detail(graph, sample, leaf):
+    """roughness and occlusion for a tree's bark or leaves, from its colour photo and its own shape"""
+    local = graph.node(unreal.MaterialExpressionPreSkinnedPosition, -1400)
+    colour = [("C", sample, "RGB")]
+    graph.out(graph.code(LEAF_ROUGH if leaf else BARK_ROUGH, 1, colour), "MP_ROUGHNESS")
+    if leaf:
+        graph.out(graph.code(LEAF_SHADE, 1, [("L", local, "")]), "MP_AMBIENT_OCCLUSION")
+    else:
+        graph.out(graph.code(BARK_SHADE, 1, colour + [("L", local, "")]), "MP_AMBIENT_OCCLUSION")
+
+
 def sway(graph, material):
     """bends a tree with the weather's wind, the top the most"""
     position = graph.node(unreal.MaterialExpressionWorldPosition, -1400)
