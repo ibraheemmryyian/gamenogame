@@ -374,6 +374,11 @@ static void Carriage()
 	for (int F = 0; F < 90; ++F) High = std::max(High, Sim.Step(I, 300.01 + F / 60.0).Height);
 	OK(High > 0.7f && Sim.Step(I, 302).Height < 0.01f && std::string(Sim.Step(I, 302).Clip) == "lunge");
 
+	// stride lengths follow the recording, so feet keep to the ground
+	OK(LoopMetres("walk", 2.6f, 1.2f) == 1.67f && LoopMetres("walk", 1.07f, 1.2f) == 1.26f);
+	OK(LoopMetres("limp", 2.53f, 1.1f) == 1.9f && LoopMetres("run", 0.8f, 2.4f) == 1.97f);
+	OK(LoopMetres("walk", 0.f, 1.2f) == 1.2f && LoopMetres("crawl", 1.6f, 0.9f) == 0.9f);
+
 	// the dead lie as their clip has them
 	I.Clip = EZClip::Die1;
 	const Motion Dead = Sim.Step(I, 303);

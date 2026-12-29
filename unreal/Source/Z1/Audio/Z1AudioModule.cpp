@@ -13,6 +13,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
 #include "Misc/ConfigCacheIni.h"
@@ -64,14 +65,20 @@ void AZ1AudioModule::InitModule(UZ1GameSubsystem& Game)
 	};
 
 	// round corners, through doorways and up stairs, the same way the server decides what the dead hear
-	Mixer.Route = [Session](const z1::audio::Vec3& From, const z1::audio::Vec3& Ears, float Radius, float Reach, const std::string& Kind) -> z1::audio::Travelled
+	Mixer.Route = [this, Session](const z1::audio::Vec3& From, const z1::audio::Vec3& Ears, float Radius, float Reach, const std::string& Kind) -> z1::audio::Travelled
 	{
 		z1::audio::Travelled Out;
 		if (!Session.IsValid() || !Session->IsWorldLoaded()) return Out;
 		const z1::World& Map = Session->Rules();
-		const z1::audio::SoundPoint Source{From.X, From.Y, From.Z, Map.NodeAt(From.X, From.Z, From.Y - 1.0)};
+		// footsteps are reported at the feet: look no lower than half a metre under them, or they come from the storey below
+		const z1::audio::SoundPoint Source{From.X, From.Y, From.Z, Map.NodeAt(From.X, From.Z, From.Y - 0.5)};
 		const z1::audio::SoundPoint Listener{Ears.X, Ears.Y, Ears.Z, Map.NodeAt(Ears.X, Ears.Z, Ears.Y - 1.5)};
+		// a long trace in a tower takes a few milliseconds, and many steps can fall on one frame: past the budget,
+		// the mixer's plain line-of-sight muffling does for the rest of that frame
+		if (TraceSeconds > 0.004) return Out;
+		const double Began = FPlatformTime::Seconds();
 		const z1::audio::Heard Got = z1::audio::Trace(Map, Source, Radius, Reach, Listener, Kind);
+		TraceSeconds += FPlatformTime::Seconds() - Began;
 		Out.Shaped = Got.Shaped;
 		Out.Clear = static_cast<float>(Got.Clear);
 		Out.Reached = Got.Reached;
@@ -88,7 +95,8 @@ void AZ1AudioModule::InitModule(UZ1GameSubsystem& Game)
 		std::vector<z1::audio::EchoAt> Out;
 		if (!Session.IsValid() || !Session->IsWorldLoaded()) return Out;
 		const z1::World& Map = Session->Rules();
-		const z1::audio::SoundPoint Source{From.X, From.Y, From.Z, Map.NodeAt(From.X, From.Z, From.Y - 1.0)};
+		// footsteps are reported at the feet: look no lower than half a metre under them, or they come from the storey below
+		const z1::audio::SoundPoint Source{From.X, From.Y, From.Z, Map.NodeAt(From.X, From.Z, From.Y - 0.5)};
 		const z1::audio::SoundPoint Listener{Ears.X, Ears.Y, Ears.Z, Map.NodeAt(Ears.X, Ears.Z, Ears.Y - 1.5)};
 		for (const z1::audio::Echo& E : z1::audio::Echoes(Map, Source, Listener))
 			Out.push_back({{static_cast<float>(E.X), static_cast<float>(E.Y), static_cast<float>(E.Z)}, static_cast<float>(E.Length)});
@@ -558,6 +566,7 @@ void AZ1AudioModule::UpdateLoop(const std::string& Key, const std::string& Name,
 void AZ1AudioModule::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	TraceSeconds = 0;
 	UZ1GameSubsystem* Game = GameState();
 	if (!Game || !Spatial) return;
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -616,6 +625,7 @@ void AZ1AudioModule::Tick(float DeltaSeconds)
 	for (const auto& Pair : Mixer.Loops())
 	{
 		const z1::audio::Loop& L = Pair.second;
+		if (L.Level * BusGain(z1::audio::EBus::Sfx) < 0.001f) continue;
 		const std::string Key = "loop/" + Pair.first;
 		float Tier = z1::audio::TierLowPassHz(L.Tier);
 		if (L.LowPass > 0) Tier = Tier > 0 ? FMath::Min(Tier, L.LowPass) : L.LowPass;
@@ -626,6 +636,8 @@ void AZ1AudioModule::Tick(float DeltaSeconds)
 	for (const auto& Pair : Mixer.Beds())
 	{
 		const z1::audio::Bed& B = Pair.second;
+		// a bed or loop nobody can hear gives its voice back: the engine only plays about 32 at once
+		if (B.Level * BusGain(B.Bus) < 0.001f) continue;
 		const std::string Key = "bed/" + Pair.first;
 		float LowPass = B.Muffled ? 1500.f : 0.f;
 		if (Deaf > 0) LowPass = LowPass > 0 ? FMath::Min(LowPass, Deaf) : Deaf;

@@ -157,10 +157,11 @@ Look Compose(double Hour, const Conditions& C)
 		L.FogColor[I] = Air * (1.0 - 0.5 * Grey) + Haze * Weathered[I];
 	}
 
-	L.ExposureMin = Lerp(0.03, 0.15, Day);
+	// low enough by day that shade under trees and indoors can still be opened up
+	L.ExposureMin = Lerp(0.03, 0.08, Day);
 	// at night the eye may not stop down far for a bright sky or a lamp, or everything else goes black
 	L.ExposureMax = Lerp(0.14, 4.0, Day);
-	L.ExposureBias = -0.35 * C.Cloud * Day + 0.5 * L.Night + 0.25 * Golden;
+	L.ExposureBias = 0.25 * Day - 0.35 * C.Cloud * Day + 0.5 * L.Night + 0.25 * Golden;
 	L.FilmToe = Lerp(0.42, 0.30, L.Night);
 	L.WhiteTemp = Lerp(7100.0, 6300.0, Golden) - 900.0 * L.Night - 300.0 * Grey * Day;
 	// muted greens and a cold, flat look in bad weather and at night

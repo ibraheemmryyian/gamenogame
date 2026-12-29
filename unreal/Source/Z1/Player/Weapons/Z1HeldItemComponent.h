@@ -3,6 +3,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Z1HeldItemComponent.generated.h"
 
 class UStaticMesh;
@@ -27,6 +28,9 @@ public:
 	bool bCastShadows = true;
 	/** the first-person copy also shows the player's own arms; true when they have been imported for this item */
 	bool HasArms() const { return bArms; }
+	/** turns the arms apart from the item, about the grip, so that they still come from the shoulder while
+	    a gesture swings the tool (the arms are the first part added) */
+	void TurnArms(const FQuat& Turn) { if (bArms && Parts.Num() > 0 && Parts[0]) Parts[0]->SetRelativeRotation(Turn); }
 
 private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;

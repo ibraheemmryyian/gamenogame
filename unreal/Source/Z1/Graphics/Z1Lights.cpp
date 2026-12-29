@@ -212,7 +212,8 @@ void AZ1SkyModule::PlaceRoomLights(int32 Count, float Dusk)
 
 void AZ1SkyModule::Govern(float DeltaSeconds)
 {
-	if (!bGovern) return;
+	// the first half minute is loading and shaders being compiled, which says nothing about what the picture costs
+	if (!bGovern || LiveSeconds < 30.0) return;
 	// the player's own choice, as the settings menu saved it
 	float Asked = 0.67f;
 	GConfig->GetFloat(TEXT("Z1.Settings"), TEXT("render_scale"), Asked, GGameUserSettingsIni);

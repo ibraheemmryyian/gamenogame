@@ -352,7 +352,8 @@ FReply SZ1Menus::OnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Ev
 
 FReply SZ1Menus::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
-	if (Event.GetKey() == EKeys::Escape)
+	// while the menu has the keyboard the game never sees the Pause key, so P closes it from here
+	if (Event.GetKey() == EKeys::Escape || (Event.GetKey() == EKeys::P && Screen == EZ1Screen::Pause))
 	{
 		if (Screen == EZ1Screen::Settings) Show(Before);
 		else if (Screen == EZ1Screen::Pause || Screen == EZ1Screen::Notice) { Show(EZ1Screen::None); if (OnResume) OnResume(); }

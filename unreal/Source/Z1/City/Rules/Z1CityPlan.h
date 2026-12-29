@@ -56,22 +56,22 @@ struct Plan
 	std::vector<uint8_t> Kinds[4];     // per side: Floors * Len(side)
 	std::vector<float> Ground[4];      // per side and metre: the ground just outside, from the ground floor
 
-	int32_t Len(int32_t Side) const { return Side & 1 ? D : W; }
+	int32_t Len(int32_t Way) const { return Way & 1 ? D : W; }
 	double Top() const { return Floors * FLOOR_H; }
 	double Deck() const { return Top() + Look.Mansard + 0.03; }  // the flat of the roof
-	uint8_t Kind(int32_t Side, int32_t Floor, int32_t S) const
+	uint8_t Kind(int32_t Way, int32_t Floor, int32_t S) const
 	{
-		return S < 0 || S >= Len(Side) || Floor < 0 || Floor >= Floors ? static_cast<uint8_t>(Edge::WALL) : Kinds[Side][Floor * Len(Side) + S];
+		return S < 0 || S >= Len(Way) || Floor < 0 || Floor >= Floors ? static_cast<uint8_t>(Edge::WALL) : Kinds[Way][Floor * Len(Way) + S];
 	}
-	double GroundAt(int32_t Side, double S) const
+	double GroundAt(int32_t Way, double S) const
 	{
-		const int32_t N = Len(Side), I = S < 0 ? 0 : S >= N ? N - 1 : static_cast<int32_t>(S);
-		return Ground[Side].empty() ? -0.12 : Ground[Side][I];
+		const int32_t N = Len(Way), I = S < 0 ? 0 : S >= N ? N - 1 : static_cast<int32_t>(S);
+		return Ground[Way].empty() ? -0.12 : Ground[Way][I];
 	}
 	/** sides are the server's directions: 0 -z, 1 +x, 2 +z, 3 -x. S runs to the right as seen from outside */
-	Frame Side(int32_t Side) const;
-	/** the cell inside side Side at S */
-	void Cell(int32_t Side, int32_t S, int32_t& X, int32_t& Z) const;
+	Frame Side(int32_t Way) const;
+	/** the cell inside side Way at S */
+	void Cell(int32_t Way, int32_t S, int32_t& X, int32_t& Z) const;
 };
 
 inline bool IsWindow(uint8_t K) { return K == Edge::WINDOW || K == Edge::WINDOW_BROKEN; }

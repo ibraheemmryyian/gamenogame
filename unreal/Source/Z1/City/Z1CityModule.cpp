@@ -78,9 +78,10 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 
 	Houses.SetNum(static_cast<int32>(Plans.size()));
 	std::vector<city::Placed> Everything;
+	BuildShells();
+	const double Walls = FPlatformTime::Seconds();
 	for (int32 I = 0; I < Houses.Num(); ++I)
 	{
-		BuildShell(I);
 		BuildPanes(I);
 		city::DressBuilding(Plans[I], Everything);
 	}
@@ -104,8 +105,8 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 	Game.OnWorldReset.AddUObject(this, &AZ1CityModule::HandleReset);
 	Game.OnEdgeChanged.AddUObject(this, &AZ1CityModule::HandleEdge);
 	bReady = true;
-	UE_LOG(LogZ1, Log, TEXT("z1 city: %d buildings and %d pieces in %.1f s, materials %s"), Houses.Num(), static_cast<int32>(Everything.size()),
-		FPlatformTime::Seconds() - Start, CityLook ? TEXT("found") : TEXT("missing, using flat colours"));
+	UE_LOG(LogZ1, Log, TEXT("z1 city: %d buildings and %d pieces in %.1f s (%.1f s of it walls), materials %s"), Houses.Num(), static_cast<int32>(Everything.size()),
+		FPlatformTime::Seconds() - Start, Walls - Start, CityLook ? TEXT("found") : TEXT("missing, using flat colours"));
 }
 
 void AZ1CityModule::LoadLooks()
@@ -135,16 +136,32 @@ void AZ1CityModule::LoadLooks()
 
 // ------------------------------------------------------------------------------------------------ one building
 
-void AZ1CityModule::BuildShell(int32 House)
+void AZ1CityModule::BuildShells()
+{
+	// shaping the walls is most of the wait, and runs on every core, a few buildings at a time to keep memory down
+	constexpr int32 Batch = 16;
+	for (int32 From = 0; From < Houses.Num(); From += Batch)
+	{
+		TArray<TArray<FMeshDescription>> Ready;
+		Ready.SetNum(FMath::Min(Batch, Houses.Num() - From));
+		ParallelFor(Ready.Num(), [this, &Ready, From](int32 K)
+		{
+			TArray<city::Mesh> Levels;
+			for (int32 L = 0; L < 3; ++L) Levels.Add(city::Shell(Plans[From + K], L));
+			Z1CityMeshes::Describe(Levels, Ready[K]);
+		});
+		for (int32 K = 0; K < Ready.Num(); ++K) BuildShell(From + K, Ready[K]);
+	}
+}
+
+void AZ1CityModule::BuildShell(int32 House, const TArray<FMeshDescription>& Levels)
 {
 	const city::Plan& P = Plans[House];
-	TArray<city::Mesh> Levels;
-	for (int32 L = 0; L < 3; ++L) Levels.Add(city::Shell(P, L));
 	const double Size = FMath::Max(P.W, P.D) * 50.0;  // half the footprint, cm
 
 	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this);
 	Component->SetMobility(EComponentMobility::Movable);
-	Component->SetStaticMesh(Z1CityMeshes::Make(Levels, Size + 5500.0, Size + 20000.0));
+	Component->SetStaticMesh(Z1CityMeshes::Build(Levels, Size + 5500.0, Size + 20000.0));
 	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	const city::Style& L = P.Look;
 	UMaterialInterface* Trim = CityLook ? CityLook.Get() : Z1Art::Color(this, FLinearColor(L.Trim.Tint.R, L.Trim.Tint.G, L.Trim.Tint.B));
@@ -192,7 +209,10 @@ void AZ1CityModule::BuildBulk(int32 House)
 			const FVector Size = Side & 1 ? FVector(0.26, Y1 - Y0, Long) : FVector(Long, Y1 - Y0, 0.26);
 			List.Add(Z1Art::Box(FVector(P.X0 + Mid.X, P.BaseY + Mid.Y, P.Z0 + Mid.Z), Size));
 		};
-		for (int32 Floor = 0; Floor < P.Floors; ++Floor)
+		// high up one slab does: only the light in the lowest storeys is worth the detail
+		constexpr int32 Detailed = 3;
+		if (P.Floors > Detailed) Slab(0.0, Length, Detailed * z1::FLOOR_H, P.Top());
+		for (int32 Floor = 0; Floor < FMath::Min(P.Floors, Detailed); ++Floor)
 		{
 			// runs of wall, of windows and of doors, as the shell has them
 			const double Y = Floor * z1::FLOOR_H;
@@ -399,19 +419,17 @@ void AZ1CityModule::MakeStorey(int32 Building, int32 Floor)
 	S.Building = Building;
 	S.Floor = Floor;
 	S.Seen = FPlatformTime::Seconds();
+	city::FurnishStorey(Rules, B, Layouts[Building], Floor, S.Things);
 }
 
 void AZ1CityModule::PlaceFurniture()
 {
 	bFurnitureDirty = false;
-	const z1::World& Rules = GameState()->Rules();
 	TMap<UInstancedStaticMeshComponent*, TArray<FTransform>> Pending;
 	for (const FZ1CityStorey& S : Storeys)
 	{
 		if (!S.Finish->IsVisible()) continue;
-		std::vector<city::Placed> Things;
-		city::FurnishStorey(Rules, Rules.Buildings[S.Building], Layouts[S.Building], S.Floor, Things);
-		for (const city::Placed& P : Things)
+		for (const city::Placed& P : S.Things)
 		{
 			const city::PartInfo& About = city::Info(P.What);
 			const int32 Lod = S.bClose ? 0 : 1;

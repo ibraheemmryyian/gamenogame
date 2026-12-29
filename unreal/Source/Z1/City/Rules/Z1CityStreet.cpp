@@ -152,15 +152,15 @@ namespace
 		{
 			// a hoarding along the street front, looking over the parapet
 			const int32_t N = P.Len(P.Face);
-			const double S = N * D.Range(0.35, 0.65), Back = 1.7;
-			const Frame Roofs = Pl.F, Front = P.Side(P.Face);
+			const double S = N * D.Range(0.35, 0.65), Behind = 1.7;
+			const Frame Roofs = Pl.F, Street = P.Side(P.Face);
 			for (const double Q : {-2.4, 0.0, 2.4})
 			{
-				const V3 At = Front.At(S + Q, 0, -Back);
+				const V3 At = Street.At(S + Q, 0, -Behind);
 				Used.push_back({At.X, D2 - At.Z, 1.7});
 			}
 			Pl.Use(P.Face);
-			Pl.Put(Part::Billboard, P.Rank / 3 % 6, S, Y, -Back);
+			Pl.Put(Part::Billboard, P.Rank / 3 % 6, S, Y, -Behind);
 			Pl.F = Roofs;
 			Pl.Yaw = 0;
 		}
@@ -278,7 +278,7 @@ void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, 
 		{
 			for (const int32_t Way : {-1, 1})  // which side of the line the street is on
 			{
-				auto Edge = [&](int32_t Along)
+				auto Kerbed = [&](int32_t Along)
 				{
 					const int32_t A = CityX0 + (Axis == 0 ? Along : Line + (Way > 0 ? 0 : -1)), B = CityZ0 + (Axis == 0 ? Line + (Way > 0 ? 0 : -1) : Along);
 					const int32_t C = CityX0 + (Axis == 0 ? Along : Line + (Way > 0 ? -1 : 0)), D = CityZ0 + (Axis == 0 ? Line + (Way > 0 ? -1 : 0) : Along);
@@ -286,9 +286,9 @@ void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, 
 				};
 				for (int32_t S = 0; S < Size;)
 				{
-					if (!Edge(S)) { ++S; continue; }
+					if (!Kerbed(S)) { ++S; continue; }
 					int32_t E = S;
-					while (E < Size && Edge(E)) ++E;
+					while (E < Size && Kerbed(E)) ++E;
 					const int32_t Pieces = std::max(1, static_cast<int32_t>(std::lround((E - S) / 4.0)));
 					for (int32_t K = 0; K < Pieces; ++K)
 					{
