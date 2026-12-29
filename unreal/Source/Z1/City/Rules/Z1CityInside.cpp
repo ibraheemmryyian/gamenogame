@@ -8,7 +8,7 @@ namespace z1::city
 {
 namespace
 {
-	constexpr double Face = 0.108;    // the room side of a wall, from its grid line: just clear of the wall itself
+	constexpr double RoomFace = 0.108;    // the room side of a wall, from its grid line: just clear of the wall itself
 	constexpr double Ceiling = 2.985; // under the slab
 	constexpr double Deg = 57.29577951308232;
 
@@ -217,15 +217,15 @@ namespace
 		{
 			if (!Q.bSkirting) return;
 			Br.Use(Skin::Paint, Q.Trim, 0.6, 0.4, 0.15);
-			Br.Box(A, Y0, Face, C, Y0 + 0.13, Face + 0.018, Front | Top);
+			Br.Box(A, Y0, RoomFace, C, Y0 + 0.13, RoomFace + 0.018, Front | Top);
 		}
 		void Paper(const Decor& Q, double A, double C, double Lo, double Hi)
 		{
 			// Lo and Hi from the floor; the lower part of the wall may be tiled or painted
 			const double Cut = std::clamp(Q.LowTop, Lo, Hi);
-			if (Cut > Lo) { Use(Q.Low, Q.Dirt + (Lo < 0.1 ? 0.2 : 0.0), Q.Dirt); Br.Panel(A, Y0 + Lo, C, Y0 + Cut, Face); }
-			if (Hi > Cut) { Use(Q.Wall, Q.Dirt, Q.Dirt * 0.8 + (Hi > 2.9 ? 0.15 : 0.0)); Br.Panel(A, Y0 + Cut, C, Y0 + Hi, Face); }
-			if (Cut > Lo && Hi > Cut && Q.Low.Kind == Skin::Paint) { Br.Use(Skin::Paint, Q.Trim, 0.4, 0.4, 0.1); Br.Box(A, Y0 + Cut - 0.02, Face, C, Y0 + Cut + 0.02, Face + 0.012, Front | Top | Bottom); }
+			if (Cut > Lo) { Use(Q.Low, Q.Dirt + (Lo < 0.1 ? 0.2 : 0.0), Q.Dirt); Br.Panel(A, Y0 + Lo, C, Y0 + Cut, RoomFace); }
+			if (Hi > Cut) { Use(Q.Wall, Q.Dirt, Q.Dirt * 0.8 + (Hi > 2.9 ? 0.15 : 0.0)); Br.Panel(A, Y0 + Cut, C, Y0 + Hi, RoomFace); }
+			if (Cut > Lo && Hi > Cut && Q.Low.Kind == Skin::Paint) { Br.Use(Skin::Paint, Q.Trim, 0.4, 0.4, 0.1); Br.Box(A, Y0 + Cut - 0.02, RoomFace, C, Y0 + Cut + 0.02, RoomFace + 0.012, Front | Top | Bottom); }
 		}
 
 		void Stretch(int32_t C, int32_t RoomId, int32_t Count, int32_t X, int32_t Z, int32_t Dir)
@@ -240,8 +240,8 @@ namespace
 				Paper(Q, 0, N, WIN_TOP, Ceiling);
 				Skirt(Q, 0, N);
 				Br.Use(Skin::Paint, Q.Trim, 0.5, 0.4, 0.15);
-				Br.Box(0, Y0 + SILL_H - 0.035, Face - 0.01, N, Y0 + SILL_H, Face + 0.07, Front | Top | Bottom | Left | Right);
-				Br.Box(0, Y0 + WIN_TOP, Face, N, Y0 + WIN_TOP + 0.07, Face + 0.02, Front | Top | Bottom);
+				Br.Box(0, Y0 + SILL_H - 0.035, RoomFace - 0.01, N, Y0 + SILL_H, RoomFace + 0.07, Front | Top | Bottom | Left | Right);
+				Br.Box(0, Y0 + WIN_TOP, RoomFace, N, Y0 + WIN_TOP + 0.07, RoomFace + 0.02, Front | Top | Bottom);
 				return;
 			}
 			if (C == 3)
@@ -253,18 +253,18 @@ namespace
 				auto Door = [&](int32_t Dx, int32_t Dz) { return X + Dx >= 0 && Z + Dz >= 0 && X + Dx < B.W && Z + Dz < B.D && ClassOf(Kind(X + Dx, Z + Dz, Dir)) == 3; };
 				if (!Door(-Sx, -Sz))
 				{
-					Br.Box(-0.06, Y0, Face, 0.035, Y0 + DOOR_H + 0.06, Face + 0.024, Front | Left | Right);
-					Br.Box(0.0, Y0, -0.002, 0.035, Y0 + DOOR_H, Face, Right);
+					Br.Box(-0.06, Y0, RoomFace, 0.035, Y0 + DOOR_H + 0.06, RoomFace + 0.024, Front | Left | Right);
+					Br.Box(0.0, Y0, -0.002, 0.035, Y0 + DOOR_H, RoomFace, Right);
 				}
 				if (!Door(Sx, Sz))
 				{
-					Br.Box(0.965, Y0, Face, 1.06, Y0 + DOOR_H + 0.06, Face + 0.024, Front | Left | Right);
-					Br.Box(0.965, Y0, -0.002, 1.0, Y0 + DOOR_H, Face, Left);
+					Br.Box(0.965, Y0, RoomFace, 1.06, Y0 + DOOR_H + 0.06, RoomFace + 0.024, Front | Left | Right);
+					Br.Box(0.965, Y0, -0.002, 1.0, Y0 + DOOR_H, RoomFace, Left);
 				}
-				Br.Box(-0.06, Y0 + DOOR_H - 0.03, Face, 1.06, Y0 + DOOR_H + 0.06, Face + 0.026, Front | Top | Bottom);
-				Br.Box(0, Y0 + DOOR_H - 0.03, -0.002, 1, Y0 + DOOR_H, Face, Bottom);
+				Br.Box(-0.06, Y0 + DOOR_H - 0.03, RoomFace, 1.06, Y0 + DOOR_H + 0.06, RoomFace + 0.026, Front | Top | Bottom);
+				Br.Box(0, Y0 + DOOR_H - 0.03, -0.002, 1, Y0 + DOOR_H, RoomFace, Bottom);
 				Br.Use(Skin::RawWood, {0.10f, 0.065f, 0.040f}, 0.6);
-				Br.Box(0, Y0, 0, 1, Y0 + 0.016, Face + 0.01, Top | Front);
+				Br.Box(0, Y0, 0, 1, Y0 + 0.016, RoomFace + 0.01, Top | Front);
 				return;
 			}
 			if (Dir == 0 || Dir == 3) Rail(X, Z, Dir);

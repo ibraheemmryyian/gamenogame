@@ -1,5 +1,7 @@
 #include "Z1Motion.h"
 
+#include <cstring>
+
 #include <algorithm>
 #include <cmath>
 
@@ -19,6 +21,16 @@ namespace motiondetail
 	{
 		return Since < 0 || Since > Length ? 0.f : std::sin(Pi * static_cast<float>(Since / Length));
 	}
+}
+
+float LoopMetres(const char* Clip, float Seconds, float Fallback)
+{
+	if (Seconds <= 0.f) return Fallback;
+	const bool Long = Seconds > 1.8f;
+	if (std::strcmp(Clip, "walk") == 0) return Long ? 1.67f : 1.26f;
+	if (std::strcmp(Clip, "limp") == 0) return Long ? 1.9f : 1.24f;
+	if (std::strcmp(Clip, "run") == 0) return 1.97f;
+	return Fallback;
 }
 
 Traits TraitsOf(int32_t Id)

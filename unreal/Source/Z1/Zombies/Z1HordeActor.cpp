@@ -51,7 +51,6 @@ void AZ1HordeActor::InitModule(UZ1GameSubsystem& Game)
 	FarBodies = MakeBatch(Z1Shapes::Person(z1::models::Figure::Whole), Cloth, false);
 	FarHeads = MakeBatch(Z1Art::Sphere(), Skin, false);
 	CrowdBodies = MakeBatch(Z1Shapes::Person(z1::models::Figure::Whole), Cloth, false);
-	CrowdHeads = MakeBatch(Z1Art::Sphere(), Skin, false);
 
 	Z1Characters::Load(TEXT("Zombies"), TEXT("zombie_"), 10, ZombieArt);
 
@@ -230,8 +229,8 @@ void AZ1HordeActor::Tick(float DeltaSeconds)
 		FBatch Body, Head;
 		const z1::Motion Still;   // too far off to see how anyone carries themselves
 		for (const z1::HordeInstance& I : Crowd) Add(I, Still, Body, Head);
+		// no heads: past 255 m one is under two pixels, and thousands of spheres cost a small GPU dearly
 		Flush(CrowdBodies, Body);
-		Flush(CrowdHeads, Head);
 	}
 }
 
@@ -280,7 +279,10 @@ void AZ1HordeActor::DressNearest(float DeltaSeconds, const FVector& Eye, TSet<in
 		if (Play.CycleMetres > 0.f)
 		{
 			const float Metres = FVector2f::Distance(W.Last, FVector2f(I.X, I.Z));
-			W.Phase = z1::art::AdvanceGait(W.Phase, Metres * M.GaitRate, Play.CycleMetres * I.Scale * Stride, DeltaSeconds);
+			// the clip's own length of stride; a body's own differs only a little, or its feet would slide
+			const float Loop = z1::LoopMetres(Play.Clip, Z1Characters::Length(ZombieArt, Look, Play.Clip), Play.CycleMetres);
+			const float Own = 1.f + (Stride - 1.f) * 0.25f;
+			W.Phase = z1::art::AdvanceGait(W.Phase, Metres * M.GaitRate, Loop * I.Scale * Own, DeltaSeconds);
 			Fraction = W.Phase;
 		}
 		else if (Play.Timed)
