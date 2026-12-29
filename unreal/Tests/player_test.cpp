@@ -608,6 +608,16 @@ static void RunHandling(const std::string& dir)
 		step(*p, .1, true, true);
 		if (!said("\"shove\":true")) Fail("the trigger does not shove with the guard up");
 	}
+	// aiming something to throw shows where it will first come down
+	{
+		auto p = make("grenade", 0, "ammo_9mm");
+		step(*p, 1, false, false);
+		Checks += 3;
+		if (!p->arc.empty()) Fail("an arc without aiming");
+		step(*p, .2, false, true);
+		if (p->arc.size() < 4) Fail("no arc while aiming a grenade");
+		else if (std::hypot(p->arc.back().x - p->arc.front().x, p->arc.back().z - p->arc.front().z) < 3) Fail("the arc goes nowhere");
+	}
 	std::printf("player handling: climb, draw, shells and guard checked\n");
 }
 
