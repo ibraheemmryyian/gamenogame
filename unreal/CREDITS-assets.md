@@ -143,4 +143,11 @@
 | SM_fire_escape, SM_fire_escape_ladder (assembled by Tools/art/build_street.py) | modular_fire_escape | Poly Haven | https://polyhaven.com/a/modular_fire_escape (copy from github.com/zuujis-cc0/polyhaven-models-architecture) | CC0 | free | 2026-12-29 |
 | SM_street_lamp | made by Tools/art/build_street.py | z1 | | CC0 | free | 2026-12-29 |
 | SM_log, SM_log_end, SM_spike | made by Tools/art/build_wood.py | z1 | | CC0 | free | 2026-12-29 |
-| SM_car_sedan_02, SM_car_hatch_02, SM_car_van_02, SM_car_pickup_02 | made by Tools/art/build_cars.py | z1 | | CC0 | free | 2026-12-29 |
+| SM_car_sedan_02 to _04, SM_car_hatch_02 to _04, SM_car_van_02 to _04, SM_car_pickup_02 to _04 | made by Tools/art/build_cars.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_stag | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_doe | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_boar | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_rabbit | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_fox | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_dog | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_rat | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |

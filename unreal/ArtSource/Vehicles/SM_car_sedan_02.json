@@ -1,19 +1,20 @@
 {
  "M0_paint": {
-  "colour": "T_made_car_sedan_paint_c.jpg",
-  "normal": "T_made_car_sedan_paint_n.jpg",
-  "orm": "T_made_car_sedan_paint_orm.jpg"
+  "colour": "T_made_car_sedan_02_paint_c.jpg",
+  "normal": "T_made_car_sedan_02_paint_n.jpg",
+  "orm": "T_made_car_sedan_02_paint_orm.jpg"
  },
- "M1_glass": {
-  "flat": [
-   0.016,
-   0.0252,
-   0.0296
-  ],
-  "metallic": 0.5,
-  "roughness": 0.12
+ "M1_mud": {
+  "colour": "T_made_car_sedan_02_mud_c.jpg",
+  "normal": "T_made_car_sedan_02_mud_n.jpg",
+  "orm": "T_made_car_sedan_02_mud_orm.jpg"
  },
- "M2_trim": {
+ "M2_glass": {
+  "colour": "T_made_car_sedan_02_glass_c.jpg",
+  "normal": "T_made_car_sedan_02_glass_n.jpg",
+  "orm": "T_made_car_sedan_02_glass_orm.jpg"
+ },
+ "M3_trim": {
   "flat": [
    0.0103,
    0.011,
@@ -22,7 +23,7 @@
   "metallic": 0.0,
   "roughness": 0.75
  },
- "M3_rubber": {
+ "M4_rubber": {
   "flat": [
    0.008,
    0.008,
@@ -31,7 +32,7 @@
   "metallic": 0.0,
   "roughness": 0.92
  },
- "M4_steel": {
+ "M5_steel": {
   "flat": [
    0.2159,
    0.2159,
@@ -40,7 +41,7 @@
   "metallic": 0.8,
   "roughness": 0.45
  },
- "M5_lamp": {
+ "M6_lamp": {
   "flat": [
    0.6724,
    0.6584,
@@ -49,7 +50,7 @@
   "metallic": 0.3,
   "roughness": 0.15
  },
- "M6_tail": {
+ "M7_tail": {
   "flat": [
    0.162,
    0.008,
@@ -58,7 +59,7 @@
   "metallic": 0.0,
   "roughness": 0.25
  },
- "M7_amber": {
+ "M8_amber": {
   "flat": [
    0.4342,
    0.1384,
@@ -66,5 +67,14 @@
   ],
   "metallic": 0.0,
   "roughness": 0.25
+ },
+ "M9_seat": {
+  "flat": [
+   0.0612,
+   0.0482,
+   0.0343
+  ],
+  "metallic": 0.0,
+  "roughness": 0.9
  }
 }

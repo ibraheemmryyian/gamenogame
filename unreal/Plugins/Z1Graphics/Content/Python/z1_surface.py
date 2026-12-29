@@ -9,7 +9,7 @@ import os
 import unreal
 
 # the number after the dash is VERSION in init_unreal.py, whose weather values these materials read
-VERSION = "1-4"
+VERSION = "2-4"
 WEATHER = "/Z1Graphics/Materials/V4/MPC_Z1_Weather"
 
 lib = unreal.MaterialEditingLibrary
@@ -32,9 +32,21 @@ struct FP
         f = f * f * (3.0 - 2.0 * f);
         return lerp(lerp(H2(i), H2(i + float2(1, 0)), f.x), lerp(H2(i + float2(0, 1)), H2(i + float2(1, 1)), f.x), f.y);
     }
+    // rings where drops land: one drop to each 40 cm square, each in its own time
+    float2 Ring(float2 m, float s)
+    {
+        float2 i = floor(m / 0.4);
+        float2 d = frac(m / 0.4) - 0.5 - (float2(H2(i + 7.1), H2(i + 3.7)) - 0.5) * 0.4;
+        float r = length(d);
+        float age = frac(s * 1.3 + H2(i));
+        float off = r - age * 0.4;
+        return d / max(r, 0.001) * sin(off * 70.0) * saturate(1.0 - abs(off) * 16.0) * (1.0 - age);
+    }
 };
 FP o;
 float2 m = (P.xy + P.zz * 0.7) * 0.01;
+// the ground just above the water is soaked (walls are left alone: Puddles is 0 on them)
+Wet = max(Wet, saturate(1.0 - P.z / 40.0) * Puddles);
 float puddle = saturate((o.N2(m / 4.3 + 31.0) - 0.55) * 8.0) * saturate(Wet * 1.5 - 0.5) * step(0.97, N.z) * Puddles;
 """
 COLOUR = SHARED + """
@@ -53,7 +65,8 @@ float3 an = abs(N);
 float3 t = an.z > 0.7 ? float3(1, 0, 0) : (an.x > an.y ? float3(0, 1, 0) : float3(1, 0, 0));
 float3 b = an.z > 0.7 ? float3(0, 1, 0) : float3(0, 0, -1);
 float fade = saturate(1.2 - length(P - Eye) / 6000.0) * (1.0 - puddle);
-return normalize(N + (t * M.x + b * M.y) * fade);
+float rain = saturate((Wet - 0.7) * 6.0) * puddle * saturate(1.0 - length(P - Eye) / 2500.0);
+return normalize(N + (t * M.x + b * M.y) * fade - float3(o.Ring(P.xy * 0.01, T) * rain * 0.35, 0.0));
 """
 
 
@@ -97,7 +110,8 @@ def build(graph, material, textures, tile_cm):
     graph.out(graph.code(COLOUR, 3, shared + [("Near", near, "RGB"), ("Far", far, "RGB"), ("Shade", shade, ""),
                                               ("AO", occlusion, "R")]), "MP_BASE_COLOR")
     graph.out(graph.code(ROUGH, 1, shared + [("Rough", rough, "R")]), "MP_ROUGHNESS")
-    graph.out(graph.code(NORMAL, 3, shared + [("Eye", eye, ""), ("M", bumps, "RGB")]), "MP_NORMAL")
+    time = graph.node(unreal.MaterialExpressionTime, -1400)
+    graph.out(graph.code(NORMAL, 3, shared + [("Eye", eye, ""), ("M", bumps, "RGB"), ("T", time, "")]), "MP_NORMAL")
     graph.out(occlusion, "MP_AMBIENT_OCCLUSION", "R")
     if slot in ("M_wall_warehouse", "M_wall_barracks"):
         graph.out(graph.constant(0.6), "MP_METALLIC")
@@ -116,6 +130,29 @@ float push = h * h * (4.0 + 34.0 * Wind * (0.4 + gust));
 float flutter = h * Wind * 2.5 * sin(T * 5.0 + dot(L, float3(0.11, 0.13, 0.07)));
 return float3(sin(T * 1.1 + phase) * push, cos(T * 0.9 + phase * 1.3) * push * 0.6, flutter);
 """
+
+
+DETAIL = "1"  # the same, for the roughness and occlusion below
+
+# The tree scans came with no roughness or occlusion maps, so both are worked out. Without them every trunk and
+# crown is lit evenly all over, which reads as flat.
+BARK_ROUGH = "return lerp(0.97, 0.72, saturate(dot(C, float3(0.3, 0.59, 0.11)) * 4.0));"
+# cracks are the dark of the photo; the foot of the trunk sits in its own shade
+BARK_SHADE = "return lerp(0.45, 1.0, saturate(dot(C, float3(0.3, 0.59, 0.11)) * 7.0)) * lerp(0.6, 1.0, saturate(L.z / 80.0));"
+LEAF_ROUGH = "return lerp(0.9, 0.6, saturate(C.g * 3.0));"
+# dark in the heart of the crown, open at its edge
+LEAF_SHADE = "return lerp(0.4, 1.0, saturate(length(L.xy) / 220.0));"
+
+
+def detail(graph, sample, leaf):
+    """roughness and occlusion for a tree's bark or leaves, from its colour photo and its own shape"""
+    local = graph.node(unreal.MaterialExpressionPreSkinnedPosition, -1400)
+    colour = [("C", sample, "RGB")]
+    graph.out(graph.code(LEAF_ROUGH if leaf else BARK_ROUGH, 1, colour), "MP_ROUGHNESS")
+    if leaf:
+        graph.out(graph.code(LEAF_SHADE, 1, [("L", local, "")]), "MP_AMBIENT_OCCLUSION")
+    else:
+        graph.out(graph.code(BARK_SHADE, 1, colour + [("L", local, "")]), "MP_AMBIENT_OCCLUSION")
 
 
 def sway(graph, material):
