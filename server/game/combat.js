@@ -106,13 +106,8 @@ export class Combat {
     return m;
   }
   /** tell a player their shot or blow landed: the client draws a hit marker */
-<<<<<<< HEAD
-  _mark(a, m) { if (a.kind === 'player') this.sim.out.to(a.id, { t: 'hitmark', head: !!m.head, kill: !!m.kill, melee: !!m.melee }); }
-  _blood(x, y, z, dx, dz, head, part) { this.sim.out.near(x, z, 90, { t: 'blood', x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), dx: +dx.toFixed(2), dz: +dz.toFixed(2), head: !!head, part }); }
-=======
   _mark(a, m) { if (a.kind === 'player') this.sim.out.to(a.id, { t: 'hitmark', head: !!m.head, kill: !!m.kill, melee: !!m.melee, ...(m.zone && { zone: m.zone, p: m.p }) }); }
-  _blood(x, y, z, dx, dz, head) { this.sim.out.near(x, z, 90, { t: 'blood', x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), dx: +dx.toFixed(2), dz: +dz.toFixed(2), head: !!head }); }
->>>>>>> origin/claude/z1-unreal-next
+  _blood(x, y, z, dx, dz, head, part) { this.sim.out.near(x, z, 90, { t: 'blood', x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), dx: +dx.toFixed(2), dz: +dz.toFixed(2), head: !!head, part }); }
   killedZombie(a, x, z) { a.kills = (a.kills || 0) + 1; this.sim.society.zombieKilled(a, x, z); }
 
   // --- player requests: return an error text, or null
