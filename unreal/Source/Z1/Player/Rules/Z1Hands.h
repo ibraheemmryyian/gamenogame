@@ -31,6 +31,7 @@ namespace z1::player
 		int ammo = 0, reserve = 0;
 		double stamina = 100;
 		bool moving = false, aim = false, run = false;
+		bool weary = false; // tired arms still swing, only slower, instead of refusing
 	};
 
 	class Hands
@@ -39,7 +40,7 @@ namespace z1::player
 		int slot = -1;
 		std::string item;
 		ItemMeta meta;
-		double cool = 0, reloadT = 0, useT = 0, spread = 0;
+		double cool = 0, reloadT = 0, reloadDur = 0, useT = 0, spread = 0;
 		std::map<std::string, bool> semi;
 
 		const ItemDef* Def() const { return item.empty() ? nullptr : FindItem(item); }
@@ -52,5 +53,7 @@ namespace z1::player
 		std::vector<HandEvent> Update(double dt, const HandInput& s);
 		/** R: start a reload if it makes sense */
 		bool Reload(int ammo, int reserve);
+		/** the rifle and the shotgun take one round at a time (set with weighted movement; the web loads a magazine) */
+		bool byShell = false;
 	};
 }

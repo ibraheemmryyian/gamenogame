@@ -151,7 +151,7 @@ const Zone* FindZone(const std::string& id)
 }
 `;
 
-const bknown = new Set(['id', 'name', 'place', 'cost', 'hp', 'len', 'w', 'd', 'tier', 'store', 'h', 'hazard', 'light', 'deckY', 'shock', 'fuelUse', 'needs', 'power', 'gate', 'blocks', 'spawn', 'cook', 'bench', 'climb', 'tin', 'recruits', 'grows', 'gives', 'noise', 'converts']);
+const bknown = new Set(['id', 'name', 'place', 'cost', 'hp', 'len', 'w', 'd', 'tier', 'store', 'h', 'hazard', 'light', 'deckY', 'shock', 'fuelUse', 'needs', 'power', 'gate', 'blocks', 'spawn', 'cook', 'bench', 'climb', 'tin', 'recruits', 'logs', 'trap', 'dries', 'grows', 'gives', 'noise', 'converts']);
 for (const d of Object.values(BUILDABLES)) for (const k of Object.keys(d)) if (!bknown.has(k)) throw new Error(`buildables.js has a new field "${k}" on ${d.id}: add it to Buildable`);
 const places = { edge: 'Edge', cell: 'Cell', open: 'Open' };
 const buildables = `${head}#include "Z1Buildables.h"
@@ -163,7 +163,7 @@ namespace build
 const std::vector<Buildable>& Buildables()
 {
 	static const std::vector<Buildable> table = {
-${Object.values(BUILDABLES).map(d => `		{${S(d.id)}, ${S(d.name)}, Place::${places[d.place]}, ${amounts(d.cost)}, ${d.hp}, ${[d.len, d.w, d.d, d.tier, d.store].map(Num).join(', ')}, ${[d.h, d.hazard, d.light, d.deckY, d.shock, d.fuelUse].map(Num).join(', ')}, ${Num(d.needs)}, ${Num(d.power)}, ${[d.gate, d.blocks, d.spawn, d.cook, d.bench, d.climb, d.tin, d.recruits].map(B).join(', ')}, ${S(d.grows)}, ${S(d.gives)}, ${S(d.noise)}, ${S(d.converts?.[0])}, ${S(d.converts?.[1])}, ${Num(d.converts?.[2])}},`).join('\n')}
+${Object.values(BUILDABLES).map(d => `		{${S(d.id)}, ${S(d.name)}, Place::${places[d.place]}, ${amounts(d.cost)}, ${d.hp}, ${[d.len, d.w, d.d, d.tier, d.store].map(Num).join(', ')}, ${[d.h, d.hazard, d.light, d.deckY, d.shock, d.fuelUse].map(Num).join(', ')}, ${Num(d.needs)}, ${Num(d.power)}, ${[d.gate, d.blocks, d.spawn, d.cook, d.bench, d.climb, d.tin, d.recruits].map(B).join(', ')}, ${S(d.grows)}, ${S(d.gives)}, ${S(d.noise)}, ${S(d.converts?.[0])}, ${S(d.converts?.[1])}, ${Num(d.converts?.[2])}, ${Num(d.logs)}, ${Num(d.trap)}, ${S(d.dries?.[0])}},`).join('\n')}
 	};
 	return table;
 }

@@ -21,6 +21,7 @@ class UStaticMeshComponent;
 class UZ1BodyComponent;
 class UZ1GameSubsystem;
 class UZ1HeldItemComponent;
+class APlayerController;
 class FJsonObject;
 
 UCLASS()
@@ -52,6 +53,8 @@ public:
 
 	/** filled by AZ1PlayerActors: the people and zombies a shot or a blow can land on, in game space */
 	TFunction<void(std::vector<z1::player::Target>&)> BodiesProvider;
+	/** also from AZ1PlayerActors: the server time of the bodies it is drawing, 0 before the first snapshot */
+	TFunction<double()> ViewTimeProvider;
 
 	UPROPERTY(EditAnywhere, Category = "Z1") float Fov = 70.f; // vertical, as on the web
 	UPROPERTY(EditAnywhere, Category = "Z1") float Sensitivity = 1.f;
@@ -82,6 +85,9 @@ private:
 	TSharedPtr<SZ1HitMarker> Marker;
 	double HitAt = -9;
 	bool bHitStrong = false;
+	bool bHitLegs = false;
+	bool bHitPlaced = false;
+	FVector HitPoint = FVector::ZeroVector;
 	bool bJoinedOnce = false;
 	bool bFirePressed = false;
 	float MoveForward = 0.f;
@@ -148,6 +154,8 @@ private:
 	void OnView();
 	void OnShoulder();
 	void OnReload();
+	void OnShove();
+	static bool ActionHeld(const APlayerController& PC, const TCHAR* Action);
 	void OnFireMode();
 	void OnLight();
 	void OnEmptyHands();

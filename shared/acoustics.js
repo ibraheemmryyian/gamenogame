@@ -10,7 +10,7 @@
 // weighed by the noise's mix) and how much of its edge is left (high against low: 1 = crisp, 0 = a dull thud).
 // A sound of radius r is heard when len < r * T.
 // unreal/Source/Z1/Audio/Rules/Z1Acoustics.cpp is the same thing in C++, checked against this file.
-import { NF, FLOOR_H, HALF, DX, DZ } from './constants.js';
+import { N, NF, EDGE, FLOOR_H, HALF, DX, DZ } from './constants.js';
 
 /** share of each noise's strength in the [low, middle, high] bands. Anything unlisted is DEFAULT_MIX */
 export const MIX = {
@@ -32,6 +32,7 @@ const BOOM_WALLS = [0.9, 0.72, 0.55], BOOM_FLOOR = [0.96, 0.92, 0.86];
 // bending round a building. Wavelengths of the three bands, metres. Streets bounce sound into the shadow, so only half the
 // textbook loss (in decibels) is applied; a booming sound never loses more than BOOM_SHADOW of its reach to one building
 const WAVE = [2.72, 0.34, 0.086], BOOM_SHADOW = 0.6, GRID = 64;
+const WALL_TOP = 2.6, WALLS_COUNT = 2; // a fence or a built wall out in the open: this high, and past the second the sound goes over
 
 /** best-first flood through one building. Highest margin (reach left) goes first */
 class Heap {
@@ -132,6 +133,26 @@ export function round(B, sx, sy, sz, lx, ly, lz) {
 /** share of reach a band keeps after bending `extra` metres further: Maekawa, 10 log10(3 + 20N) dB with N = 2 extra / wavelength, halved */
 export const bend = (extra, band) => Math.pow(10, -Math.log10(3 + 40 * extra / WAVE[band]) / 4);
 
+/**
+ * What fences and player-built walls let through along a straight run out of doors, as [low, middle, high]; null if nothing
+ * stands in it. The run is from a source at sy to the ears of someone whose feet are at ly.
+ */
+export function wallsBetween(world, sx, sy, sz, lx, ly, lz) {
+  const x0 = sx + HALF, z0 = sz + HALF, dx = lx - sx, dz = lz - sz, ex = Math.floor(lx + HALF), ez = Math.floor(lz + HALF);
+  let cx = Math.floor(x0), cz = Math.floor(z0), out = null, count = 0;
+  if (cx < 0 || cz < 0 || cx >= N || cz >= N || ex < 0 || ez < 0 || ex >= N || ez >= N) return null;
+  let tx = dx > 0 ? (cx + 1 - x0) / dx : dx < 0 ? (x0 - cx) / -dx : Infinity, tz = dz > 0 ? (cz + 1 - z0) / dz : dz < 0 ? (z0 - cz) / -dz : Infinity;
+  for (let left = Math.abs(ex - cx) + Math.abs(ez - cz); left > 0 && count < WALLS_COUNT; left--) {
+    const alongX = cz === ez || (cx !== ex && tx < tz), t = alongX ? tx : tz;
+    const d = alongX ? (dx > 0 ? 1 : 3) : (dz > 0 ? 2 : 0), k = world.edges[(cz * N + cx) * 4 + d];
+    if (alongX) { cx += DX[d]; tx += 1 / Math.abs(dx); } else { cz += DZ[d]; tz += 1 / Math.abs(dz); }
+    if (k !== EDGE.STRUCT && k !== EDGE.FENCE) continue;
+    if (sy + (ly + 1.5 - sy) * t > world.heightAt(sx + dx * t, sz + dz * t) + WALL_TOP) continue; // over the top
+    const w = THROUGH[k]; out ||= [1, 1, 1]; out[0] *= w[0]; out[1] *= w[1]; out[2] *= w[2]; count++;
+  }
+  return out;
+}
+
 const cellOf = (world, b, n) => { const B = world.buildings[b]; return world.floorOf(n) * B.w * B.d + (world.cellZ(n) - B.z) * B.w + (world.cellX(n) - B.x); };
 
 /**
@@ -151,9 +172,11 @@ export function soundAt(world, sx, sy, sz, snode, r, reach = r, kind = '') {
         near ??= buildingsNear(world, sx, sz, reach).map(id => world.buildings[id]);
         for (const B of near) { const w = round(B, sx, sy, sz, x, y, z); if (w && (!worst || w.extra > worst.extra)) worst = w; }
       }
-      if (!worst) return give(len, 1, 1, 1);
+      const walls = !booming && len < reach ? wallsBetween(world, sx, sy, sz, x, y, z) : null; // a shot or a blast goes over the top
+      if (!worst) return walls ? give(len, ...walls) : give(len, 1, 1, 1);
       let lo = bend(worst.extra, 0), mid = bend(worst.extra, 1), hi = bend(worst.extra, 2);
       if (booming) { lo = Math.max(lo, BOOM_SHADOW); mid = Math.max(mid, BOOM_SHADOW * 0.8); hi = Math.max(hi, BOOM_SHADOW * 0.6); }
+      if (walls) { lo *= walls[0]; mid *= walls[1]; hi *= walls[2]; }
       return give(len + worst.extra, lo, mid, hi);
     }
     if (booming) {
@@ -167,6 +190,8 @@ export function soundAt(world, sx, sy, sz, snode, r, reach = r, kind = '') {
     }
     let best = -Infinity, len = 0, got = null; // out in the open: by whichever way out serves best
     for (const p of points) { const l = p.len + Math.hypot(x - p.x, y - p.y, z - p.z), m = reach * (a * p.lo + m2 * p.mid + c2 * p.hi) - l; if (m > best) { best = m; len = l; got = p; } }
-    return best > 0 ? give(len, got.lo, got.mid, got.hi) : null;
+    if (!(best > 0)) return null;
+    const walls = len < reach ? wallsBetween(world, got.x, got.y, got.z, x, y, z) : null;
+    return walls ? give(len, got.lo * walls[0], got.mid * walls[1], got.hi * walls[2]) : give(len, got.lo, got.mid, got.hi);
   };
 }

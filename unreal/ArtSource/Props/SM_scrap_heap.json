@@ -1,0 +1,26 @@
+{
+ "M0_scrap_a": {
+  "colour": "T_made_place_scrap_a_c.jpg",
+  "normal": "T_made_place_scrap_a_n.jpg",
+  "orm": "T_made_place_scrap_a_orm.jpg"
+ },
+ "M1_scrap_b": {
+  "colour": "T_made_place_scrap_b_c.jpg",
+  "normal": "T_made_place_scrap_b_n.jpg",
+  "orm": "T_made_place_scrap_b_orm.jpg"
+ },
+ "M2_scrap_c": {
+  "colour": "T_made_place_scrap_c_c.jpg",
+  "normal": "T_made_place_scrap_c_n.jpg",
+  "orm": "T_made_place_scrap_c_orm.jpg"
+ },
+ "M3_rubber": {
+  "flat": [
+   0.008,
+   0.008,
+   0.008
+  ],
+  "metallic": 0.0,
+  "roughness": 0.92
+ }
+}

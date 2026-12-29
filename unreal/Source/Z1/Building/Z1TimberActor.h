@@ -11,6 +11,7 @@
 #include <optional>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include "Z1TimberActor.generated.h"
 
 class UInputComponent;
@@ -31,6 +32,8 @@ public:
 	/** the timber under the crosshair as an E candidate (AZ1BuildingActor weighs it against everything else) */
 	bool GetTarget(const FZ1Aim& Aim, FZ1Target& Out, bool& bCutting);
 	bool IsCarrying() const { return !Mine.empty(); }
+	/** pulling a sled: both hands are on the rope */
+	bool IsDragging() const { return MySled() != nullptr; }
 	/** "Lay a log", or why not; empty when your hands are free */
 	FString GhostText() const;
 	/** blueprint mode takes the keys over */
@@ -68,6 +71,8 @@ private:
 	void UpdateGhost();
 	void Redraw();
 	void DrawGhost();
+	/** the twelve edges of the room a piece will take, as thin lines */
+	static void Outline(UInstancedStaticMeshComponent* Into, const z1::Piece& Piece, double Line);
 	bool Aim(FZ1Aim& Out) const;
 	bool EnemyNear(const FZ1Aim& A) const;
 	int32 HeldSlot() const;
@@ -88,6 +93,25 @@ private:
 	/** the marked-out piece under the crosshair, within arm's reach, or null */
 	const z1::Piece* MarkUnder(const FZ1Aim& A) const;
 	void Put();
+	/** a log sled as the server has it, and where it is drawn this frame */
+	struct FSled
+	{
+		double X = 0, Y = 0, Z = 0, Yaw = 0;
+		std::vector<z1::Carried> Load;
+		int32 By = 0;
+		FVector At = FVector::ZeroVector; // drawn, game space
+		double Face = 0;
+	};
+	TMap<int32, FSled> Sleds;
+	/** the id of the sled on our rope, or null */
+	const int32* MySled() const;
+	bool SledTarget(const FZ1Aim& A, FZ1Target& Out) const;
+	void SendSled(const TCHAR* Do, int32 Id) const;
+	void LetGo() const;
+	void DrawSleds(float DeltaSeconds);
+	/** V with two full logs on your shoulder: lash them into a sled */
+	void OnLash();
+	int32 OwnSledId = 0;
 	void Drop(bool bAll, const FVector* Throw = nullptr);
 
 	std::unique_ptr<z1::Timber> Timber;
@@ -96,6 +120,13 @@ private:
 	std::unordered_map<int, std::vector<z1::Carried>> Others;
 	/** wood marked out but not built (the server's "plans") */
 	std::vector<z1::Piece> Marks;
+	/** logs and boards strapped with iron: twice the health */
+	std::unordered_set<int> Braced;
+	/** pieces holding close to, or more than, they can: id -> percent of their limit */
+	std::unordered_map<int, int> Strained;
+	double FullOf(const z1::Piece& Piece) const;
+	/** iron straps, and splinters where a piece has been beaten on: what a glance should tell you */
+	void DrawWear(const z1::Piece& Piece);
 
 	struct FPerson { FVector At, To; double Yaw = 0, ToYaw = 0; };
 	TMap<int32, FPerson> People;
@@ -143,9 +174,15 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DustBits;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CutLines;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MarkLines;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Straps;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Splinters;
 	/** the pale sawn ends of every log: placed or lying, moving, on your shoulder and on theirs */
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> EndGrain;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingEnds;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CarriedEnds;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TheirEnds;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> SledWood;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> SledLogs;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> SledEnds;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> SledRope;
 };

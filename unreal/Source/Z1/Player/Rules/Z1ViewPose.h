@@ -18,6 +18,7 @@ namespace z1::player
 		double t = 0, yaw = 0, pitch = 0, aim = 0, run = 0, bob = 0, bobPh = 0;
 		double shotAt = -9, swingAt = -9, swingDur = .5;
 		double reload = -1, use = 0, block = 0;
+		double guard = 0; // 1 with a hand weapon or fists raised to parry
 	};
 
 	struct ViewPose
@@ -43,7 +44,7 @@ namespace z1::player
 		PoseKind kind = PoseKind::Fist;
 		const ItemDef* def = nullptr;
 		double swayX = 0, swayY = 0, lastYaw = 0, lastPitch = 0, kick = 0, kickV = 0, jolt = 0, joltV = 0;
-		double equipT = 1, blockS = 0, runS = 0, aimS = 0, lastShot = -9;
+		double equipT = 1, blockS = 0, runS = 0, aimS = 0, guardS = 0, lastShot = -9;
 		bool hasLast = false;
 	};
 }

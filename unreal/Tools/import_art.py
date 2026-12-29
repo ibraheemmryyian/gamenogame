@@ -9,6 +9,7 @@ or in an open editor with Play stopped: Tools > Execute Python Script.
 It ends with a list of what was imported and what failed, also written to unreal/Saved/z1-art-import.txt.
 Lines start with IMPORTED, UPDATED, ALREADY, WARNING or FAILED; the last line, "Z1 ART IMPORT: ...", counts them.
 Running it again is safe: only what is missing, or has changed in git since the last run, is done again.
+Pictures are held to sizes a built-in graphics chip can share; add -z1fulltextures to the command line for full size.
 
 Each asset stands on its own: one that fails is taken out of its slot, so the game draws its stand-in, and the rest
 go on. If the editor dies on one, the next run leaves that one out (unreal/Saved/z1-art-skip.txt) and does the rest.
@@ -29,6 +30,7 @@ import re
 import shutil
 import struct
 import subprocess
+import time
 import traceback
 import urllib.request
 import zipfile
@@ -45,6 +47,8 @@ RUNNING = os.path.join(UNREAL_DIR, "Saved", "z1-art-running.txt")  # what is bei
 SKIP = os.path.join(UNREAL_DIR, "Saved", "z1-art-skip.txt")        # what the editor has died on before
 ART = "/Game/Z1/Art"
 MATERIAL_VERSION = "2"
+DRESS_VERSION = "1"  # move on when the way bodies or models are given their materials changes
+FULL_TEXTURES = "-z1fulltextures" in str(unreal.SystemLibrary.get_command_line()).lower()
 
 lib = unreal.MaterialEditingLibrary
 # the editor's own subsystem, not EditorAssetLibrary: that one needs a plugin this project does not list
@@ -90,6 +94,7 @@ return normalize(N + t * M.x + b * M.y);
 """
 
 report = []
+started = time.time()
 skipped = set()
 working = []
 
@@ -278,8 +283,13 @@ def make_material(folder, name, build, usage, version=MATERIAL_VERSION):
     try:
         build(Graph(material), material)
         for flag in usage:
-            lib.set_material_usage(material, getattr(unreal.MaterialUsage, flag))
-        lib.recompile_material(material)
+            if hasattr(lib, "set_base_material_usage"):  # 5.8's name for it
+                lib.set_base_material_usage(material, getattr(unreal.MaterialUsage, flag), True)
+            else:
+                lib.set_material_usage(material, getattr(unreal.MaterialUsage, flag))
+        errors = list(lib.recompile_material(material) or [])
+        if errors:
+            raise RuntimeError("the shader does not compile: " + str(errors[0])[:200])
     except Exception:
         assets.delete_asset(path)  # half a material draws as a checkerboard; without one the game uses its own
         raise
@@ -307,6 +317,14 @@ def texture(path, folder, name, kind, source):
             made.set_editor_property("srgb", False)
         set_tag(made, source)
     return assets.load_asset(target)
+
+
+def cap(tex, limit):
+    """holds a picture's largest size in the game; 0 is no limit. The source stays, so it can be raised again"""
+    limit = 0 if FULL_TEXTURES else limit
+    if tex.get_editor_property("max_texture_size") != limit:
+        tex.set_editor_property("max_texture_size", limit)
+        assets.save_loaded_asset(tex, only_if_is_dirty=False)
 
 
 def plain_occlusion():
@@ -357,6 +375,9 @@ def surface_textures(wanted):
                                    ("ao", "AmbientOcclusion"))}
     if all(assets.does_asset_exist(paths[key]) for key in ("color", "normal", "roughness")):
         note("ALREADY", "surface " + wanted)
+        for key in ("roughness", "ao"):
+            if assets.does_asset_exist(paths[key]):
+                cap(assets.load_asset(paths[key]), 1024)
         return {key: assets.load_asset(p) if assets.does_asset_exist(p) else plain_occlusion() for key, p in paths.items()}
     errors = []
     for asset in (wanted,) + FALLBACKS.get(wanted, ()):
@@ -375,6 +396,9 @@ def surface_textures(wanted):
                    "roughness": one("Roughness", "data"), "ao": one("AmbientOcclusion", "data")}
             stand_in = "" if asset == wanted else " (%s stands in)" % asset
             text = stand_in.strip()
+            for key in ("roughness", "ao"):  # nobody sees these sharpen past 1024, and they are a sixth of the memory
+                if out[key]:
+                    cap(out[key], 1024)
             if not out["ao"]:
                 out["ao"] = plain_occlusion()
                 text = (text + " no occlusion map in this set").strip()
@@ -449,7 +473,7 @@ def glb_info(path):
 
 
 def body_materials():
-    """our own two masters, so that the flags for skinned meshes are saved with them (-game cannot add them)"""
+    """our own masters, so that the flags for skinned meshes are saved with them (-game cannot add them)"""
     folder = ART + "/_Masters"
     white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
     flat = unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
@@ -457,10 +481,24 @@ def body_materials():
 
     dull = solid_picture("T_blank_rough", (255, 191, 0), "data")
 
-    def solid(g, material):
-        g.out(g.sample(white, colour, parameter="Color"), "MP_BASE_COLOR", "RGB")
-        g.out(g.sample(flat, normal_map, parameter="Normal"), "MP_NORMAL", "RGB")
-        g.out(g.sample(dull, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, parameter="Roughness"), "MP_ROUGHNESS", "G")
+    # skin, cloth and blood come from the graphics folder's shader file; without it bodies look as they did
+    try:
+        import z1_surface
+        flesh, extra = z1_surface.flesh, "-flesh%s" % z1_surface.FLESH
+    except (ImportError, AttributeError):
+        flesh, extra = None, ""
+
+    def body_of(skin):
+        def build(g, material):
+            picture = g.sample(white, colour, parameter="Color")
+            g.out(g.sample(flat, normal_map, parameter="Normal"), "MP_NORMAL", "RGB")
+            rough = g.sample(dull, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, parameter="Roughness")
+            if flesh:
+                flesh(g, material, picture, rough, skin)
+            else:
+                g.out(picture, "MP_BASE_COLOR", "RGB")
+                g.out(rough, "MP_ROUGHNESS", "G")
+        return build
 
     def cutout(g, material):
         material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
@@ -471,8 +509,9 @@ def body_materials():
         g.out(g.constant(0.75), "MP_ROUGHNESS")
 
     usage = ("MATUSAGE_SKELETAL_MESH",)
-    return (make_material(folder, "M_z1_body", solid, usage, MATERIAL_VERSION + "-rough"),
-            make_material(folder, "M_z1_cutout", cutout, usage))
+    return (make_material(folder, "M_z1_body", body_of(False), usage, MATERIAL_VERSION + "-rough" + extra),
+            make_material(folder, "M_z1_cutout", cutout, usage),
+            make_material(folder, "M_z1_skin", body_of(True), usage, MATERIAL_VERSION + extra))
 
 
 def dress(stem, folder, mesh, masters):
@@ -482,6 +521,7 @@ def dress(stem, folder, mesh, masters):
         match = re.search(r"t_%s_([a-z_]+?)(_n|_r)?(?![a-z_])" % stem, tex.get_name().lower())
         if match:  # part of the body, and which map: colour "", normal "_n", roughness "_r"
             pictures[(match.group(1), match.group(2) or "")] = tex
+    smaller(stem, pictures)
     entries = []
     for entry in mesh.get_editor_property("materials"):
         entries.append(entry)
@@ -499,8 +539,14 @@ def dress(stem, folder, mesh, masters):
         else:
             instance = tools().create_asset(name, folder, unreal.MaterialInstanceConstant,
                                             unreal.MaterialInstanceConstantFactoryNew())
-        lib.set_material_instance_parent(instance, masters[1] if part == "opacity" else masters[0])
+        person = stem.startswith("survivor") or "zombie" in stem
+        master = masters[1] if part == "opacity" else (masters[2] if part == "head" and person else masters[0])
+        lib.set_material_instance_parent(instance, master)
         lib.set_material_instance_texture_parameter_value(instance, "Color", pictures[(part, "")])
+        # the dead are bloody and filthy, the living only travel-worn, animals neither
+        if part != "opacity":
+            lib.set_material_instance_scalar_parameter_value(instance, "Gore", 1.0 if "zombie" in stem else 0.0)
+            lib.set_material_instance_scalar_parameter_value(instance, "Grime", (1.0 if "zombie" in stem else 0.45) if person else 0.0)
         normal = pictures.get((part, "_n"))
         if normal and part != "opacity":
             if normal.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_NORMALMAP:
@@ -515,10 +561,21 @@ def dress(stem, folder, mesh, masters):
                 rough.set_editor_property("srgb", False)
                 assets.save_loaded_asset(rough, only_if_is_dirty=False)
             lib.set_material_instance_texture_parameter_value(instance, "Roughness", rough)
+        lib.update_material_instance(instance)
         assets.save_loaded_asset(instance, only_if_is_dirty=False)
         entry.set_editor_property("material_interface", instance)
     mesh.set_editor_property("materials", entries)
     assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+
+
+def smaller(stem, pictures):
+    """thirty people's pictures share the memory of a built-in graphics chip: faces keep theirs, the rest is 1024"""
+    for (part, which), tex in pictures.items():
+        try:
+            cap(tex, 2048 if "head" in part and not which else 1024)
+        except Exception as error:
+            note("WARNING", "SK_" + stem, "a picture keeps its full size (%s)" % error)
+            return
 
 
 def measure(slot, mesh):
@@ -548,7 +605,8 @@ def body_levels(slot, mesh):
 
 
 def characters():
-    files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb")))
+    files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb"))) + \
+        sorted(glob.glob(os.path.join(SOURCE, "Animals", "SK_*.glb")))
     if not files:
         note("FAILED", "characters", "nothing in ArtSource/Characters; pull the branch")
         return
@@ -560,7 +618,10 @@ def characters():
         masters = None
     for path in files:
         slot = os.path.splitext(os.path.basename(path))[0]
-        folder = "%s/%s/%s" % (ART, "Zombies" if "zombie" in slot else "Characters", slot)
+        group = "Zombies" if "zombie" in slot else "Characters"
+        if os.path.basename(os.path.dirname(path)) == "Animals":
+            group = "Animals"  # where the wildlife plugin looks for real ones
+        folder = "%s/%s/%s" % (ART, group, slot)
         if left_out(slot):
             drop_body(folder)
             continue
@@ -592,7 +653,9 @@ def body(path, slot, folder, masters):
     status = "ALREADY"
     if not (meshes and len(clips) >= wanted and tag(meshes[0]) == source):
         again = has_assets(folder)
-        import_file(path, folder, replace=again)
+        if meshes:  # ours and out of date: a changed skeleton does not re-import over the old one, so start clean
+            drop_body(folder)
+        import_file(path, folder, replace=has_assets(folder))
         meshes, clips = found(folder, unreal.SkeletalMesh), found(folder, unreal.AnimSequence)
         if meshes:
             set_tag(meshes[0], "unfinished")  # ours, whatever happens next
@@ -605,13 +668,17 @@ def body(path, slot, folder, masters):
     idle = re.compile(r"a_%s_idle(?![a-z0-9])" % slot[3:], re.IGNORECASE)
     if not any(idle.search(c.get_name()) for c in clips):
         raise RuntimeError("no animation is named A_%s_idle; got %s" % (slot[3:], ", ".join(c.get_name() for c in clips)))
-    if masters:
+    # dressing loads and saves every picture and material, so it is left alone when nothing it reads has moved
+    dressed = masters and "|".join([source, DRESS_VERSION, str(FULL_TEXTURES)] + [tag(m, "Z1Version") for m in masters])
+    if masters and (status != "ALREADY" or tag(meshes[0], "Z1Dressed") != dressed):
         try:
             dress(slot[3:], folder, meshes[0], masters)
+            set_tag(meshes[0], dressed, "Z1Dressed")
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
             note("WARNING", slot, "kept the imported materials (%s)" % error)
-    measure(slot, meshes[0])
+    if "/Animals/" not in folder:
+        measure(slot, meshes[0])
     body_levels(slot, meshes[0])
     note(status, slot, "%d animations" % len(clips))
 
@@ -731,17 +798,25 @@ def tree_materials(folder, files):
     # wind comes from the graphics folder's shader file; without it the trees stand still
     try:
         import z1_surface
-        sway, moving = z1_surface.sway, "%s-sway%s" % (MATERIAL_VERSION, z1_surface.SWAY)
+        sway, moving = z1_surface.sway, "%s-sway%s-detail%s" % (MATERIAL_VERSION, z1_surface.SWAY, z1_surface.DETAIL)
+        detail, fade_out = z1_surface.detail, z1_surface.fade_out
     except ImportError:
         sway, moving = (lambda g, material: None), MATERIAL_VERSION
+
+        def fade_out(g, material, sample):
+            g.out(sample, "MP_OPACITY_MASK", "A")
+
+        def detail(g, sample, leaf):
+            g.out(g.constant(0.85 if leaf else 0.9), "MP_ROUGHNESS")
 
     def bark(colours, bumps):
         def build(g, material):
             sway(g, material)
-            g.out(g.sample(colours, colour), "MP_BASE_COLOR", "RGB")
+            sample = g.sample(colours, colour)
+            g.out(sample, "MP_BASE_COLOR", "RGB")
             if bumps:
                 g.out(g.sample(bumps, normal_map), "MP_NORMAL", "RGB")
-            g.out(g.constant(0.9), "MP_ROUGHNESS")
+            detail(g, sample, False)
         return build
 
     def leaf(cards):
@@ -753,8 +828,8 @@ def tree_materials(folder, files):
             sample = g.sample(cards, colour)
             g.out(sample, "MP_BASE_COLOR", "RGB")
             g.out(sample, "MP_SUBSURFACE_COLOR", "RGB")
-            g.out(sample, "MP_OPACITY_MASK", "A")
-            g.out(g.constant(0.85), "MP_ROUGHNESS")
+            fade_out(g, material, sample)
+            detail(g, sample, True)
         return build
 
     usage = ("MATUSAGE_INSTANCED_STATIC_MESHES",)
@@ -854,6 +929,10 @@ def trees():
                 mesh, status = slot_mesh(path, "Trees", slot)
                 if not mesh:
                     continue
+                dressed = "|".join([digest(path), digest(path[:-4] + ".json"), DRESS_VERSION])
+                if status == "ALREADY" and slot in looks and tag(mesh, "Z1Dressed") == dressed:
+                    note(status, slot)
+                    continue
                 names = part_names(path)
                 for index, entry in enumerate(mesh.get_editor_property("static_materials")):
                     label = str(entry.get_editor_property("material_slot_name")).lower()
@@ -864,7 +943,7 @@ def trees():
                         raise RuntimeError("no material for the part '%s'" % label)
                     mesh.set_material(index, material)
                 lighten(mesh, slot, TREES_FEWER)
-                assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+                set_tag(mesh, dressed, "Z1Dressed")
                 note(status, slot)
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
@@ -875,7 +954,7 @@ def trees():
 # ------------------------------------------------------------------------------------------------ scanned models
 
 # ArtSource/<folder>/SM_<name>.glb becomes Content/Z1/Art/<folder>/SM_<name>, the slot the game loads
-MODELS = ("Items", "Props", "Buildings", "Vehicles", "Rocks", "Foliage")
+MODELS = ("Items", "Props", "Buildings", "Vehicles", "Rocks", "Foliage", "Furniture")
 
 
 def solid_picture(name, rgb, kind):
@@ -925,9 +1004,10 @@ def model_materials():
             make_material(folder, "M_z1_leafy", build(True), usage))
 
 
-def model_texture(name, kind, cutout=False):
+def model_texture(name, kind, cutout=False, sharp=False):
     path = os.path.join(SOURCE, "_Textures", name)
     made = texture(path, ART + "/_Textures/Models", os.path.splitext(name)[0], kind, digest(path))
+    cap(made, 1024 if kind == "colour" or sharp else 512)  # bumps and shine on small things do not show past 512
     if cutout and not made.get_editor_property("do_scale_mips_for_alpha_coverage"):
         # without this the leaves thin away to nothing in the distance
         made.set_editor_property("do_scale_mips_for_alpha_coverage", True)
@@ -936,7 +1016,7 @@ def model_texture(name, kind, cutout=False):
     return made
 
 
-def surface_instance(name, part, masters):
+def surface_instance(name, part, masters, sharp=False):
     """the material of one part of a model, from its entry in the model's .json"""
     folder = ART + "/_Materials"
     path = "%s/%s" % (folder, name)
@@ -954,15 +1034,24 @@ def surface_instance(name, part, masters):
         lib.set_material_instance_vector_parameter_value(instance, "Tint", unreal.LinearColor(
             flat[0] * 4.6, flat[1] * 4.6, flat[2] * 4.6, 1.0))  # over the mid grey of the blank picture
     if "normal" in part:
-        lib.set_material_instance_texture_parameter_value(instance, "Normal", model_texture(part["normal"], "normal"))
+        lib.set_material_instance_texture_parameter_value(instance, "Normal", model_texture(part["normal"], "normal", sharp=sharp))
     if "orm" in part:
-        lib.set_material_instance_texture_parameter_value(instance, "ORM", model_texture(part["orm"], "data"))
+        lib.set_material_instance_texture_parameter_value(instance, "ORM", model_texture(part["orm"], "data", sharp=sharp))
     else:
         orm = (255, int(part.get("roughness", 0.8) * 255), int(part.get("metallic", 0.0) * 255))
         lib.set_material_instance_texture_parameter_value(
             instance, "ORM", solid_picture("T_orm_%02x%02x%02x" % orm, orm, "data"))
+    lib.update_material_instance(instance)
     assets.save_loaded_asset(instance, only_if_is_dirty=False)
     return instance
+
+
+def model_signature(path, parts, masters):
+    """everything a still model's materials are made from"""
+    pictures = sorted({part[key] for part in parts.values() for key in ("colour", "normal", "orm") if key in part})
+    return "|".join([digest(path), digest(path[:-4] + ".json"), DRESS_VERSION, str(FULL_TEXTURES)]
+                    + [digest(os.path.join(SOURCE, "_Textures", p)) for p in pictures]
+                    + [tag(m, "Z1Version") for m in masters])
 
 
 def models():
@@ -985,6 +1074,10 @@ def models():
                     continue
                 with open(path[:-4] + ".json", encoding="utf-8") as f:
                     parts = json.load(f)
+                dressed = model_signature(path, parts, masters)
+                if status == "ALREADY" and tag(mesh, "Z1Dressed") == dressed:
+                    note(status, slot)
+                    continue
                 names = part_names(path)
                 for index, entry in enumerate(mesh.get_editor_property("static_materials")):
                     label = str(entry.get_editor_property("material_slot_name"))
@@ -999,9 +1092,9 @@ def models():
                     part = parts[match]
                     key = os.path.splitext(part.get("colour", "%s_%s" % (slot, match)))[0]
                     mesh.set_material(index, surface_instance("MI_" + key[2:] if key.startswith("T_") else "MI_" + key,
-                                                              part, masters))
+                                                              part, masters, sharp=category == "Items"))
                 lighten(mesh, slot)
-                assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+                set_tag(mesh, dressed, "Z1Dressed")
                 note(status, slot)
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
@@ -1031,7 +1124,8 @@ def finish():
         counts[line.split()[0]] = counts.get(line.split()[0], 0) + 1
     summary = "Z1 ART IMPORT: " + ", ".join("%d %s" % (counts.get(k, 0), k.lower())
                                              for k in ("IMPORTED", "UPDATED", "ALREADY", "WARNING", "FAILED"))
-    text = "\n".join(report + [summary]) + "\n"
+    took = "TIME     %.0f minutes%s" % ((time.time() - started) / 60.0, ", full-size pictures" if FULL_TEXTURES else "")
+    text = "\n".join(report + [took, summary]) + "\n"
     os.makedirs(os.path.dirname(REPORT), exist_ok=True)
     with open(REPORT, "w", encoding="utf-8") as f:
         f.write(text)
@@ -1040,6 +1134,8 @@ def finish():
 
 
 def main():
+    global started
+    started = time.time()
     try:
         os.makedirs(os.path.dirname(REPORT), exist_ok=True)
         open(REPORT, "w").close()

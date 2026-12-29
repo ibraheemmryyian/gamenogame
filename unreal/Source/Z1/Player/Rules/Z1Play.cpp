@@ -1,4 +1,5 @@
 #include "Z1Play.h"
+#include "Z1Handling.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -25,6 +26,14 @@ namespace z1::player
 		std::string PlayItemName(const char* id) { const ItemDef* d = FindItem(id); return d ? d->name : "ammunition"; }
 	}
 
+	namespace
+	{
+		constexpr double TriggerKept = .2;  // seconds an early click waits for the weapon to be ready
+		constexpr double ShoveEvery = .9, ShoveCost = 14; // as SHOVE in server/game/unrealfeel.js
+	}
+
+	std::string Play::SeenAt() const { return weighted && viewTime > 0 ? ",\"at\":" + PlayNum(viewTime, 3) : std::string(); }
+
 	void Play::Send(const char* type, const std::string& fields)
 	{
 		out.push_back({ type, std::string("{\"t\":\"") + type + "\"" + (fields.empty() ? "" : "," + fields) + "}" });
@@ -50,10 +59,13 @@ namespace z1::player
 		if (dead) return;
 		if (i == slot) i = -1;
 		slot = i; slotAt = t;
+		pressedAt = -9; // a click meant for the last item must not fire this one
+		climbed = 0; burst = 0;
 		hands.Equip(i, inv);
 		const bool has = i >= 0 && i < static_cast<int>(inv.size()) && !inv[i].id.empty();
 		ammo = has ? inv[i].meta.mag : 0;
 		const ItemDef* d = has ? FindItem(inv[i].id) : nullptr;
+		if (weighted) raiseAt = t + FeelOfGun(hands.item).draw; // a heavy gun takes longer to bring up
 		reserve = 0;
 		if (d && d->ammo[0])
 			for (const Slot& q : inv) if (q.id == d->ammo) reserve += q.count;
@@ -78,7 +90,7 @@ namespace z1::player
 		if (dead) return;
 		if (hands.Reload(ammo, reserve))
 		{
-			Send("reload", "");
+			Send("reload", weighted ? "\"v\":2" : "");
 			Note(Feedback::ReloadStarted);
 			return;
 		}
@@ -124,10 +136,16 @@ namespace z1::player
 		Feedback f; f.kind = Feedback::Hurt; f.value = dmg; f.to = { dx, 0, dz }; feedback.push_back(f);
 	}
 
-	void Play::OnHitMark(bool head, bool kill, bool melee)
+	void Play::OnBlocked(double dmg, double dx, double dz)
+	{
+		motor.shake = std::min(2.2, motor.shake + .35);
+		Feedback f; f.kind = Feedback::Blocked; f.value = dmg; f.to = { dx, 0, dz }; feedback.push_back(f);
+	}
+
+	void Play::OnHitMark(bool head, bool kill, bool melee, bool legs, const Vec3* point)
 	{
 		if (melee) motor.shake = std::min(2.2, motor.shake + (kill ? .3 : .2));
-		Feedback f; f.kind = Feedback::HitMark; f.item = hands.item; f.head = head; f.kill = kill; f.melee = melee; feedback.push_back(f);
+		Feedback f; f.kind = Feedback::HitMark; f.item = hands.item; f.head = head; f.kill = kill; f.melee = melee; f.legs = legs; if (point) { f.to = *point; f.hasPoint = true; } feedback.push_back(f);
 	}
 
 	void Play::OnDead()
@@ -179,6 +197,7 @@ namespace z1::player
 		t += dt;
 		const bool play = in.active && !dead;
 		if (play) motor.Look(in.lookX, in.lookY, sensitivity, invertY);
+		if (weighted && motor.pitch < seenPitch) climbed = std::max(0.0, climbed - (seenPitch - motor.pitch)); // you pulled it down yourself
 		const double over = weight > MaxCarryWeight() ? .3 : 0;
 		const ItemDef* d = hands.Def();
 		const bool gun = d && d->Is("weapon");
@@ -189,6 +208,22 @@ namespace z1::player
 		cmd.stamina = dead ? 0 : stamina;
 		cmd.slow = std::min(.85, over + extraSlow + (busy.active ? .55 : 0));
 		cmd.weighted = weighted;
+		hands.byShell = weighted;
+		guard = weighted && play && in.aim && !handsBusy && !busy.active && (!d || d->Is("melee"));
+		motor.aimRate = weighted ? FeelOfGun(hands.item).aimRate : 12;
+		if (weighted && cmd.aim) cmd.slow = std::min(.85, cmd.slow + FeelOfGun(hands.item).heft);
+		if (guard) { cmd.slow = std::min(.85, cmd.slow + .35); cmd.sprint = false; }
+		if (weighted && play)
+		{
+			if (in.pressed) pressedAt = t;
+			// pulling the trigger at a run slows to a walk and brings the gun up, where the web client just does nothing
+			if (gun && !handsBusy && ammo > 0 && hands.reloadT == 0 && (in.fire || t - pressedAt < TriggerKept))
+			{
+				if (motor.moveState == Mv::RUN && !motor.aim && t >= readyUntil) raiseAt = std::max(raiseAt, t + FeelOfGun(hands.item).raise);
+				readyUntil = t + .3;
+			}
+			if (t < readyUntil) cmd.sprint = false;
+		}
 		motor.Step(dt, cmd);
 		motor.Rescue();
 		for (const MotorEvent& e : motor.events)
@@ -219,6 +254,10 @@ namespace z1::player
 			if (busy.t >= busy.dur || (motor.speed > 2.2 && busy.t > .15)) busy.active = false;
 		}
 		if (play) Act(dt, in, bodies);
+		if (weighted) Settle(dt, play && gun && motor.aim);
+		arc.clear();
+		if (weighted && play && in.aim && d && d->Is("throw") && !handsBusy) TraceThrow();
+		seenPitch = motor.pitch;
 
 		if ((sendT += dt) >= .05)
 		{
@@ -228,8 +267,48 @@ namespace z1::player
 				Send("state", "\"x\":" + PlayNum(motor.body.x, 3) + ",\"y\":" + PlayNum(motor.body.y, 3) + ",\"z\":" + PlayNum(motor.body.z, 3)
 					+ ",\"yaw\":" + PlayNum(motor.yaw, 4) + ",\"pitch\":" + PlayNum(motor.pitch, 4) + ",\"mv\":" + std::to_string(motor.moveState)
 					+ ",\"crouch\":" + PlayBool(motor.crouch) + ",\"aim\":" + PlayBool(motor.aim) + ",\"light\":" + PlayBool(motor.light)
+					+ (guard ? ",\"block\":true" : "")
 					+ ",\"seq\":" + std::to_string(++seq));
 			}
+		}
+	}
+
+	// the climb comes back once you stop, and the aimed sights are never quite still
+	void Play::Settle(double dt, bool aimingGun)
+	{
+		if (t - shotAt > .16 && climbed > 0)
+		{
+			const double step = std::min(climbed, (climbed * 6 + .02) * dt);
+			motor.pitch -= step; climbed -= step;
+		}
+		const double want = aimingGun ? FeelOfGun(hands.item).sway * (motor.crouch ? .5 : 1) * (stamina < 30 ? 2 : 1) : 0;
+		swayAmount += (want - swayAmount) * (1 - std::exp(-dt * 5));
+		double sy = 0, sp = 0;
+		SwayAt(t, swayAmount, sy, sp);
+		motor.yaw += sy - swayYaw; motor.pitch += sp - swayPitch;
+		swayYaw = sy; swayPitch = sp;
+	}
+
+	// the server's own flight (_proj in server/game/combat.js): 15 m/s along the look, 2.5 up, stepped 20 times a second
+	void Play::TraceThrow()
+	{
+		const AimResult a = AimPoint(*world, cam, {}, 60);
+		Vec3 p = { motor.body.x, cam.eye.y, motor.body.z };
+		const Vec3 dir = DirTo(p, a.p);
+		Vec3 v = { dir.x * 15, dir.y * 15 + 2.5, dir.z * 15 };
+		arc.push_back(p);
+		for (int i = 0; i < 60; i++)
+		{
+			v.y -= 9.81 * .05;
+			const Vec3 next = { p.x + v.x * .05, p.y + v.y * .05, p.z + v.z * .05 };
+			const double f = world->Raycast(p, next);
+			if (f < .999)
+			{
+				arc.push_back({ p.x + (next.x - p.x) * f, p.y + (next.y - p.y) * f, p.z + (next.z - p.z) * f });
+				break;
+			}
+			p = next;
+			arc.push_back(p);
 		}
 	}
 
@@ -240,13 +319,56 @@ namespace z1::player
 		s.fire = in.fire && !busy.active; s.pressed = in.pressed && !busy.active;
 		s.ammo = ammo; s.reserve = reserve; s.stamina = stamina;
 		s.moving = motor.speed > 1; s.aim = motor.aim; s.run = motor.moveState == Mv::RUN && !motor.aim;
+		if (weighted)
+		{
+			const ItemDef* held = hands.Def();
+			const bool gun = held && held->Is("weapon");
+			// guns and blows only: a second grenade or another nail must be asked for
+			const bool strikes = !held || !(held->Is("throw") || held->Is("food") || held->Is("drink") || held->Is("med") || held->build);
+			if (strikes && !busy.active && t - pressedAt < TriggerKept)
+			{
+				s.pressed = true;
+				if (!gun) s.fire = true;
+			}
+			if (gun && t < raiseAt)
+			{
+				if (t - pressedAt < TriggerKept) pressedAt = t; // a click while it comes up fires when it is up
+				s.pressed = false; s.fire = false;
+			}
+			s.weary = true;
+			// a shot stops a shell-by-shell reload
+			if (gun && hands.reloadT > 0 && FeelOfGun(hands.item).each > 0 && ammo > 0 && s.pressed) hands.reloadT = 0;
+		}
+		// the shove key, or the trigger with the guard up, shoves instead of swinging
+		const bool shoveKey = t - shoveAsked < TriggerKept;
+		if (weighted && !busy.active && (shoveKey || (guard && (in.pressed || t - pressedAt < TriggerKept))) && t >= shoveAt)
+		{
+			const bool spent = stamina < ShoveCost * .5;
+			shoveAt = t + ShoveEvery * (spent ? 1.5 : 1); shoveAsked = -9; pressedAt = -9;
+			Send("melee", "\"yaw\":" + PlayNum(motor.yaw, 4) + ",\"shove\":true,\"v\":2");
+			stamina = std::max(0.0, stamina - ShoveCost);
+			animMelee = t + .35;
+			Note(Feedback::Shoved);
+			Swung(.4);
+			s.fire = false; s.pressed = false;
+		}
+		if (guard) { s.fire = false; s.pressed = false; }
 		for (const HandEvent& e : hands.Update(dt, s))
 		{
 			const ItemDef* d = hands.Def();
+			if (e.k == HandAction::Shot || e.k == HandAction::Melee || e.k == HandAction::Jam || e.k == HandAction::Dry || e.k == HandAction::Reload) pressedAt = -9;
 			switch (e.k)
 			{
 			case HandAction::Reload: Reload(); break;
-			case HandAction::Reloaded: Note(Feedback::Reloaded); break;
+			case HandAction::Reloaded:
+			{
+				Note(Feedback::Reloaded);
+				const GunFeel& feel = FeelOfGun(hands.item);
+				if (!weighted || feel.each <= 0 || !d) break;
+				if (reserve > 0 && ammo < MagOf(hands.item, hands.meta)) { ammo++; reserve--; }
+				if (reserve > 0 && ammo < MagOf(hands.item, hands.meta)) hands.reloadT = hands.reloadDur = feel.each;
+				break;
+			}
 			case HandAction::Dry: Note(Feedback::Dry); Say("No " + PlayItemName(d ? d->ammo : "") + " left"); break;
 			case HandAction::Jam: Note(Feedback::Jam); Say("Jammed. Mend it with a repair kit"); break;
 			case HandAction::Shot:
@@ -255,10 +377,27 @@ namespace z1::player
 				const AimResult a = AimPoint(*world, cam, bodies, d->range);
 				const Vec3 o = { motor.body.x, cam.eye.y, motor.body.z }, dir = DirTo(o, a.p);
 				const long long seed = static_cast<long long>(std::floor((random ? random() : std::rand() / (RAND_MAX + 1.0)) * 1e9));
-				Send("fire", "\"o\":" + PlayVec(o, 3) + ",\"d\":" + PlayVec(dir, 5) + ",\"seed\":" + std::to_string(seed));
+				Send("fire", "\"o\":" + PlayVec(o, 3) + ",\"d\":" + PlayVec(dir, 5) + ",\"seed\":" + std::to_string(seed) + (weighted ? ",\"v\":2" : "") + SeenAt());
+				const double since = t - shotAt;
 				ammo--; shotAt = t; animFire = t + .13;
-				motor.Recoil(d->recoil * (motor.aim ? .8 : 1.15) * (motor.crouch ? .8 : 1));
-				motor.yaw += ((random ? random() : std::rand() / (RAND_MAX + 1.0)) - .5) * d->recoil * .35;
+				const double stance = (motor.aim ? .8 : 1.15) * (motor.crouch ? .8 : 1);
+				const double wander = (random ? random() : std::rand() / (RAND_MAX + 1.0)) - .5;
+				if (!weighted)
+				{
+					motor.Recoil(d->recoil * (motor.aim ? .8 : 1.15) * (motor.crouch ? .8 : 1));
+					motor.yaw += wander * d->recoil * .35;
+				}
+				else
+				{
+					// each gun's own shape: a jolt that springs back, a climb that partly settles, a sideways pattern
+					const GunFeel& feel = FeelOfGun(hands.item);
+					burst = since > .35 ? 0 : burst + 1;
+					motor.Recoil(d->recoil * stance * feel.kick);
+					const double climb = d->recoil * feel.climb * stance;
+					motor.pitch = std::min(1.3, motor.pitch + climb);
+					climbed += climb * feel.recover;
+					motor.yaw += d->recoil * (feel.side * feel.pattern[burst % 8] * stance + wander * .2);
+				}
 				motor.shake += d->recoil * 3;
 				Feedback f; f.kind = Feedback::Shot; f.item = hands.item; f.from = o; f.to = a.p;
 				f.hitSomething = a.t < d->range * .99; f.onBody = a.hitBody; f.suppressed = hands.meta.sup && d->suppressible;
@@ -271,7 +410,7 @@ namespace z1::player
 				else if (!(e.chop && chopTree && chopTree()))
 				{
 					const Vec3 feet = { motor.body.x, motor.body.y, motor.body.z };
-					Send("melee", "\"yaw\":" + PlayNum(MeleeYaw(*world, cam, bodies, e.reach, feet, motor.yaw), 4) + ",\"pitch\":" + PlayNum(motor.pitch, 4));
+					Send("melee", "\"yaw\":" + PlayNum(MeleeYaw(*world, cam, bodies, e.reach, feet, motor.yaw), 4) + ",\"pitch\":" + PlayNum(motor.pitch, 4) + (weighted ? ",\"v\":2" : "") + SeenAt());
 				}
 				animMelee = t + std::min(.7, e.rate);
 				Swung(e.rate);

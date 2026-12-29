@@ -52,6 +52,11 @@ std::string FinishUse(Survivor& p, int i, const std::string& item, bool nearFire
 	const ItemDef* d = FindItem(item);
 	if (!d || !SlotOk(p.inv, i) || p.inv[i].id != item || !TakeAt(p.inv, i, 1)) return "It is gone";
 	const double cook = d->kind == ItemKind::Food && nearFire ? 1.4 : 1;
+	if (item == "raw_meat")
+	{
+		if (nearFire) { Add(p.inv, "cooked_meat", 1); return ""; }   // by a fire it is cooked, not eaten
+		p.water = std::max(0.0, p.water - 12);
+	}
 	const bool med = d->kind == ItemKind::Med;
 	const double heal = d->heal != 0 ? std::min(100 - p.hp, d->heal * (med ? MedHeal(Level(p, "med")) : 1)) : 0;
 	// treating a real wound teaches, a plaster on a scratch does not

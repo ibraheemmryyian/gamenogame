@@ -5,14 +5,15 @@ import { ZS, ZT, HALF, NF } from '../../shared/constants.js';
 import { CH, CHN } from './spatial.js';
 
 const CALM = 0, TURN = 1, SEEK = 2, SEARCH = 3, TICK = 0.05, SOUND = 340;
-// how keen an ear is, by ZT (walker, runner, crawler), give or take a tenth from one body to the next
-const EAR = [1, 1.15, 0.85], KEENEST = 1.27;
+// how keen an ear is, by ZT (walker, runner, crawler, brute, screamer), give or take a tenth from one body to the next
+const EAR = [1, 1.15, 0.85, 0.8, 1.15], KEENEST = 1.27;
 // something this loud drowns out the small sounds for whoever stands near it, for a few seconds
 const MASKS_FROM = 80, MASKED_BELOW = 50, MASK_NEAR = 0.35, MASKED = 0.6, MASK_S = 3;
 // The horde's own racket, kept from feeding on itself. In the open only the ones that truly saw or heard something call out, a call stirs a few,
 // and that patch of storey then stays hushed. Indoors they are packed, so a call may be passed on once more, but it never carries out of the building second-hand.
 const CALL_REACH = 0.6, SMASH_REACH = 0.4, CALL_CAP = 4, HOPS_OUT = 1, HOPS_IN = 2, HUSH_S = 10, PATCH_M = 32;
 const DRONE = { generator: 1, sawmill: 1, car_alarm: 1 }, FORGET_S = 30, DRONE_EACH = 0.7, DRONE_FLOOR = 0.08, MUFFLED_M = 12;
+const WATCH_M = 60, RANK = { walled: 0, faint: 1, ignored: 2, turned: 3, busy: 3, hushed: 3, heard: 4, 'turned to it': 5, woke: 6 };
 const OWN = { glass: 1, door_bash: 1, moan: 1, scream: 1, body_fall: 1 }, MOAN_HEAT = 0.5, CURIOUS = 0.3; // CURIOUS: share of the dead that drift towards a sound too faint to wake them
 
 export const senses = {
@@ -35,7 +36,7 @@ export const senses = {
     const e = this.echo[this.echoI = (this.echoI + 1) % this.echo.length]; e.x = this.x[i]; e.z = this.z[i]; e.k = kind; e.t = this.now;
     const c = `${b},${b >= 0 ? this.nav.floor(this.node[i]) : 0},${Math.floor(this.x[i] / PATCH_M)},${Math.floor(this.z[i] / PATCH_M)}`; this.called ||= new Map(); if (this.now - (this.called.get(c) ?? -1e9) < HUSH_S) return; this.called.set(c, this.now);
     let s = -1; if (this._slotOk(i)) s = this.slot[i];
-    this._emit(this.x[i], this.y[i], this.z[i], radius * (smash ? SMASH_REACH : kind === 'moan' ? 1 : CALL_REACH), this.node[i], kind, this.heat[i], true, s, s >= 0 ? this.slots[s].gen : 0, -1, this.hop[i] + 1);
+    this._emit(this.x[i], this.y[i], this.z[i], radius * (smash ? SMASH_REACH : kind === 'moan' ? 1 : CALL_REACH) * (b >= 0 ? (1 + this.cover) / 2 : this.cover), this.node[i], kind, this.heat[i], true, s, s >= 0 ? this.slots[s].gen : 0, -1, this.hop[i] + 1);
   },
   _emit(x, y, z, r, node, kind, heat, relay, slot, gen, src, hop) {
     const W = this.world, bs = W.bOf[node], S = this.sp, reach = r * KEENEST, far2 = reach * reach, hear = soundAt(W, x, y, z, node, r, reach, kind); let q = -1, stirred = 0;
@@ -45,9 +46,10 @@ export const senses = {
       if (relay && this.heat[i] >= heat) continue; // already at least as excited
       const n = this.node[i], bl = W.bOf[n];
       if (relay && hop > 1 && bs >= 0 && bl !== bs) continue; // a building's chatter stays in the building
-      const got = hear(this.x[i], this.y[i], this.z[i], n); if (!got) continue;
-      const er = r * got.T * EAR[this.type[i]] * (0.9 + 0.2 * this.rand[i]) * this._masked(this.x[i], this.z[i], r), d = got.len; if (d >= er) continue;
-      if (relay && this.mode[i] === CALM && ++stirred > CALL_CAP) continue;
+      const got = hear(this.x[i], this.y[i], this.z[i], n); if (!got) { if (this.watch && d2 < r * r) this._note(i, x, y, z, kind, r, -1, 0, 0, 'walled'); continue; }
+      const er = r * got.T * EAR[this.type[i]] * (0.9 + 0.2 * this.rand[i]) * this._masked(this.x[i], this.z[i], r), d = got.len; if (d >= er) { if (this.watch && d2 < r * r) this._note(i, x, y, z, kind, r, d, got.T, er, 'faint'); continue; }
+      if (relay && this.mode[i] === CALM && ++stirred > CALL_CAP) { if (this.watch) this._note(i, x, y, z, kind, r, d, got.T, er, 'hushed'); continue; }
+      if (this.watch) this._note(i, x, y, z, kind, r, d, got.T, er, 'heard');
       if (q < 0) { q = this.noiseI = (this.noiseI + 1) % this.noises.length; const o = this.noises[q]; o.x = x; o.y = y; o.z = z; o.node = node; o.r = r; o.heat = heat; o.relay = relay; o.slot = slot; o.gen = gen; o.kind = kind; o.src = src; o.hop = hop; }
       const c = 1 - d / er;
       if (this.pendN[i] >= 0) { if (this.noises[this.pendN[i]].heat * (0.3 + this.pendC[i]) < heat * (0.3 + c)) { this.pendN[i] = q; this.pendC[i] = c; this.pendClear[i] = got.clear; } continue; }
@@ -56,6 +58,14 @@ export const senses = {
       this.pendNext[i] = this.ringHead[at]; this.ringHead[at] = i;
     }
   },
+  /** for the hearing view: what reached zombie i near a watcher and what came of it. Costs nothing while nobody watches */
+  _note(i, x, y, z, kind, r, len, T, er, out) {
+    if (!this.watch.some(q => (q.x - this.x[i]) ** 2 + (q.z - this.z[i]) ** 2 < WATCH_M * WATCH_M)) return;
+    const was = this.notes.get(i), one = v => Math.round(v * 10) / 10;
+    if (was ? RANK[was.out] > RANK[out] : this.notes.size >= 200) return;
+    this.notes.set(i, { i, k: kind || 'noise', s: [one(x), one(y), one(z)], z: [one(this.x[i]), one(this.y[i]), one(this.z[i])], r: one(r), len: one(len), T: Math.round(T * 100) / 100, er: one(er), out });
+  },
+  _outcome(i, o, out) { const n = this.notes.get(i); if (n && n.k === (o.kind || 'noise') && Math.abs(n.s[0] - o.x) < 0.2 && Math.abs(n.s[2] - o.z) < 0.2) n.out = out; },
   _hearDue() {
     this.ringPos = (this.ringPos + 1) % this.ringHead.length; let i = this.ringHead[this.ringPos]; this.ringHead[this.ringPos] = -1;
     while (i >= 0) { const nx = this.pendNext[i], q = this.pendN[i]; this.pendN[i] = -1; if (this.state[i] !== ZS.DEAD) this._heard(i, this.noises[q], this.pendC[i], this.pendClear[i]); i = nx; }
@@ -73,13 +83,15 @@ export const senses = {
     if (calm) {
       const used = this._used(i, o);
       if (h < 0.08 || this.rng.next() > (0.25 + 1.3 * c) * used) { // a head turns, nothing more. The curious ones shuffle a few steps towards it
+        if (this.watch) this._outcome(i, o, this.ph[i] === 0 && c > 0.05 ? 'turned' : 'ignored');
         if (this.ph[i] === 0 && c > 0.05) { this.yaw[i] = face; if (this.rand[i] < CURIOUS && o.src >= 0 && !o.relay && this.state[i] !== ZS.DORMANT) this._drift(i, o.x, o.z, 2 + 5 * c); } return;
       }
     } else {
-      const r = this.target[i] >= 0 ? this.actors.get(this.target[i]) : null; if (r && this.now - r.seenT < 6) return;
-      if (h < this.heat[i] * 0.7) return;
+      const r = this.target[i] >= 0 ? this.actors.get(this.target[i]) : null; if (r && this.now - r.seenT < 6) { if (this.watch) this._outcome(i, o, 'busy'); return; }
+      if (h < this.heat[i] * 0.7) { if (this.watch) this._outcome(i, o, 'busy'); return; }
     }
     const s = this._noiseSlot(o); if (!s) return;
+    if (this.watch) this._outcome(i, o, calm ? 'woke' : 'turned to it');
     this.hop[i] = calm ? o.hop : Math.min(this.hop[i], o.hop);
     // a faint sound is hard to place, and one that lost its high notes on the way harder still: they search a wider patch
     const lost = (1 - clear) * Math.min(MUFFLED_M, Math.hypot(o.x - this.x[i], o.z - this.z[i]) * 0.25);
@@ -141,8 +153,8 @@ export const senses = {
   },
   _moan(i) {
     if (this.moanTokens < 1) { this.moanT[i] = this.now + this.rng.range(0.2, 0.9); return; }
-    this.moanTokens--; this.moanT[i] = 0; this.moanCd[i] = this.now + this.rng.range(9, 20);
-    const run = this.type[i] === ZT.RUNNER; this._relay(i, run ? NOISE.scream : NOISE.moan, run ? 'scream' : 'moan');
+    this.moanTokens--; this.moanT[i] = 0; const cry = this.type[i] === ZT.SCREAMER; this.moanCd[i] = this.now + (cry ? this.rng.range(6, 11) : this.rng.range(9, 20));
+    const run = cry || this.type[i] === ZT.RUNNER; this._relay(i, cry ? NOISE.scream * 1.6 : run ? NOISE.scream : NOISE.moan, run ? 'scream' : 'moan');
     this.on('moan', { x: this.x[i], y: this.y[i], z: this.z[i], n: 1, scream: run });
   },
 
@@ -150,7 +162,7 @@ export const senses = {
   _look() {
     for (const r of this.actorList) {
       if (this.now < r.lookT) continue; r.lookT = this.now + 0.25; if (!r.visible) continue;
-      const lit = r.light > 0 && this.night > 0.2; let range = 34 * (r.crouch ? 0.5 : 1) * (r.speed > 4 ? 1.3 : r.speed < 0.3 ? 0.75 : 1) * (1 - 0.6 * this.night); if (lit) range = Math.max(range, 34 + 26 * this.night);
+      const lit = r.light > 0 && this.night > 0.2; let range = 34 * (r.crouch ? 0.5 : 1) * (r.speed > 4 ? 1.3 : r.speed < 0.3 ? 0.75 : 1) * (1 - 0.6 * this.night); if (lit) range = Math.max(range, 34 + 26 * this.night); if (this.world.bOf[r.node] < 0) range *= this.haze;
       const R = range * 1.25, S = this.sp, bA = this.world.bOf[r.node], fA = this.nav.floor(r.node); let quota = 26, fresh = false;
       const a0 = Math.max(0, Math.floor((r.x - R + HALF) / CH)), a1 = Math.min(CHN - 1, Math.floor((r.x + R + HALF) / CH)), b0 = Math.max(0, Math.floor((r.z - R + HALF) / CH)), b1 = Math.min(CHN - 1, Math.floor((r.z + R + HALF) / CH));
       for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) for (let i = S.cHead[b * CHN + a]; i >= 0 && quota > 0 && this.rays > 0; i = S.cNext[i]) {
@@ -172,7 +184,7 @@ export const senses = {
     const calm = this.mode[i] === CALM; if (this.target[i] !== r.id) { this.target[i] = r.id; this.hasGoal[i] = 0; }
     this.heat[i] = 1; this.hop[i] = 0; this.until[i] = this.now + 30; this._join(i, this._actorSlot(r));
     if (calm) this._rouse(i, this.rng.range(0.15, 0.7), Math.atan2(dx, dz)); else if (this.mode[i] !== TURN) this.mode[i] = SEEK;
-    if (!calm && this.moanT[i] === 0 && this.now > this.moanCd[i]) this.moanT[i] = this.now + this.rng.range(0.5, 5); // it can see you: it calls the others
+    if (!calm && this.moanT[i] === 0 && this.now > this.moanCd[i]) this.moanT[i] = this.now + this.rng.range(0.5, 5) * (this.type[i] === ZT.SCREAMER ? 0.15 : 1); // it can see you: it calls the others
   },
 
   // --- a building's share of aroused residents. Runs 4x a second

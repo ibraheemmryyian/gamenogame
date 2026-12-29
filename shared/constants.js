@@ -47,4 +47,5 @@ export const EDGE = {
 export const NF = { BLOCKED: 1, INDOOR: 2, RAMP: 4, HOLE: 8, LINK: 16, ROAD: 32, WATER: 64, HAZARD: 128 };
 
 export const ZS = { DORMANT: 0, WANDER: 1, ALERT: 2, CHASE: 3, ATTACK: 4, FALL: 5, GETUP: 6, STAGGER: 7, CLIMB: 8, DEAD: 9 };
-export const ZT = { WALKER: 0, RUNNER: 1, CRAWLER: 2 };
+export const ZT = { WALKER: 0, RUNNER: 1, CRAWLER: 2, BRUTE: 3, SCREAMER: 4 };
+export const ZMAIM = { ARM_L: 16, ARM_R: 32 };   // zombie record flags: an arm is gone

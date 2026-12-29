@@ -240,7 +240,9 @@ Action StructAction(const Struct& s, const Buildable& def, bool standingOnIt)
 	}
 	const std::string hurt = s.hp < def.hp * 0.98 ? std::to_string(std::max(1, Half(s.hp / def.hp * 100))) + "% intact" : "";
 	const std::string carries = def.noise ? std::to_string(NoiseRadius(def.noise)) : "";
-	if (def.store) { a.verb = "Open"; a.detail = hurt; }
+	if (def.trap) { a.verb = s.on ? "" : "Set again"; a.detail = std::string(s.on ? "Set. It drops on the dead that walk under it" : "Sprung") + (hurt.empty() ? std::string() : ". " + hurt); }
+	else if (def.logs) { a.verb = "Stack or take"; a.detail = std::to_string(s.logs) + " of " + std::to_string(def.logs) + " logs" + (hurt.empty() ? std::string() : ". " + hurt); }
+	else if (def.store) { a.verb = "Open"; a.detail = hurt; }
 	else if (def.gate) { a.verb = s.open ? "Close" : "Open"; a.detail = hurt; }
 	else if (def.climb) { a.verb = standingOnIt ? "Climb down" : "Climb"; a.detail = hurt; }
 	else if (def.power)
@@ -248,9 +250,14 @@ Action StructAction(const Struct& s, const Buildable& def, bool standingOnIt)
 		a.verb = s.on ? "Shut off" : "Start";
 		a.detail = (s.fuel > 0 ? "Fuel for " + std::to_string(std::max(1, Half(s.fuel / 60))) + " min" : std::string("Out of fuel")) + ". Running, it carries " + carries + " m";
 	}
+	else if (def.dries)
+	{
+		a.verb = s.stock ? "Take down and hang more" : "Hang meat";
+		a.detail = s.stock ? std::to_string(s.stock) + " dried" + (s.queue ? ", " + std::to_string(s.queue) + " drying" : "") : s.queue ? std::to_string(s.queue) + " drying" : "Raw meat dries into jerky";
+	}
 	else if (def.convertsFrom) { a.verb = "Feed and empty"; a.detail = std::string(s.on ? (s.queue ? "Cutting" : "Ready") : "No power") + ". Cutting carries " + carries + " m"; }
 	else if (def.needs) a.detail = s.on ? "Powered" : "No power. It needs a running generator within 30 m";
-	else if (def.cook) { a.verb = s.on ? "Put out" : "Light"; a.detail = hurt; }
+	else if (def.cook || (def.light > 0 && !def.needs)) { a.verb = s.on ? "Put out" : "Light"; a.detail = hurt; }
 	else if (def.grows || def.gives)
 	{
 		a.verb = s.stock ? (def.grows ? "Dig up" : "Collect") : "";

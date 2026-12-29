@@ -33,6 +33,39 @@ float LoopMetres(const char* Clip, float Seconds, float Fallback)
 	return Fallback;
 }
 
+void Menace(Motion& Into, const HordeInstance& Body, float X, float Z, double Now)
+{
+	if (Body.State != Zs::ALERT && Body.State != Zs::CHASE && Body.State != Zs::ATTACK) return;
+	if (Body.Clip == EZClip::Crawl || Body.Clip == EZClip::Die1 || Body.Clip == EZClip::Die2 || Body.Clip == EZClip::Fall
+		|| Body.Clip == EZClip::GetUp || Body.Clip == EZClip::Climb) return;
+	const float Dx = X - Body.X, Dz = Z - Body.Z;
+	const float Near = std::fmin(1.f, std::fmax(0.f, (4.5f - std::sqrt(Dx * Dx + Dz * Dz)) / 3.f));
+	if (Near <= 0.f) return;
+	const float Turn = 6.2831853f * Body.Seed;
+	const float Time = static_cast<float>(std::fmod(Now, 3600.0));
+
+	// yaw grows to its left, Twist to its right
+	float Off = std::atan2(Dx, Dz) - Body.Yaw;
+	Off = std::atan2(std::sin(Off), std::cos(Off));
+	Into.Twist += Near * std::fmin(35.f, std::fmax(-35.f, -Off * 57.29578f));
+	Into.Lean += Near * (9.f + 3.f * std::sin(Time * 3.f + Turn));
+	Into.Twist += Near * 2.5f * std::sin(Time * 23.f + Turn);
+	if (std::fmod(Time * 0.8f + Body.Seed * 7.f, 1.7f) < 0.12f) Into.Roll += Near * (Body.Seed > 0.5f ? 14.f : -14.f);
+	if (Body.State == Zs::ATTACK) Into.Forward += Near * 0.18f * std::fmax(0.f, std::sin(Time * 7.f + Turn));
+}
+
+int LookFor(uint8_t Type, int Variant, int Looks)
+{
+	if (Looks <= 0) return 0;
+	const int V = Variant < 0 ? -Variant : Variant;
+	static constexpr int Men[] = {0, 2, 4, 5}, Women[] = {1, 3};
+	// with the whole cast loaded (zombie_01 to _22): the heavily built are the brutes, any of the women screams
+	static constexpr int Heavy[] = {4, 12, 15, 18}, AllWomen[] = {1, 3, 6, 9, 11, 13, 16, 17};
+	if (Type == Zt::BRUTE) return Looks >= 22 ? Heavy[V % 4] : Men[V % 4] % Looks;
+	if (Type == Zt::SCREAMER) return Looks >= 22 ? AllWomen[V % 8] : Women[V % 2] % Looks;
+	return V % Looks;
+}
+
 Traits TraitsOf(int32_t Id)
 {
 	uint32_t H = motiondetail::Mix(static_cast<uint32_t>(Id) * 2654435761U + 17U);
@@ -79,6 +112,10 @@ Motion MotionSim::Step(const HordeInstance& I, double Now)
 
 	Motion Out;
 	Out.Width = T.Width;
+	// told apart at a glance: the brute is big and broad, the screamer is a rake, the runner is lean
+	if (I.Type == Zt::BRUTE) { Out.Width *= 1.32f; Out.Size = 1.2f; }
+	else if (I.Type == Zt::SCREAMER) { Out.Width *= 0.78f; Out.Size = 0.96f; }
+	else if (I.Type == Zt::RUNNER) Out.Width *= 0.9f;
 	// lying, falling and getting up are all in the clip
 	if (I.Clip == EZClip::Die1 || I.Clip == EZClip::Die2 || I.Clip == EZClip::Fall || I.Clip == EZClip::GetUp) return Out;
 
@@ -154,6 +191,15 @@ Motion MotionSim::Step(const HordeInstance& I, double Now)
 		Out.Forward = -0.22f * Jolt;
 		Out.Roll += 8.f * T.Side * Jolt;
 	}
+	else if (I.Clip == EZClip::Climb && Since >= 1.3)
+	{
+		// still on the heap: clawing up over the backs of the ones below, head first
+		Out.Lean += -48.f + 7.f * std::sin(Local * 7.f);
+		Out.Roll += 13.f * std::sin(Local * 5.3f);
+		Out.Height = 0.22f + 0.08f * std::sin(Local * 10.6f);
+		Out.Clip = "crawl";
+		Out.ClipAt = Local * 0.9f - std::floor(Local * 0.9f);
+	}
 	else if (I.Clip == EZClip::Climb)
 	{
 		// arms over the sill first, then the body hauled up and dropped on the far side
@@ -163,6 +209,19 @@ Motion MotionSim::Step(const HordeInstance& I, double Now)
 		Out.Roll += 11.f * T.Side * Arc;
 		Out.Clip = "lunge";
 		Out.ClipAt = 0.5f;
+	}
+
+	if (!Crawls && I.Clip != EZClip::Climb)
+	{
+		if (I.Type == Zt::BRUTE && (Walks || Runs)) Out.Roll += 6.f * std::sin(Local * 2.6f);    // rolls its weight from leg to leg
+		else if (I.Type == Zt::RUNNER && (Walks || Runs)) Out.Lean += 10.f;                      // head down and coming
+		else if (I.Type == Zt::SCREAMER && I.State >= Zs::ALERT && I.State != Zs::ATTACK)
+		{
+			// throws its head back to call, shaking with it
+			const float Call = Pulse(std::fmod(Local, 3.4f), 1.1);
+			Out.Lean -= 24.f * Call;
+			Out.Twist += 5.f * Call * std::sin(Local * 31.f);
+		}
 	}
 
 	// startled: it rears back before it comes
@@ -186,12 +245,13 @@ Motion MotionSim::Step(const HordeInstance& I, double Now)
 		Out.Roll += M.HitRoll * Ring * Scale;
 		Out.Twist += M.HitTwist * Settle * Scale;
 		Out.Forward += M.HitPush * Settle * Scale;
+		Out.Height -= M.HitDrop * std::exp(-A / 0.3f);
 		Out.GaitRate *= 1.f - 0.6f * Settle;
 	}
 	return Out;
 }
 
-int32_t MotionSim::Hit(const std::vector<HordeInstance>& Bodies, float X, float Z, float Dx, float Dz, bool Head, double Now)
+int32_t MotionSim::Hit(const std::vector<HordeInstance>& Bodies, float X, float Z, float Dx, float Dz, bool Head, double Now, int Part)
 {
 	const HordeInstance* Best = nullptr;
 	float Closest = 1.3f;
@@ -215,6 +275,20 @@ int32_t MotionSim::Hit(const std::vector<HordeInstance>& Bodies, float X, float 
 	M.HitRoll = Force * Across;
 	M.HitTwist = std::abs(Off) > 0.08f ? (Off > 0 ? -1.f : 1.f) * Along * (Head ? 10.f : 22.f) : 0.f;
 	M.HitPush = 0.16f * Along * (Head ? 1.3f : 1.f);
+	M.HitDrop = 0.f;
+	if (Part == PartLegs)
+	{
+		// the knee goes: down and forward
+		M.HitLean = 22.f;
+		M.HitDrop = 0.3f;
+	}
+	else if (Part == PartArmL || Part == PartArmR)
+	{
+		// spun round by the shoulder that took it: a blow from in front throws that shoulder back
+		M.HitTwist = (Part == PartArmL ? -1.f : 1.f) * (Along > 0 ? -1.f : 1.f) * 38.f;
+		M.HitRoll = (Part == PartArmL ? -1.f : 1.f) * 9.f;
+	}
+	if (Best->Type == Zt::BRUTE) { M.HitLean *= 0.35f; M.HitRoll *= 0.35f; M.HitTwist *= 0.35f; M.HitPush *= 0.3f; M.HitDrop = 0.f; }
 	return Best->Id;
 }
 

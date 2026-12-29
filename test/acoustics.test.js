@@ -1,6 +1,7 @@
 // How sound gets through buildings (shared/acoustics.js) and what that does to hearing.
+import { parse } from '../server/game/validate.js';
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { World } from '../shared/world.js'; import { EDGE, HALF, DX, DZ } from '../shared/constants.js';
+import { World } from '../shared/world.js'; import { EDGE, HALF, DX, DZ, NF } from '../shared/constants.js';
 import { soundAt, BOOMING } from '../shared/acoustics.js'; import { NOISE } from '../shared/noise.js';
 import { makeSim, spawn } from '../server/game/testkit.mjs'; import { Horde } from '../server/sim/horde.js';
 
@@ -60,4 +61,48 @@ test('a machine that keeps running stops being news', () => {
   const w = new World(1337), place = Array.from({ length: 120 }, (_, i) => ({ x: 30 * Math.cos(i / 120 * 6.283), z: 30 * Math.sin(i / 120 * 6.283), type: 0 }));
   const woke = forget => { const h = new Horde(w, { seed: 2, place }), s = new Set(); for (let t = 0; t < 12; t++) { if (forget) h.droneT.fill(-99); h.noise(0, h.y[0] + 1, 0, 34, { kind: 'generator', node: w.groundCell(0, 0) }); for (let k = 0; k < 70; k++) { h.tick(0.05, t * 3.5 + k / 20, []); for (let j = 0; j < h.actN; j++) if (h.mode[h.act[j]]) s.add(h.act[j]); } } return s.size; };
   const fresh = woke(true), used = woke(false); console.log(`generator: ${fresh} woke if every time were the first, ${used} with habituation`); assert.ok(used > 0 && used < fresh * 0.95, `${used} of ${fresh}`);
+});
+
+test('walls you build muffle a noise in the open; a shot goes over them', () => {
+  const w = new World(1337), c = w.groundCell(-700, -33), x = w.worldX(c), z = w.worldZ(c), y = w.heightAt(x, z);
+  const hear = (r, kind) => soundAt(w, x, y + 1, z, c, r, r, kind)(x + 12, w.heightAt(x + 12, z), z, w.groundCell(x + 12, z));
+  const open = hear(45, 'chop').T;
+  w.setEdge(w.groundCell(x + 3, z), 1, EDGE.STRUCT); const one = hear(45, 'chop').T;
+  w.setEdge(w.groundCell(x + 6, z), 1, EDGE.STRUCT); const two = hear(45, 'chop').T;
+  w.setEdge(w.groundCell(x + 8, z), 1, EDGE.STRUCT); const three = hear(45, 'chop').T;
+  assert.ok(open > 0.999 && one < 0.6 && two < one && three === two, `${open} ${one} ${two} ${three}`);
+  assert.ok(hear(150, 'pistol').T > 0.999);
+});
+
+test('the calls the dead pass on are cut by rain and wind like every other noise', () => {
+  const w = new World(1337), h = new Horde(w, { seed: 2, place: [{ x: -700, z: -33 }] }); const sent = []; h._emit = (...a) => sent.push(a[3]);
+  h.hop[0] = 0; h._relay(0, 17, 'moan'); h.called.clear(); h.setCover(0.5); h._relay(0, 17, 'moan'); assert.equal(sent.length, 2); assert.ok(Math.abs(sent[1] - sent[0] / 2) < 1e-9, sent.join());
+});
+
+test('the hearing view notes what each zombie near you heard and what came of it, and nothing when nobody watches', () => {
+  const w = new World(1337), place = [6, 14, 24, 33].map(d => ({ x: -700 + d, z: -33, type: 0 })), h = new Horde(w, { seed: 2, place }), node = w.groundCell(-700, -33), y = w.heightAt(-700, -33) + 1;
+  h.noise(-700, y, -33, 27, { kind: 'chop', node }); assert.equal(h.takeNotes().length, 0);
+  h.setWatch([{ x: -700, z: -33 }]); h.noise(-700, y, -33, 27, { kind: 'chop', node }); for (let k = 0; k < 8; k++) h.tick(0.05, k / 20, []);
+  const notes = h.takeNotes(); assert.ok(notes.length >= 2, JSON.stringify(notes));
+  const near = notes.find(n => n.z[0] < -690), far = notes.find(n => n.z[0] > -680); assert.ok(near && ['woke', 'turned', 'ignored', 'heard', 'turned to it'].includes(near.out), JSON.stringify(near)); assert.ok(near.len < near.er && near.T > 0.9 && near.k === 'chop');
+  if (far) assert.ok(['faint', 'ignored', 'turned', 'woke'].includes(far.out), far.out);
+  h.setWatch(null); h.noise(-700, y, -33, 27, { kind: 'chop', node }); assert.equal(h.takeNotes().length, 0);
+});
+test('only the server\'s own computer may ask for the hearing view', () => {
+  assert.equal(parse(JSON.stringify({ t: 'hearing', on: 1 })).msg.on, 1); assert.ok(parse(JSON.stringify({ t: 'hearing' })).err);
+});
+
+test('noise climbs a stairwell better than it goes through a floor', () => {
+  const w = new World(1337); let found = null;
+  for (const B of w.buildings) {
+    for (let z = 1; z < B.d - 1 && !found; z++) for (let x = 1; x < B.w - 1 && !found; x++) {
+      const up = w.bnode(B, 1, x, z); if (B.floors < 2 || !(w.flags[up] & NF.HOLE)) continue;
+      const under = w.bnode(B, 0, x, z); for (let fx = 1; fx < B.w - 1 && !found; fx++) { const solid = w.bnode(B, 0, fx, z); if (Math.abs(fx - x) >= 4 && !(w.flags[w.bnode(B, 1, fx, z)] & NF.HOLE)) found = { B, under, up, solid, above: w.bnode(B, 1, fx, z) }; }
+    }
+    if (found) break;
+  }
+  assert.ok(found, 'a building with stairs');
+  const hear = (from, to) => soundAt(w, w.worldX(from), found.B.baseY + 1.2, w.worldZ(from), from, 27, 60, 'chop')(w.worldX(to), found.B.baseY + 3.2 + 1.2, w.worldZ(to), to);
+  const stairs = hear(found.under, found.up), slab = hear(found.solid, found.above);
+  assert.ok(stairs && stairs.T > 0.85, `${stairs?.T}`); assert.ok(!slab || slab.T < stairs.T, `${slab?.T} against ${stairs.T}`);
 });

@@ -4,8 +4,14 @@
 
 #include <string>
 
+namespace z1 { class World; }
+
 namespace z1::hud
 {
+// upstairs, facing a window in an outer wall from arm's length: 0 none, 1 the glass is in, 2 it is broken
+// and you can climb out. The same test the player's own jump makes.
+int UpstairsWindow(const z1::World& World, double X, double Y, double Z, double Yaw);
+
 // the folders' prompt line: whether it gets the E keycap, and the words without a typed "E: "
 struct PromptParts { bool Cap = false; std::string Text; };
 PromptParts SplitPrompt(const std::string& Line);

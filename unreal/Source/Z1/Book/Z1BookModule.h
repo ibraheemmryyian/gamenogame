@@ -8,6 +8,7 @@
 #include "Rules/Z1Book.h"
 #include "Styling/SlateBrush.h"
 #include "Book/Z1Map.h"
+#include "Book/Z1PackCell.h"
 #include <map>
 #include <set>
 #include <string>
@@ -41,6 +42,7 @@ private:
 	struct FFaction { FString Name, Standing; double Rep = 0; };
 	struct FBench { double X = 0, Z = 0; };
 	struct FStoryGoal { FString Text; int32 Have = 0, Goal = 1; };
+	struct FStoryPoint { int32 Id = 0; FString Label, Verb; z1::book::Place At; };
 	struct FStory
 	{
 		int32 N = 0, Of = 0;                     // chapter, from 1; 0 until the server says
@@ -49,6 +51,8 @@ private:
 		double HoldEnd = 0.0;                    // world seconds, 0 for none
 		z1::book::Place Place;
 		TArray<FStoryGoal> Goals;
+		TArray<FStoryPoint> Points;              // things within reach of the story
+		TArray<FString> Extra, Book;             // more lines for the screen, and for the field book
 	};
 
 	void LoadCatalog(UZ1GameSubsystem& Game);
@@ -60,6 +64,7 @@ private:
 	void ShowGoal();
 	void ReadStory(const FJsonObject& Message);
 	bool CanCall() const;
+	const FStoryPoint* PointInReach() const;
 	FString KitLine(const z1::book::Stage& S) const;
 	void Log(const FString& Kind, const FString& Text, const FString& Note = FString());
 
@@ -84,6 +89,14 @@ private:
 	TSharedRef<SWidget> BuildAbout();
 	TSharedRef<SWidget> BuildStorage();
 	TSharedRef<SWidget> BuildCraft();
+	FZ1CellLook LookOf(const z1::book::Slot& S) const;
+	TSharedRef<SWidget> PackCell(const FZ1CellLook& Look, bool bBox, int32 Index);
+	void ShowAbout();
+	void MainAction(bool bBox, int32 Index);
+	void Across(bool bBox, int32 Index);
+	void DropOn(bool bFromBox, int32 From, bool bToBox, int32 To);
+	void TakeAll();
+	bool PackKey(const FKey& Key);
 	TSharedRef<SWidget> BuildJournal();
 	TSharedRef<SWidget> BuildRoad();
 	TSharedRef<SWidget> BuildMap();
@@ -103,7 +116,8 @@ private:
 	std::vector<std::string> Known;                  // recipes learned
 	z1::book::Record Record;
 	FStory Story;
-	double CallLeft = 0.0, CallTotal = 1.0;        // the call from the tower, while it runs
+	double CallLeft = 0.0, CallTotal = 1.0;        // a slow thing of the story, while it runs
+	FString CallText;
 	FVector CallFrom = FVector::ZeroVector;
 	std::map<std::string, double> Skills;
 	TArray<FEntry> Journal;
@@ -129,6 +143,10 @@ private:
 	FStorage Box;
 	bool bSelBox = false;
 	int32 Sel = -1, MoveFrom = -1;
+	bool bPicked = false;                          // Sel was clicked, so it stays put
+	int32 Hover = -1;                              // the square under the mouse
+	bool bHoverBox = false, bOnlyMakeable = false;
+	TSharedPtr<SBox> AboutBox;
 
 	// talk and trade
 	int32 Npc = 0;

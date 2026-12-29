@@ -1,0 +1,12 @@
+{
+ "P0_M0_fancy_picture_frame_02": {
+  "colour": "T_fancy_picture_frame_02_fancy_picture_frame_02_c_512.jpg",
+  "normal": "T_fancy_picture_frame_02_fancy_picture_frame_02_n_512.jpg",
+  "orm": "T_fancy_picture_frame_02_fancy_picture_frame_02_orm_512.jpg"
+ },
+ "P0_M1_fancy_picture_frame_02_canvas": {
+  "colour": "T_fancy_picture_frame_02_fancy_picture_frame_02_canvas_c_512.jpg",
+  "normal": "T_fancy_picture_frame_02_fancy_picture_frame_02_canvas_n_512.jpg",
+  "orm": "T_fancy_picture_frame_02_fancy_picture_frame_02_canvas_orm_512.jpg"
+ }
+}

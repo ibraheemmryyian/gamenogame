@@ -20,7 +20,7 @@ export function load(c) { if (!c || !c.length) return { slow: 0, max: Infinity, 
 export const lengthOf = p => p.k === 'door' ? H(p.b[0] - p.a[0], p.b[2] - p.a[2]) : p.q * QL;
 export const sizeWord = p => p.k === 'plank' ? (p.q === 4 ? 'plank' : 'short plank') : ['', 'quarter log', 'half log', 'long log', 'log'][p.q];
 /** the fields that travel and are saved */
-export const view = p => { const v = { id: p.id, k: p.k, q: p.q, a: p.a, b: p.b, hp: Math.round(p.hp) }; if (p.u) v.u = p.u; if (p.sp) v.sp = 1; if (p.k === 'door') { v.h = p.h; v.open = !!p.open; } if (p.own) v.own = p.own; if (p.cr) v.cr = p.cr; return v; };
+export const view = p => { const v = { id: p.id, k: p.k, q: p.q, a: p.a, b: p.b, hp: Math.round(p.hp) }; if (p.u) v.u = p.u; if (p.sp) v.sp = 1; if (p.k === 'door') { v.h = p.h; v.open = !!p.open; } if (p.own) v.own = p.own; if (p.cr) v.cr = p.cr; if (p.rf) v.rf = 1; return v; };
 export const viewLoose = l => { const v = { id: l.id, k: l.k, q: l.q, x: r3(l.x), y: r3(l.y), z: r3(l.z), yaw: r3(l.yaw), pit: r3(l.pit || 0) }; if (l.sp) v.sp = 1; return v; };
 
 /** closest approach of two segments: distance and parameters */
@@ -80,7 +80,11 @@ export class Timber {
   }
   /** does P rest on or hang from S? -> [s0,s1] along P, 'peg' marks a slanted piece pegged into an upright */
   contact(P, S) {
-    if (S.k === 'door') return null; if (P.k === 'door') return [P.a, P.b].some(e => surf(S, [e[0], e[1] + .5, e[2]]) < .3 || surf(S, [e[0], e[1] + .16, e[2]]) < .22) ? { s: [0, 1] } : null;
+    if (S.k === 'door') { // a hung door is a frame: the cut ends beside it are keyed into it
+      if (P.k !== 'log' || !P.flat || Math.abs(dot(P.dir, S.dir)) < .97) return null;
+      const end = [P.a, P.b].findIndex(e => e[1] > S.a[1] - .1 && e[1] < S.a[1] + S.h + .15 && [S.a, S.b].some(d => H(e[0] - d[0], e[2] - d[2]) < .25)); return end < 0 ? null : { s: [end, end] };
+    }
+    if (P.k === 'door') return [P.a, P.b].some(e => surf(S, [e[0], e[1] + .5, e[2]]) < .3 || surf(S, [e[0], e[1] + .16, e[2]]) < .22) ? { s: [0, 1] } : null;
     const co = Math.abs(dot(P.dir, S.dir));
     if (P.up) { const f = P.a, g = surf(S, f); return S.up ? (S.sp ? null : H(f[0] - S.b[0], f[2] - S.b[2]) < .2 && Math.abs(f[1] - S.b[1]) < .12 ? { s: [0, 0] } : null) : g < TOL + .02 && f[1] > S.a[1] + (S.b[1] - S.a[1]) * clamp(dot(sub(f, S.a), S.dir) / S.len, 0, 1) - .02 ? { s: [0, 0] } : null; }
     if (!S.up && co > .97) { // side by side along their length
@@ -307,7 +311,7 @@ export class Timber {
         const S = beams[i], T0 = beams[j], sg = dot(S.dir, T0.dir); if (Math.abs(sg) < .97) continue; const c = segSeg(S.a, S.b, ...ray), ta = clamp(dot(sub(c.x, T0.a), T0.dir), 0, T0.len), tp = add(T0.a, T0.dir, ta), gap = sub(tp, c.x), hz = norm(cross(S.dir, [0, 1, 0])), sep = Math.abs(dot(gap, hz)); if (sep < .5) continue;
         const side = Math.sign(dot(gap, hz)), v = norm(sub(gap, S.dir.map(x => x * dot(gap, S.dir)))), span = H(...sub(gap, S.dir.map(x => x * dot(gap, S.dir))));
         const bridged = Math.abs(v[1]) < .16 && span < len - .06 && span > len * .28;
-        if (bridged && !S.flat && !T0.flat && S.earth && T0.earth && Math.abs(S.dir[1]) < .85 && Math.abs(Math.sin(turn)) < .7) { // two logs leaned up side by side from the ground: steps across them. Turned a quarter, a board lies along the slope instead
+        if (bridged && !S.flat && !T0.flat && S.earth && T0.earth && Math.abs(S.dir[1]) < .9 && Math.abs(Math.sin(turn)) < .7) { // two logs leaned up side by side from the ground: steps across them. Turned a quarter, a board lies along the slope instead
           const up = S.a[1] <= S.b[1], low = up ? S.a : S.b, dir = up ? S.dir : S.dir.map(x => -x), drop = R * .6 / H(S.dir[0], S.dir[2]), /* notched into the two logs, not perched on them */ foot = gy(low[0], low[2], 0), hz2 = norm([v[0], 0, v[2]]), at = Math.round((segSeg(low, add(low, dir, S.len), ...ray).x[1] - foot - STAIR_LIFT) / STAIR);
           for (const q of [0, -1, 1]) { const k = at + q, s = (foot + STAIR_LIFT + k * STAIR - rp - drop - low[1]) / dir[1]; if (k < 1 || s < .15 || s > S.len - .1) continue; const on1 = add(low, dir, s), far1 = dot(sub(add(on1, v, span), T0.a), T0.dir); if (far1 < 0 || far1 > T0.len) continue; const m = add(add(on1, v, span / 2), [0, drop, 0]); put(add(m, hz2, -len / 2), add(m, hz2, len / 2), 'Set it as a step', q ? .1 : -.04, { lo: .2, hi: .8, extra: held.k === 'plank' ? { u: [0, 1, 0] } : {} }); }
         } else if (bridged) { // across two: floor, joist or roof cover
@@ -320,7 +324,7 @@ export class Timber {
       }
       for (const S of beams) { // climbing log or ramp up to something raised
         if (!S.flat) continue; const c = segSeg(S.a, S.b, ...ray), top = c.x, sx = -S.dir[2], sz = S.dir[0], g = Math.sign((px - top[0]) * sx + (pz - top[2]) * sz) || 1, rise = top[1] + R + rp - gy(top[0] + sx * g * 1.5, top[2] + sz * g * 1.5, 0); if (rise < .75 || rise > len * .95) continue;
-        const run = Math.sqrt(Math.max(.01, len * len - rise * rise)), b = [top[0] - sx * g * .12, top[1] + R + rp, top[2] - sz * g * .12], q = [b[0] + sx * g * run, 0, b[2] + sz * g * run]; q[1] = gy(q[0], q[2], rp * .4); const a = fix(b, q), v = norm(sub(b, a)); put(a, b, held.k === 'plank' ? 'Lean it as a ramp' : rise / run > 1 ? 'Lean it as a climbing log' : 'Lean it as a ramp', .3, { lo: .05, hi: .6, turnK: -.12, extra: held.k === 'plank' ? { u: norm(cross(cross(v, [0, 1, 0]), v)).map(r3) } : {} });
+        const run = Math.sqrt(Math.max(.01, len * len - rise * rise)), rest = rise > run * .9 ? .08 : -.12, b = [top[0] + sx * g * rest, top[1] + R + rp, top[2] + sz * g * rest] /* a steep one rests against the near shoulder: run past the top and it would go through what it leans on */, q = [b[0] + sx * g * run, 0, b[2] + sz * g * run]; q[1] = gy(q[0], q[2], rp * .4); const a = fix(b, q), v = norm(sub(b, a)); put(a, b, held.k === 'plank' ? 'Lean it as a ramp' : rise / run > 1 ? 'Lean it as a climbing log' : 'Lean it as a ramp', .3, { lo: .05, hi: .6, turnK: -.12, extra: held.k === 'plank' ? { u: norm(cross(cross(v, [0, 1, 0]), v)).map(r3) } : {} });
       }
       if (face && (!on || onPeg)) for (const O of openingsOn(w, face)) { // bar a doorway or board up a window of the map's own buildings, from either side
         const W = O.len, cx = (O.a[0] + O.b[0]) / 2, cz = (O.a[1] + O.b[1]) / 2; const off = T2 + rp + .015, ox = cx + face.nx * off, oz = cz + face.nz * off, h = len / 2, vh = held.k === 'log' ? R : PW / 2, step = held.k === 'log' ? D : PW + .08, top = O.y0 + O.hi + .05;
@@ -345,9 +349,11 @@ export class Timber {
   /** gaps between jambs that a door would close, near a point */
   openings(A) {
     const logs = [], ups = [], out = []; this.near(A[0] - 3, A[2] - 3, A[0] + 3, A[2] + 3, p => { if (p.k !== 'log' || !p.ok) return; if (p.up) ups.push(p); else if (p.flat) logs.push(p); });
-    const tryIt = (a, b) => { const l = H(b[0] - a[0], b[2] - a[2]); if (l < .75 || l > 2.2) return; const mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, base = Math.max(this.ground(mx, mz), Math.min(this.surface(mx, mz, Math.min(a[1], b[1]) + .3), 1e9)), y = Number.isFinite(base) ? base : this.ground(mx, mz); if (this.hit(a[0] + (b[0] - a[0]) * .1, y + 1, a[2] + (b[2] - a[2]) * .1, b[0] - (b[0] - a[0]) * .1, y + 1, b[2] - (b[2] - a[2]) * .1)) return; const up = this.hit(mx, y + .2, mz, mx, y + 3.2, mz), h = Math.min(2.15, up ? .2 + up.f * 3 - .03 : 2.15); if (h < 1.45) return; out.push({ k: 'door', q: 4, a: [a[0], y + .03, a[2]].map(r3), b: [b[0], y + .03, b[2]].map(r3), h: r3(h) }); };
-    for (let i = 0; i < logs.length; i++) for (let j = 0; j < logs.length; j++) { const S = logs[i], T = logs[j]; if (i === j || Math.abs(dot(S.dir, T.dir)) < .985 || Math.abs(S.a[1] - T.a[1]) > .3 || S.id > T.id) continue; const v = sub(T.a, S.a), off = Math.abs(v[0] * S.dir[2] - v[2] * S.dir[0]); if (off > .15) continue; let best = null; for (const p of [S.a, S.b]) for (const q of [T.a, T.b]) { const l = H(p[0] - q[0], p[2] - q[2]); if (!best || l < best.l) best = { l, p, q }; } if (out.some(o => H(o.a[0] - best.p[0], o.a[2] - best.p[2]) < .2 && H(o.b[0] - best.q[0], o.b[2] - best.q[2]) < .2)) continue; tryIt(best.p, best.q); }
-    for (let i = 0; i < ups.length; i++) for (let j = i + 1; j < ups.length; j++) { const S = ups[i].a, T = ups[j].a, l = H(T[0] - S[0], T[2] - S[2]); if (l < 1.1 || l > 2.6) continue; const ux = (T[0] - S[0]) / l * R, uz = (T[2] - S[2]) / l * R; tryIt([S[0] + ux, S[1] + 1, S[2] + uz], [T[0] - ux, T[1] + 1, T[2] - uz]); } return out;
+    const tryIt = (a, b) => { const l = H(b[0] - a[0], b[2] - a[2]); if (l < .75 || l > 2.2) return; const mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, base = Math.max(this.ground(mx, mz), Math.min(this.surface(mx, mz, Math.min(a[1], b[1]) + .3), 1e9)), y = Number.isFinite(base) ? base : this.ground(mx, mz); if (this.hit(a[0] + (b[0] - a[0]) * .1, y + 1, a[2] + (b[2] - a[2]) * .1, b[0] - (b[0] - a[0]) * .1, y + 1, b[2] - (b[2] - a[2]) * .1)) return; const up = this.hit(mx, y + .2, mz, mx, y + 3.2, mz), h = Math.min(2.15, up ? .2 + up.f * 3 - .03 : 2.15); if (h < 1.45 || out.some(o => H(o.a[0] - a[0], o.a[2] - a[2]) < .2 && H(o.b[0] - b[0], o.b[2] - b[2]) < .2)) return; out.push({ k: 'door', q: 4, a: [a[0], y + .03, a[2]].map(r3), b: [b[0], y + .03, b[2]].map(r3), h: r3(h) }); };
+    // a gap too wide for one door takes two, each hinged on its own side and meeting in the middle: a gate
+    const span = (a, b) => { const l = H(b[0] - a[0], b[2] - a[2]); if (l <= 2.2) tryIt(a, b); else if (l <= 4.4) { const m = mix(a, b, .5); tryIt(a, m); tryIt(b, m); } };
+    for (let i = 0; i < logs.length; i++) for (let j = 0; j < logs.length; j++) { const S = logs[i], T = logs[j]; if (i === j || Math.abs(dot(S.dir, T.dir)) < .985 || Math.abs(S.a[1] - T.a[1]) > .3 || S.id > T.id) continue; const v = sub(T.a, S.a), off = Math.abs(v[0] * S.dir[2] - v[2] * S.dir[0]); if (off > .15) continue; let best = null; for (const p of [S.a, S.b]) for (const q of [T.a, T.b]) { const l = H(p[0] - q[0], p[2] - q[2]); if (!best || l < best.l) best = { l, p, q }; } span(best.p, best.q); }
+    for (let i = 0; i < ups.length; i++) for (let j = i + 1; j < ups.length; j++) { const S = ups[i].a, T = ups[j].a, l = H(T[0] - S[0], T[2] - S[2]); if (l < 1.1 || l > 4.7) continue; const ux = (T[0] - S[0]) / l * R, uz = (T[2] - S[2]) / l * R; span([S[0] + ux, S[1] + 1, S[2] + uz], [T[0] - ux, T[1] + 1, T[2] - uz]); } return out;
   }
 }
 

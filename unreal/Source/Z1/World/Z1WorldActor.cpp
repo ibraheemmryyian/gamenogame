@@ -117,6 +117,7 @@ void AZ1WorldActor::BuildRocksAndProps()
 	for (const FZ1Prop& Prop : Data.Props)
 	{
 		if (GameState()->Rules().Dressed(Prop.Pos.X + z1::MAP_HALF, Prop.Pos.Z + z1::MAP_HALF)) continue;  // City/
+		if (Prop.Model == TEXT("_")) continue;  // the rest of a big thing's footprint: it only blocks
 		const double Yaw = Z1Coords::YawToUE(Prop.Rot);
 		if (!Scanned.Contains(Prop.Model))
 		{

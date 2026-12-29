@@ -39,6 +39,11 @@ After each pull, in this order. Nothing needs a click.
 3. **Read** `unreal/Saved/z1-art-import.txt`. Its last line starts `Z1 ART IMPORT:` and counts what was imported and what failed.
 4. **Play or take pictures** (`-game` works straight after step 2; no second editor start). For zombies with no horde nearby add `-hordedemo=40`.
 
+Expect the first import to take 20 to 40 minutes and about 3 GB of disk (imported assets and the editor's cache of built
+pictures and shaders); a later one redoes only what changed and should take a few minutes, mostly the editor opening.
+These are estimates: the report's `TIME` line says what it really took. Pictures are held to sizes a built-in graphics
+chip can share (`Source/Z1/Graphics/BUDGET.md`); add `-z1fulltextures` to the line for full size.
+
 In an open editor, step 2 is **Tools > Execute Python Script** with Play stopped. Without the import the game draws the placeholder shapes. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
 
 Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}` (2048 px, DirectX normals; occlusion only where the set has one). Which asset goes on which wall and ground slot is the table in the script; `Plugins/Z1Graphics/Content/Python/z1_surface.py` shades them.

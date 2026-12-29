@@ -48,11 +48,14 @@ namespace
 		{
 			city::Prop Out{city::Part::Barrier, P.Pos.X, P.Pos.Y, P.Pos.Z, P.Rot};
 			const FString Slot = TEXT("SM_") + P.Model;
-			for (uint8 K = 0; K < static_cast<uint8>(city::Part::Count); ++K)
+			bool bPiece = false;
+			for (uint8 K = 0; K <= static_cast<uint8>(city::Part::Searchlight); ++K)  // the street furniture comes first in Part
 			{
-				if (Slot == UTF8_TO_TCHAR(city::Info(static_cast<city::Part>(K)).Slot)) Out.What = static_cast<city::Part>(K);
+				if (Slot != UTF8_TO_TCHAR(city::Info(static_cast<city::Part>(K)).Slot)) continue;
+				Out.What = static_cast<city::Part>(K);
+				bPiece = true;
 			}
-			Props.push_back(Out);
+			if (bPiece) Props.push_back(Out);  // what stands at the outer places is World/'s to draw
 		}
 		return Props;
 	}

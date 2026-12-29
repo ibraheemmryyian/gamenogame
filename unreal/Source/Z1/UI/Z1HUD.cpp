@@ -192,6 +192,13 @@ void AZ1HUD::Pull()
 	PromptText = bOffer ? Offer.Text : FString();
 	PromptHold = bOffer ? Offer.Progress : -1.f;
 
+	// trapped upstairs with something after you: say which window lets you out
+	WindowHint = 0;
+	if (NearAwake > 0 && Game->LocalPlayer.IsValid() && Game->IsWorldLoaded())
+	{
+		const FVector Feet = Game->LocalPlayer->GetGamePos();
+		WindowHint = z1::hud::UpstairsWindow(Game->Rules(), Feet.X, Feet.Y, Feet.Z, Game->LocalPlayer->GetGameYaw());
+	}
 	AwakeNear = NearAwake;
 	AwakeFar = FarAwake + SwarmAwake;
 }
@@ -497,6 +504,7 @@ void AZ1HUD::DrawHUD()
 		}
 	}
 	DrawNames(U);
+	DrawStorySpots(U);
 	DrawCompass(W, U);
 	DrawNoise(W, H, U);
 	DrawLeft(H, U);
@@ -513,6 +521,27 @@ void AZ1HUD::DrawHUD()
 		Y += U * 1.7f;
 	}
 	Text(NetText, W - U * 1.7f, U * 1.7f, U * 0.9f, Z1HudStyle::Dim(), 1.f);
+}
+
+// a small gold mark over each thing of the story that can be pressed, once you are near it
+void AZ1HUD::DrawStorySpots(float U)
+{
+	using namespace Z1HudStyle;
+	UZ1GameSubsystem* Game = Session();
+	const APlayerController* PC = GetOwningPlayerController();
+	if (!Game || !PC || !PC->PlayerCameraManager || !Game->IsWorldLoaded() || (Menus.IsValid() && Menus->Current() != EZ1Screen::None)) return;
+	const FVector Eye = Z1Coords::ToGame(PC->PlayerCameraManager->GetCameraLocation());
+	for (const FStorySpot& Spot : StorySpots)
+	{
+		const float Distance = static_cast<float>(FVector::Dist(Eye, Spot.At));
+		FVector2D Screen;
+		if (Distance > 40 || !PC->ProjectWorldLocationToScreen(Z1Coords::ToUE(Spot.At.X, Spot.At.Y + 1.2, Spot.At.Z), Screen, true)) continue;
+		const float X = static_cast<float>(Screen.X), Y = static_cast<float>(Screen.Y), S = U * 0.4f;
+		const float Alpha = FMath::Clamp((40.f - Distance) / 10.f, 0.f, 1.f);
+		DrawLine(X, Y - S, X + S, Y, Tape(Alpha), 3); DrawLine(X + S, Y, X, Y + S, Tape(Alpha), 3);
+		DrawLine(X, Y + S, X - S, Y, Tape(Alpha), 3); DrawLine(X - S, Y, X, Y - S, Tape(Alpha), 3);
+		if (Distance < 14) Text(Spot.Label, X, Y - U * 1.8f, U * 0.85f, Chalk(Alpha), 0.5f);
+	}
 }
 
 void AZ1HUD::ShowCard(const FString& Title, const FString& Line, const FString& Extra)
@@ -835,4 +864,10 @@ void AZ1HUD::DrawCentre(float W, float H, float U)
 		Text(Words, Cx, Y, U * 1.28f, Chalk(), 0.5f);
 		if (PromptHold > 0) Rect(Cx - U * 5.5f, Y + U * 1.9f, U * 11 * FMath::Min(1.f, PromptHold), 4, Tape());
 	}
+	else if (WindowHint == 2)
+	{
+		Text(TEXT("Jump to climb out"), Cx, Y, U * 1.28f, Chalk(), 0.5f);
+		Text(TEXT("Crouch first to hang and drop: less hurt, less noise"), Cx, Y + U * 1.9f, U, Dim(), 0.5f);
+	}
+	else if (WindowHint == 1) Text(TEXT("Break the glass to get out this way"), Cx, Y, U * 1.28f, Chalk(), 0.5f);
 }
