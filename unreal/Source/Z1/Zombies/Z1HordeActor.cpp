@@ -345,18 +345,18 @@ void AZ1HordeActor::DressNearest(float DeltaSeconds, const FVector& Eye, TSet<in
 void AZ1HordeActor::HideLost(int32 Slot, const z1::HordeInstance& I)
 {
 	USkeletalMeshComponent* Component = Bodies[Slot].Component;
-	while (Hidden.Num() <= Slot) { Hidden.Add(0); HiddenArt.Add(INDEX_NONE); }
+	while (Stowed.Num() <= Slot) { Stowed.Add(0); StowedArt.Add(INDEX_NONE); }
 	uint8 Want = I.Flags & (z1::Zm::ARM_L | z1::Zm::ARM_R);
 	if (I.Type == z1::Zt::CRAWLER) Want |= (I.Id & 1) ? 1 : 2;
-	if (HiddenArt[Slot] != Bodies[Slot].Art) { HiddenArt[Slot] = Bodies[Slot].Art; Hidden[Slot] = 0; }
-	if (Hidden[Slot] == Want) return;
+	if (StowedArt[Slot] != Bodies[Slot].Art) { StowedArt[Slot] = Bodies[Slot].Art; Stowed[Slot] = 0; }
+	if (Stowed[Slot] == Want) return;
 	// bone names survive the import with either a space or an underscore
 	const TPair<uint8, const TCHAR*> Parts[] = {
 		{z1::Zm::ARM_L, TEXT("L UpperArm")}, {z1::Zm::ARM_R, TEXT("R UpperArm")}, {uint8(1), TEXT("L Calf")}, {uint8(2), TEXT("R Calf")}};
 	for (const TPair<uint8, const TCHAR*>& Part : Parts)
 	{
 		const bool bGone = (Want & Part.Key) != 0;
-		if (bGone == ((Hidden[Slot] & Part.Key) != 0)) continue;
+		if (bGone == ((Stowed[Slot] & Part.Key) != 0)) continue;
 		const FString Spaced = Part.Value, Scored = Spaced.Replace(TEXT(" "), TEXT("_"));
 		for (int32 Bone = 0; Bone < Component->GetNumBones(); ++Bone)
 		{
@@ -368,7 +368,7 @@ void AZ1HordeActor::HideLost(int32 Slot, const z1::HordeInstance& I)
 			break;
 		}
 	}
-	Hidden[Slot] = Want;
+	Stowed[Slot] = Want;
 }
 
 void AZ1HordeActor::DrawGore(float DeltaSeconds, const FVector& Eye, double Now)
