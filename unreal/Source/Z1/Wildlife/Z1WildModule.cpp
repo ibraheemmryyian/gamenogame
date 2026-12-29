@@ -219,6 +219,7 @@ void AZ1WildModule::AddTrace(const FJsonObject& M)
 		for (int32 I = 0; I < 6; ++I) if (K == BeastWords[I]) { T.Which = I; T.Name = BeastWords[I]; }
 		if (T.Which == INDEX_NONE) return;
 	}
+	else if (T.Kind == TEXT("track")) T.Which = static_cast<int32>(K == TEXT("boot") ? Print::Boot : (K == BeastWords[0] || K == BeastWords[1] ? Print::Hoof : Print::Paw));
 	else if (T.Kind == TEXT("scene"))
 	{
 		T.Which = INDEX_NONE;
@@ -246,14 +247,14 @@ void AZ1WildModule::AddTrace(const FJsonObject& M)
 			Scenes.Add(T.Id, Comp);
 		}
 	}
-	else if (T.Kind == TEXT("blood")) bBloodDirty = true;
+	else if (T.Kind == TEXT("blood") || T.Kind == TEXT("track")) bBloodDirty = true;
 	else return;
 	Traces.Add(T.Id, T);
 }
 
 void AZ1WildModule::DropTrace(int32 Id)
 {
-	if (const FZ1WildTrace* Old = Traces.Find(Id)) bBloodDirty |= Old->Kind == TEXT("blood");
+	if (const FZ1WildTrace* Old = Traces.Find(Id)) bBloodDirty |= Old->Kind == TEXT("blood") || Old->Kind == TEXT("track");
 	Traces.Remove(Id);
 	TObjectPtr<UStaticMeshComponent> Comp;
 	if (Scenes.RemoveAndCopyValue(Id, Comp) && Comp) Comp->DestroyComponent();
@@ -273,7 +274,7 @@ const FZ1WildTrace* AZ1WildModule::Looking() const
 	for (const auto& Pair : Traces)
 	{
 		const FZ1WildTrace& T = Pair.Value;
-		if (T.Kind == TEXT("blood") || (T.Kind == TEXT("carcass") && T.Left <= 0)) continue;
+		if (T.Kind == TEXT("blood") || T.Kind == TEXT("track") || (T.Kind == TEXT("carcass") && T.Left <= 0)) continue;
 		const FVector2D To(T.Pos.X - P.X, T.Pos.Z - P.Z);
 		const double Far = To.Size();
 		if (Far >= Nearest || FMath::Abs(T.Pos.Y - P.Y) > 1.9) continue;
@@ -328,6 +329,7 @@ AZ1WildModule::FBakery AZ1WildModule::Bake()
 		Out->Add(MoveTemp(One));
 	};
 	for (int32 V = 0; V < 2; ++V) Add(KeyOf(FamilyBlood, 0, V, 0, 0), {BloodShape(V)});
+	for (int32 K = 0; K < static_cast<int32>(Print::Count); ++K) Add(KeyOf(FamilyBlood, 1 + K, 0, 0, 0), {PrintShape(static_cast<Print>(K))});
 	for (int32 K = 0; K < static_cast<int32>(Mote::Count); ++K) Add(KeyOf(FamilyMote, K, 0, 0, 0), {MoteShape(static_cast<Mote>(K))});
 	for (int32 K = 0; K < static_cast<int32>(Scene::Count); ++K) Add(KeyOf(FamilyScene, K, 0, 0, 0), {SceneShape(static_cast<Scene>(K))});
 	for (int32 K = 0; K < static_cast<int32>(Bird::Count); ++K)
@@ -544,13 +546,14 @@ void AZ1WildModule::DrawBlood()
 	for (const auto& Pair : Traces)
 	{
 		const FZ1WildTrace& T = Pair.Value;
-		if (T.Kind != TEXT("blood")) continue;
+		const bool bPrint = T.Kind == TEXT("track");
+		if (!bPrint && T.Kind != TEXT("blood")) continue;
 		// on the drawn ground, tilted with it, and on top of a road's own ribbon where there is one
 		const int32 Cell = GameState()->Rules().GroundCell(T.Pos.X, T.Pos.Z);
 		const double Lift = Game->Data().Surface.IsValidIndex(Cell) && Game->Data().Surface[Cell] != 0 ? RoadLift : 0.015;
 		const double S = 0.5, Fx = FMath::Sin(T.Yaw) * S, Fz = FMath::Cos(T.Yaw) * S;
 		const double Along = Drawn(T.Pos.X + Fx, T.Pos.Z + Fz) - Drawn(T.Pos.X - Fx, T.Pos.Z - Fz), Across = Drawn(T.Pos.X + Fz, T.Pos.Z - Fx) - Drawn(T.Pos.X - Fz, T.Pos.Z + Fx);
-		Put(KeyOf(FamilyBlood, 0, T.Id % 2, 0, 0), Turned(FMath::DegreesToRadians(Z1Coords::YawToUE(T.Yaw)), FMath::Atan2(Along, 2 * S), -FMath::Atan2(Across, 2 * S),
+		Put(bPrint ? KeyOf(FamilyBlood, 1 + T.Which, 0, 0, 0) : KeyOf(FamilyBlood, 0, T.Id % 2, 0, 0), Turned(FMath::DegreesToRadians(Z1Coords::YawToUE(T.Yaw)), FMath::Atan2(Along, 2 * S), -FMath::Atan2(Across, 2 * S),
 			{T.Pos.X * Z1Coords::CM, T.Pos.Z * Z1Coords::CM, (Drawn(T.Pos.X, T.Pos.Z) + Lift) * Z1Coords::CM}, FMath::Clamp(T.Size, 0.2, 2.5)));
 	}
 }
@@ -622,6 +625,9 @@ void AZ1WildModule::LookAround(const FVector& Me)
 	Place.Rain = Sky.Rain; Place.Wind = Sky.Wind; Place.Fog = Sky.Fog; Place.Wet = Sky.Wet;
 	const int32 Node = Map.NodeAt(Me.X, Me.Z, Me.Y);
 	Place.Indoors = Node >= 0 && Node < static_cast<int32>(Map.BOf.size()) && Map.BOf[Node] >= 0;
+	Place.Site.clear();
+	for (const FZ1Site& Around : Game->Data().Sites)
+		if (FMath::Square(Around.Pos.X - Me.X) + FMath::Square(Around.Pos.Z - Me.Z) < FMath::Square(Around.Radius + 10)) Place.Site = TCHAR_TO_UTF8(*Around.Kind);
 	int32 Water = 0, Paved = 0, Built = 0, All = 0;
 	for (int32 I = 0; I < 40; ++I)   // a spiral of points out to 40 m
 	{
@@ -759,7 +765,7 @@ void AZ1WildModule::Tick(float DeltaSeconds)
 	if (bDraw)
 	{
 		DrawBeasts(Me);
-		if (bBloodDirty && Shape(KeyOf(FamilyBlood, 0, 0, 0, 0)) && Shape(KeyOf(FamilyBlood, 0, 1, 0, 0)))
+		if (bBloodDirty && Shape(KeyOf(FamilyBlood, 0, 0, 0, 0)) && Shape(KeyOf(FamilyBlood, 0, 1, 0, 0)) && Shape(KeyOf(FamilyBlood, static_cast<int32>(Print::Count), 0, 0, 0)))
 		{
 			bBloodDirty = false;
 			DrawBlood();

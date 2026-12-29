@@ -48,5 +48,7 @@ static const ItemDef GItemTable[] = {
 	{ "bat_nailed", "Nailed Bat", "melee", "", "", 0, 0, false, false, false, false, 0.0, 0.0, 0.0, 0.0, 0.0, 2.1, 0.72, 10.0, 0.0, 0.0 },
 	{ "sheet_metal", "Sheet Metal", "material", "", "", 0, 0, false, false, false, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
 	{ "schematic", "Schematic", "note", "", "", 0, 0, false, false, false, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 0.0 },
+	{ "raw_meat", "Raw Meat", "food", "", "", 0, 0, false, false, false, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 0.0 },
+	{ "cooked_meat", "Cooked Meat", "food", "", "", 0, 0, false, false, false, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
 };
 constexpr double GMaxCarryWeight = 42.0;

@@ -56,12 +56,12 @@ int main(int argc, char** argv)
 		std::ifstream In(Dir + "/weather.txt");
 		uint32_t Seed = 0;
 		int Day, Indoors;
-		double Hour, Rain, Wind, Radius, Keep;
+		double Hour, Rain, Wind, Keep;
 		In >> Seed;
-		while (In >> Day >> Hour >> Rain >> Wind >> Radius >> Indoors >> Keep)
+		while (In >> Day >> Hour >> Rain >> Wind >> Indoors >> Keep)
 		{
 			const sky::Conditions C = sky::At(Seed, Day, Hour);
-			if (std::fabs(C.Rain - Rain) > 0.001 || std::fabs(C.Wind - Wind) > 0.001 || std::fabs(audio::WeatherHearing(C.Rain, C.Wind, Indoors != 0, Radius) - Keep) > 0.001) ++Bad;
+			if (std::fabs(C.Rain - Rain) > 0.001 || std::fabs(C.Wind - Wind) > 0.001 || std::fabs(audio::Cover(C.Rain, C.Wind, Indoors != 0) - Keep) > 0.001) ++Bad;
 			++Skies;
 		}
 	}

@@ -173,7 +173,7 @@ export class Structs {
     if (def.grows || def.gives) { const item = def.grows || def.gives; if (!s.stock) return 'Nothing ready yet'; const left = Inv.add(p.inv, item, s.stock); if (left === s.stock) return 'You cannot carry more'; s.stock = left; p.invDirty = true; this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); this.send(s); return null; }
     if (def.converts) { const k = Math.min(12 - s.queue, Inv.count(p.inv, def.converts[0])); if (k > 0) { Inv.take(p.inv, def.converts[0], k); s.queue += k; p.invDirty = true; this.send(s); } }
     if (s.store) { p.openStore = s.id; this.sim.out.to(p.id, { t: 'struct', ...this.view(s, true) }); return null; }
-    if (def.cook || (def.light && !def.needs)) { s.on = !s.on; this.send(s); return null; } if (def.spawn) return 'You can wake up here'; return null;
+    if (def.cook || (def.light && !def.needs)) { if (def.cook && !s.on) { const c = this.pos(s); if (this.sim.weather.douses(c.x, c.z, s.node)) return 'Too wet to light. It needs a roof over it'; } s.on = !s.on; this.send(s); return null; } if (def.spawn) return 'You can wake up here'; return null;
   }
   climb(p, s) {
     const w = this.sim.world, def = BUILDABLES[s.def];

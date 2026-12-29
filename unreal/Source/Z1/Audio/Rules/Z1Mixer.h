@@ -127,6 +127,7 @@ private:
 	float Rain = 0, Wind = 0;                            // of the last Update: they shorten how far you hear
 	RoomTone Walls;
 	double Rang = -1;                                    // when the room last answered
+	bool Carried = false;                                // inside Sound(): the radius already allows for the weather
 	double Now = 0;
 	uint32_t Random;
 	std::vector<Cue> Cues;

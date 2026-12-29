@@ -27,8 +27,8 @@ struct Heard
 // One sound of radius R and kind (heard by ears no keener than Reach) from Source, as it arrives at Listener.
 Heard Trace(const World& W, const SoundPoint& Source, double R, double Reach, const SoundPoint& Listener, const std::string& Kind = std::string());
 
-// share of a noise's reach a listener keeps in rain and wind (each 0..1): shared/weather.js weatherHearing
-double WeatherHearing(double Rain, double Wind, bool Indoors, double Radius);
+// share of a noise's reach that rain and wind (each 0..1) leave, half as much lost indoors: shared/weather.js carry
+double Cover(double Rain, double Wind, bool Indoors);
 
 // the room you are in, measured from where you stand
 struct RoomShape

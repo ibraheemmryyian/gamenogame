@@ -109,13 +109,13 @@ void Mixer::Listener(const Vec3& Pos, const std::string& InRoom)
 	Indoor = !InRoom.empty();
 }
 
-// rain and wind take the edge off far sounds. The same share as the dead lose (Z1Acoustics.h WeatherHearing), kept here
-// so that the mixer needs no world to run
+// rain and wind cover far sounds. The same share as the dead lose (Z1Acoustics.h Cover), kept here so that the mixer
+// needs no world to run. A noise the server has already cut (Carried) is not cut twice
 float Mixer::HearingReach(float Radius) const
 {
-	float Lost = Indoor ? 0.15f * Rain : 0.35f * Rain + 0.15f * std::max(0.f, (Wind - 0.3f) / 0.7f);
-	if (Radius >= 80) Lost *= 0.5f;
-	return (Radius * 1.35f + 6) * (1.f - Lost);
+	float Share = 1.f - 0.38f * Rain - 0.12f * std::max(0.f, Wind - 0.4f);
+	if (Indoor) Share = (1.f + Share) / 2.f;
+	return (Radius * 1.35f + 6) * (Carried ? 1.f : Share);
 }
 
 Path Mixer::PathTo(const Vec3& Pos, float Radius, const std::string& Name) const
@@ -280,6 +280,9 @@ void Mixer::Sound(const ServerSound& M)
 {
 	const std::string& K = M.Kind;
 	if (M.Mine && detail::IsPredicted(K)) return;
+	// the server's radius comes already cut by rain and wind (server/game/sim.js noise), except for the calls of the dead
+	struct Guard { bool& Flag; ~Guard() { Flag = false; } } const Restore{Carried};
+	Carried = K != "moan" && K != "scream";
 	if (detail::In(K, {"sneak", "walk", "wade", "run"})) return;
 	const float R = M.Radius;
 	const std::string Spot = K + ":" + std::to_string(std::lround(M.At.X)) + ":" + std::to_string(std::lround(M.At.Z));

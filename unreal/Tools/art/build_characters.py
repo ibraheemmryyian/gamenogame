@@ -12,6 +12,7 @@ import glob
 import math
 import os
 import random
+import re
 import sys
 import tempfile
 import zlib
@@ -38,7 +39,29 @@ ROSTER = {
     "zombie_08": "Professions/Medical_Male_01",
     "zombie_09": "Adults/Male_Adult_03",
     "zombie_10": "Professions/Construction_Female_01",
+    "zombie_11": "Adults/Male_Adult_02",
+    "zombie_12": "Adults/Female_Adult_04",
+    "zombie_13": "Professions/Business_Male_02",
+    "zombie_14": "Professions/Business_Female_01",
+    "zombie_15": "Professions/Fire_Male_01",
+    "zombie_16": "Adults/Male_Adult_12",
+    "zombie_17": "Adults/Female_Adult_10",
+    "zombie_18": "Professions/Chef_Female_01",
+    "zombie_19": "Professions/Delivery_Male_01",
+    "zombie_20": "Professions/Security_Male_01",
+    "zombie_21": "Professions/Sports_Male_01",
+    "zombie_22": "Professions/Gardener_Male_01",
+    "survivor_06": "Professions/Pilot_Female_01",
+    "survivor_07": "Professions/Wood_Male_01",
+    "survivor_08": "Adults/Female_Adult_12",
 }
+# bodies that are not the average one: how much thicker than the avatar (the head stays as it is)
+HEAVY = {"Pelvis": 1.24, "Spine": 1.30, "Spine1": 1.24, "Spine2": 1.12, "Neck": 1.14, "L Thigh": 1.17, "R Thigh": 1.17,
+         "L Calf": 1.08, "R Calf": 1.08, "L UpperArm": 1.20, "R UpperArm": 1.20, "L Forearm": 1.08, "R Forearm": 1.08}
+THIN = {"Pelvis": 0.92, "Spine": 0.86, "Spine1": 0.88, "Spine2": 0.92, "Neck": 0.92, "L Thigh": 0.87, "R Thigh": 0.87,
+        "L Calf": 0.90, "R Calf": 0.90, "L UpperArm": 0.83, "R UpperArm": 0.83, "L Forearm": 0.86, "R Forearm": 0.86}
+BUILDS = {"zombie_02": THIN, "zombie_05": HEAVY, "zombie_13": HEAVY, "zombie_16": HEAVY, "zombie_17": THIN,
+          "zombie_19": HEAVY, "zombie_22": THIN, "survivor_07": HEAVY}
 FPS = 15
 FWD, UP, SIDE = Vector((0, -1, 0)), Vector((0, 0, 1)), Vector((1, 0, 0))  # +X is the body's left
 FACE_BONES = ("Eye", "Mouth", "Lip", "Tongue", "Cheek", "Brow", "Caninus", "Masseter", "Nose", "Nub")
@@ -615,6 +638,33 @@ def survivor_clips(rig, rox, gender):
 
 # ------------------------------------------------------------------------------------------------ one character
 
+def reshape(arm, mesh, factors):
+    """pushes the skin out from (or draws it in to) the bones it rides on; the skeleton stays, so the clips do"""
+    bones = {b.name: (np.array(b.head_local, np.float64), np.array(b.tail_local, np.float64)) for b in arm.data.bones}
+    children = {b.name: [c for c in b.children] for b in arm.data.bones}
+    for name, kids in children.items():  # a bone ends where its chain goes on, not at Blender's guessed tail
+        kids = [c for c in kids if np.linalg.norm(np.array(c.head_local) - bones[name][0]) > 0.02]
+        if kids:
+            bones[name] = (bones[name][0], np.array(max(kids, key=lambda c: len(c.children_recursive)).head_local, np.float64))
+    names = [g.name for g in mesh.vertex_groups]
+    for vertex in mesh.data.vertices:
+        point = np.array(vertex.co, np.float64)
+        push = np.zeros(3)
+        total = 0.0
+        for weight in vertex.groups:
+            name = names[weight.group]
+            total += weight.weight
+            factor = factors.get(name.replace("Bip01 ", ""))
+            if factor is None or name not in bones:
+                continue
+            a, b = bones[name]
+            along = b - a
+            t = np.clip(np.dot(point - a, along) / max(np.dot(along, along), 1e-9), 0.0, 1.0)
+            push += weight.weight * (factor - 1.0) * (point - (a + along * t))
+        if total > 0:
+            vertex.co = Vector(point + push / total)
+
+
 def build(rox, slot, out_dir, work_dir):
     source = os.path.join(rox, PEOPLE, ROSTER[slot])
     name = os.path.basename(source)
@@ -643,9 +693,11 @@ def build(rox, slot, out_dir, work_dir):
     textures = {os.path.basename(f).lower(): f for f in glob.glob(os.path.join(source, "Textures", "*.tga"))}
 
     def texture(material, kind):
-        for file, full in sorted(textures.items()):
-            if file.startswith(material.lower() + "_" + kind):
-                return full
+        # some avatars name a material f110_A_head and its pictures f110_head_color_a
+        for name in (material.lower(), re.sub(r"_[a-z]_", "_", material.lower())):
+            for file, full in sorted(textures.items()):
+                if file.startswith(name + "_" + kind):
+                    return full
         return None
 
     me = mesh.data
@@ -731,6 +783,8 @@ def build(rox, slot, out_dir, work_dir):
             links.new(bump.outputs["Normal"], shader.inputs["Normal"])
         me.materials[index] = material
 
+    if slot in BUILDS:
+        reshape(arm, mesh, BUILDS[slot])
     rig = Rig(arm)
     clips = (zombie_clips if look.zombie else survivor_clips)(rig, rox, gender)
     bpy.context.scene.render.fps = FPS

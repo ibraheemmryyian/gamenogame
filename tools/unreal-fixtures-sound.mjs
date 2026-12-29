@@ -5,7 +5,7 @@ import path from 'node:path';
 import { World } from '../shared/world.js';
 import { RNG } from '../shared/rng.js';
 import { soundAt } from '../shared/acoustics.js';
-import { weatherAt, weatherHearing } from '../shared/weather.js';
+import { weatherAt, carry } from '../shared/weather.js';
 import { WORLD_SEED, HALF, FLOOR_H, EDGE, DX, DZ } from '../shared/constants.js';
 
 const out = process.argv[2];
@@ -43,8 +43,8 @@ for (const [cx, cz] of yards) {
 }
 const skies = [];
 for (let i = 0; i < 600; i++) {
-  const day = r.int(0, 40), hour = +f(r.range(0, 24)), W = weatherAt(w.seed, day, hour), rad = r.pick([9, 45, 150]), indoors = r.int(0, 1);
-  skies.push([day, hour, f(W.rain), f(W.wind), rad, indoors, f(weatherHearing(W.rain, W.wind, !!indoors, rad))].join(' '));
+  const day = r.int(0, 40), hour = +f(r.range(0, 24)), W = weatherAt(w.seed, day, hour), indoors = r.int(0, 1);
+  skies.push([day, hour, f(W.rain), f(W.wind), indoors, f(indoors ? (1 + carry(W)) / 2 : carry(W))].join(' '));
 }
 fs.writeFileSync(path.join(out, 'weather.txt'), `${w.seed}\n` + skies.join('\n'));
 fs.writeFileSync(path.join(out, 'walls.txt'), walls.join('\n'));

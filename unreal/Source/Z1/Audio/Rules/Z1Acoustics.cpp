@@ -396,11 +396,10 @@ RoomShape MeasureRoom(const World& W, const SoundPoint& Ears)
 	return Out;
 }
 
-double WeatherHearing(double Rain, double Wind, bool Indoors, double Radius)
+double Cover(double Rain, double Wind, bool Indoors)
 {
-	double Lost = Indoors ? 0.15 * Rain : 0.35 * Rain + 0.15 * std::max(0.0, (Wind - 0.3) / 0.7);
-	if (Radius >= 80) Lost *= 0.5;
-	return 1 - Lost;
+	const double Share = 1 - 0.38 * Rain - 0.12 * std::max(0.0, Wind - 0.4);
+	return Indoors ? (1 + Share) / 2 : Share;
 }
 
 std::vector<Echo> Echoes(const World& W, const SoundPoint& Source, const SoundPoint& Listener, int32_t Max)

@@ -130,6 +130,7 @@ export class Players {
     const act = () => {
       const c = p.inv[i]; if (!c || c[0] !== d.id || !Inv.takeAt(p.inv, i, 1)) return 'It is gone'; const cook = d.kind === 'food' && this.sim.structs.near(p.x, p.z, 4, (D, q) => D.cook && q.on) ? 1.4 : 1;
       const med = d.kind === 'med', heal = d.heal ? Math.min(100 - p.hp, d.heal * (med ? medHeal(this.level(p, 'med')) * (has(p, 'medic') ? 1.2 : 1) : 1)) : 0, xp = med ? heal / 5 + (d.stopsBleed && p.bleed ? 3 : 0) + (d.cures && p.infection ? 4 : 0) : 0; // treating a real wound teaches, a plaster on a scratch does not
+      if (d.id === 'raw_meat') { if (cook > 1) { const left = Inv.add(p.inv, 'cooked_meat', 1); if (left) this.sim.loot.drop('cooked_meat', left, null, p.x, p.y, p.z, p.node); p.invDirty = true; this.sim.wild.cooked(p); return null; } p.water = Math.max(0, p.water - 12); }
       if (d.food) p.food = Math.min(100, p.food + d.food * cook); if (d.water) p.water = Math.min(100, p.water + d.water); if (heal) p.hp += heal; if (d.stopsBleed) p.bleed = 0; if (d.cures) p.infection = 0; if (d.id === 'beans') Inv.add(p.inv, 'tin', 1);
       p.invDirty = true; this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); if (xp >= 1) this.gain(p, 'med', Math.round(xp)); return null;
     };

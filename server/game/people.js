@@ -4,7 +4,6 @@ import { rankOf } from '../../shared/progress.js';
 import { HALF, NF } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
 import { soundAt } from '../../shared/acoustics.js';
-import { weatherHearing } from '../../shared/weather.js';
 import * as Inv from './inv.js';
 import { hyp, angDiff } from './util.js';
 import { npcMove } from './npcmove.js'; import { npcAi } from './npcai.js'; import { dialog } from './dialog.js';
@@ -19,7 +18,7 @@ const DOGS = [['Harlan Creed', 'boss', 'm', 'shotgun'], ['Tick', 'guard', 'm', '
 const ROAM = [['Rae Collins', 'f', 'friendly'], ['Theo Marsh', 'm', 'wary'], ['Ines Duarte', 'f', 'friendly'], ['Caleb Stroud', 'm', 'treacherous'], ['Mina Zhao', 'f', 'wary'], ['Gus Whitlock', 'm', 'friendly'], ['Petra Hale', 'f', 'treacherous'], ['Anton Reyes', 'm', 'wary'],
   ['Joss Weller', 'm', 'friendly'], ['Freya Lund', 'f', 'wary'], ['Mack Dorsey', 'm', 'friendly'], ['Orla Quinn', 'f', 'friendly'], ['Silas Pike', 'm', 'treacherous'], ['Hana Mori', 'f', 'wary'], ['Desmond Ray', 'm', 'friendly'], ['Tova Berg', 'f', 'friendly']];
 const FIRST_F = ['Alma', 'Bea', 'Carys', 'Dora', 'Elin', 'Faye', 'Greta', 'Ivy', 'June', 'Lotte', 'Nell', 'Rosa'], FIRST_M = ['Abel', 'Bram', 'Cole', 'Dov', 'Emil', 'Finn', 'Hugo', 'Ivan', 'Karl', 'Luis', 'Niall', 'Omar'], LAST = ['Ash', 'Birch', 'Calder', 'Dunn', 'Eriksen', 'Frost', 'Garza', 'Holt', 'Ito', 'Kemp', 'Lowe', 'Mercer', 'Novak', 'Oakes', 'Price', 'Rusk', 'Shaw', 'Vance', 'Wren', 'Yates'];
-const SAVE = ['id', 'name', 'faction', 'role', 'look', 'x', 'y', 'z', 'yaw', 'node', 'hp', 'inv', 'slot', 'home', 'work', 'op', 'dispo', 'boss', 'job', 'loyalty', 'missing', 'shift', 'fedDay', 'met', 'kills', 'stock', 'base', 'escort', 'paidUntil', 'line'];
+const SAVE = ['id', 'name', 'faction', 'role', 'look', 'x', 'y', 'z', 'yaw', 'node', 'hp', 'inv', 'slot', 'home', 'work', 'op', 'dispo', 'boss', 'job', 'loyalty', 'missing', 'shift', 'fedDay', 'met', 'kills', 'stock', 'base', 'escort', 'paidUntil', 'stay', 'lame', 'hunter', 'why', 'passing', 'line'];
 
 export class People {
   constructor(sim) {
@@ -76,18 +75,18 @@ export class People {
   asleep(a) { return a.task === 'sleep'; }
   /** can this person see that actor right now? */
   sees(a, b, range = 45) {
-    const d = hyp(a.x, a.z, b.x, b.z); if (this.sim.dark && !b.light) range *= .45; if (b.crouch) range *= .75; if (d > range || this.asleep(a)) return false;
+    const d = hyp(a.x, a.z, b.x, b.z); if (this.sim.dark && !b.light) range *= .45; if (this.sim.world.bOf[b.node] < 0) range *= this.sim.weather.sight; if (b.crouch) range *= .75; if (d > range || this.asleep(a)) return false;
     if (d > 5 && Math.abs(angDiff(Math.atan2(b.x - a.x, b.z - a.z), a.yaw)) > 1.75) return false; return this.sim.sees(a.x, eyeY(a), a.z, b.x, eyeY(b) - .15, b.z);
   }
   witnesses(faction, who, x, y, z, victim) { const out = []; for (const a of this.npcs.values()) { if (!a.alive || a.faction !== faction || a.boss || a.id === who.id) continue; if (a === victim) { if (hyp(a.x, a.z, who.x, who.z) < 90) out.push(a); continue; } if (hyp(a.x, a.z, x, z) < 60 && this.sees(a, who)) out.push(a); } return out; }
   factionEyes(faction, x, z, r) { for (const a of this.npcs.values()) if (a.faction === faction && !a.missing && !this.asleep(a) && hyp(a.x, a.z, x, z) < r && this.sim.sees(a.x, a.y + 1.6, a.z, x, this.sim.world.heightAt(x, z) + 1.4, z)) return true; return false; }
   hear(x, y, z, r, kind, node, by) {
     if (!(r > 0)) return; const w = this.sim.world, through = soundAt(w, x, y, z, node, r, r, kind);
-    for (const a of this.npcs.values()) { if (a.id === by) continue; const d = hyp(a.x, a.z, x, z); if (d > r) continue; const got = through(a.x, a.y, a.z, a.node); if (!got || got.len >= r * got.T * weatherHearing(this.sim.weather?.rain ?? 0, this.sim.weather?.wind ?? 0, w.bOf[a.node] >= 0, r)) continue; this.heard(a, x, z, kind, d, by); }
+    for (const a of this.npcs.values()) { if (a.id === by) continue; const d = hyp(a.x, a.z, x, z); if (d > r) continue; const got = through(a.x, a.y, a.z, a.node); if (!got || got.len >= r * got.T) continue; this.heard(a, x, z, kind, d, by); }
   }
   /** will a attack b on sight? */
   hostile(a, b) {
-    if (a === b || !b.alive) return false; if (a.angry?.[b.id] > this.sim.time) return true; const boss = b.boss || (b.kind === 'player' ? b.id : 0);
+    if (a === b || !b.alive) return false; if (a.stay && this.sim.ties.war(a, b)) return true; if (a.angry?.[b.id] > this.sim.time) return true; const boss = b.boss || (b.kind === 'player' ? b.id : 0);
     if (a.boss) return b.faction === 'dogs' || (b.angry?.[a.boss] > this.sim.time) || (b.kind === 'npc' && b.angry?.[a.id] > this.sim.time);
     const loner = q => q.kind === 'npc' && q.faction === 'survivors' && !q.boss; if ((a.faction === 'dogs' && loner(b)) || (b.faction === 'dogs' && loner(a))) return false; // the Dogs live off people on the road, they do not shoot them on sight: see shakedown()
     if (a.faction === 'dogs') return b.faction !== 'dogs'; if (b.faction === 'dogs') return !(a.missing); if (a.faction === 'haven' && boss) return this.sim.society.standing('haven', boss) === 'kill'; return false;
@@ -99,7 +98,7 @@ export class People {
     if (a.faction === 'haven' && kind !== 'fire') this.sim.noise(a.x, a.y + 1.5, a.z, 'scream', { by: a.id, node: a.node });
   }
   died(a, killer, kind) {
-    this.npcs.delete(a.id); a.alive = false; const seen = killer ? this.witnesses(a.faction, killer, a.x, a.y, a.z, null).length > 0 : false; this.dead.push({ id: a.id, name: a.name, role: a.role, faction: a.faction, day: this.sim.day, by: killer ? killer.name : null, byId: killer ? killer.id : 0, kind, known: seen }); if (this.dead.length > 200) this.dead.shift();
+    a.how = kind; this.npcs.delete(a.id); a.alive = false; this.sim.ties.died(a, killer, kind); this.sim.stories.died(a); const seen = killer ? this.witnesses(a.faction, killer, a.x, a.y, a.z, null).length > 0 : false; this.dead.push({ id: a.id, name: a.name, role: a.role, faction: a.faction, day: this.sim.day, by: killer ? killer.name : null, byId: killer ? killer.id : 0, kind, known: seen }); if (this.dead.length > 200) this.dead.shift();
     this.sim.society.forgetWitness(a.id); if (a.boss) this.sim.out.to(a.boss, { t: 'toast', text: `${a.name} is dead`, tone: 'bad' }); if (a.faction === 'dogs' && killer) this.dogKilled(a, killer, seen); if (a.missing && this.quests.missing.state !== 'done') this.quests.missing = { ...this.quests.missing, state: 'failed' };
   }
   tick(dt) {
