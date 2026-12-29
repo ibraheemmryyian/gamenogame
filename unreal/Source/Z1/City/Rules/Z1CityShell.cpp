@@ -1256,6 +1256,8 @@ namespace
 			const double Out = Half + T + 0.25, A = -T - 0.3, C = Len + T + 0.3;
 			const int32_t Steps = Lod == 0 ? 16 : Lod == 1 ? 10 : 6;
 			auto On = [&](int32_t I) { const double Q = -1.0 + 2.0 * I / Steps; return V3{0, H + 0.06 + (Rise + 0.45) * (1.0 - Q * Q), Q * Out}; };
+			Paint(L.Wall, 0.5, 0.5, true);  // the walls go up to meet the bow
+			for (const double O : {-Half - T, Half + T}) B.Quad({-T, H - 0.02, O}, {Len + T, H - 0.02, O}, {Len + T, H + 0.16, O}, {-T, H + 0.16, O}, {0, 0, O});
 			for (int32_t I = 0; I < Steps; ++I)
 			{
 				const V3 P0 = On(I), P1 = On(I + 1);
