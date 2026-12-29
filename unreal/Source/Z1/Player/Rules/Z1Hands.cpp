@@ -1,4 +1,5 @@
 #include "Z1Hands.h"
+#include "Z1Handling.h"
 #include <algorithm>
 #include <cmath>
 
@@ -82,7 +83,8 @@ namespace z1::player
 		{
 			const bool blade = d && d->Is("melee");
 			const HandEvent e{ HandAction::Melee, blade ? d->reach : 1.4, blade ? d->rate : .6, blade ? d->stamina : 4.0, blade && d->chop };
-			if (s.stamina > e.stamina * .5) { cool = e.rate; out.push_back(e); }
+			const double tired = 1.35 - .35 * std::min(1.0, std::max(0.0, s.stamina / 30.0)); // as weary() in server/game/unrealfeel.js
+			if (s.stamina > e.stamina * .5 || s.weary) { cool = e.rate * (s.weary && s.stamina < 30 ? tired + .03 : 1.0); out.push_back(e); }
 		}
 		return out;
 	}
@@ -91,7 +93,8 @@ namespace z1::player
 	{
 		const ItemDef* d = Def();
 		if (!d || !d->Is("weapon") || reloadT > 0 || reserve <= 0 || ammo >= MagOf(item, meta)) return false;
-		reloadT = d->reload;
+		const GunFeel& feel = FeelOfGun(item);
+		reloadT = reloadDur = byShell && feel.each > 0 ? feel.start + feel.each : d->reload;
 		return true;
 	}
 }

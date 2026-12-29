@@ -29,8 +29,8 @@ test('they talk like themselves, and what they have seen is true', () => {
   assert.equal(sim.people.talk(A, a.id, 'news'), null); const t = sent(sim, 'dialog').at(-1).text, near = sim.happen.scenes.filter(q => q.left).sort((q, r) => hyp(q.x, q.z, a.x, a.z) - hyp(r.x, r.z, a.x, a.z))[0]; assert.match(t, new RegExp(`There is something ${bearing(near.x - a.x, near.z - a.z)} of here`));
 });
 test('a place whose people are gone stays empty for days, then someone else moves in', () => {
-  const sim = makeSim({ npcs: true }), P = sim.places; for (const a of P.folk('station')) { sim.people.npcs.delete(a.id); sim.actors.delete(a.id); } const check = () => { P.acc = 9; P.tick(0); };
-  check(); assert.equal(P.folk('station').length, 0); sim.time += DAY_SECONDS * (EMPTY_DAYS - 1); check(); assert.equal(P.folk('station').length, 0); sim.time += DAY_SECONDS * 1.1; check(); const [n] = P.folk('station'); assert.ok(n); assert.notEqual(n.name, 'Imogen Tate'); assert.ok(P.hello(n));
+  const sim = makeSim({ npcs: true }), P = sim.places; for (const a of P.folk('airfield')) { sim.people.npcs.delete(a.id); sim.actors.delete(a.id); } const check = () => { P.acc = 9; P.tick(0); };
+  check(); assert.equal(P.folk('airfield').length, 0); sim.time += DAY_SECONDS * (EMPTY_DAYS - 1); check(); assert.equal(P.folk('airfield').length, 0); sim.time += DAY_SECONDS * 1.1; check(); const [n] = P.folk('airfield'); assert.ok(n); assert.notEqual(n.name, 'Dorothea Finch'); assert.ok(P.hello(n));
 });
 
 const night = (sim, name) => { const A = spawn(sim, name); A.connected = true; sim.happen.tick = dt => { sim.happen.acc += dt; if (sim.happen.acc > 1) { sim.happen.acc = 0; sim.happen._parties(sim.time); sim.happen._hurts(sim.time); } }; return A; };

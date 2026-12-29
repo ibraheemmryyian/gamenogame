@@ -12,6 +12,7 @@
 | Other players and NPCs, targets for shots and blows | `Z1PlayerActors` | no |
 | Held-item placeholders and hit marker | `Weapons/` | no |
 | Feel: weighted movement, camera lean, sprint width, shot and hit shoves, the pause when a blade lands | `Rules/Z1Feel`, `Z1Motor` | yes (not against the web) |
+| Feel: a click a moment early is kept, firing from a sprint raises the gun first, the next swing can be queued | `Rules/Z1Play` | yes (not against the web) |
 | Thrown things in flight, shots passing close, blast shake | `Rules/Z1CombatRules` | yes |
 | Thrown things, your flash and tracer, camera jolts (the rest of a fight is `World/Z1Effects`) | `Weapons/Z1CombatFx` | no |
 | Settings (view, mouse, crouch, aim, head bob), flashlights | `Z1PlayerPawn`, `Z1PlayerActors` | no |

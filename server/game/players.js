@@ -7,10 +7,12 @@ import { SKILLS, STAGES, levelOf, rankOf, kitFor, KEEP_ON_DEATH, scavExtra, craf
 import { NOISE } from '../../shared/noise.js';
 import { BUILDABLES } from '../../shared/buildables.js';
 import { ANIM } from '../../shared/protocol.js';
+import { has } from './callings.js';
 import * as Inv from './inv.js';
 import { clamp, hyp, isCount } from './util.js';
 import { held } from './combat.js';
 import { load } from '../../shared/timber.js';
+import { BLOCK, canBlock } from './unrealfeel.js';
 
 const COAST = [60 + GROWN, 735 + GROWN], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
 const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt', 'carry', 'crew', 'known', 'skills', 'record'];
@@ -53,7 +55,7 @@ export class Players {
     } else if (name) p.name = this.cleanName(name);
     p.connected = true; p.lingerUntil = 0; if (p.alive) this.sim.actors.set(p.id, p); return { p, fresh };
   }
-  _transient(p) { Object.assign(p, { connected: false, speed: 0, budget: 1, air: 0, sunk: false, jump: 0, lastState: 0, fall: null, crouch: false, aim: false, light: false, mv: 0, anim: 0, animUntil: 0, hist: [], reload: null, busy: null, openStore: 0, invDirty: true, stepAt: 0, loud: 0, lastHurt: -99, trail: { x: p.x, z: p.z, t: 0 } }); }
+  _transient(p) { Object.assign(p, { connected: false, speed: 0, budget: 1, air: 0, sunk: false, jump: 0, lastState: 0, fall: null, crouch: false, aim: false, light: false, block: false, blockedAt: -1, mv: 0, anim: 0, animUntil: 0, hist: [], reload: null, busy: null, openStore: 0, invDirty: true, stepAt: 0, loud: 0, lastHurt: -99, trail: { x: p.x, z: p.z, t: 0 } }); }
   _reset(p) {
     Object.assign(p, { hp: 100, stamina: 100, food: 80, water: 80, infection: 0, bleed: 0, slot: 0, alive: true, perch: 0, carry: [], kills: 0, born: this.sim.time, inv: Inv.empty(), yaw: Math.PI / 2, pitch: 0 }); this._transient(p);
     for (const [id, n] of [['knife', 1], ['flashlight', 1], ['bandage', 1], ['water', 1], ...kitFor(rankOf(p.record?.done || []))]) Inv.add(p.inv, id, n); // a veteran starts with a little more kit, never a gun
@@ -83,7 +85,7 @@ export class Players {
   correct(p, force) { const t = this.sim.clock(); if (!force && t - (p.lastPos || -1) < 0.12) return; p.lastPos = t; p.corrections = (p.corrections || 0) + 1; this.sim.out.to(p.id, { t: 'pos', x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3) }); }
   /** The client says where it is; we walk our own copy there through the real walls, within a speed budget. */
   state(p, m) {
-    p.yaw = m.yaw; p.pitch = clamp(m.pitch, -1.55, 1.55); p.mv = m.mv; p.crouch = !!m.crouch; p.aim = !!m.aim; p.light = !!m.light && (Inv.count(p.inv, 'flashlight') > 0); p.seq = m.seq;
+    p.yaw = m.yaw; p.pitch = clamp(m.pitch, -1.55, 1.55); p.mv = m.mv; p.crouch = !!m.crouch; p.aim = !!m.aim; p.light = !!m.light && (Inv.count(p.inv, 'flashlight') > 0); p.seq = m.seq; p.block = !!m.block && !p.busy && canBlock(held(p) && ITEMS[held(p)[0]]);
     const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz); if (p.perch) { p.x = m.x; p.z = m.z; this.sim.structs.deck(p); if (d > 3) this.correct(p); return; }
     if (d > 1e-4) {
       const go = Math.min(d, Math.max(0, p.budget)); p.budget -= go; const oy = p.gy, w = this.sim.world; if (go > 0) { w.move(p, dx / d * go, dz / d * go); this._ground(p, oy); if (p.busy && go > .12) p.busy = null; }
@@ -107,7 +109,7 @@ export class Players {
       if (!p.alive) continue; if (!p.connected) { if (p.lingerUntil) { if (p.fall) this._fall(p, dt); if (p.alive && t > p.lingerUntil) this._vanish(p); } continue; }
       p.budget = Math.min(this.maxSpeed(p) * 0.7, p.budget + this.maxSpeed(p) * dt); p.air = !p.perch && !p.fall && (p.jump || 0) > .25 ? p.air + dt : Math.max(0, p.air - dt); if (p.air > AIR_S) p.sunk = true; else if (!p.air) p.sunk = false; if (p.fall) this._fall(p, dt); if (!p.alive) continue;
       const tr = p.trail; if (t - tr.t >= 0.2) { const v = hyp(p.x, p.z, tr.x, tr.z) / (t - tr.t); p.speed = p.speed * .3 + v * .7; if (p.speed < .05) p.speed = 0; tr.x = p.x; tr.z = p.z; tr.t = t; }
-      const run = p.speed > 4, walk = p.speed > 2.1; p.stamina = clamp(p.stamina + (run ? -7 : p.speed > .3 ? 7 : 12) * dt * (p.food < 5 || p.water < 5 ? .5 : 1), 0, 100);
+      const run = p.speed > 4, walk = p.speed > 2.1; p.stamina = clamp(p.stamina + (run ? -7 : (p.speed > .3 ? 7 : 12) * (p.block ? BLOCK.regen : 1)) * dt * (p.food < 5 || p.water < 5 ? .5 : 1), 0, 100);
       const wet = this.sim.world.flags[p.node] & NF.WATER, kind = run ? 'run' : p.speed > .3 ? (wet ? 'wade' : walk ? 'walk' : 'sneak') : null; const soft = !(this.sim.world.flags[p.node] & (NF.ROAD | NF.INDOOR)), scale = (wet ? (run ? 1.5 : walk ? 1 : .3) : soft ? .8 : run && this.sim.world.ramp[p.node] ? 1.25 : run && this.sim.world.bOf[p.node] >= 0 ? 1.15 : 1) * load(p.carry).step; p.loud = kind ? Math.round(NOISE[kind] * scale) : 0;
       if (kind && !p.fall && t >= p.stepAt) { p.stepAt = t + (run ? .32 : walk ? .5 : .8); this.sim.noise(p.x, p.y, p.z, kind, { by: p.id, node: p.node, scale }); }
       if (p.busy && t >= p.busy.until) { const b = p.busy; p.busy = null; const e = b.done(); if (e) this.sim.out.to(p.id, { t: 'toast', text: e, tone: 'bad' }); }
@@ -126,12 +128,12 @@ export class Players {
     const s = Inv.slotOk(p.inv, i) ? p.inv[i] : null, d = s && ITEMS[s[0]]; if (!d) return 'Nothing there'; if (p.busy) return null;
     const act = () => {
       const c = p.inv[i]; if (!c || c[0] !== d.id || !Inv.takeAt(p.inv, i, 1)) return 'It is gone'; const cook = d.kind === 'food' && this.sim.structs.near(p.x, p.z, 4, (D, q) => D.cook && q.on) ? 1.4 : 1;
-      const med = d.kind === 'med', heal = d.heal ? Math.min(100 - p.hp, d.heal * (med ? medHeal(this.level(p, 'med')) : 1)) : 0, xp = med ? heal / 5 + (d.stopsBleed && p.bleed ? 3 : 0) + (d.cures && p.infection ? 4 : 0) : 0; // treating a real wound teaches, a plaster on a scratch does not
+      const med = d.kind === 'med', heal = d.heal ? Math.min(100 - p.hp, d.heal * (med ? medHeal(this.level(p, 'med')) * (has(p, 'medic') ? 1.2 : 1) : 1)) : 0, xp = med ? heal / 5 + (d.stopsBleed && p.bleed ? 3 : 0) + (d.cures && p.infection ? 4 : 0) : 0; // treating a real wound teaches, a plaster on a scratch does not
       if (d.id === 'raw_meat') { if (cook > 1) { const left = Inv.add(p.inv, 'cooked_meat', 1); if (left) this.sim.loot.drop('cooked_meat', left, null, p.x, p.y, p.z, p.node); p.invDirty = true; this.sim.wild.cooked(p); return null; } p.water = Math.max(0, p.water - 12); }
       if (d.food) p.food = Math.min(100, p.food + d.food * cook); if (d.water) p.water = Math.min(100, p.water + d.water); if (heal) p.hp += heal; if (d.stopsBleed) p.bleed = 0; if (d.cures) p.infection = 0; if (d.id === 'beans') Inv.add(p.inv, 'tin', 1);
       p.invDirty = true; this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); if (xp >= 1) this.gain(p, 'med', Math.round(xp)); return null;
     };
-    if (['food', 'drink', 'med'].includes(d.kind)) { const t = (d.use || 1.2) * (d.kind === 'med' ? medTime(this.level(p, 'med')) : 1); p.busy = { until: this.sim.time + t, done: act }; this.sim.combat.anim(p, ANIM.USE, t); return null; }
+    if (['food', 'drink', 'med'].includes(d.kind)) { const t = (d.use || 1.2) * (d.kind === 'med' ? medTime(this.level(p, 'med')) * (has(p, 'steady') ? .7 : 1) : 1); p.busy = { until: this.sim.time + t, done: act }; this.sim.combat.anim(p, ANIM.USE, t); return null; }
     if (d.kind === 'repair') return this.repair(p, i); if (d.kind === 'note') return this.read(p, i);
     if (d.kind === 'attach') return this.attach(p, i); if (i < 6) { this.equip(p, i); return null; } return 'You cannot use that';
   }
@@ -151,10 +153,10 @@ export class Players {
   }
   /** a repair kit on the weapon in your hands */
   repair(p, i) {
-    if (p.busy) return null; const g = held(p), W = g && ITEMS[g[0]]; if (!W || !W.wear) return 'Hold the weapon you want to mend'; if (condOf(g[2]) >= 100) return 'It needs no mending'; const L = this.level(p, 'craft'), t = ITEMS.repair_kit.use * craftTime(L);
+    if (p.busy) return null; const g = held(p), W = g && ITEMS[g[0]]; if (!W || !W.wear) return 'Hold the weapon you want to mend'; if (condOf(g[2]) >= 100) return 'It needs no mending'; const L = this.level(p, 'craft'), t = ITEMS.repair_kit.use * craftTime(L) * (has(p, 'hands') ? .8 : 1);
     this.sim.combat.anim(p, ANIM.WORK, t); p.busy = { until: this.sim.time + t, done: () => {
       if (held(p) !== g || !p.inv[i] || p.inv[i][0] !== 'repair_kit' || !Inv.takeAt(p.inv, i, 1)) return 'The kit or the weapon is gone'; const m = g[2] || (g[2] = W.kind === 'weapon' ? { mag: 0 } : {}), was = condOf(m);
-      m.cond = Math.min(100, was + ITEMS.repair_kit.repair + repairBonus(L)); p.invDirty = true; this.sim.out.to(p.id, { t: 'toast', text: `${W.name} mended`, tone: 'good' }); this.gain(p, 'craft', 3, false); this.note(p, R => R.mended++); return null; } };
+      m.cond = Math.min(100, was + ITEMS.repair_kit.repair + repairBonus(L) + (has(p, 'mender') ? 20 : 0)); p.invDirty = true; this.sim.out.to(p.id, { t: 'toast', text: `${W.name} mended`, tone: 'good' }); this.gain(p, 'craft', 3, false); this.note(p, R => R.mended++); return null; } };
     this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); return null;
   }
   /** read a schematic: the recipe is yours for good, the paper is used up */
@@ -170,7 +172,7 @@ export class Players {
   level(p, k) { return levelOf(p.skills?.[k] || 0); }
   progView(p) { return { known: [...p.known], skills: { ...p.skills }, record: { ...p.record } }; }
   sendProg(p) { this.sim.out.to(p.id, { t: 'prog', ...this.progView(p) }); }
-  gain(p, k, xp, send = true) { if (p.kind !== 'player' || !(xp > 0)) return; const was = this.level(p, k); p.skills[k] = (p.skills[k] || 0) + xp; const now = this.level(p, k); if (now > was) this.sim.out.to(p.id, { t: 'toast', text: `${SKILLS[k].name} is now level ${now}`, tone: 'good' }); if (send) this.sendProg(p); }
+  gain(p, k, xp, send = true) { if (p.kind !== 'player' || !(xp > 0)) return; if (has(p, 'teacher')) xp *= 2; const was = this.level(p, k); p.skills[k] = (p.skills[k] || 0) + xp; const now = this.level(p, k); if (now > was) this.sim.out.to(p.id, { t: 'toast', text: `${SKILLS[k].name} is now level ${now}`, tone: 'good' }); if (send) this.sendProg(p); }
   /** change the record, then see which milestones on the road that finishes; a new rank is told to everyone */
   note(p, change) {
     if (p.kind !== 'player') return; const r = p.record, was = rankOf(r.done); change(r); r.learned = p.known.length;
@@ -182,7 +184,7 @@ export class Players {
   built(s, def) { const p = this.all.get(s.owner); if (!p) return; const k = def.spawn ? 'spawn' : def.bench ? 'bench' : def.place === 'edge' ? 'wall' : null; if (k && !p.record.built.includes(k)) this.note(p, r => r.built.push(k)); }
   /** a search in the world (a loot spot or a car): teaches scavenging, and a skilled hand sometimes turns up a little more */
   searched(p, zone, xp, car = false) {
-    const L = this.level(p, 'scav'); this.gain(p, 'scav', xp, false); this.note(p, r => { r.searched++; if (zone === 'downtown') r.downtown++; if (zone === 'military') r.military++; }); if (!L || !this.sim.rng.chance(scavExtra(L) * (car ? 1.2 : 1))) return;
+    const L = this.level(p, 'scav'); this.gain(p, 'scav', xp, false); this.note(p, r => { r.searched++; if (zone === 'downtown') r.downtown++; if (zone === 'military') r.military++; }); const luck = scavExtra(L) + (has(p, 'eye') ? .1 : 0) + (has(p, 'scrounger') ? .1 : 0); if (!luck || !this.sim.rng.chance(luck * (car ? 1.2 : 1))) return;
     const item = this.sim.rng.pick(BONUS[zone] || BONUS.city), n = Math.min(ITEMS[item].stack, this.sim.rng.int(1, 2)), left = Inv.add(p.inv, item, n); if (left) this.sim.loot.drop(item, left, null, p.x, p.y, p.z, p.node);
     p.invDirty = true; this.sim.out.to(p.id, { t: 'toast', text: `A practised eye: ${n} ${ITEMS[item].name} as well`, tone: 'good' });
   }
@@ -190,8 +192,8 @@ export class Players {
   drop(p, i, n) { const s = Inv.slotOk(p.inv, i) ? p.inv[i] : null; if (!s) return 'Nothing there'; const t = Inv.takeAt(p.inv, i, n === undefined ? s[1] : n); if (!t) return 'Bad amount'; this.sim.loot.drop(t[0], t[1], t[2], p.x, p.y, p.z, p.node); p.invDirty = true; return null; }
   craft(p, id) {
     const r = RECIPES.find(q => q.id === id); if (!r) return 'Unknown recipe'; if (p.busy) return null; if (r.learn && !p.known.includes(r.id)) return `You do not know how to make ${ITEMS[r.out[0]].name}. Find its schematic`;
-    if (r.bench && !this.sim.structs.near(p.x, p.z, 4.5, D => D.bench)) return 'You need a workbench'; for (const [k, n] of Object.entries(r.in)) if (Inv.count(p.inv, k) < n) return `Missing ${ITEMS[k].name}`; const t = r.time * craftTime(this.level(p, 'craft'));
-    this.sim.combat.anim(p, ANIM.WORK, t); p.busy = { until: this.sim.time + t, done: () => { if (!Inv.craft(p.inv, r)) return 'No room, or materials are gone'; p.invDirty = true; this.sim.out.to(p.id, { t: 'toast', text: `Made ${r.out[1]} ${ITEMS[r.out[0]].name}`, tone: 'good' }); this.gain(p, 'craft', Math.ceil(r.time), false); this.note(p, R => R.made++); return null; } }; if (r.noise) this.sim.noise(p.x, p.y + 1, p.z, r.noise, { by: p.id, node: p.node }); return null;
+    if (r.bench && !this.sim.structs.near(p.x, p.z, 4.5, D => D.bench)) return 'You need a workbench'; for (const [k, n] of Object.entries(r.in)) if (Inv.count(p.inv, k) < n) return `Missing ${ITEMS[k].name}`; const t = r.time * craftTime(this.level(p, 'craft')) * (has(p, 'hands') ? .8 : 1);
+    this.sim.combat.anim(p, ANIM.WORK, t); p.busy = { until: this.sim.time + t, done: () => { if (!Inv.craft(p.inv, r)) return 'No room, or materials are gone'; if (has(p, 'thrift') && this.sim.rng.chance(.2)) Inv.add(p.inv, Object.keys(r.in)[0], 1); if (has(p, 'double') && this.sim.rng.chance(1 / 6)) Inv.add(p.inv, r.out[0], 1); p.invDirty = true; this.sim.out.to(p.id, { t: 'toast', text: `Made ${r.out[1]} ${ITEMS[r.out[0]].name}`, tone: 'good' }); this.gain(p, 'craft', Math.ceil(r.time), false); this.note(p, R => R.made++); return null; } }; if (r.noise) this.sim.noise(p.x, p.y + 1, p.z, r.noise, { by: p.id, node: p.node }); return null;
   }
   chat(p, text) {
     text = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200); if (!text) return null; const cm = /^\/crew\b(.*)$/i.exec(text); if (cm) return this.crewCmd(p, cm[1]); const m = /^\/(ally|unally)\s+(.+)$/i.exec(text); if (!m) { if (text[0] === '/') return 'Commands: /ally NAME, /unally NAME, /crew'; this.sim.out.all({ t: 'chat', from: p.name, text }); return null; }

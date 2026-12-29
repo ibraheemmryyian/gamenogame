@@ -1,6 +1,8 @@
 #include "Loot/Z1LootActor.h"
 #include "Art/Z1ModelArt.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/StaticMesh.h"
 #include "Loot/Z1PackWidget.h"
 #include "Loot/Rules/Z1LootRules.h"
@@ -63,6 +65,8 @@ namespace
 		}
 		return Out;
 	}
+
+	TAutoConsoleVariable<float> CVarZ1LootGlint(TEXT("z1.LootGlint"), 1.f, TEXT("Strength of the light over the find you look at. 0 turns it off."));
 }
 
 void AZ1LootActor::InitModule(UZ1GameSubsystem& Game)
@@ -71,6 +75,15 @@ void AZ1LootActor::InitModule(UZ1GameSubsystem& Game)
 	for (const FLinearColor& C : Tiers) Finds.Add(Z1Art::Instances(this, Z1Shapes::SoftBox(), C, false, false));
 	Corpses = Z1Art::Instances(this, Z1Shapes::Lying(), FLinearColor(0.09f, 0.05f, 0.045f));
 	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, CorpseArt);
+	Glint = NewObject<UPointLightComponent>(this);
+	Glint->SetMobility(EComponentMobility::Movable);
+	Glint->SetupAttachment(GetRootComponent());
+	Glint->IntensityUnits = ELightUnits::Candelas;
+	Glint->RegisterComponent();
+	Glint->SetCastShadows(false);
+	Glint->SetLightColor(FLinearColor(1.f, 0.88f, 0.68f));
+	Glint->SetAttenuationRadius(80.f); // the find and a hand's breadth round it, no more
+	Glint->SetVisibility(false);
 	Game.OnMessage.AddUObject(this, &AZ1LootActor::HandleMessage);
 }
 
@@ -149,6 +162,7 @@ void AZ1LootActor::Gather(const FZ1Aim& A, TArray<FZ1Target>& Out)
 		Body->SetStringField(TEXT("kind"), Kind);
 		Game->Send(TEXT("interact"), Body);
 	};
+	double Nearest = TNumericLimits<double>::Max();
 	for (const auto& Pair : Items)
 	{
 		const FItem& I = Pair.Value;
@@ -162,6 +176,13 @@ void AZ1LootActor::Gather(const FZ1Aim& A, TArray<FZ1Target>& Out)
 		T.Text = I.bOwned ? FString::Printf(TEXT("Steal %s. This belongs to Haven"), *Name) : FString::Printf(TEXT("Take %s"), *Name);
 		T.Hold = I.bOwned ? 0.6f : 0.25f;
 		T.Act = [Ask, Id]() { Ask(TEXT("loot"), Id); };
+		// only what can be seen from here glints: the light casts no shadow and would show through a wall
+		if (T.Score < Nearest && Game.IsValid() && Game->Rules().Raycast(A.Eye.X, A.Eye.Y, A.Eye.Z, T.Point.X, T.Point.Y, T.Point.Z) >= 0.9)
+		{
+			Nearest = T.Score;
+			GlintAt = I.At;
+			GlintSeen = GetWorld()->GetTimeSeconds();
+		}
 		Out.Add(MoveTemp(T));
 	}
 	for (const auto& Pair : Bodies)
@@ -225,11 +246,27 @@ void AZ1LootActor::Tick(float DeltaSeconds)
 	if (!Corpses) return;
 	if (!bKeysBound) BindKeys();
 	if (bDirtyWorld) { bDirtyWorld = false; Redraw(); }
+	Shine(DeltaSeconds);
 	if (Widget.IsValid() && bDirtyScreen)
 	{
 		bDirtyScreen = false;
 		Widget->Rebuild();
 	}
+}
+
+void AZ1LootActor::Shine(const float DeltaSeconds)
+{
+	if (!Glint) return;
+	const double Now = GetWorld()->GetTimeSeconds();
+	const float Wanted = GlintSeen >= 0.0 && Now - GlintSeen < 0.25 && !Widget.IsValid() ? 1.f : 0.f;
+	GlintStrength = FMath::FInterpTo(GlintStrength, Wanted, DeltaSeconds, 8.f);
+	const float Scale = CVarZ1LootGlint.GetValueOnGameThread();
+	const bool bLit = GlintStrength > 0.02f && Scale > 0.f;
+	Glint->SetVisibility(bLit);
+	if (!bLit) return;
+	// it breathes a little, so it reads as a catch of light on the thing and not as a marker
+	Glint->SetIntensity(Scale * GlintStrength * static_cast<float>(0.7 + 0.12 * FMath::Sin(Now * 2.6)));
+	Glint->SetWorldLocation(Z1Coords::ToUE(GlintAt.X, GlintAt.Y + 0.28, GlintAt.Z));
 }
 
 void AZ1LootActor::BindKeys()

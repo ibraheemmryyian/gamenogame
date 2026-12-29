@@ -280,6 +280,7 @@ export function structAction(S, def, player) {
   const base = { kind: 'struct', id: S.id, S, name: def.name, hold: 0 };
   if (!isBuilt(S)) return { ...base, name: `${def.name} (plan)`, verb: HAND_MADE.has(S.def) ? 'Put together' : 'Hammer in', act: 'hammer', repeat: .45, detail: `${S.done} of ${S.need} pieces in place. ${HAND_MADE.has(S.def) ? 'Quiet work' : `Each blow carries ${NOISE.hammer} m`}` };
   const hurt = S.hp < def.hp * .98 ? `${Math.max(1, Math.round(S.hp / def.hp * 100))}% intact` : '';
+  if (def.trap) return { ...base, verb: S.on ? null : 'Set again', detail: `${S.on ? 'Set. It drops on the dead that walk under it' : 'Sprung'}${hurt ? '. ' + hurt : ''}` };
   if (def.logs) return { ...base, verb: 'Stack or take', detail: `${S.logs || 0} of ${def.logs} logs${hurt ? '. ' + hurt : ''}` };
   if (def.store) return { ...base, verb: 'Open', detail: hurt };
   if (def.gate) return { ...base, verb: S.open ? 'Close' : 'Open', detail: hurt };
@@ -287,7 +288,7 @@ export function structAction(S, def, player) {
   if (def.power) return { ...base, verb: S.on ? 'Shut off' : 'Start', detail: `${S.fuel > 0 ? 'Fuel for ' + Math.max(1, Math.round(S.fuel / 60)) + ' min' : 'Out of fuel'}. Running, it carries ${NOISE[def.noise]} m` };
   if (def.converts) return { ...base, verb: 'Feed and empty', detail: `${S.on ? (S.queue ? 'Cutting' : 'Ready') : 'No power'}. Cutting carries ${NOISE[def.noise]} m` };
   if (def.needs) return { ...base, verb: null, detail: S.on ? 'Powered' : 'No power. It needs a running generator within 30 m' };
-  if (def.cook) return { ...base, verb: S.on ? 'Put out' : 'Light', detail: hurt };
+  if (def.cook || (def.light && !def.needs)) return { ...base, verb: S.on ? 'Put out' : 'Light', detail: hurt };
   if (def.grows || def.gives) return { ...base, verb: S.stock ? (def.grows ? 'Dig up' : 'Collect') : null, detail: S.stock ? `${S.stock} ready` : def.grows ? 'Still growing' : 'Waiting for rain' };
   if (def.bench) return { ...base, verb: 'Work at', act: 'bench', detail: hurt };
   if (def.spawn) return { ...base, verb: null, detail: 'You can wake up here if you die' };

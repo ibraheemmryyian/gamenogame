@@ -57,6 +57,7 @@ void AZ1BuildingActor::InitModule(UZ1GameSubsystem& Game)
 		Spikes->SetStaticMesh(Stake);
 		Spikes->EmptyOverrideMaterials();
 	}
+	Gashes = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.012f, 0.009f, 0.006f), false, false);
 	Unbuilt = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.55f, 0.45f, 0.20f), false, false);
 	GhostGood = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.15f, 0.5f, 0.15f), false, false);
 	GhostBad = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.6f, 0.05f, 0.03f), false, false);
@@ -436,7 +437,7 @@ void AZ1BuildingActor::Redraw()
 {
 	UZ1GameSubsystem* State = GameState();
 	z1::World& W = State->Rules();
-	for (UInstancedStaticMeshComponent* C : {Timberwork.Get(), Metal.Get(), Cloth.Get(), Fire.Get(), Spikes.Get(), Unbuilt.Get()}) C->ClearInstances();
+	for (UInstancedStaticMeshComponent* C : {Timberwork.Get(), Metal.Get(), Cloth.Get(), Fire.Get(), Spikes.Get(), Unbuilt.Get(), Gashes.Get()}) C->ClearInstances();
 	FiresLit = 0;
 	FloodsLit = 0;
 	for (const z1::build::Struct& S : Layer->All())
@@ -447,6 +448,9 @@ void AZ1BuildingActor::Redraw()
 		const double Done = S.need > 0 ? FMath::Min(1.0, static_cast<double>(S.done) / S.need) : 1;
 		const bool bBuilt = S.Built();
 		const std::string Id = Def->id;
+		// two stages of damage: cracked once it has taken blows, broken up when it is close to giving way
+		const double Left = Def->hp > 0 ? S.hp / Def->hp : 1.0;
+		const int32 Wounds = !bBuilt || Left >= 0.72 ? 0 : Left < 0.4 ? 3 : 1;
 		if (Def->place != z1::build::Place::Cell)
 		{
 			UInstancedStaticMeshComponent* Body = Id == "wall_metal" || Id == "wall_scrap" || Id == "fence_electric" ? Metal.Get() : Timberwork.Get();
@@ -465,6 +469,11 @@ void AZ1BuildingActor::Redraw()
 				}
 				else if (!(Def->gate && S.open)) Body->AddInstance(EdgeBox(W, N, D, Y, Height, 0.2));
 				else Body->AddInstance(EdgeBox(W, N, D, Y + Height - 0.2, 0.2, 0.2));  // an open gate: only its top rail
+				if (Def->place == z1::build::Place::Edge && !(Def->gate && S.open))
+				{
+					// thin splits through the wall, proud of both its faces
+					for (int32 I = 0; I < Wounds; I++) Gashes->AddInstance(EdgeBox(W, N, D, Y + Height * (0.3 + 0.22 * I + 0.05 * ((N + I) % 3)), I == 2 ? 0.16 : 0.05, 0.215));
+				}
 			}
 			continue;
 		}
@@ -480,10 +489,28 @@ void AZ1BuildingActor::Redraw()
 			for (const double Px : {-1.0, 1.0})
 				for (const double Pz : {-1.0, 1.0}) Box(Timberwork, Px * (Wide / 2.0 - 0.15), 0, Pz * (Deep / 2.0 - 0.15), 0.2, Height, 0.2);
 		};
+		for (int32 I = 0; I < Wounds * 2; I++)
+		{
+			// scars round its edge, the same ones every time it is drawn
+			const double Turns = (S.id * 37 + I * 101) % 360 * 0.017453292519943295;
+			Box(Gashes, std::cos(Turns) * Wide * 0.42, 0.15 + 0.12 * (I % 4), std::sin(Turns) * Deep * 0.42, 0.22, 0.07, 0.22);
+		}
 		if (!bBuilt)
 		{
 			Box(Unbuilt, 0, 0, 0, Wide * 0.9, 0.05, Deep * 0.9);
 			if (Done > 0) Box(Timberwork, 0, 0.05, 0, Wide * 0.5, Done, Deep * 0.5);
+		}
+		else if (Id == "deadfall")
+		{
+			// two forked stakes and the log between them: up on its trigger, or down where it fell
+			for (const double End : {-0.9, 0.9}) Box(Timberwork, End, 0, -0.55, 0.14, 1.5, 0.14);
+			for (const double End : {-0.9, 0.9}) Box(Timberwork, End, 0, 0.55, 0.14, 0.5, 0.14);
+			if (S.on)
+			{
+				Box(Timberwork, 0, 1.35, -0.55, 2.1, 0.1, 0.1);
+				Box(Timberwork, 0, 1.45, -0.1, 2.0, 0.36, 0.36);
+			}
+			else Box(Timberwork, 0, 0.02, 0, 2.0, 0.36, 0.36);
 		}
 		else if (Id == "lograck")
 		{
@@ -509,6 +536,13 @@ void AZ1BuildingActor::Redraw()
 				Fire->AddInstance(Z1Art::Box(Mid + FVector(0, 0.45, 0), FVector(0.4, 0.6, 0.4)));
 				Lamp(false, Mid + FVector(0, 0.7, 0), FVector(0, 0, 1));
 			}
+		}
+		else if (Id == "lantern")
+		{
+			Box(Timberwork, 0, 0, 0, 0.14, 1.9, 0.14);
+			Box(Timberwork, 0.18, 1.84, 0, 0.42, 0.07, 0.07);
+			Box(S.on ? Fire.Get() : Metal.Get(), 0.34, 1.52, 0, 0.16, 0.26, 0.16);
+			if (S.on) Lamp(false, Mid + FVector(0.34, 1.6, 0), FVector(0, 0, 1));
 		}
 		else if (Id == "shelter") { Posts(2.2); Box(Timberwork, 0, 2.2, 0, Wide, 0.2, Deep); }
 		else if (Id == "bed") Box(Cloth, 0, 0, 0, Wide * 0.8, 0.18, Deep * 0.9);

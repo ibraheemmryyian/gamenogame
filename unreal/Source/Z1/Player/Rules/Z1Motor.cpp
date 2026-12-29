@@ -251,7 +251,7 @@ namespace z1::player
 		off.x *= k; off.y *= k; off.z *= k;
 		stepY *= std::exp(-dt * 14); dip *= std::exp(-dt * 7); shake *= std::exp(-dt * 4);
 		eye += ((crouch ? MotorEyeCrouch : MotorEye) - eye) * Ease(10, dt);
-		aimT += ((aim && opts.canAim ? 1 : 0) - aimT) * Ease(12, dt);
+		aimT += ((aim && opts.canAim ? 1 : 0) - aimT) * Ease(aimRate, dt);
 		sh += (shoulder - sh) * Ease(9, dt);
 		kickV -= (kick * 150 + kickV * 18) * dt; kick += kickV * dt;
 		const double t = aimT, px = body.x + off.x, pz = body.z + off.z, py = body.y + off.y + stepY;

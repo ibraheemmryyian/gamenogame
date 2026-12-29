@@ -47,7 +47,7 @@ None of these is announced. Change how often in `PACE` (`server/game/happenings.
 
 ## The eight outer places
 
-Ten people live in six of them. They work by day, light a fire at dusk (so a fire means people), sleep at night and go in
+Eight people live in five of them, beside the ones the story keeps behind doors (`server/game/sides.js`). They work by day, light a fire at dusk (so a fire means people), sleep at night and go in
 when it rains. Ask what they have seen and it is true: the nearest unsearched scene, deer, a crowd, the weather to come.
 Each place has its own animals, a scene and one sound of its own (a hoist chain, a wind chime, a rope on a flagpole).
 If everybody in a place dies, somebody new may move in after three days.

@@ -339,6 +339,8 @@ void AZ1BookModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 		{
 			FString All = Story.Title + Story.Next;
 			for (const FStoryGoal& G : Story.Goals) All += FString::Printf(TEXT("%s%d"), *G.Text, G.Have);
+			for (const FString& L : Story.Extra) All += L;
+			for (const FString& L : Story.Book) All += L;
 			return All;
 		};
 		const FString Before = Words();
@@ -348,13 +350,18 @@ void AZ1BookModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 	else if (Type == TEXT("storyBeat"))
 	{
 		const FString Title = Text(M, TEXT("title")), Line = Text(M, TEXT("text"));
-		if (AZ1HUD* H = Hud(GetWorld())) H->ShowCard(Title, Line, Text(M, TEXT("hint")));
 		Log(TEXT("story"), Title + TEXT(". ") + Line);
-		Sound(TEXT("toll"));
+		// quiet ones are only written down
+		if (!Truthy(M, TEXT("quiet")))
+		{
+			if (AZ1HUD* H = Hud(GetWorld())) H->ShowCard(Title, Line, Text(M, TEXT("hint")));
+			Sound(TEXT("toll"));
+		}
 	}
 	else if (Type == TEXT("storyCall"))
 	{
 		CallTotal = CallLeft = FMath::Max(0.1, Number(M, TEXT("s"), 10));
+		CallText = Text(M, TEXT("text"));
 		CallFrom = Game->ViewerGamePos();
 	}
 	else if (Type == TEXT("hurt"))
@@ -542,6 +549,11 @@ bool AZ1BookModule::HandleInteract(bool bPressed)
 		Ask->SetStringField(TEXT("kind"), TEXT("npc"));
 		Ask->SetNumberField(TEXT("id"), R.Id);
 	}
+	else if (const FStoryPoint* Point = PointInReach())
+	{
+		Ask->SetStringField(TEXT("kind"), TEXT("story"));
+		Ask->SetNumberField(TEXT("id"), Point->Id);
+	}
 	else if (CanCall())
 	{
 		Ask->SetStringField(TEXT("kind"), TEXT("story"));
@@ -558,6 +570,18 @@ bool AZ1BookModule::CanCall() const
 	if (!Game || !Game->LocalPlayer.IsValid() || !Story.bCall || Story.bDone || !Story.bWhere) return false;
 	const FVector P = Game->LocalPlayer->GetGamePos();
 	return z1::book::AtPlace(Story.Place, P.X, P.Y, P.Z);
+}
+
+const AZ1BookModule::FStoryPoint* AZ1BookModule::PointInReach() const
+{
+	const UZ1GameSubsystem* Game = GameState();
+	if (!Game || !Game->LocalPlayer.IsValid()) return nullptr;
+	const FVector P = Game->LocalPlayer->GetGamePos();
+	for (const FStoryPoint& Point : Story.Points)
+	{
+		if (z1::book::InReach(Point.At, P.X, P.Y, P.Z)) return &Point;
+	}
+	return nullptr;
 }
 
 void AZ1BookModule::ReadStory(const FJsonObject& M)
@@ -582,6 +606,17 @@ void AZ1BookModule::ReadStory(const FJsonObject& M)
 			Story.Goals.Add({Text(G, TEXT("text")), static_cast<int32>(Number(G, TEXT("have"))), static_cast<int32>(Number(G, TEXT("goal"), 1))});
 		}
 	}
+	if (M.TryGetArrayField(TEXT("points"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *List)
+		{
+			const FJsonObject& P = *V->AsObject();
+			Story.Points.Add({static_cast<int32>(Number(P, TEXT("id"))), Text(P, TEXT("label")), Text(P, TEXT("verb")),
+				{Number(P, TEXT("x")), Number(P, TEXT("y")), Number(P, TEXT("z")), 0, 0}});
+		}
+	}
+	if (M.TryGetArrayField(TEXT("extra"), List)) for (const TSharedPtr<FJsonValue>& V : *List) Story.Extra.Add(V->AsString());
+	if (M.TryGetArrayField(TEXT("book"), List)) for (const TSharedPtr<FJsonValue>& V : *List) Story.Book.Add(V->AsString());
 	const TSharedPtr<FJsonObject>* Where = nullptr;
 	if (M.TryGetObjectField(TEXT("where"), Where))
 	{
@@ -598,11 +633,13 @@ bool AZ1BookModule::GetPrompt(FZ1Prompt& Out) const
 	const z1::book::Reach R = Looking();
 	if (CallLeft > 0)
 	{
-		Out.Text = TEXT("Calling Kestrel, stay still");
+		Out.Text = CallText;
 		Out.Progress = static_cast<float>(1.0 - CallLeft / CallTotal);
 		return true;
 	}
-	if (R.Kind == z1::book::Reach::EKind::None && CanCall()) Out.Text = TEXT("Call Kestrel");
+	const FStoryPoint* Point = R.Kind == z1::book::Reach::EKind::None ? PointInReach() : nullptr;
+	if (Point) Out.Text = Point->Verb;
+	else if (R.Kind == z1::book::Reach::EKind::None && CanCall()) Out.Text = TEXT("Call Kestrel");
 	else if (R.Kind == z1::book::Reach::EKind::Door) Out.Text = R.Open ? TEXT("Close the door") : TEXT("Open the door");
 	else if (R.Kind == z1::book::Reach::EKind::Npc) Out.Text = TEXT("Talk to ") + Str(R.Name);
 	else return false;
@@ -786,6 +823,12 @@ void AZ1BookModule::ShowGoal()
 		// a single goal is already what the line above says
 		if (!Story.Next.IsEmpty() && G.Goal <= 1) continue;
 		H->StoryLines.Add(G.Goal > 1 ? FString::Printf(TEXT("%s  %d/%d"), *G.Text, G.Have, G.Goal) : G.Text);
+	}
+	H->StoryLines.Append(Story.Extra);
+	H->StorySpots.Reset();
+	for (const FStoryPoint& Point : Story.Points)
+	{
+		H->StorySpots.Add({FVector(Point.At.X, Point.At.Y, Point.At.Z), Point.Label});
 	}
 	H->StoryHoldEnd = Story.HoldEnd;
 	H->StoryMark = Story.bWhere && !Story.bDone ? Story.Where : FString();

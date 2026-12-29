@@ -18,7 +18,7 @@ const DOGS = [['Harlan Creed', 'boss', 'm', 'shotgun'], ['Tick', 'guard', 'm', '
 const ROAM = [['Rae Collins', 'f', 'friendly'], ['Theo Marsh', 'm', 'wary'], ['Ines Duarte', 'f', 'friendly'], ['Caleb Stroud', 'm', 'treacherous'], ['Mina Zhao', 'f', 'wary'], ['Gus Whitlock', 'm', 'friendly'], ['Petra Hale', 'f', 'treacherous'], ['Anton Reyes', 'm', 'wary'],
   ['Joss Weller', 'm', 'friendly'], ['Freya Lund', 'f', 'wary'], ['Mack Dorsey', 'm', 'friendly'], ['Orla Quinn', 'f', 'friendly'], ['Silas Pike', 'm', 'treacherous'], ['Hana Mori', 'f', 'wary'], ['Desmond Ray', 'm', 'friendly'], ['Tova Berg', 'f', 'friendly']];
 const FIRST_F = ['Alma', 'Bea', 'Carys', 'Dora', 'Elin', 'Faye', 'Greta', 'Ivy', 'June', 'Lotte', 'Nell', 'Rosa'], FIRST_M = ['Abel', 'Bram', 'Cole', 'Dov', 'Emil', 'Finn', 'Hugo', 'Ivan', 'Karl', 'Luis', 'Niall', 'Omar'], LAST = ['Ash', 'Birch', 'Calder', 'Dunn', 'Eriksen', 'Frost', 'Garza', 'Holt', 'Ito', 'Kemp', 'Lowe', 'Mercer', 'Novak', 'Oakes', 'Price', 'Rusk', 'Shaw', 'Vance', 'Wren', 'Yates'];
-const SAVE = ['id', 'name', 'faction', 'role', 'look', 'x', 'y', 'z', 'yaw', 'node', 'hp', 'inv', 'slot', 'home', 'work', 'op', 'dispo', 'boss', 'job', 'loyalty', 'missing', 'shift', 'fedDay', 'met', 'kills', 'stock', 'base', 'escort', 'paidUntil', 'stay', 'lame', 'hunter', 'why', 'passing'];
+const SAVE = ['id', 'name', 'faction', 'role', 'look', 'x', 'y', 'z', 'yaw', 'node', 'hp', 'inv', 'slot', 'home', 'work', 'op', 'dispo', 'boss', 'job', 'loyalty', 'missing', 'shift', 'fedDay', 'met', 'kills', 'stock', 'base', 'escort', 'paidUntil', 'stay', 'lame', 'hunter', 'why', 'passing', 'line'];
 
 export class People {
   constructor(sim) {

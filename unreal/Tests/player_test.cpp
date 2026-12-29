@@ -460,6 +460,157 @@ static void RunFeel(const std::string& dir)
 	std::printf("player feel: start %.2f against %.2f m/s after a sixth of a second, top %.2f against %.2f\n", firstHeavy, first, topHeavy, top);
 }
 
+// with weight on: an early click is not lost, and the trigger works from a sprint
+static void RunTrigger(const std::string& dir)
+{
+	World map;
+	if (!LoadMap(map, dir)) { Fail("the map did not load"); return; }
+	RulesWorld world(map);
+	const double x = -466, z = 192, y = world.NodeY(world.NodeAt(x, z, -1e9), x, z), dt = 1.0 / 60;
+	const std::vector<Target> none;
+	const auto make = [&](bool weighted, const char* item)
+	{
+		auto p = std::make_unique<Play>(&world);
+		p->weighted = weighted; p->random = [] { return .5; };
+		p->motor.Place(x, y, z);
+		YouMsg m;
+		m.hasInv = true; m.inv.assign(8, Slot()); m.inv[0].id = item; m.inv[0].count = 1; m.inv[0].meta.mag = 15;
+		m.hasSlot = true; m.slot = 0; m.hasAmmo = true; m.ammo = 15; m.hasStamina = true; m.stamina = 100;
+		p->OnYou(m, true);
+		return p;
+	};
+	// run `seconds`; click on the first frame, hold the button if asked; returns the time of each shot or swing
+	const auto run = [&](Play& p, double seconds, bool click, bool hold, bool sprint)
+	{
+		std::vector<double> at;
+		for (int i = 0; i < static_cast<int>(seconds / dt + .5); i++)
+		{
+			PlayInput in;
+			in.mz = sprint ? 1 : 0; in.sprint = sprint; in.pressed = click && i == 0; in.fire = hold || in.pressed;
+			p.Frame(dt, in, none);
+			for (const Feedback& f : p.feedback) if (f.kind == Feedback::Shot || f.kind == Feedback::Swung) at.push_back(i * dt);
+			p.feedback.clear(); p.out.clear();
+		}
+		return at;
+	};
+
+	for (const bool weighted : { false, true })
+	{
+		// a semi-automatic clicked again just before it is ready
+		auto p = make(weighted, "pistol");
+		run(*p, .5, false, false, false);
+		size_t shots = run(*p, .1, true, false, false).size();
+		shots += run(*p, .5, true, false, false).size();
+		Checks++;
+		if (shots != (weighted ? 2u : 1u)) Fail(weighted ? "an early click was lost" : "the web client's trigger changed");
+
+		// the trigger pulled at a full sprint
+		auto q = make(weighted, "pistol");
+		run(*q, 1.0, false, false, true);
+		const auto first = run(*q, .6, true, false, true);
+		Checks++;
+		if (weighted && !(first.size() == 1 && first[0] > .05 && first[0] < .2)) Fail("a click at a sprint did not raise the gun and fire");
+		if (!weighted && !first.empty()) Fail("the web client's sprint trigger changed");
+
+		// a second swing asked for before the first is over
+		auto m = make(weighted, "knife");
+		run(*m, .5, false, false, false);
+		const ItemDef* knife = FindItem("knife");
+		size_t swings = run(*m, knife->rate - .1, true, false, false).size();
+		swings += run(*m, .6, true, false, false).size();
+		Checks++;
+		if (swings != (weighted ? 2u : 1u)) Fail(weighted ? "the next swing was not queued" : "the web client's swing changed");
+	}
+	std::printf("player trigger: early clicks, sprint fire and queued swings checked\n");
+}
+
+// each gun's handling, loading by hand, and the guard
+static void RunHandling(const std::string& dir)
+{
+	World map;
+	if (!LoadMap(map, dir)) { Fail("the map did not load"); return; }
+	RulesWorld world(map);
+	const double x = -466, z = 192, y = world.NodeY(world.NodeAt(x, z, -1e9), x, z), dt = 1.0 / 60;
+	const std::vector<Target> none;
+	const auto make = [&](const char* item, int mag, const char* rounds)
+	{
+		auto p = std::make_unique<Play>(&world);
+		p->weighted = true; p->random = [] { return .5; };
+		p->motor.Place(x, y, z);
+		YouMsg m;
+		m.hasInv = true; m.inv.assign(8, Slot()); m.inv[0].id = item; m.inv[0].count = 1; m.inv[0].meta.mag = mag;
+		m.inv[1].id = rounds; m.inv[1].count = 20;
+		m.hasSlot = true; m.slot = 0; m.hasAmmo = true; m.ammo = mag; m.hasReserve = true; m.reserve = 20; m.hasStamina = true; m.stamina = 100;
+		p->OnYou(m, true);
+		return p;
+	};
+	std::vector<std::string> sent;
+	const auto step = [&](Play& p, double seconds, bool fire, bool aim)
+	{
+		int shots = 0;
+		for (int i = 0; i < static_cast<int>(seconds / dt + .5); i++)
+		{
+			PlayInput in;
+			in.fire = fire; in.pressed = fire && i == 0; in.aim = aim;
+			p.Frame(dt, in, none);
+			for (const Feedback& f : p.feedback) if (f.kind == Feedback::Shot) shots++;
+			for (const OutMsg& m : p.out) if (m.type != "state" || m.json.find("block") != std::string::npos) sent.push_back(m.json);
+			p.feedback.clear(); p.out.clear();
+		}
+		return shots;
+	};
+	const auto said = [&](const char* text) { for (const std::string& s : sent) if (s.find(text) != std::string::npos) return true; return false; };
+
+	// a burst climbs, and part of the climb comes back
+	{
+		auto p = make("carbine", 30, "ammo_556");
+		step(*p, 1, false, false);
+		const double level = p->motor.pitch;
+		step(*p, .6, true, false);
+		const double climbed = p->motor.pitch - level;
+		step(*p, 1.5, false, false);
+		const double left = p->motor.pitch - level;
+		Checks += 2;
+		if (!(climbed > .02)) Fail("the carbine does not climb");
+		if (!(left > 0 && left < climbed * .75)) Fail("the climb does not partly settle");
+		Checks++;
+		if (!said("\"v\":2")) Fail("shots do not ask for the deeper rules");
+	}
+	// the rifle takes longer to bring up than the pistol
+	{
+		auto a = make("pistol", 15, "ammo_9mm"), b = make("rifle", 5, "ammo_762");
+		for (Play* p : { a.get(), b.get() }) { p->Equip(0); p->Equip(0); step(*p, .25, false, false); } // away and out again
+		Checks += 2;
+		if (step(*a, .2, true, false) != 1) Fail("the pistol is not up in time");
+		if (step(*b, .2, true, false) != 0) Fail("the rifle is up as fast as a pistol");
+	}
+	// shell by shell, and a shot stops it
+	{
+		auto p = make("shotgun", 1, "ammo_12g");
+		step(*p, 1, false, false);
+		p->Reload();
+		step(*p, .95, false, false);
+		Checks++;
+		if (p->ammo != 2) Fail("the first shell is not in");
+		step(*p, .5, false, false);
+		Checks += 2;
+		if (p->ammo != 3 || p->hands.reloadT <= 0) Fail("the second shell is not in, or the loading stopped");
+		if (step(*p, .05, true, false) != 1 || p->hands.reloadT > 0) Fail("firing does not stop the loading");
+	}
+	// a raised guard is told to the server, and the trigger shoves
+	{
+		auto p = make("bat", 0, "ammo_9mm");
+		step(*p, 1, false, false);
+		sent.clear();
+		step(*p, .3, false, true);
+		Checks += 2;
+		if (!p->guard || !said("\"block\":true")) Fail("the guard is not sent");
+		step(*p, .1, true, true);
+		if (!said("\"shove\":true")) Fail("the trigger does not shove with the guard up");
+	}
+	std::printf("player handling: climb, draw, shells and guard checked\n");
+}
+
 int main(int argc, char** argv)
 {
 	if (argc < 2) { std::fprintf(stderr, "usage: %s <fixtures dir>\n", argv[0]); return 2; }
@@ -484,6 +635,8 @@ int main(int argc, char** argv)
 	if (i != Trace.size() || i == 0) Fail("the scenario traces differ in length");
 
 	RunMap(dir);
+	RunTrigger(dir);
+	RunHandling(dir);
 	RunEffects(dir);
 	RunRescue(dir);
 	RunFeel(dir);

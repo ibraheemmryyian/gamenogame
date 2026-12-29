@@ -82,6 +82,9 @@ private:
 	TSharedPtr<SZ1HitMarker> Marker;
 	double HitAt = -9;
 	bool bHitStrong = false;
+	bool bHitLegs = false;
+	bool bHitPlaced = false;
+	FVector HitPoint = FVector::ZeroVector;
 	bool bJoinedOnce = false;
 	bool bFirePressed = false;
 	float MoveForward = 0.f;
