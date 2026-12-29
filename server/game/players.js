@@ -10,7 +10,6 @@ import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
 import { clamp, hyp, isCount } from './util.js';
 import { held } from './combat.js';
-import { load } from '../../shared/timber.js';
 
 const COAST = [60 + GROWN, 735 + GROWN], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
 const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt', 'carry', 'crew', 'known', 'skills', 'record'];
@@ -99,7 +98,7 @@ export class Players {
     const f = p.fall, y0 = p.y; f.v += G * dt; p.y -= f.v * dt; const g = this.sim.world.groundAt(p.node, p.x, p.z, y0 - .4); if (p.y > g) return; p.y = p.gy = g; p.fall = null; const drop = f.top - g; this.sim.noise(p.x, p.y, p.z, 'land', { by: p.id, node: p.node });
     if (drop > SAFE_FALL) { this.sim.combat.hurt(p, (drop - SAFE_FALL) * 13 + 6, { kind: 'fall' }); if (p.alive && drop > 6) p.bleed = Math.min(3, p.bleed + 1); }
   }
-  maxSpeed(p) { return p.carry?.length ? this.sim.timber.maxSpeed(p) : p.crouch ? SPEED.sneak * 1.5 : p.stamina <= 0 ? 4.3 : SPEED.run * 1.12; }
+  maxSpeed(p) { return p.carry?.length || this.sim.timber.helping.has(p.id) ? this.sim.timber.maxSpeed(p) : p.crouch ? SPEED.sneak * 1.5 : p.stamina <= 0 ? 4.3 : SPEED.run * 1.12; }
 
   tick(dt) {
     const t = this.sim.time, needs = (this.tNeeds -= dt) <= 0; if (needs) this.tNeeds = 1;
@@ -108,7 +107,7 @@ export class Players {
       p.budget = Math.min(this.maxSpeed(p) * 0.7, p.budget + this.maxSpeed(p) * dt); p.air = !p.perch && !p.fall && (p.jump || 0) > .25 ? p.air + dt : Math.max(0, p.air - dt); if (p.air > AIR_S) p.sunk = true; else if (!p.air) p.sunk = false; if (p.fall) this._fall(p, dt); if (!p.alive) continue;
       const tr = p.trail; if (t - tr.t >= 0.2) { const v = hyp(p.x, p.z, tr.x, tr.z) / (t - tr.t); p.speed = p.speed * .3 + v * .7; if (p.speed < .05) p.speed = 0; tr.x = p.x; tr.z = p.z; tr.t = t; }
       const run = p.speed > 4, walk = p.speed > 2.1; p.stamina = clamp(p.stamina + (run ? -7 : p.speed > .3 ? 7 : 12) * dt * (p.food < 5 || p.water < 5 ? .5 : 1), 0, 100);
-      const wet = this.sim.world.flags[p.node] & NF.WATER, kind = run ? 'run' : p.speed > .3 ? (wet ? 'wade' : walk ? 'walk' : 'sneak') : null; const soft = !(this.sim.world.flags[p.node] & (NF.ROAD | NF.INDOOR)), scale = (wet ? (run ? 1.5 : walk ? 1 : .3) : soft ? .8 : run && this.sim.world.ramp[p.node] ? 1.25 : run && this.sim.world.bOf[p.node] >= 0 ? 1.15 : 1) * load(p.carry).step; p.loud = kind ? Math.round(NOISE[kind] * scale) : 0;
+      const wet = this.sim.world.flags[p.node] & NF.WATER, kind = run ? 'run' : p.speed > .3 ? (wet ? 'wade' : walk ? 'walk' : 'sneak') : null; const soft = !(this.sim.world.flags[p.node] & (NF.ROAD | NF.INDOOR)), scale = (wet ? (run ? 1.5 : walk ? 1 : .3) : soft ? .8 : run && this.sim.world.ramp[p.node] ? 1.25 : run && this.sim.world.bOf[p.node] >= 0 ? 1.15 : 1) * this.sim.timber.burden(p).step; p.loud = kind ? Math.round(NOISE[kind] * scale) : 0;
       if (kind && !p.fall && t >= p.stepAt) { p.stepAt = t + (run ? .32 : walk ? .5 : .8); this.sim.noise(p.x, p.y, p.z, kind, { by: p.id, node: p.node, scale }); }
       if (p.busy && t >= p.busy.until) { const b = p.busy; p.busy = null; const e = b.done(); if (e) this.sim.out.to(p.id, { t: 'toast', text: e, tone: 'bad' }); }
       if (needs) this._needs(p);

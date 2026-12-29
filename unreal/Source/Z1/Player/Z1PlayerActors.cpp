@@ -133,6 +133,7 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		for (const int32 Key : All) RemovePerson(Key);
 		Zombies.Reset();
 		Loaded.Reset();
+		Helpers.Reset();
 		bHaveOffset = false;
 	}
 	else if (Type == TEXT("timber")) HandleTimber(Message);
@@ -173,6 +174,16 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 void AZ1PlayerActors::HandleTimber(const TSharedPtr<FJsonObject>& Message)
 {
 	using z1::player::GestureKind;
+	const TSharedPtr<FJsonObject>* Help = nullptr;
+	if (Message->TryGetObjectField(TEXT("help"), Help))
+	{
+		for (const auto& Pair : (*Help)->Values)
+		{
+			const int32 Carrier = FCString::Atoi(*FString(*Pair.Key)), Helper = Pair.Value.IsValid() ? static_cast<int32>(Pair.Value->AsNumber()) : 0;
+			if (Helper) Helpers.Add(Carrier, Helper);
+			else Helpers.Remove(Carrier);
+		}
+	}
 	const TSharedPtr<FJsonObject>* Carry = nullptr;
 	if (Message->TryGetObjectField(TEXT("carry"), Carry))
 	{
@@ -247,6 +258,8 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 	In.kind = z1::player::PoseKindOf(Def);
 	In.aim = (Rec.Flags & z1::Af::AIMING) || Rec.Anim == z1::Anim::AIM || Rec.Anim == z1::Anim::FIRE;
 	In.carrying = Loaded.Contains(Id); // the logs themselves are drawn by the building folder
+	for (const TPair<int32, int32>& Two : Helpers)
+		if (Two.Value == Id) In.carrying = true; // the far end of somebody's log
 	In.down = Rec.Anim == z1::Anim::DOWN || Rec.Anim == z1::Anim::DEAD;
 	// the snapshot only says they are reloading: count from when it began
 	Motion.ReloadFor = Rec.Anim == z1::Anim::RELOAD ? Motion.ReloadFor + DeltaSeconds : 0;
