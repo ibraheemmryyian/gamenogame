@@ -29,9 +29,22 @@ it lowers the picture to as little as 50% when frames run long, which by estimat
 If the measurement says otherwise, turn these down first, in this order: shadow reach and tree draw distance
 (`Z1SkyModule.cpp`, `Z1DressingModule.cpp`), cloud samples, then make Medium the default.
 
-## Memory (models)
+## Memory (art)
 
-Estimates again. The art import caps body pictures and every normal map of people at 1024 and leaves faces at 2048
-(`smaller` in `Tools/import_art.py`): about 200 MB of textures for all thirty people if every one is in view, against
-about 400 MB without the cap. Characters and animals get three levels of detail, still models get lower levels too,
-and nothing uses Nanite.
+Added up from the files, not measured in Unreal. Everything loaded at once, with the sizes the art import holds
+pictures to (`cap` in `Tools/import_art.py`):
+
+| What | Pictures | Full size would be |
+|---|---|---|
+| All 22 zombies (faces 2048, the rest 1024) | 175 MB | 305 MB |
+| All 8 survivors | 65 MB | 115 MB |
+| 7 animals | 15 MB | 15 MB |
+| Furniture, items, cars, props (colour 1024, bumps and shine 512; held items 1024) | 205 MB | 320 MB |
+| Trees | 40 MB | 40 MB |
+| 14 ground and wall photos (roughness and occlusion 1024) | 130 MB | 190 MB |
+| **All of it** | **about 0.65 GB** | **about 1 GB** |
+
+Meshes add under 100 MB. A horde of 40 zombies is about 330,000 triangles before the two lower levels of detail take
+over further off. Downtown never needs all of it at once, so the smaller set, which is the default, should sit
+comfortably in what a Radeon 780M borrows from a 16 GB laptop; on 8 GB it is worth measuring. `-z1fulltextures` on the
+import's command line keeps full sizes.
