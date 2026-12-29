@@ -280,6 +280,7 @@ export function structAction(S, def, player) {
   const base = { kind: 'struct', id: S.id, S, name: def.name, hold: 0 };
   if (!isBuilt(S)) return { ...base, name: `${def.name} (plan)`, verb: HAND_MADE.has(S.def) ? 'Put together' : 'Hammer in', act: 'hammer', repeat: .45, detail: `${S.done} of ${S.need} pieces in place. ${HAND_MADE.has(S.def) ? 'Quiet work' : `Each blow carries ${NOISE.hammer} m`}` };
   const hurt = S.hp < def.hp * .98 ? `${Math.max(1, Math.round(S.hp / def.hp * 100))}% intact` : '';
+  if (def.trap) return { ...base, verb: S.on ? null : 'Set again', detail: `${S.on ? 'Set. It drops on the dead that walk under it' : 'Sprung'}${hurt ? '. ' + hurt : ''}` };
   if (def.logs) return { ...base, verb: 'Stack or take', detail: `${S.logs || 0} of ${def.logs} logs${hurt ? '. ' + hurt : ''}` };
   if (def.store) return { ...base, verb: 'Open', detail: hurt };
   if (def.gate) return { ...base, verb: S.open ? 'Close' : 'Open', detail: hurt };
