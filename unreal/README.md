@@ -21,7 +21,7 @@ To join another server or set a name, add to the command line (Editor Preference
 
 ## Work animations
 
-Felling, splitting, cutting, sharpening, hammering, shouldering, laying, dropping, throwing, taking back, crafting, searching, picking up, reloading and melee are procedural, so they play on the placeholder shapes with no art. On imported survivors the gesture is laid over the walk or idle clip bone by bone (`Player/Z1SurvivorPose`, `z1.PoseSkeleton 0` turns it off). **Not yet compiled or seen in the editor.**
+Felling, splitting, cutting, sharpening, hammering, shouldering, laying, dropping, throwing, taking back, crafting, searching, picking up, reloading and melee are procedural, so they play on the placeholder shapes with no art. On imported survivors the gesture is laid over the walk or idle clip bone by bone (`Player/Z1SurvivorPose`, `z1.PoseSkeleton 0` turns it off; a body whose bones do not check out, or a pose that comes out broken, plays its clip alone and says so once in the log). **Not yet compiled or seen in the editor.**
 
 - Poses, timing, impact moment, sounds and camera feel: one block per action in `Source/Z1/Player/Rules/Z1Gesture.cpp`. `Z1Rig.cpp` turns hand targets into the jointed third person body.
 - What starts them: `Game.OnSent` (every message this client sends), and for other people the snapshot's animation byte, `swing` and `timber` messages.
