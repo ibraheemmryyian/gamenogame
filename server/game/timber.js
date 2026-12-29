@@ -150,7 +150,7 @@ export class TimberYard {
 
   /** iron straps round a log or a board: twice the blows before it gives */
   brace(p, id) {
-    const q = this.T.pieces.get(id), now = this.sim.clock(); if (!q) return 'Nothing there'; if (now < (p.nextHammer || 0)) return null; if (held(p)?.[0] !== 'hammer') return 'You need a hammer in your hands'; if (q.k === 'door') return 'A door is braced already'; if (q.rf) return 'It is braced already'; if (!this.friendly(p, q)) return 'That is not yours'; if (!this.reach(p, q.a, q.b, ARM + .4)) return 'Too far away';
+    const q = this.T.pieces.get(id), now = this.sim.clock(); if (!q) return 'Nothing there'; if (now < (p.nextHammer || 0)) return null; if (held(p)?.[0] !== 'hammer') return 'You need a hammer in your hands'; if (q.rf) return 'It is braced already'; if (!this.friendly(p, q)) return 'That is not yours'; if (!this.reach(p, q.a, q.b, ARM + .4)) return 'Too far away';
     if (Object.entries(BRACE).some(([k, n]) => Inv.count(p.inv, k) < n)) return `Bracing takes ${BRACE.scrap} scrap and ${BRACE.nails} nails`; for (const [k, n] of Object.entries(BRACE)) Inv.take(p.inv, k, n); p.invDirty = true;
     p.nextHammer = now + .6; q.rf = 1; q.hp += HP[q.k]; this.sim.combat.anim(p, ANIM.WORK, .8); this.sim.noise(p.x, p.y + 1, p.z, 'hammer', { by: p.id, node: p.node }); this.say({ pieces: [view(q)], why: 'brace', by: p.id }); return null;
   }

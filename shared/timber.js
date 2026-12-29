@@ -80,7 +80,11 @@ export class Timber {
   }
   /** does P rest on or hang from S? -> [s0,s1] along P, 'peg' marks a slanted piece pegged into an upright */
   contact(P, S) {
-    if (S.k === 'door') return null; if (P.k === 'door') return [P.a, P.b].some(e => surf(S, [e[0], e[1] + .5, e[2]]) < .3 || surf(S, [e[0], e[1] + .16, e[2]]) < .22) ? { s: [0, 1] } : null;
+    if (S.k === 'door') { // a hung door is a frame: the cut ends beside it are keyed into it
+      if (P.k !== 'log' || !P.flat || Math.abs(dot(P.dir, S.dir)) < .97) return null;
+      const end = [P.a, P.b].findIndex(e => e[1] > S.a[1] - .1 && e[1] < S.a[1] + S.h + .15 && [S.a, S.b].some(d => H(e[0] - d[0], e[2] - d[2]) < .25)); return end < 0 ? null : { s: [end, end] };
+    }
+    if (P.k === 'door') return [P.a, P.b].some(e => surf(S, [e[0], e[1] + .5, e[2]]) < .3 || surf(S, [e[0], e[1] + .16, e[2]]) < .22) ? { s: [0, 1] } : null;
     const co = Math.abs(dot(P.dir, S.dir));
     if (P.up) { const f = P.a, g = surf(S, f); return S.up ? (S.sp ? null : H(f[0] - S.b[0], f[2] - S.b[2]) < .2 && Math.abs(f[1] - S.b[1]) < .12 ? { s: [0, 0] } : null) : g < TOL + .02 && f[1] > S.a[1] + (S.b[1] - S.a[1]) * clamp(dot(sub(f, S.a), S.dir) / S.len, 0, 1) - .02 ? { s: [0, 0] } : null; }
     if (!S.up && co > .97) { // side by side along their length
@@ -307,7 +311,7 @@ export class Timber {
         const S = beams[i], T0 = beams[j], sg = dot(S.dir, T0.dir); if (Math.abs(sg) < .97) continue; const c = segSeg(S.a, S.b, ...ray), ta = clamp(dot(sub(c.x, T0.a), T0.dir), 0, T0.len), tp = add(T0.a, T0.dir, ta), gap = sub(tp, c.x), hz = norm(cross(S.dir, [0, 1, 0])), sep = Math.abs(dot(gap, hz)); if (sep < .5) continue;
         const side = Math.sign(dot(gap, hz)), v = norm(sub(gap, S.dir.map(x => x * dot(gap, S.dir)))), span = H(...sub(gap, S.dir.map(x => x * dot(gap, S.dir))));
         const bridged = Math.abs(v[1]) < .16 && span < len - .06 && span > len * .28;
-        if (bridged && !S.flat && !T0.flat && S.earth && T0.earth && Math.abs(S.dir[1]) < .85 && Math.abs(Math.sin(turn)) < .7) { // two logs leaned up side by side from the ground: steps across them. Turned a quarter, a board lies along the slope instead
+        if (bridged && !S.flat && !T0.flat && S.earth && T0.earth && Math.abs(S.dir[1]) < .9 && Math.abs(Math.sin(turn)) < .7) { // two logs leaned up side by side from the ground: steps across them. Turned a quarter, a board lies along the slope instead
           const up = S.a[1] <= S.b[1], low = up ? S.a : S.b, dir = up ? S.dir : S.dir.map(x => -x), drop = R * .6 / H(S.dir[0], S.dir[2]), /* notched into the two logs, not perched on them */ foot = gy(low[0], low[2], 0), hz2 = norm([v[0], 0, v[2]]), at = Math.round((segSeg(low, add(low, dir, S.len), ...ray).x[1] - foot - STAIR_LIFT) / STAIR);
           for (const q of [0, -1, 1]) { const k = at + q, s = (foot + STAIR_LIFT + k * STAIR - rp - drop - low[1]) / dir[1]; if (k < 1 || s < .15 || s > S.len - .1) continue; const on1 = add(low, dir, s), far1 = dot(sub(add(on1, v, span), T0.a), T0.dir); if (far1 < 0 || far1 > T0.len) continue; const m = add(add(on1, v, span / 2), [0, drop, 0]); put(add(m, hz2, -len / 2), add(m, hz2, len / 2), 'Set it as a step', q ? .1 : -.04, { lo: .2, hi: .8, extra: held.k === 'plank' ? { u: [0, 1, 0] } : {} }); }
         } else if (bridged) { // across two: floor, joist or roof cover
@@ -320,7 +324,7 @@ export class Timber {
       }
       for (const S of beams) { // climbing log or ramp up to something raised
         if (!S.flat) continue; const c = segSeg(S.a, S.b, ...ray), top = c.x, sx = -S.dir[2], sz = S.dir[0], g = Math.sign((px - top[0]) * sx + (pz - top[2]) * sz) || 1, rise = top[1] + R + rp - gy(top[0] + sx * g * 1.5, top[2] + sz * g * 1.5, 0); if (rise < .75 || rise > len * .95) continue;
-        const run = Math.sqrt(Math.max(.01, len * len - rise * rise)), b = [top[0] - sx * g * .12, top[1] + R + rp, top[2] - sz * g * .12], q = [b[0] + sx * g * run, 0, b[2] + sz * g * run]; q[1] = gy(q[0], q[2], rp * .4); const a = fix(b, q), v = norm(sub(b, a)); put(a, b, held.k === 'plank' ? 'Lean it as a ramp' : rise / run > 1 ? 'Lean it as a climbing log' : 'Lean it as a ramp', .3, { lo: .05, hi: .6, turnK: -.12, extra: held.k === 'plank' ? { u: norm(cross(cross(v, [0, 1, 0]), v)).map(r3) } : {} });
+        const run = Math.sqrt(Math.max(.01, len * len - rise * rise)), rest = rise > run * .9 ? .08 : -.12, b = [top[0] + sx * g * rest, top[1] + R + rp, top[2] + sz * g * rest] /* a steep one rests against the near shoulder: run past the top and it would go through what it leans on */, q = [b[0] + sx * g * run, 0, b[2] + sz * g * run]; q[1] = gy(q[0], q[2], rp * .4); const a = fix(b, q), v = norm(sub(b, a)); put(a, b, held.k === 'plank' ? 'Lean it as a ramp' : rise / run > 1 ? 'Lean it as a climbing log' : 'Lean it as a ramp', .3, { lo: .05, hi: .6, turnK: -.12, extra: held.k === 'plank' ? { u: norm(cross(cross(v, [0, 1, 0]), v)).map(r3) } : {} });
       }
       if (face && (!on || onPeg)) for (const O of openingsOn(w, face)) { // bar a doorway or board up a window of the map's own buildings, from either side
         const W = O.len, cx = (O.a[0] + O.b[0]) / 2, cz = (O.a[1] + O.b[1]) / 2; const off = T2 + rp + .015, ox = cx + face.nx * off, oz = cz + face.nz * off, h = len / 2, vh = held.k === 'log' ? R : PW / 2, step = held.k === 'log' ? D : PW + .08, top = O.y0 + O.hi + .05;

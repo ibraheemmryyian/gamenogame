@@ -815,7 +815,10 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 		return true;
 	}
 	TargetPiece = Id;
-	if (Kind == z1::Wood::Door)
+	const TSharedPtr<FJsonObject> Item = State->LocalPlayer.IsValid() ? State->Item(State->LocalPlayer->GetHeldItem()) : nullptr;
+	// with a hammer out, a door that wants mending or iron offers that; otherwise it opens and shuts
+	const bool bSmithing = Item.IsValid() && JFlag(Item, TEXT("build")) && (!Braced.count(Id) || P->hp < FullOf(*P) * 0.97);
+	if (Kind == z1::Wood::Door && !bSmithing)
 	{
 		Out.Text = P->open ? TEXT("Close the door") : TEXT("Open the door");
 		Out.Act = [Say]() { Say(TEXT("tdoor")); };
@@ -826,7 +829,6 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 	FString Hurt = bHurt ? FString::Printf(TEXT(" (%d%% intact)"), FMath::Max(1, FMath::RoundToInt32(P->hp / Full * 100))) : FString();
 	const auto Load = Strained.find(Id);
 	if (Load != Strained.end()) Hurt += Load->second > 100 ? TEXT(". Giving way under the weight") : TEXT(". Groaning under the weight");
-	const TSharedPtr<FJsonObject> Item = State->LocalPlayer.IsValid() ? State->Item(State->LocalPlayer->GetHeldItem()) : nullptr;
 	if (bHurt && Item.IsValid() && JFlag(Item, TEXT("build")))
 	{
 		Out.Text = FString::Printf(TEXT("Peg the %s tight again (swing the hammer)%s"), *Name, *Hurt);

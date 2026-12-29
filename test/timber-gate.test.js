@@ -1,7 +1,7 @@
 // a gap too wide for one door takes two leaves that open and close together
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeSim, spawn, teleport, flat } from '../server/game/testkit.mjs';
+import { makeSim, run, spawn, teleport, flat, give } from '../server/game/testkit.mjs';
 import { R } from '../shared/timber.js';
 
 const F = flat(makeSim(), 100, 535, 9);
@@ -37,4 +37,30 @@ test('opening one leaf opens both, and someone standing in either stops both shu
   teleport(sim, p, F.wx, F.wz - 1.5);
   assert.equal(sim.timber.door(p, b.id), null);
   assert.deepEqual([a.open, b.open], [false, false]);
+});
+
+test('a door takes iron like any other piece: twice the beating, once', () => {
+  const sim = makeSim(), { leaves } = gateway(sim, 1.6), p = spawn(sim, 'Ann'), door = sim.timber._add({ ...leaves[0], open: false, own: p.id });
+  door.hp = 460; give(p, ['hammer', 1], ['scrap', 2], ['nails', 8]); p.slot = p.inv.findIndex(s => s?.[0] === 'hammer'); teleport(sim, p, F.wx, F.wz - 1.2);
+  assert.equal(sim.timber.brace(p, door.id), null); assert.equal(door.hp, 920);
+  run(sim, 1); assert.match(sim.timber.brace(p, door.id), /already/);
+});
+
+test('a hung door keys the cut ends beside it: losing the bottom one does not bring the doorway down', () => {
+  const sim = makeSim(); let g = -1e9; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) g = Math.max(g, sim.world.heightAt(F.wx + a, F.wz + b));
+  const add = (a, b, y, q) => sim.timber._add({ k: 'log', q, a: [F.wx + a[0], y, F.wz + a[1]], b: [F.wx + b[0], y, F.wz + b[1]] });
+  // a cabin with a doorway already cut in the front wall: two short ends a course, each held only by its corner
+  const stubs = [];
+  for (let k = 0; k < 6; k++) {
+    const y = g + R - .03 + k * .35;
+    for (const x of [-1.6, .8]) stubs.push(add([x, -1.4], [x + .8, -1.4], y, 1));
+    add([-1.6, 1.4], [1.6, 1.4], y, 4); add([-1.4, -1.6], [-1.4, 1.6], y + R, 4); add([1.4, -1.6], [1.4, 1.6], y + R, 4);
+  }
+  const whole = JSON.parse(JSON.stringify(sim.serialize()));
+  const without = hung => {
+    const s = makeSim({ data: whole }); if (hung) s.timber._add({ k: 'door', q: 4, a: [F.wx - .8, g + .03, F.wz - 1.4], b: [F.wx + .8, g + .03, F.wz - 1.4], h: 2.1, open: false });
+    s.timber._shake(s.timber._take(s.timber.T.pieces.get(stubs[0].id)), 'break'); run(s, 8); return s.timber.stats.fell;
+  };
+  assert.ok(without(false) > 0, 'with nothing in the doorway the corner comes down');
+  assert.equal(without(true), 0);
 });

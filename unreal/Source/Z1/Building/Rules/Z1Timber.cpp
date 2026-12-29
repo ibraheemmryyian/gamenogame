@@ -308,7 +308,20 @@ Earth Timber::TouchEarth(Piece& p)
 /** does P rest on or hang from S? -> [s0,s1] along P */
 std::optional<Contact> Timber::ContactOf(const Piece& P, const Piece& S) const
 {
-	if (S.k == Wood::Door) return std::nullopt;
+	if (S.k == Wood::Door)
+	{
+		// a hung door is a frame: the cut ends beside it are keyed into it
+		if (P.k != Wood::Log || !P.flat || std::fabs(Dot(P.dir, S.dir)) < 0.97) return std::nullopt;
+		int end = 0;
+		for (const Vec3& e : {P.a, P.b})
+		{
+			if (e.y > S.a.y - 0.1 && e.y < S.a.y + S.h + 0.15)
+				for (const Vec3& d : {S.a, S.b})
+					if (Hypot(e.x - d.x, e.z - d.z) < 0.25) return Contact{static_cast<double>(end), static_cast<double>(end)};
+			++end;
+		}
+		return std::nullopt;
+	}
 	if (P.k == Wood::Door)
 	{
 		for (const Vec3& e : {P.a, P.b})
