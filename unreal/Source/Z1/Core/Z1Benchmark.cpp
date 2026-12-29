@@ -2,6 +2,7 @@
 #include "Z1.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
+#include "Graphics/Z1SkyModule.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
@@ -22,6 +23,25 @@ namespace
 {
 	constexpr double Warmup = 4.0;    // at each view: shaders compile and the ground sharpens
 	constexpr double Measured = 8.0;  // then one full turn, timed
+	constexpr double BeforeTiming = 6.0;  // settling before each part-by-part timing
+
+	/** where the parts are timed, as entries of the benchmark's own views, and under what sky */
+	struct FTimed { const TCHAR* View; const TCHAR* Hour; const TCHAR* Weather; };
+	const FTimed TimedPlaces[] = {
+		{TEXT("downtown street"), TEXT("14"), TEXT("clear")},
+		{TEXT("forest"), TEXT("14"), TEXT("clear")},
+		{TEXT("downtown street"), TEXT("22"), TEXT("rain")},
+	};
+	const TCHAR* const ResultsName = TEXT("z1-results.txt");
+
+	void SetNow(const TCHAR* Name, const TCHAR* Value)
+	{
+		// at the priority it has: the test run may have set it from the command line
+		if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			Variable->Set(Value, static_cast<EConsoleVariableFlags>(Variable->GetFlags() & ECVF_SetByMask));
+		}
+	}
 
 	FAutoConsoleCommandWithWorldAndArgs GZ1Bench(
 		TEXT("z1.Bench"),
@@ -122,6 +142,11 @@ void AZ1Benchmark::Tick(float DeltaSeconds)
 	}
 	UZ1GameSubsystem* Game = GameState();
 	if (!bRunning || !Game || !Camera) return;
+	if (Timing >= 0)
+	{
+		TickTiming(DeltaSeconds);
+		return;
+	}
 	const FView& View = Views[Current];
 	Time += DeltaSeconds;
 	const double Turn = View.bTurn ? FMath::Max(0.0, Time - Warmup) / Measured * 360.0 : 0.0;
@@ -140,11 +165,7 @@ void AZ1Benchmark::Tick(float DeltaSeconds)
 
 void AZ1Benchmark::Finish()
 {
-	bRunning = false;
 	UZ1GameSubsystem* Game = GameState();
-	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	if (Game) Game->ViewerOverride.Reset();
-
 	FVector2D Size(0.0, 0.0);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
 	FString Report = FString::Printf(TEXT("z1 benchmark, %s\n%s, %d x %d%s\n\n"), *FDateTime::Now().ToString(),
@@ -163,7 +184,65 @@ void AZ1Benchmark::Finish()
 	}
 	const FString File = FPaths::ProjectSavedDir() / FString::Printf(TEXT("z1-benchmark-%s.txt"), *FDateTime::Now().ToString());
 	FFileHelper::SaveStringToFile(Report, *File);
+	// a fresh copy under one name, which the part-by-part timings are added to
+	FFileHelper::SaveStringToFile(Report + TEXT("\n"), *(FPaths::ProjectSavedDir() / ResultsName));
 	UE_LOG(LogZ1, Display, TEXT("%s"), *Report);
+	if (Game) Game->OnToast.Broadcast(FString::Printf(TEXT("Benchmark written to %s"), *File), FString());
+
+	// a test run goes on by itself to time the parts; from the console it stops here
+	if (bQuitAfter)
+	{
+		Timing = 0;
+		Time = 0.0;
+		bAsked = false;
+		return;
+	}
+	Leave();
+}
+
+void AZ1Benchmark::TickTiming(float DeltaSeconds)
+{
+	UZ1GameSubsystem* Game = GameState();
+	AZ1SkyModule* Sky = nullptr;
+	for (TActorIterator<AZ1SkyModule> It(GetWorld()); It; ++It) { Sky = *It; break; }
+	if (!Sky || Timing >= static_cast<int32>(UE_ARRAY_COUNT(TimedPlaces)))
+	{
+		Leave();
+		return;
+	}
+	const FTimed& Place = TimedPlaces[Timing];
+	const FView* View = Views.FindByPredicate([&Place](const FView& V) { return FCString::Strcmp(V.Name, Place.View) == 0; });
+	if (View)
+	{
+		Camera->SetActorLocationAndRotation(Z1Coords::ToUE(View->Eye), FRotator(View->Pitch, View->Yaw, 0.0));
+		Game->ViewerOverride = View->Eye;
+	}
+	if (!bAsked)
+	{
+		if (Time == 0.0)
+		{
+			SetNow(TEXT("z1.Hour"), Place.Hour);
+			SetNow(TEXT("z1.Weather"), Place.Weather);
+		}
+		Time += DeltaSeconds;
+		if (Time < BeforeTiming) return;
+		Sky->StartProfile(FPaths::ProjectSavedDir() / ResultsName);
+		bAsked = true;
+		return;
+	}
+	if (Sky->IsProfiling()) return;
+	++Timing;
+	Time = 0.0;
+	bAsked = false;
+}
+
+void AZ1Benchmark::Leave()
+{
+	bRunning = false;
+	Timing = -1;
+	UZ1GameSubsystem* Game = GameState();
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (Game) Game->ViewerOverride.Reset();
 
 	if (PC)
 	{
@@ -171,6 +250,5 @@ void AZ1Benchmark::Finish()
 		PC->ConsoleCommand(FString::Printf(TEXT("t.MaxFPS %f"), SavedMaxFps));
 		if (APawn* Pawn = PC->GetPawn()) PC->SetViewTarget(Pawn);
 	}
-	if (Game) Game->OnToast.Broadcast(FString::Printf(TEXT("Benchmark written to %s"), *File), FString());
 	if (bQuitAfter && PC) PC->ConsoleCommand(TEXT("quit"));
 }

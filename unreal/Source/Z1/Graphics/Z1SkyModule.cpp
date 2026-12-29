@@ -135,6 +135,8 @@ void AZ1SkyModule::ApplyQuality(int32 NewLevel)
 	SetScalability(TEXT("r.VolumetricCloud"), L >= 1 ? 1 : 0);
 
 	if (Fog) Fog->SetVolumetricFog(L >= 1);
+	// a coarser grid for the fog in the air costs less and looks the same in haze this thin
+	SetScalability(TEXT("r.VolumetricFog.GridPixelSize"), L >= 3 ? 8 : 16);
 
 	// Virtual shadow maps redraw every one of the forest's trees into their pages: too dear below Epic. The older
 	// cascades only reach as far as these distances, beyond which the haze covers for missing shadows.

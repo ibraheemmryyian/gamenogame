@@ -111,7 +111,8 @@ void AZ1SkyModule::UpdateLiving(float DeltaSeconds, const z1::sky::Conditions& S
 	if (CloudShadow && Sun)
 	{
 		const double Broken = FMath::Clamp(1.0 - FMath::Abs(Sky.Cloud - 0.5) / 0.4, 0.0, 1.0);
-		const double Strength = Level >= 1 && !Now.Moon ? 0.65 * Broken : 0.0;
+		// a light function is a pass over the whole screen: not below High
+		const double Strength = Level >= 2 && !Now.Moon ? 0.65 * Broken : 0.0;
 		CloudShadow->SetScalarParameterValue(TEXT("Strength"), static_cast<float>(Strength));
 		const bool bWant = Strength > 0.02;
 		if (bWant != bShadowed)
