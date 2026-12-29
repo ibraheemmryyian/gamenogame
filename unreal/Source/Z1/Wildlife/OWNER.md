@@ -18,6 +18,17 @@ them). `z1.Wild 0` hides everything here, to see what it costs. `z1.WildYaw` tur
 
 `sh tools/unreal-wild-preview/run.sh out.ppm 1500 700 beasts` draws the shapes without Unreal (needs g++). Its light is not the game's.
 
+## What it costs
+
+The shapes are worked out on another thread while the map loads and become meshes one a frame. At most 22 animals are
+drawn, the nearest, each no further than it can be made out (a deer 170 m, a rat 40 m); shadows only close by. Sitting
+birds are moved a few times a second, flying ones every frame.
+
+## Keeping their distance
+
+Plain shapes hold up from about 9 m, so no animal comes nearer than that: `SHY` in `shared/wildlife.js`. Set it to 0 when
+better animals are in, and boar charge and dogs bite again.
+
 ## Better animals
 
 The shapes here are ours and plain. If Fab's Animal Variety Pack is in the project (`/Game/AnimalVarietyPack`), or
