@@ -94,7 +94,7 @@ export const swarm = {
       if (this.ph[i] !== 0 || this.mode[i] !== SEEK || this.state[i] === ZS.DEAD) { this.fl[i] = 0; continue; } // shot, thrown or lost interest since the grid was built: the individual takes over
       const lod = this.chunkLod[this.sp.cAt[i]], every = (lod <= FLUID_LOD ? FLUID_EVERY : 4) + this.load; if ((T + i) % every) continue;
       const x = this.x[i], z = this.z[i], dt = Math.min(0.45, now - this.last[i]) || 0.1; this.last[i] = now;
-      this.flags[i] = (this.burnT[i] > now ? 2 : 0) | (this.hitT[i] > now ? 4 : 0);
+      this.flags[i] = (this.burnT[i] > now ? 2 : 0) | (this.hitT[i] > now ? 4 : 0) | this.maim[i];
       if (this.burnT[i] > now && this._hurt(i, 24 * dt)) continue;
       const S = this._sample(x, z), rho = S.rho - 0.25 / AREA, ux = S.ux, uz = S.uz; // minus a little of its own weight
       const pace = this._pace(i), free = walkable(rho * SHOVE);

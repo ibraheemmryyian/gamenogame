@@ -516,6 +516,19 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 		Marker->bShowMark = !Play->dead && Play->t - HitAt < (bHitStrong ? 0.35 : 0.18);
 		Marker->bMarkStrong = bHitStrong;
 		Marker->bMarkLegs = bHitLegs;
+		// the path of a throw being aimed
+		Marker->Arc.Reset();
+		if (const APlayerController* PC = Play->arc.empty() ? nullptr : Cast<APlayerController>(GetController()))
+		{
+			int32 Width = 0, Height = 0;
+			PC->GetViewportSize(Width, Height);
+			for (size_t I = 1; I < Play->arc.size() && Width > 0 && Height > 0; ++I)
+			{
+				FVector2D Screen;
+				if (PC->ProjectWorldLocationToScreen(Z1Coords::ToUE(Z1Game(Play->arc[I])), Screen))
+					Marker->Arc.Add(FVector2D(Screen.X / Width, Screen.Y / Height));
+			}
+		}
 		// a dot where the round landed, while the marker shows
 		Marker->bShowSpot = false;
 		if (const APlayerController* PC = bHitPlaced ? Cast<APlayerController>(GetController()) : nullptr)

@@ -110,6 +110,8 @@ namespace z1::player
 		void OnBlocked(double dmg, double dx, double dz);
 		/** true while a hand weapon or bare hands are held up to parry (weighted only) */
 		bool guard = false;
+		/** while aiming something to throw: the path it would fly, from the hand to the first thing it meets (weighted only) */
+		std::vector<Vec3> arc;
 		void OnDead();
 		/** welcome or spawned: put the player where the server says */
 		void OnSpawn(const YouMsg& m, double x, double y, double z, bool hasYaw, double yaw);
@@ -133,6 +135,7 @@ namespace z1::player
 		double shoveAt = -9;
 		int burst = 0;                   // shots into this burst, for the recoil pattern
 		void Settle(double dt, bool aimingGun);
+		void TraceThrow();
 		void Act(double dt, const PlayInput& in, const std::vector<Target>& bodies);
 		void Swung(double dur);
 		void Send(const char* type, const std::string& fields);
