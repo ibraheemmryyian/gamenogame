@@ -39,6 +39,10 @@ Traits TraitsOf(int32_t Id);
 // two strides. Fallback for anything else, or a missing clip.
 float LoopMetres(const char* Clip, float Seconds, float Fallback);
 
+// Up close, one that is after you turns its face to you, hunches in, shivers and snaps its head over; attacking,
+// it pushes at you. Adds to what Step gave. X,Z: where you stand.
+void Menace(Motion& Into, const HordeInstance& Body, float X, float Z, double Now);
+
 class MotionSim
 {
 public:

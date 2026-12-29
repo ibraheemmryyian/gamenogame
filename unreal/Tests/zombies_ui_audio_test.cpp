@@ -1,5 +1,6 @@
 // The plain C++ of the zombies, UI and audio folders: the horde's playback and clip choice, the HUD's
 // logic against client/src/ui/logic.js, settings, and the sound mixer. Run by unreal/Tests/run.sh.
+#include "Z1World.h"
 #include "Z1Horde.h"
 #include "Z1Motion.h"
 #include "Z1HudLogic.h"
@@ -378,6 +379,45 @@ static void Carriage()
 	OK(LoopMetres("walk", 2.6f, 1.2f) == 1.67f && LoopMetres("walk", 1.07f, 1.2f) == 1.26f);
 	OK(LoopMetres("limp", 2.53f, 1.1f) == 1.9f && LoopMetres("run", 0.8f, 2.4f) == 1.97f);
 	OK(LoopMetres("walk", 0.f, 1.2f) == 1.2f && LoopMetres("crawl", 1.6f, 0.9f) == 0.9f);
+
+	// up close one that is after you turns to you and hunches in; far off or asleep it does not
+	{
+		HordeInstance C{};
+		C.State = Zs::CHASE; C.Clip = EZClip::Walk1; C.Seed = 0.2f;   // at the origin, facing +z
+		Motion Near, Far, Asleep, Left;
+		Menace(Near, C, 0.f, 1.f, 10.0);
+		Menace(Far, C, 0.f, 20.f, 10.0);
+		OK(Near.Lean > 5.f && std::fabs(Near.Twist) < 3.f && Far.Lean == 0.f && Far.Twist == 0.f);
+		Menace(Left, C, 1.f, 0.2f, 10.0);   // +x is to its left: it twists left
+		OK(Left.Twist < -25.f);
+		C.State = Zs::DORMANT;
+		Menace(Asleep, C, 0.f, 1.f, 10.0);
+		OK(Asleep.Lean == 0.f);
+	}
+
+	// an upstairs window: found from arm's length, facing out, and never from the ground floor
+	{
+		// one house of one room, two storeys, its south wall a window upstairs and down
+		z1::World W;
+		W.NodeCount = MAP_N * MAP_N + 1;
+		W.Edges.assign(static_cast<size_t>(W.NodeCount) * 4, Edge::WALL);
+		W.Flags.assign(W.NodeCount, 0);
+		W.Ramp.assign(W.NodeCount, 0);
+		W.BOf.assign(W.NodeCount, -1);
+		z1::Building B;
+		B.Cx = MAP_HALF; B.Cz = MAP_HALF; B.W = 1; B.D = 1; B.Floors = 2; B.NodeBase = MAP_N * MAP_N;
+		W.Buildings.push_back(B);
+		const int32_t Down = W.BNode(B, 0, 0, 0), Up = W.BNode(B, 1, 0, 0);
+		W.BOf[Down] = 0; W.BOf[Up] = 0;
+		W.Edges[Down * 4 + 2] = Edge::WINDOW; W.Edges[Up * 4 + 2] = Edge::WINDOW;
+		const double Y = 3.2, Yaw = 0;   // facing +z, at the window
+		OK(z1::hud::UpstairsWindow(W, 0.5, Y, 0.7, Yaw) == 1);
+		OK(z1::hud::UpstairsWindow(W, 0.5, 0.0, 0.7, Yaw) == 0);        // the ground floor needs no hint
+		OK(z1::hud::UpstairsWindow(W, 0.5, Y, 0.7, 3.14159) == 0);      // back to it
+		OK(z1::hud::UpstairsWindow(W, 0.5, Y, 0.05, Yaw) == 0);         // across the room
+		W.Edges[Up * 4 + 2] = Edge::WINDOW_BROKEN;
+		OK(z1::hud::UpstairsWindow(W, 0.5, Y, 0.7, Yaw) == 2);
+	}
 
 	// the dead lie as their clip has them
 	I.Clip = EZClip::Die1;

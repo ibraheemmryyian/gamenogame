@@ -4,6 +4,7 @@
 #include "Core/Z1Shapes.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
+#include "Core/Z1PlayerPawnBase.h"
 #include "Net/Z1NetSubsystem.h"
 #include "Dom/JsonObject.h"
 #include "Misc/CommandLine.h"
@@ -197,7 +198,15 @@ void AZ1HordeActor::Tick(float DeltaSeconds)
 
 	Motions.clear();
 	Motions.reserve(Instances.size());
-	for (const z1::HordeInstance& I : Instances) Motions.push_back(BodyLanguage.Step(I, Now));
+	// where you stand, which in third person is a few metres ahead of the camera
+	const UZ1GameSubsystem* Session = GameState();
+	const FVector Feet = Session && Session->LocalPlayer.IsValid() ? Session->LocalPlayer->GetGamePos() : Eye;
+	for (const z1::HordeInstance& I : Instances)
+	{
+		z1::Motion M = BodyLanguage.Step(I, Now);
+		z1::Menace(M, I, static_cast<float>(Feet.X), static_cast<float>(Feet.Z), Now);
+		Motions.push_back(M);
+	}
 	if (Now >= ForgetAt) { ForgetAt = Now + 1.0; BodyLanguage.Forget(Now); }
 
 	TSet<int32> Dressed;

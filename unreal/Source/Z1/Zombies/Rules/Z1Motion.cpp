@@ -33,6 +33,27 @@ float LoopMetres(const char* Clip, float Seconds, float Fallback)
 	return Fallback;
 }
 
+void Menace(Motion& Into, const HordeInstance& Body, float X, float Z, double Now)
+{
+	if (Body.State != Zs::ALERT && Body.State != Zs::CHASE && Body.State != Zs::ATTACK) return;
+	if (Body.Clip == EZClip::Crawl || Body.Clip == EZClip::Die1 || Body.Clip == EZClip::Die2 || Body.Clip == EZClip::Fall
+		|| Body.Clip == EZClip::GetUp || Body.Clip == EZClip::Climb) return;
+	const float Dx = X - Body.X, Dz = Z - Body.Z;
+	const float Near = std::fmin(1.f, std::fmax(0.f, (4.5f - std::sqrt(Dx * Dx + Dz * Dz)) / 3.f));
+	if (Near <= 0.f) return;
+	const float Turn = 6.2831853f * Body.Seed;
+	const float Time = static_cast<float>(std::fmod(Now, 3600.0));
+
+	// yaw grows to its left, Twist to its right
+	float Off = std::atan2(Dx, Dz) - Body.Yaw;
+	Off = std::atan2(std::sin(Off), std::cos(Off));
+	Into.Twist += Near * std::fmin(35.f, std::fmax(-35.f, -Off * 57.29578f));
+	Into.Lean += Near * (9.f + 3.f * std::sin(Time * 3.f + Turn));
+	Into.Twist += Near * 2.5f * std::sin(Time * 23.f + Turn);
+	if (std::fmod(Time * 0.8f + Body.Seed * 7.f, 1.7f) < 0.12f) Into.Roll += Near * (Body.Seed > 0.5f ? 14.f : -14.f);
+	if (Body.State == Zs::ATTACK) Into.Forward += Near * 0.18f * std::fmax(0.f, std::sin(Time * 7.f + Turn));
+}
+
 Traits TraitsOf(int32_t Id)
 {
 	uint32_t H = motiondetail::Mix(static_cast<uint32_t>(Id) * 2654435761U + 17U);
