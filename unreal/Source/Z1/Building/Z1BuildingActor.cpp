@@ -1,4 +1,5 @@
 #include "Building/Z1BuildingActor.h"
+#include "Art/Z1ModelArt.h"
 #include "Building/Z1TimberActor.h"
 #include "Vehicles/Z1VehiclesActor.h"
 #include "Loot/Z1LootActor.h"
@@ -51,6 +52,11 @@ void AZ1BuildingActor::InitModule(UZ1GameSubsystem& Game)
 	Cloth = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.20f, 0.17f, 0.11f));
 	Fire = Z1Art::Instances(this, Z1Art::Cone(), FLinearColor(1.0f, 0.35f, 0.02f), false, false);
 	Spikes = Z1Art::Instances(this, Z1Art::Cone(), FLinearColor(0.30f, 0.18f, 0.08f));
+	if (UStaticMesh* Stake = Z1Models3D::Find(TEXT("Props"), TEXT("spike")))  // Tools/art/build_wood.py, same size as the cone
+	{
+		Spikes->SetStaticMesh(Stake);
+		Spikes->EmptyOverrideMaterials();
+	}
 	Unbuilt = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.55f, 0.45f, 0.20f), false, false);
 	GhostGood = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.15f, 0.5f, 0.15f), false, false);
 	GhostBad = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.6f, 0.05f, 0.03f), false, false);

@@ -142,3 +142,4 @@
 | SM_supply_crate, SM_supply_crate_lid (split and fitted by Tools/art/build_heli.py) | wooden_military_crate | Poly Haven | https://polyhaven.com/a/wooden_military_crate (copy from github.com/zuujis-cc0/polyhaven-models-containers-and-storage) | CC0 | free | 2026-12-29 |
 | SM_fire_escape, SM_fire_escape_ladder (assembled by Tools/art/build_street.py) | modular_fire_escape | Poly Haven | https://polyhaven.com/a/modular_fire_escape (copy from github.com/zuujis-cc0/polyhaven-models-architecture) | CC0 | free | 2026-12-29 |
 | SM_street_lamp | made by Tools/art/build_street.py | z1 | | CC0 | free | 2026-12-29 |
+| SM_log, SM_log_end, SM_spike | made by Tools/art/build_wood.py | z1 | | CC0 | free | 2026-12-29 |

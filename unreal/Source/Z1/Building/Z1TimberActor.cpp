@@ -1,4 +1,5 @@
 #include "Building/Z1TimberActor.h"
+#include "Art/Z1ModelArt.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
@@ -158,11 +159,28 @@ void AZ1TimberActor::Dress()
 	if (!Bark) Bark = WoodSurface(this, FLinearColor(0.085f, 0.050f, 0.028f), 4.f, 2.f);
 	UMaterialInterface* Boards = Z1Graphics::SlotMaterial(TEXT("Buildings"), TEXT("M_floor"));
 	if (!Boards) Boards = WoodSurface(this, FLinearColor(0.33f, 0.20f, 0.09f), 1.f, 1.f);
+	// our own log, sawn end and stake (Tools/art/build_wood.py) where the engine's shapes were, once imported.
+	// They are the same size, so nothing else changes. Returns whether the model was there.
+	auto Shape = [](const TCHAR* Name, std::initializer_list<UInstancedStaticMeshComponent*> On)
+	{
+		UStaticMesh* Model = Z1Models3D::Find(TEXT("Props"), Name);
+		if (!Model) return false;
+		for (UInstancedStaticMeshComponent* Component : On)
+		{
+			Component->SetStaticMesh(Model);
+			Component->EmptyOverrideMaterials();
+		}
+		return true;
+	};
+	Shape(TEXT("log"), {Logs, MovingLogs, Carried, TheirLoads, WornLogs});
+	const bool bOwnEnds = Shape(TEXT("log_end"), {EndGrain, MovingEnds, CarriedEnds, TheirEnds});
+	const bool bOwnStakes = Shape(TEXT("spike"), {Spikes});
 	Wear(Bark, {Logs, MovingLogs, Carried, TheirLoads});
-	Wear(Boards, {Planks, MovingPlanks, Doors, Spikes});
+	Wear(Boards, {Planks, MovingPlanks, Doors});
+	if (!bOwnStakes) Wear(Boards, {Spikes});
 	Wear(WoodSurface(this, FLinearColor(0.045f, 0.028f, 0.018f), 4.f, 2.5f), {WornLogs});
 	Wear(WoodSurface(this, FLinearColor(0.13f, 0.08f, 0.04f), 1.f, 1.5f), {WornPlanks});
-	Wear(WoodSurface(this, FLinearColor(0.50f, 0.32f, 0.15f), 0.f, 0.6f), {EndGrain, MovingEnds, CarriedEnds, TheirEnds});
+	if (!bOwnEnds) Wear(WoodSurface(this, FLinearColor(0.50f, 0.32f, 0.15f), 0.f, 0.6f), {EndGrain, MovingEnds, CarriedEnds, TheirEnds});
 }
 
 void AZ1TimberActor::EndPlay(const EEndPlayReason::Type Reason)
