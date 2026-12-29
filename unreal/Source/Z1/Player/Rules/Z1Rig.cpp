@@ -121,8 +121,11 @@ namespace z1::player
 		// the gesture's hands are placed from the feet
 		if (w > 0)
 		{
-			wantR = RigMix(wantR, g.handR, w);
-			tool = RigMix(tool, g.tool, w);
+			if (!in.keepRight)
+			{
+				wantR = RigMix(wantR, g.handR, w);
+				tool = RigMix(tool, g.tool, w);
+			}
 			if (in.leftOnTool) wantL = RigMix(wantL, RigAdd(g.handR, RigScale(ToolForward(g.tool), .17)), w);
 			else if (in.gestureLeft) wantL = RigMix(wantL, g.handL, w);
 		}

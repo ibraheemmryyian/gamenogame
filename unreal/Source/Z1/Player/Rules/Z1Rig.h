@@ -19,6 +19,7 @@ namespace z1::player
 		const GesturePose* gesture = nullptr;
 		double weight = 0;             // of the gesture
 		bool gestureLeft = true, leftOnTool = false;
+		bool keepRight = false;         // the gesture leaves the right hand and what it holds alone
 		double reload = -1;            // 0..1 through a reload, below 0 for none
 	};
 

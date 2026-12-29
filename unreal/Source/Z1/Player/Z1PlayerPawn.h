@@ -101,6 +101,8 @@ private:
 	void DrawSurvivor(const z1::player::RigInput& In, const z1::player::Rig& Rig, double DeltaSeconds);
 	double GestureStartedAt = -9;    // world seconds
 	double CraftUntil = 0;           // world seconds: the longest the recipe can take
+	double WorkUntil = 0;            // world seconds: butchering or searching a find, as long as the server said
+	double BodyUntil = 0;            // world seconds: bandaging, seen in third person
 	FString CraftSound;              // what each knock of this recipe sounds like, or empty
 	double CrouchSmooth = 0;
 	double CarryYaw = 0;             // the load swings round a moment after you do

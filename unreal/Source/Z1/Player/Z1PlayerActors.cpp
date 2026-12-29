@@ -189,10 +189,13 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 		else if (Motion.Speed < 1.0) Gesture.Start(GestureKind::Craft);
 	}
 	else if (!bWorking && Gesture.Kind() == GestureKind::Craft) Gesture.Stop();
+	if (Rec.Anim != z1::Anim::USE && Gesture.Kind() == GestureKind::Wrap) Gesture.Stop();
 	if (Rec.Anim == z1::Anim::USE && Motion.LastAnim != z1::Anim::USE && !Gesture.Active() && GetWorld()->GetTimeSeconds() - Motion.ToldAt > 0.6)
 	{
-		const bool bConsume = Def && (Def->Is("food") || Def->Is("drink") || Def->Is("med"));
-		Gesture.Start(bConsume ? GestureKind::Eat : GestureKind::MarkOut);
+		const bool bConsume = Def && (Def->Is("food") || Def->Is("drink"));
+		// a bandage goes round for as long as they are at it
+		if (Def && Def->Is("med")) Gesture.Start(GestureKind::Wrap);
+		else Gesture.Start(bConsume ? GestureKind::Eat : GestureKind::MarkOut);
 	}
 	Motion.LastAnim = Rec.Anim;
 
@@ -218,6 +221,7 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 		In.weight = Gesture.Weight();
 		In.gestureLeft = Gesture.Def().useLeft;
 		In.leftOnTool = Gesture.Def().leftOnTool;
+		In.keepRight = Gesture.Def().keepRight;
 	}
 	const z1::player::Rig Rig = z1::player::BuildRig(In);
 	const bool bModel = View.Body.Component != nullptr; // an imported survivor: its own clips move it
