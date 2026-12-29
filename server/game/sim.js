@@ -4,6 +4,7 @@ import { World } from '../../shared/world.js';
 import { N, HALF, DAY_SECONDS, START_HOUR, EDGE, NF, ZS } from '../../shared/constants.js';
 import { NOISE } from '../../shared/noise.js';
 import { RNG, hash32 } from '../../shared/rng.js';
+import { DOOR_HP } from '../sim/motion.js';
 import { Nav } from './nav.js'; import { Players } from './players.js'; import { Combat } from './combat.js'; import { Loot } from './loot.js';
 import { Structs } from './structs.js'; import { Events } from './events.js'; import { TimberYard } from './timber.js'; import { People } from './people.js'; import { Society } from './society.js'; import { Story } from './story.js'; import { Wildlife } from './wildlife.js'; import { Happenings } from './happenings.js'; import { PlaceLife } from './placelife.js'; import { Weather } from './weather.js'; import { Stories } from './stories.js'; import { Ties } from './ties.js';
 import { log } from './util.js';
@@ -50,6 +51,13 @@ export class Sim {
   isBroken(n, dir) { return !!this.edgeDelta.get(this.ekey(n, dir))?.[3]; }
   edgePos(n, dir) { const w = this.world; return { x: w.worldX(n) + [0, .5, 0, -.5][dir], z: w.worldZ(n) + [-.5, 0, .5, 0][dir], y: w.nodeY(n, w.worldX(n), w.worldZ(n)) + 1 }; }
 
+  /** tell those near how far a door or barricade has been broken, when that changes: 0 sound, 1 cracked, 2 splintering, 3 gone */
+  wearEdge(n, dir, left) {
+    const stage = left <= 0 ? 3 : left <= 0.34 ? 2 : left <= 0.67 ? 1 : 0, key = this.ekey(n, dir); this.worn ||= new Map();
+    if ((this.worn.get(key) || 0) === stage) return; if (stage === 3 || !stage) this.worn.delete(key); else this.worn.set(key, stage);
+    const p = this.edgePos(n, dir); this.out.near(p.x, p.z, 120, { t: 'wear', n, d: dir, s: stage });
+  }
+
   // --- noise -----------------------------------------------------------------------------------
   /** The only way anything makes a sound. Zombies, people and clients all hear the same event. */
   noise(x, y, z, kind, { by = 0, node, quiet = false, scale = 1, echo = false } = {}) {
@@ -64,7 +72,7 @@ export class Sim {
     switch (e) {
       case 'attack': return this.combat.bite(d);
       case 'glass': { this.recordEdge(d.node, d.dir, EDGE.WINDOW_BROKEN, 'glass', 1); this.edgeNoise(d.node, d.dir, 'glass', 0, true); return; }
-      case 'door': { if (!(d.hp > 0)) this.recordEdge(d.node, d.dir, EDGE.DOOR_OPEN, 'door', 1); this.edgeNoise(d.node, d.dir, 'door_bash', 0, true); return; }
+      case 'door': { if (!(d.hp > 0)) this.recordEdge(d.node, d.dir, EDGE.DOOR_OPEN, 'door', 1); this.wearEdge(d.node, d.dir, d.hp / DOOR_HP); this.edgeNoise(d.node, d.dir, 'door_bash', 0, true); return; }
       case 'agitation': { const b = this.world.buildings[d.b]; return this.out.near(b.x + b.w / 2 - HALF, b.z + b.d / 2 - HALF, 320, { t: 'agit', b: d.b, level: d.level, count: d.count }); }
       case 'moan': return this.out.near(d.x, d.z, 60, { t: 'sound', k: d.scream ? 'scream' : 'moan', x: d.x, y: d.y, z: d.z, r: d.scream ? NOISE.scream : NOISE.moan, by: 0 });
       case 'pour': return this.out.near(d.x, d.z, 320, { t: 'pour', b: d.b, x: d.x, y: d.y, z: d.z });
