@@ -31,6 +31,8 @@ public:
 	/** the timber under the crosshair as an E candidate (AZ1BuildingActor weighs it against everything else) */
 	bool GetTarget(const FZ1Aim& Aim, FZ1Target& Out, bool& bCutting);
 	bool IsCarrying() const { return !Mine.empty(); }
+	/** pulling a sled: both hands are on the rope */
+	bool IsDragging() const { return MySled() != nullptr; }
 	/** "Lay a log", or why not; empty when your hands are free */
 	FString GhostText() const;
 	/** blueprint mode takes the keys over */
@@ -88,6 +90,25 @@ private:
 	/** the marked-out piece under the crosshair, within arm's reach, or null */
 	const z1::Piece* MarkUnder(const FZ1Aim& A) const;
 	void Put();
+	/** a log sled as the server has it, and where it is drawn this frame */
+	struct FSled
+	{
+		double X = 0, Y = 0, Z = 0, Yaw = 0;
+		std::vector<z1::Carried> Load;
+		int32 By = 0;
+		FVector At = FVector::ZeroVector; // drawn, game space
+		double Face = 0;
+	};
+	TMap<int32, FSled> Sleds;
+	/** the id of the sled on our rope, or null */
+	const int32* MySled() const;
+	bool SledTarget(const FZ1Aim& A, FZ1Target& Out) const;
+	void SendSled(const TCHAR* Do, int32 Id) const;
+	void LetGo() const;
+	void DrawSleds(float DeltaSeconds);
+	/** V with two full logs on your shoulder: lash them into a sled */
+	void OnLash();
+	int32 OwnSledId = 0;
 	void Drop(bool bAll, const FVector* Throw = nullptr);
 
 	std::unique_ptr<z1::Timber> Timber;
@@ -148,4 +169,8 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingEnds;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CarriedEnds;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TheirEnds;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> SledWood;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> SledLogs;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> SledEnds;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> SledRope;
 };

@@ -24,7 +24,7 @@ struct Struct
 	std::string def;
 	int x = 0, z = 0, node = -1, rot = 0;
 	double y = 0, hp = 0, fuel = 0;
-	int done = 0, need = 0, stock = 0, queue = 0;
+	int done = 0, need = 0, stock = 0, queue = 0, logs = 0;
 	bool on = false, open = false;
 	int owner = 0;
 	bool Built() const { return done >= need; }

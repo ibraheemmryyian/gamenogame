@@ -1,0 +1,70 @@
+{
+ "M0_paint": {
+  "colour": "T_made_car_van_paint_c.jpg",
+  "normal": "T_made_car_van_paint_n.jpg",
+  "orm": "T_made_car_van_paint_orm.jpg"
+ },
+ "M1_glass": {
+  "flat": [
+   0.016,
+   0.0252,
+   0.0296
+  ],
+  "metallic": 0.5,
+  "roughness": 0.12
+ },
+ "M2_trim": {
+  "flat": [
+   0.0103,
+   0.011,
+   0.011
+  ],
+  "metallic": 0.0,
+  "roughness": 0.75
+ },
+ "M3_rubber": {
+  "flat": [
+   0.008,
+   0.008,
+   0.008
+  ],
+  "metallic": 0.0,
+  "roughness": 0.92
+ },
+ "M4_steel": {
+  "flat": [
+   0.2159,
+   0.2159,
+   0.2016
+  ],
+  "metallic": 0.8,
+  "roughness": 0.45
+ },
+ "M5_lamp": {
+  "flat": [
+   0.6724,
+   0.6584,
+   0.5776
+  ],
+  "metallic": 0.3,
+  "roughness": 0.15
+ },
+ "M6_tail": {
+  "flat": [
+   0.162,
+   0.008,
+   0.006
+  ],
+  "metallic": 0.0,
+  "roughness": 0.25
+ },
+ "M7_amber": {
+  "flat": [
+   0.4342,
+   0.1384,
+   0.007
+  ],
+  "metallic": 0.0,
+  "roughness": 0.25
+ }
+}
