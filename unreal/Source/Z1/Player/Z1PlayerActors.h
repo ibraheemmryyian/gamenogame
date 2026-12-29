@@ -51,6 +51,7 @@ private:
 		uint8 LastAnim = 0;
 		double ToldAt = -9;                          // when a timber message last said what they did
 		double ReloadFor = 0;                        // seconds into the reload they are doing
+		double UseFor = 0;                           // seconds they have been busy with their hands
 		// somebody on a watchtower ladder: the server moves them in one jump, this is the way there
 		double ClimbAt = 0, ClimbFor = 0;
 		FVector ClimbFrom = FVector::ZeroVector, ClimbTo = FVector::ZeroVector;

@@ -154,17 +154,33 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		// their axe takes the way ours does: it bites, or skids off the side of the trunk
 		const int32 Who = static_cast<int32>(Id);
 		const TArray<FSample>* Track = Samples.Find(Who);
-		FMotion* Motion = Motions.Find(Who);
 		const UZ1GameSubsystem* State = GameState();
 		double Tree = -1;
-		if (!Track || Track->Num() == 0 || !Motion || !State || Who == State->MyId || !Message->TryGetNumberField(TEXT("id"), Tree)) return;
+		if (!Track || Track->Num() == 0 || !State || Who == State->MyId || !Message->TryGetNumberField(TEXT("id"), Tree)) return;
 		const std::vector<z1::Tree>& Trees = State->Rules().Trees;
 		const int32 Which = static_cast<int32>(Tree);
 		if (Which < 0 || Which >= static_cast<int32>(Trees.size())) return;
+		z1::player::GesturePlayer& Arms = Motions.FindOrAdd(Who).Gesture;
+		if (Arms.Kind() != z1::player::GestureKind::Fell || Arms.Stopping())
+		{
+			Arms.Start(z1::player::GestureKind::Fell, 1.1); // a survivor at their own tree: no swing was announced
+			return;
+		}
 		const z1::ActorRec& Rec = Track->Last().Rec;
 		const z1::Tree& Trunk = Trees[Which];
 		const z1::player::Vec3 Eye{ Rec.X, Rec.Y + 1.6, Rec.Z }, Look = z1::player::LookDir(Rec.Yaw, Rec.Pitch);
-		Motion->Gesture.Strike(z1::player::GlanceOf(Eye, Look, { Trunk.X, Trunk.Y, Trunk.Z }, { Trunk.X, Trunk.Y + 3.0, Trunk.Z }, z1::player::TRUNK_RADIUS * Trunk.S));
+		Arms.Strike(z1::player::GlanceOf(Eye, Look, { Trunk.X, Trunk.Y, Trunk.Z }, { Trunk.X, Trunk.Y + 3.0, Trunk.Z }, z1::player::TRUNK_RADIUS * Trunk.S));
+	}
+	else if (Type == TEXT("sound") && Message->TryGetNumberField(TEXT("by"), Id))
+	{
+		// what somebody else did with their hands, from the noise it made
+		const int32 Who = static_cast<int32>(Id);
+		const UZ1GameSubsystem* State = GameState();
+		FString Kind;
+		if (!State || Who == State->MyId || !People.Contains(Who) || !Message->TryGetStringField(TEXT("k"), Kind)) return;
+		if (Kind != TEXT("door") && Kind != TEXT("loot")) return;
+		FMotion& Motion = Motions.FindOrAdd(Who);
+		if (!Motion.Gesture.Active()) Motion.Gesture.Start(Kind == TEXT("door") ? z1::player::GestureKind::Push : z1::player::GestureKind::PickUp);
 	}
 	else if (Type == TEXT("actorGone") && Message->TryGetNumberField(TEXT("id"), Id)) RemovePerson(static_cast<int32>(Id));
 	else if (Type == TEXT("zdead") && Message->TryGetNumberField(TEXT("id"), Id)) Zombies.Remove(static_cast<int32>(Id));
@@ -243,6 +259,11 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 		else Gesture.Start(bConsume ? GestureKind::Eat : GestureKind::MarkOut);
 	}
 	Motion.LastAnim = Rec.Anim;
+	// busy for long with nothing to eat or bind: going through something
+	Motion.UseFor = Rec.Anim == z1::Anim::USE ? Motion.UseFor + DeltaSeconds : 0;
+	const bool bGoingThrough = Motion.UseFor > 0.9 && Motion.Speed < 0.6 && !(Def && (Def->Is("food") || Def->Is("drink") || Def->Is("med")));
+	if (bGoingThrough && !Gesture.Active()) Gesture.Start(GestureKind::Search);
+	else if (Rec.Anim != z1::Anim::USE && Gesture.Kind() == GestureKind::Search) Gesture.Stop();
 	if (Motion.ClimbFor > 0 && Gesture.Kind() != GestureKind::Climb) Gesture.Start(GestureKind::Climb);
 	else if (Motion.ClimbFor <= 0 && Gesture.Kind() == GestureKind::Climb) Gesture.Stop();
 
