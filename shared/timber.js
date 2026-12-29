@@ -16,7 +16,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 /** wood in a piece, in sixteenths of a log. Doors are four full planks. */
 export const mass = p => p.k === 'log' ? p.q * 4 : p.k === 'plank' ? p.q : p.k === 'door' ? 16 : NaN;
 /** what wood on the shoulder costs you: the share of walking speed lost, the most the server lets you move, and how much louder every step is. Runs are out of the question */
-export function load(c) { if (!c || !c.length) return { slow: 0, max: Infinity, step: 1 }; let m = 0; for (const q of c) m += mass(q); const k = Math.min(2, m / 16), slow = Math.round((.08 + k * .14) * 100) / 100; return { slow, max: 3 * (1 - slow) * 1.25, step: 1 + k * .35 }; }
+export function load(c, off = 0) { if (!c || !c.length) return { slow: 0, max: Infinity, step: 1 }; let m = -off; for (const q of c) m += mass(q); const k = Math.min(2, m / 16), /* off: what somebody else is taking of it */ slow = Math.round((.08 + k * .14) * 100) / 100; return { slow, max: 3 * (1 - slow) * 1.25, step: 1 + k * .35 }; }
 export const lengthOf = p => p.k === 'door' ? H(p.b[0] - p.a[0], p.b[2] - p.a[2]) : p.q * QL;
 export const sizeWord = p => p.k === 'plank' ? (p.q === 4 ? 'plank' : 'short plank') : ['', 'quarter log', 'half log', 'long log', 'log'][p.q];
 /** the fields that travel and are saved */

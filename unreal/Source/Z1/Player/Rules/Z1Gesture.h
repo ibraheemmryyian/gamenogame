@@ -1,5 +1,6 @@
 // The action animations: felling, splitting, cutting, sharpening, hammering, shouldering and laying timber,
-// dropping and throwing it, crafting, fighting with blade and fist, searching and picking up. Keyframed poses for both views, the moment each blow lands, its sounds
+// dropping and throwing it, crafting, fighting with blade and fist, searching and picking up, pushing doors,
+// pulling things down, butchering, bandaging, lobbing, fitting parts, vaulting a sill, climbing and hauling a sled. Keyframed poses for both views, the moment each blow lands, its sounds
 // and what the camera feels. Procedural, so it plays on the placeholder shapes with no art. Unreal only draws it.
 // First person ("grip", "rot", "left"): the web client's camera space as in Z1ViewPose.h.
 // Third person ("handR", "handL", "tool"): body space in metres from the feet, x right, y up, z forward.
@@ -14,7 +15,7 @@ namespace z1::player
 	enum class GestureKind
 	{
 		None, Fell, Split, CrossCut, Whittle, Cleave, Strike, Hammer,
-		Lay, Shoulder, Drop, Throw, TakeBack, MarkOut, Eat, Craft, Slash, Punch, Search, PickUp, Count
+		Lay, Shoulder, Drop, Throw, TakeBack, MarkOut, Eat, Craft, Slash, Punch, Search, PickUp, Push, Pry, Butcher, Wrap, Lob, Fit, Hew, Forge, Vault, Climb, Haul, Count
 	};
 
 	enum class GestureEase { Smooth, In, Out, Linear };
@@ -55,9 +56,15 @@ namespace z1::player
 		bool useLeft = true;
 		bool hideItem = false;     // what you held is put away for the moment
 		const char* tool = nullptr;// shown in the hand if you hold something else
+		bool keepRight = false;    // only the left hand moves: what is in the right stays where it was
 	};
 
 	const GestureDef& GestureOf(GestureKind kind);
+
+	/** how near the edge a blow lands on something upright or lying: 0 dead centre, 1 just touching, more is past it.
+	    The thing is the line a..b (a trunk, a body) of this radius; look is where the eye points, length 1 */
+	double GlanceOf(const Vec3& eye, const Vec3& look, const Vec3& a, const Vec3& b, double radius);
+	constexpr double GLANCE = 0.9; // past this the tool skids off
 
 	struct GestureEvent
 	{
@@ -86,6 +93,12 @@ namespace z1::player
 		/** seconds until the blow lands, 0 when it has or there is none */
 		double ImpactIn() const;
 
+		/** how the blow that just landed took (GlanceOf): square on it bites and has to be wrenched free, near the edge it skids off */
+		void Strike(double glance);
+		bool Glanced() const { return took == 2; }
+		/** only what Strike did, to lay over hands something else is moving */
+		GesturePose Aftermath() const { GesturePose p; if (Active()) Took(p); return p; }
+
 		/** the camera's recoil from blows, degrees; runs on after the gesture ends */
 		double ShakePitch() const { return shakeP; }
 		double ShakeRoll() const { return shakeR; }
@@ -98,6 +111,9 @@ namespace z1::player
 		size_t nextSound = 0;
 		double shakeP = 0, shakeR = 0, shakeVP = 0, shakeVR = 0;
 		int blows = 0;
+		int took = 0;       // 0 nothing yet, 1 bit, 2 glanced
+		double since = 0;   // seconds since Strike
+		void Took(GesturePose& pose) const;
 		GesturePose from;
 		double fromWeight = 0, cross = 1; // 0..1 of the way from the gesture this one cut into
 		GesturePose OwnPose() const;

@@ -54,6 +54,7 @@ private:
 	UMaterialInterface* LeafLook(const FLinearColor& Tint);
 	UInstancedStaticMeshComponent* NewInstances(const FZ1Variants& Art, int32 Variant, bool bShadows);
 	void HandleTree(int32 TreeId);
+	void HandleHeld(int32 TreeId, bool bHeld);
 	void HandleReset();
 	UInstancedStaticMeshComponent* NewInstances(UStaticMesh* Mesh, bool bShadows);
 

@@ -22,6 +22,8 @@ public:
 	virtual bool IsAiming() const { return false; }
 	/** logs or planks on the shoulder: share of walking speed lost, and whether the hands are full */
 	virtual void SetCarried(double Slow, bool bHandsBusy, double Load) {}
+	/** hauling something by a rope behind: the arms go back rather than up */
+	virtual void SetDragging(bool bNow) {}
 	/** something heavy came down close by */
 	virtual void AddShake(double Amount) {}
 	virtual int32 GetAmmo() const { return 0; }

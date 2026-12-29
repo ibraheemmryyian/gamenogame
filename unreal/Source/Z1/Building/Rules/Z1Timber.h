@@ -76,7 +76,8 @@ struct Carried { Wood k = Wood::Log; int q = 4; bool sp = false; };
 int Mass(Wood k, int q);
 /** what the shoulder load costs: share of walking speed lost, fastest allowed, how much louder steps are */
 struct LoadCost { double slow = 0, max = 0, step = 1; };
-LoadCost Load(const std::vector<Carried>& c);
+/** off: sixteenths somebody else is taking of it, holding the other end */
+LoadCost Load(const std::vector<Carried>& c, double off = 0);
 const char* SizeWord(Wood k, int q);
 
 struct SegHit { double d = 0, s = 0, t = 0; Vec3 x, y; };

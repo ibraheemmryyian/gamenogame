@@ -9,7 +9,9 @@ import traceback
 
 import unreal
 
-VERSION = "4"
+import z1_look
+
+VERSION = "5"
 FOLDER = "/Z1Graphics/Materials/V" + VERSION
 
 lib = unreal.MaterialEditingLibrary
@@ -92,8 +94,8 @@ if (Pattern > 4.5)
     c *= 0.85 + 0.3 * g.H2(floor(m / 1.5));
 }
 float puddle = saturate((g.F2(m / 4.3 + 31.0) - 0.56) * 9.0) * saturate(Wet * 1.5 - 0.5) * step(0.97, N.z);
-c *= lerp(1.0, 0.55, Wet);
-float gloss = lerp(Rough, Rough * 0.5, Wet);
+c *= lerp(1.0, Z1_WET_DARKEN, Wet);
+float gloss = lerp(Rough, Rough * Z1_WET_GLOSS, Wet);
 return float4(max(c, 0.0), lerp(gloss, 0.04, puddle));
 """
 
@@ -172,8 +174,8 @@ if (look.z > 0.5)
 // weather stains running down
 float streak = w.N2(float2(uv.x * 1.7, uv.y * 0.22)) * 0.65 + w.N2(uv * 0.45) * 0.35;
 c *= 1.0 - Variation * smoothstep(0.45, 0.85, streak);
-c *= lerp(1.0, 0.65, Wet);
-return float4(max(c, 0.0), lerp(Rough, Rough * 0.45, Wet));
+c *= lerp(1.0, Z1_WET_DARKEN, Wet);
+return float4(clamp(c, 0.0, Z1_ALBEDO_MAX), lerp(Rough, Rough * Z1_WET_GLOSS, Wet));
 """
 
 WALL_NORMAL = WALL_SHARED + """
@@ -210,7 +212,7 @@ GRASS_COLOUR = NOISE + """
 float patchy = z.F2(P.xy * 0.01 / 6.0);
 float3 dry = Tint * float3(1.9, 1.45, 0.8);
 float3 c = lerp(Tint, dry, saturate((patchy - 0.45) * 3.0));
-return c * lerp(0.45, 1.55, UV.y) * VC.r * lerp(1.0, 0.7, Wet);
+return c * lerp(0.45, 1.55, UV.y) * VC.r * lerp(1.0, Z1_WET_DARKEN, Wet);
 """
 
 GRASS_WIND = """
@@ -285,7 +287,7 @@ LEAF_COLOUR = NOISE + """
 float patchy = z.F2(P.xy * 0.01 / 9.0);
 float3 c = lerp(Tint, Tint * float3(1.45, 1.2, 0.75), saturate((patchy - 0.5) * 2.5));
 c *= 0.85 + 0.3 * z.N3(P / 45.0);
-return c * (0.55 + UV.y) * VC.r * lerp(1.0, 0.75, Wet);
+return c * (0.55 + UV.y) * VC.r * lerp(1.0, Z1_WET_DARKEN, Wet);
 """
 
 # ------------------------------------------------------------------------------------------------------- building
@@ -369,6 +371,7 @@ class Builder:
     def code(self, text, width, inputs):
         """A custom HLSL node. inputs: list of (name, expression)."""
         n = self.node(unreal.MaterialExpressionCustom, -300)
+        text = z1_look.share(text)
         pins = []
         for name, *_ in inputs:
             pin = unreal.CustomInput()
@@ -531,14 +534,14 @@ def star(b, material):
 MATERIALS = [
     ("M_Z1_Surface", surface, True),
     ("M_Z1_Canopy", canopy, True),
-    ("M_Z1_Grass_r2", grass, True),
+    ("M_Z1_Grass", grass, True),
     ("M_Z1_Leaves", leaves, True),
     ("M_Z1_Glass", glass, True),
-    ("M_Z1_Water_r2", water, False),
+    ("M_Z1_Water", water, False),
     ("M_Z1_Rain", rain, True),
     ("M_Z1_CloudShadow", cloud_shadow, False),
     ("M_Z1_Star", star, True),
-    ("M_Z1_Ground_r2", ground, True),
+    ("M_Z1_Ground", ground, True),
 ]
 
 # downtown's own (z1_city.py). They go before the ground, for the same reason
@@ -635,8 +638,14 @@ def build():
             material = tools.create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
             recipe(Builder(material, weather), material)
             if instanced:
-                lib.set_material_usage(material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
-            lib.recompile_material(material)
+                flag = unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
+                if hasattr(lib, "set_base_material_usage"):  # 5.8's name for it
+                    lib.set_base_material_usage(material, flag, True)
+                else:
+                    lib.set_material_usage(material, flag)
+            errors = list(lib.recompile_material(material) or [])
+            if errors:  # left unsaved, so the game keeps its plain look and not a checkerboard
+                raise RuntimeError("the shader does not compile: " + str(errors[0])[:200])
             save(material)  # only a finished material reaches the disk, so the game never loads half of one
             made += 1
         except Exception:

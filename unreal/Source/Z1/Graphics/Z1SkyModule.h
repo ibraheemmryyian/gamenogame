@@ -31,7 +31,8 @@ public:
 	virtual void InitModule(UZ1GameSubsystem& Game) override;
 	virtual void Tick(float DeltaSeconds) override;
 	/** z1.Profile (Z1Profiler.cpp): time each part of the picture from where the player stands */
-	void StartProfile();
+	void StartProfile(const FString& File = FString());
+	bool IsProfiling() const { return Profile.Running(); }
 
 private:
 	void Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sky);
@@ -49,6 +50,7 @@ private:
 	void UpdateProfile();
 	void RunCommands(const std::vector<std::string>& Commands);
 	z1::profile::Run Profile;
+	FString ProfileFile;
 	int32 SyncBefore = 0;
 	float CapBefore = 0.0f;
 

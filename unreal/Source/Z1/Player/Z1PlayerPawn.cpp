@@ -1,4 +1,5 @@
 #include "Z1PlayerPawn.h"
+#include "Rules/Z1Fell.h"
 #include "Art/Rules/Z1ArtClips.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
@@ -31,6 +32,12 @@
 
 namespace
 {
+	/** the loops a recipe can show */
+	bool Z1Crafting(z1::player::GestureKind Kind)
+	{
+		return Kind == z1::player::GestureKind::Craft || Kind == z1::player::GestureKind::Hew || Kind == z1::player::GestureKind::Forge;
+	}
+
 	/** camera space of the web client (x right, y up, z towards you, metres) to the camera component's (cm) */
 	FVector Z1FromViewSpace(const z1::player::Vec3& V) { return FVector(-V.z, V.x, V.y) * 100.0; }
 	/** the web client's x-up, y-left, z-roll rotation in YXZ order; mirroring into Unreal's axes flips each angle */
@@ -342,10 +349,10 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 	}
 	bFirePressed = false;
 
-	std::vector<z1::player::Target> Bodies;
-	if (BodiesProvider) BodiesProvider(Bodies);
+	Around.clear();
+	if (BodiesProvider) BodiesProvider(Around);
 	Play->viewTime = ViewTimeProvider ? ViewTimeProvider() : 0.0;
-	Play->Frame(Delta, Input, Bodies);
+	Play->Frame(Delta, Input, Around);
 	WriteLook(); // recoil moved the aim
 	Drain();     // noises and effects, and what the camera should feel of them
 	UpdateFeel(Delta);
@@ -408,7 +415,11 @@ void AZ1PlayerPawn::Drain()
 			break;
 		case z1::player::Feedback::Land: Feeling.Land(Event.value); Sound(TEXT("land"), At); break;
 		case z1::player::Feedback::Jumped: Sound(TEXT("loot"), At); break;
-		case z1::player::Feedback::Vaulted: Sound(TEXT("vault"), At); break;
+		case z1::player::Feedback::Vaulted:
+			Sound(TEXT("vault"), At);
+			Gesture.Start(z1::player::GestureKind::Vault); // hands on the sill
+			BodySwing.Stop();
+			break;
 		case z1::player::Feedback::Dry:
 		case z1::player::Feedback::Jam: Sound(TEXT("dry"), At); break;
 		case z1::player::Feedback::ReloadStarted: Sound(TEXT("reload"), At); LastReload = 0; break;
@@ -450,6 +461,14 @@ void AZ1PlayerPawn::Drain()
 			bHitLegs = Event.legs;
 			bHitPlaced = Event.hasPoint;
 			if (Event.hasPoint) HitPoint = Z1Coords::ToUE(Z1Game(Event.to));
+			if (Event.melee && BodySwing.Active())
+			{
+				// whichever body the eye is nearest to took the blow
+				double Nearest = 9.0;
+				for (const z1::player::Target& Other : Around)
+					Nearest = FMath::Min(Nearest, Glance(Other.x, Other.y, Other.z, Other.h, Other.r));
+				BodySwing.Strike(Event.head || Event.kill || Nearest > 8.0 ? 0.0 : Nearest * 0.8); // a killing blow always goes in
+			}
 			Sound(Event.kill ? TEXT("hit_kill") : TEXT("hit_tick"), At);
 			if (Event.melee) Sound(TEXT("smack"), At);
 			break;
@@ -479,7 +498,7 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 	const double Weight = Gesture.Weight();
 	const double Motion2 = Play->dead ? 0.0 : FMath::Clamp(static_cast<double>(Play->headBob), 0.0, 1.0) * (Cam.firstPerson ? 1.0 : 0.3);
 	double Roll = Pose.camRoll * Weight + Gesture.ShakeRoll();
-	if (Play->handsBusy && Cam.firstPerson) Roll += FMath::Sin(Motor.bobPh) * 0.8 * Motor.bobA; // a log sways you
+	if (Play->handsBusy && !bDragging && Cam.firstPerson) Roll += FMath::Sin(Motor.bobPh) * 0.8 * Motor.bobA; // a log sways you
 	const FRotator Extra((Pose.camPitch * Weight - Gesture.ShakePitch()) * Motion2, Pose.camYaw * Weight * Motion2, Roll * Motion2);
 	const FVector Down(0.0, 0.0, Pose.camDrop * Weight * Motion2 * Z1Coords::CM);
 	FRotator Look = Z1Coords::Rot(Cam.yaw, Cam.pitch);
@@ -572,7 +591,7 @@ void AZ1PlayerPawn::DrawBody(const FString& Item, double DeltaSeconds)
 	In.pitch = Motor.pitch;
 	In.kind = z1::player::PoseKindOf(Def);
 	In.aim = Motor.aim;
-	In.carrying = Play->handsBusy;
+	In.carrying = Play->handsBusy && !bDragging;
 	In.down = Play->dead;
 	In.reload = ReloadT();
 	// your melee swing moves the body when nothing else does
@@ -585,6 +604,7 @@ void AZ1PlayerPawn::DrawBody(const FString& Item, double DeltaSeconds)
 		In.weight = Doing.Weight();
 		In.gestureLeft = Doing.Def().useLeft;
 		In.leftOnTool = Doing.Def().leftOnTool;
+		In.keepRight = Doing.Def().keepRight;
 	}
 	const z1::player::Rig Rig = z1::player::BuildRig(In);
 	BodyItem->SetItem(GestureItem(Item));
@@ -647,7 +667,7 @@ FString AZ1PlayerPawn::GestureItem(const FString& Item) const
 	// an axe job keeps the axe you hold; hammering by E with a rifle out shows the hammer
 	const FString Tool(UTF8_TO_TCHAR(Now.tool));
 	const z1::player::ItemDef* Def = Item.IsEmpty() ? nullptr : z1::player::FindItem(TCHAR_TO_UTF8(*Item));
-	const bool bFits = Def && (Tool == TEXT("axe") ? Def->chop : Def->build);
+	const bool bFits = Def && (Tool == TEXT("axe") ? Def->chop : Tool == TEXT("knife") ? Def->Is("melee") && Def->reach < 1.8 : Def->build);
 	return bFits ? Item : Tool;
 }
 
@@ -656,7 +676,7 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 	const z1::player::Motor& Motor = Play->motor;
 	const z1::player::Hands& Held = Play->hands;
 	const z1::player::ItemDef* Def = Held.Def();
-	const bool bCarry = Play->handsBusy;
+	const bool bCarry = Play->handsBusy && !bDragging;
 	const FString Shown = GestureItem(Item);
 	ViewItem->SetItem(Shown);
 	View.top = FMath::Max(0.02, ViewItem->TopMetres());
@@ -693,11 +713,18 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 		Pose.r = { .5, .1, 0 };
 	}
 
+	if (!Gesture.Active())
+	{
+		// a plain swing bites or glances too
+		const z1::player::GesturePose After = BodySwing.Aftermath();
+		Pose.p = { Pose.p.x + After.grip.x, Pose.p.y + After.grip.y, Pose.p.z + After.grip.z };
+		Pose.r = { Pose.r.x + After.rot.x, Pose.r.y + After.rot.y, Pose.r.z + After.rot.z };
+	}
 	FTransform GripAt(Z1FromViewRotation(Pose.r), Z1FromViewSpace(Pose.p));
 	const FTransform Rest = GripAt;
 	const double Weight = Gesture.Weight();
 	const z1::player::GesturePose Act = Gesture.Pose();
-	if (Weight > 0)
+	if (Weight > 0 && !Gesture.Def().keepRight)
 	{
 		const FTransform Target(Z1FromViewRotation(Act.rot), Z1FromViewSpace(Act.grip));
 		GripAt = FTransform(FQuat::Slerp(GripAt.GetRotation(), Target.GetRotation(), Weight), FMath::Lerp(GripAt.GetLocation(), Target.GetLocation(), Weight));
@@ -707,7 +734,7 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 	// real arms are one piece with their hands: turned with the tool they would swing through the camera, so
 	// during a gesture they swing from the shoulder to where the grip went, and the tool turns in the hand
 	FQuat ArmsTurn = FQuat::Identity;
-	if (Weight > 0)
+	if (Weight > 0 && !Gesture.Def().keepRight)
 	{
 		const FVector Shoulder = Z1FromViewSpace({ .21, -.4, .02 }); // where Tools/art/build_arms.py puts it
 		const FQuat Swung = FQuat::FindBetweenVectors(Rest.GetLocation() - Shoulder, GripAt.GetLocation() - Shoulder);
@@ -795,10 +822,31 @@ void AZ1PlayerPawn::HandleSent(const FString& Type, const TSharedPtr<FJsonObject
 		StartGesture(Mode == TEXT("split") ? GestureKind::Split : Mode == TEXT("spike") ? GestureKind::Whittle
 			: (Mode == TEXT("door") || Mode == TEXT("window")) ? GestureKind::Cleave : GestureKind::CrossCut, Swing);
 	}
-	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("tree")) StartGesture(GestureKind::Fell, Swing);
+	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("tree"))
+	{
+		double Id = -1;
+		ChopTree = Message.IsValid() && Message->TryGetNumberField(TEXT("id"), Id) ? static_cast<int32>(Id) : -1;
+		StartGesture(GestureKind::Fell, Swing);
+	}
 	else if (Type == TEXT("interact") && (Text(TEXT("kind")) == TEXT("corpse") || Text(TEXT("kind")) == TEXT("car") || Text(TEXT("kind")) == TEXT("event"))) StartGesture(GestureKind::Search, 0);
 	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("loot")) StartGesture(GestureKind::PickUp, 0);
-	else if (Type == TEXT("hammer") || Type == TEXT("tfix") || Type == TEXT("demolish")) StartGesture(GestureKind::Hammer, 0.45);
+	else if (Type == TEXT("tsled"))
+	{
+		const FString Do = Text(TEXT("do"));
+		if (Do == TEXT("make") || Do == TEXT("load")) StartGesture(GestureKind::Lay, 0.62);
+		else if (Do == TEXT("take")) StartGesture(GestureKind::TakeBack);
+		else if (Do == TEXT("grab")) StartGesture(GestureKind::PickUp, 0);
+		else if (Do == TEXT("break")) StartGesture(GestureKind::Pry);
+		else Gesture.Stop();
+	}
+	else if (Type == TEXT("tbrace")) StartGesture(GestureKind::Hammer, 0.6);
+	else if (Type == TEXT("hammer") || Type == TEXT("tfix")) StartGesture(GestureKind::Hammer, 0.45);
+	else if (Type == TEXT("demolish")) StartGesture(GestureKind::Pry);
+	else if (Type == TEXT("tdoor") || (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("door"))) StartGesture(GestureKind::Push);
+	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("struct")) StartGesture(Play->handsBusy ? GestureKind::Lay : GestureKind::Push);
+	else if (Type == TEXT("tplan") || Type == TEXT("tunplan")) StartGesture(GestureKind::MarkOut);
+	else if (Type == TEXT("attach")) StartGesture(GestureKind::Fit);
+	else if (Type == TEXT("drop") || Type == TEXT("store")) StartGesture(GestureKind::PickUp);
 	else if (Type == TEXT("tplace"))
 	{
 		const TSharedPtr<FJsonObject>* Piece = nullptr;
@@ -831,11 +879,24 @@ void AZ1PlayerPawn::HandleSent(const FString& Type, const TSharedPtr<FJsonObject
 			}
 		}
 		CraftUntil = GetWorld()->GetTimeSeconds() + Seconds + 0.3;
-		Gesture.Start(GestureKind::Craft);
+		// wood is hewn, metal is hammered, the rest is handwork
+		Gesture.Start(CraftSound == TEXT("chop") ? GestureKind::Hew : CraftSound == TEXT("hammer") ? GestureKind::Forge : GestureKind::Craft);
 		GestureStartedAt = GetWorld()->GetTimeSeconds();
 	}
+	else if (Type == TEXT("throw")) StartGesture(GestureKind::Lob);
+	else if (Type == TEXT("use"))
+	{
+		// first person has its own picture of this (Z1ViewPose); the figure behind which you stand needs one too
+		Gesture.Stop();
+		if (Held && (Held->Is("food") || Held->Is("drink"))) BodySwing.Start(GestureKind::Eat, Play->hands.UseTime());
+		else if (Held && Held->Is("med"))
+		{
+			BodySwing.Start(GestureKind::Wrap);
+			BodyUntil = GetWorld()->GetTimeSeconds() + Play->hands.UseTime();
+		}
+	}
 	// the hands are wanted for something else: let go
-	else if (Type == TEXT("melee") || Type == TEXT("fire") || Type == TEXT("reload") || Type == TEXT("throw") || Type == TEXT("use")) Gesture.Stop();
+	else if (Type == TEXT("melee") || Type == TEXT("fire") || Type == TEXT("reload")) Gesture.Stop();
 	else if (Type == TEXT("equip") && Gesture.Kind() != GestureKind::Drop && Gesture.Kind() != GestureKind::Lay) Gesture.Stop();
 }
 
@@ -845,8 +906,28 @@ void AZ1PlayerPawn::UpdateGesture(double DeltaSeconds)
 	const double Now = GetWorld()->GetTimeSeconds();
 	CrouchSmooth += ((Motor.crouch ? 1.0 : 0.0) - CrouchSmooth) * z1::player::Ease(10, DeltaSeconds);
 	CarryYaw += z1::player::WrapAngle(Motor.yaw - CarryYaw) * z1::player::Ease(12, DeltaSeconds);
-	// searching stops when you walk away or need your hands
-	if (Gesture.Kind() == z1::player::GestureKind::Search && Motor.speed > 2.2) Gesture.Stop();
+	// searching and butchering stop when you walk away; a find is worked for as long as the server said
+	if (bDragging && !Play->dead && !Gesture.Active()) Gesture.Start(z1::player::GestureKind::Haul);
+	else if (!bDragging && Gesture.Kind() == z1::player::GestureKind::Haul) Gesture.Stop();
+
+	// hand over hand up a watchtower, or up a log leaned too steep to simply walk
+	const z1::player::Motor& Legs = Play->motor;
+	if (DeltaSeconds > 0)
+	{
+		const double Rise = bHasFeet && FMath::Abs(Legs.body.y - LastFeet) < 1.0 ? (Legs.body.y - LastFeet) / DeltaSeconds : 0.0;
+		Rising += (FMath::Min(Rise, 8.0) - Rising) * z1::player::Ease(6, DeltaSeconds);
+		LastFeet = Legs.body.y;
+		bHasFeet = true;
+	}
+	const bool bSteep = Legs.grounded && !Legs.vault.active && Legs.speed > 0.5 && Rising > Legs.speed * 1.15;
+	const bool bClimbing = !Play->dead && (Legs.climb.active || bSteep);
+	if (bClimbing && !Gesture.Active()) Gesture.Start(z1::player::GestureKind::Climb);
+	else if (!bClimbing && Gesture.Kind() == z1::player::GestureKind::Climb) Gesture.Stop();
+
+	const bool bOnFind = Gesture.Kind() == z1::player::GestureKind::Search || Gesture.Kind() == z1::player::GestureKind::Butcher;
+	if (bOnFind && Motor.speed > 2.2) Gesture.Stop();
+	if (Gesture.Kind() == z1::player::GestureKind::Butcher && Now > WorkUntil) Gesture.Stop();
+	if (BodySwing.Kind() == z1::player::GestureKind::Wrap && Now > BodyUntil) BodySwing.Stop();
 
 	// a reload knocks twice: the magazine going home and the bolt closing
 	const double Reload = ReloadT();
@@ -864,10 +945,10 @@ void AZ1PlayerPawn::UpdateGesture(double DeltaSeconds)
 
 	std::vector<z1::player::GestureEvent> Unheard; // the swing's whoosh is already played
 	BodySwing.Update(DeltaSeconds, Unheard);
-	if (Play->dead || Gesture.Active()) BodySwing.Stop();
+	if (Play->dead || (Gesture.Active() && !Gesture.Stopping())) BodySwing.Stop();
 
 	// the server drops a craft when you walk off
-	if (Gesture.Kind() == z1::player::GestureKind::Craft && (Play->dead || Motor.speed > 2.2 || Now > CraftUntil)) Gesture.Stop();
+	if (Z1Crafting(Gesture.Kind()) && (Play->dead || Motor.speed > 2.2 || Now > CraftUntil)) Gesture.Stop();
 	if (Play->dead) Gesture.Stop();
 
 	std::vector<z1::player::GestureEvent> Events;
@@ -875,8 +956,22 @@ void AZ1PlayerPawn::UpdateGesture(double DeltaSeconds)
 	for (const z1::player::GestureEvent& Event : Events)
 	{
 		if (Event.type == z1::player::GestureEvent::Sound) Sound(UTF8_TO_TCHAR(Event.sound), GetGamePos());
-		else if (Gesture.Kind() == z1::player::GestureKind::Craft && !CraftSound.IsEmpty()) Sound(*CraftSound, GetGamePos());
+		else if (Z1Crafting(Gesture.Kind()) && !CraftSound.IsEmpty()) Sound(*CraftSound, GetGamePos());
+		else if (Gesture.Kind() == z1::player::GestureKind::Fell && Game())
+		{
+			const std::vector<z1::Tree>& Trees = Game()->Rules().Trees;
+			if (ChopTree < 0 || ChopTree >= static_cast<int32>(Trees.size())) continue;
+			const z1::Tree& Tree = Trees[ChopTree];
+			Gesture.Strike(Glance(Tree.X, Tree.Y, Tree.Z, 3.0, z1::player::TRUNK_RADIUS * Tree.S));
+			if (Gesture.Glanced()) Sound(TEXT("place"), GetGamePos()); // a dull knock: the edge never got in
+		}
 	}
+}
+
+double AZ1PlayerPawn::Glance(double X, double Y, double Z, double Height, double Radius) const
+{
+	if (!Play.IsValid()) return 0;
+	return z1::player::GlanceOf(Play->cam.eye, Play->cam.dir, { X, Y, Z }, { X, Y + Height, Z }, Radius);
 }
 
 void AZ1PlayerPawn::Reach(UStaticMeshComponent* Arm, const FVector& From, const FVector& To)
@@ -941,7 +1036,15 @@ void AZ1PlayerPawn::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 		Play->OnHurt(Num(M, TEXT("dmg")), Dx, Dz);
 		const z1::player::Vec2 Ahead = z1::player::Forward(Play->motor.yaw), Right = z1::player::RightOf(Play->motor.yaw);
 		Feeling.Hurt(-(Dx * Right.x + Dz * Right.z), -(Dx * Ahead.x + Dz * Ahead.z), Num(M, TEXT("dmg")));
-		if (Gesture.Kind() == z1::player::GestureKind::Craft) Gesture.Stop();
+		if (Z1Crafting(Gesture.Kind()) || Gesture.Kind() == z1::player::GestureKind::Butcher || Gesture.Kind() == z1::player::GestureKind::Search) Gesture.Stop();
+	}
+	else if (Type == TEXT("wildwork"))
+	{
+		// butchering takes longer than looking a place over (shared/wildlife.js): the server sends only the time
+		const double Seconds = Num(M, TEXT("s"));
+		WorkUntil = GetWorld()->GetTimeSeconds() + Seconds;
+		Gesture.Start(Seconds >= 3.25 ? z1::player::GestureKind::Butcher : z1::player::GestureKind::Search, Seconds);
+		GestureStartedAt = GetWorld()->GetTimeSeconds();
 	}
 	else if (Type == TEXT("toast"))
 	{
@@ -949,7 +1052,7 @@ void AZ1PlayerPawn::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 		M.TryGetStringField(TEXT("text"), Words);
 		M.TryGetStringField(TEXT("tone"), Tone);
 		const bool bRefused = (Tone == TEXT("warn") || Tone == TEXT("bad")) && GetWorld()->GetTimeSeconds() - GestureStartedAt < 0.6;
-		const bool bMade = Gesture.Kind() == z1::player::GestureKind::Craft && Words.StartsWith(TEXT("Made "));
+		const bool bMade = Z1Crafting(Gesture.Kind()) && Words.StartsWith(TEXT("Made "));
 		if (bRefused || bMade) Gesture.Stop();
 	}
 	else if (Type == TEXT("hitmark"))

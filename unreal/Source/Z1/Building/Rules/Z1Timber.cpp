@@ -123,10 +123,10 @@ Wood WoodFromName(const std::string& s)
 
 int Mass(Wood k, int q) { return k == Wood::Log ? q * 4 : k == Wood::Plank ? q : k == Wood::Door ? 16 : 0; }
 
-LoadCost Load(const std::vector<Carried>& c)
+LoadCost Load(const std::vector<Carried>& c, double off)
 {
 	if (c.empty()) return {0, TimberInf, 1};
-	double m = 0;
+	double m = -off;
 	for (const Carried& q : c) m += Mass(q.k, q.q);
 	const double k = std::min(2.0, m / 16), slow = JsRound((0.08 + k * 0.14) * 100) / 100;
 	return {slow, 3 * (1 - slow) * 1.25, 1 + k * 0.35};

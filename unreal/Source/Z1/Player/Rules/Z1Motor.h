@@ -46,6 +46,11 @@ namespace z1::player
 	/** like Raycast for the camera's short legs, but glass and window frames stop it too: the view never leaves the room */
 	double CameraRay(const IWorld& world, int node, const Vec3& a, const Vec3& b);
 
+	/** where a body is on its way up or down a watchtower, k 0..1. Up: it climbs first and steps over onto the deck at the end; down: it steps off first */
+	Vec3 ClimbPath(const Vec3& from, const Vec3& to, double k);
+	/** seconds a climb of this many metres takes */
+	double ClimbSeconds(double rise);
+
 	class Motor
 	{
 	public:
@@ -85,6 +90,14 @@ namespace z1::player
 			double x = 0, z = 0, y = 0, travelled = 0;
 			int from = 0;
 		} vault;
+
+		/** up or down a watchtower: the body is already where the server put it, this is the way the eyes get there */
+		struct ClimbState
+		{
+			bool active = false;
+			double t = 0, seconds = 0;
+			Vec3 from;
+		} climb;
 
 	private:
 		const IWorld* world;

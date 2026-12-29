@@ -106,6 +106,7 @@ void AZ1DressingModule::InitModule(UZ1GameSubsystem& Game)
 	BuildSea();
 
 	Game.OnTreeFelled.AddUObject(this, &AZ1DressingModule::HandleTree);
+	Game.OnTreeHeld.AddUObject(this, &AZ1DressingModule::HandleHeld);
 	Game.OnWorldReset.AddUObject(this, &AZ1DressingModule::HandleReset);
 }
 
@@ -353,6 +354,21 @@ void AZ1DressingModule::HandleTree(int32 TreeId)
 			Gone.SetScale3D(FVector::ZeroVector);
 			Part.Component->UpdateInstanceTransform(Part.Index, Gone, true, true, true);
 		}
+	}
+}
+
+// a tree being cut is drawn by the player folder, which leans and shakes it
+void AZ1DressingModule::HandleHeld(int32 TreeId, bool bHeld)
+{
+	const UZ1GameSubsystem* Game = GameState();
+	const TArray<FTreePart>* Parts = TreeParts.Find(TreeId);
+	if (!Game || !Parts) return;
+	const bool bGone = bHeld || (TreeId >= 0 && TreeId < static_cast<int32>(Game->Rules().Trees.size()) && Game->Rules().Trees[TreeId].Felled);
+	for (const FTreePart& Part : *Parts)
+	{
+		FTransform Transform = Part.Transform;
+		if (bGone) Transform.SetScale3D(FVector::ZeroVector);
+		Part.Component->UpdateInstanceTransform(Part.Index, Transform, true, true, true);
 	}
 }
 

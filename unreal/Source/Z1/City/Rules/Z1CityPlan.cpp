@@ -245,11 +245,133 @@ static Style Dress(const Plan& P)
 	return L;
 }
 
+/** what a building looks like because of where it stands: every place outside town has a character of its own */
+static void Settle(Plan& P)
+{
+	Style& L = P.Look;
+	const std::string &At = P.Site, &Type = P.Type;
+	const Rgb Cream{0.390f, 0.375f, 0.325f}, Rust{0.150f, 0.070f, 0.040f}, Galvanised{0.230f, 0.235f, 0.230f};
+	if (At == "millbrook")
+	{
+		if (Type == "store") L.Sign = P.SiteRank ? "MILLBROOK BAKERY" : "GENERAL STORE";
+		if (Type == "hardware") { L.Sign = "FEED & SEED"; L.Shopfront = 3; }
+		if (Type == "gas") L.Sign = "MILLBROOK FUEL";
+		if (Type == "police") L.Sign = "MILLBROOK POLICE";
+		if (Type == "barn") L.Painted = "HAY & OATS";
+	}
+	else if (At == "airfield")
+	{
+		static const char* const Hangars[] = {"HANGAR 1", "HANGAR 2", "HANGAR 3", "HANGAR 4"};
+		if (Type == "warehouse")
+		{
+			L.Over = Cap::Barrel;
+			L.bBigDoors = true;
+			L.Wall = {Skin::Ribbed, P.SiteRank & 1 ? Rgb{0.170f, 0.205f, 0.200f} : Galvanised};
+			L.Cover = {Skin::Ribbed, {0.215f, 0.220f, 0.215f}};
+			L.Painted = Hangars[P.SiteRank % 4];
+		}
+		if (Type == "police")  // the control tower
+		{
+			L.Wall = {Skin::Stucco, Cream};
+			L.Trim = L.Base = {Skin::Concrete, Stones[1]};
+			L.StoneFloors = 0;
+			L.Cornice = L.Lintels = false;
+			L.Accent = {0.260f, 0.050f, 0.015f};
+			L.Sign = "CUTLER AIRFIELD";
+			L.Parapet = 0.35;
+		}
+		if (Type == "gas") L.Sign = "AVIATION FUEL";
+		if (Type == "barracks") { L.Wall = {Skin::Clapboard, {0.330f, 0.325f, 0.290f}}; L.Trim = {Skin::Paint, {0.045f, 0.075f, 0.105f}}; L.Accent = {0.045f, 0.075f, 0.105f}; }
+	}
+	else if (At == "ironworks")
+	{
+		if (Type == "warehouse")
+		{
+			L.Wall = {Skin::Brick, P.SiteRank & 1 ? Bricks[4] : Bricks[1]};
+			L.Base = {Skin::Brick, Bricks[4]};
+			L.Over = P.W * P.D >= 390 ? Cap::Sawtooth : Cap::Gable;
+			L.Cover = {Skin::Ribbed, Rust};
+			L.Painted = P.SiteRank == 0 ? "HARLOW IRONWORKS" : P.SiteRank == 3 ? "ROLLING MILL" : P.SiteRank == 2 ? "FOUNDRY" : nullptr;
+		}
+		if (Type == "hardware") { L.Sign = "TOOL STORE"; L.Shopfront = 0; }
+		if (Type == "apartment")
+		{
+			L = Style{};
+			L.Wall = {Skin::Brick, Bricks[1]};
+			L.Trim = L.Base = {Skin::Stone, Stones[1]};
+			L.bArches = L.Cornice = L.Belt = L.Sash = true;
+			L.RoofSign = "HARLOW";
+		}
+	}
+	else if (At == "orchard")
+	{
+		if (Type == "barn")
+		{
+			L.Wall = {Skin::Clapboard, P.SiteRank ? Rgb{0.330f, 0.310f, 0.255f} : Rgb{0.200f, 0.042f, 0.028f}};
+			L.Painted = P.SiteRank ? "CIDER" : "SUNFIELD ORCHARDS";
+		}
+		if (Type == "house") { L.Wall = {Skin::Clapboard, P.SiteRank ? Rgb{0.330f, 0.290f, 0.185f} : Rgb{0.400f, 0.390f, 0.350f}}; L.Accent = {0.030f, 0.080f, 0.045f}; L.bShutters = true; }
+	}
+	else if (At == "motel")
+	{
+		if (Type == "apartment")
+		{
+			L = Style{};
+			L.How = Facade::Grid;
+			L.Wall = {Skin::Stucco, {0.375f, 0.300f, 0.215f}};
+			L.Trim = {Skin::Paint, {0.050f, 0.190f, 0.190f}};
+			L.Base = {Skin::Stone, Stones[1]};
+			L.Accent = {0.050f, 0.170f, 0.175f};
+			L.Frame = {0.330f, 0.320f, 0.285f};
+			L.bGallery = true;
+			L.Parapet = 0.5;
+			L.RoofSign = P.SiteRank == 0 ? "GREYFIELD MOTEL" : nullptr;
+		}
+		if (Type == "store") { L.Sign = "MOTEL DINER"; L.Shopfront = 2; }
+		if (Type == "gas") L.Sign = "GREYFIELD FUEL";
+	}
+	else if (At == "blackwater")
+	{
+		if (Type == "cabin") { const Rgb Boats[] = {{0.120f, 0.165f, 0.180f}, {0.225f, 0.225f, 0.210f}, {0.190f, 0.070f, 0.045f}, {0.110f, 0.090f, 0.070f}}; L.Wall.Tint = Boats[P.SiteRank % 4]; L.Trim = {Skin::Paint, {0.340f, 0.335f, 0.300f}}; }
+		if (Type == "store") { L.Sign = "BAIT & TACKLE"; L.Shopfront = 3; L.Wall = {Skin::Clapboard, {0.150f, 0.190f, 0.200f}}; }
+		if (Type == "barn") { L.Wall = {Skin::Clapboard, {0.130f, 0.175f, 0.190f}}; L.Painted = "BOATS & MOORINGS"; }
+	}
+	else if (At == "quarry")
+	{
+		if (Type == "warehouse") { L.Wall = {Skin::Ribbed, P.SiteRank ? Rust : Galvanised}; L.Cover = {Skin::Ribbed, Rust}; L.Painted = P.SiteRank ? "CRUSHER" : "STONECUT QUARRY"; }
+		if (Type == "hardware") { L.Sign = "BLASTING STORE"; L.Shopfront = 1; L.Wall = {Skin::Concrete, Stones[1]}; }
+	}
+	else if (At == "station")
+	{
+		if (Type == "police")
+		{
+			L.Wall = {Skin::Concrete, Stones[1]};
+			L.Trim = L.Base = {Skin::Concrete, Stones[3]};
+			L.StoneFloors = 0;
+			L.Cornice = L.Lintels = false;
+			L.Piers = 4;
+			L.Accent = {0.040f, 0.075f, 0.120f};
+			L.Sign = "KESTREL STATION";
+		}
+		if (Type == "warehouse") { L.Wall = {Skin::Ribbed, Galvanised}; L.Painted = "GENERATORS"; }
+	}
+	else if (At == "lumber" && Type == "barn") L.Painted = "PINEFALL LUMBER";
+	else if (At == "farm" && Type == "barn") L.Painted = P.SiteRank ? "GRAIN" : "ALDOUS FARM";
+	else if (At == "raiders" && Type == "warehouse") { L.Wall = {Skin::Ribbed, Rust}; L.Painted = "DOGS EAT FIRST"; }
+	else if (At == "military" && Type == "warehouse") { L.Wall = {Skin::Ribbed, {0.120f, 0.130f, 0.082f}}; L.Painted = "MOTOR POOL"; }
+}
+
 Plan Survey(const World& Map, const Building& B)
 {
 	Plan P;
 	P.Id = B.Id; P.W = B.W; P.D = B.D; P.Floors = B.Floors; P.Face = B.Face; P.Seed = B.Seed; P.Type = B.Type;
-	for (const Building& Other : Map.Buildings) P.Rank += Other.Id < B.Id && Other.Type == B.Type;
+	P.Site = B.Site;
+	for (const Building& Other : Map.Buildings)
+	{
+		if (Other.Id >= B.Id || Other.Type != B.Type) continue;
+		++P.Rank;
+		P.SiteRank += Other.Site == B.Site;
+	}
 	P.X0 = B.Cx - MAP_HALF; P.Z0 = B.Cz - MAP_HALF; P.BaseY = B.BaseY;
 	for (int32_t Side = 0; Side < 4; ++Side)
 	{
@@ -277,6 +399,7 @@ Plan Survey(const World& Map, const Building& B)
 		}
 	}
 	P.Look = Dress(P);
+	Settle(P);
 	return P;
 }
 }

@@ -1,5 +1,6 @@
 // Checks downtown (City/Rules): the openings match the server's, nothing solid stands where a body can walk, the
 // shapes are sound, and the first block is cheap enough. Not part of the Unreal build.
+#include "Z1CityBreak.h"
 #include "Z1CityKit.h"
 #include "Z1CityRooms.h"
 #include "Z1CityInside.h"
@@ -88,7 +89,7 @@ int main(int argc, char** argv)
 	World Map;
 	const auto H = Bin("height.bin"), Nav = Bin("nav.bin"), Surface = Bin("surface.bin");
 	Map.Height.assign(reinterpret_cast<const float*>(H.data()), reinterpret_cast<const float*>(H.data() + H.size()));
-	{ std::ifstream F(Dir + "/city-buildings.txt"); Building B; while (F >> B.Id >> B.Type >> B.Cx >> B.Cz >> B.W >> B.D >> B.Floors >> B.Face >> B.Seed >> B.BaseY >> B.NodeBase) Map.Buildings.push_back(B); }
+	{ std::ifstream F(Dir + "/city-buildings.txt"); Building B; while (F >> B.Id >> B.Type >> B.Cx >> B.Cz >> B.W >> B.D >> B.Floors >> B.Face >> B.Seed >> B.BaseY >> B.NodeBase >> B.Site) Map.Buildings.push_back(B); }
 	Map.NodeCount = static_cast<int32_t>(Nav.size() / 9);
 	Ok(Map.LoadNav(Nav.data(), Nav.size()) && Surface.size() == static_cast<size_t>(MAP_N) * MAP_N, "map loads");
 
@@ -169,7 +170,6 @@ int main(int argc, char** argv)
 
 	// --- where things stand
 	std::vector<Placed> All;
-	for (const Plan& P : Plans) DressBuilding(P, All);
 	std::vector<Prop> Props;
 	{
 		std::ifstream F(Dir + "/city-props.txt"); std::string M; Prop P{Part::Barrier, 0, 0, 0, 0};
@@ -181,7 +181,50 @@ int main(int argc, char** argv)
 			Props.push_back(P);
 		}
 	}
+	std::vector<Car> Cars;
+	{ std::ifstream F(Dir + "/city-cars.txt"); std::string M; Car C{0, 0, 0, 0, 0}; while (F >> M >> C.X >> C.Y >> C.Z >> C.Rot) { Cars.push_back(C); ++C.Id; } }
+	std::vector<Claim> Claims;
+	TellStories(Map, City, Surface.data(), Plans, Cars, Props, All, Claims);
+	{
+		std::map<Part, int> Told;
+		for (const Placed& P : All) ++Told[P.What];
+		for (int32_t K = static_cast<int32_t>(Part::Skid); K <= static_cast<int32_t>(Part::Goods); ++K)
+		{
+			const Part What = static_cast<Part>(K);
+			Ok(Told[What] > 3 || What == Part::GlassSpill, std::string(Info(What).Slot) + " is used on the map");
+			std::printf("%s%s %d", K == static_cast<int32_t>(Part::Skid) ? "stories: " : ", ", Info(What).Slot + 3, Told[What]);
+		}
+		std::printf("; %d pieces in all\n", static_cast<int32_t>(All.size()));
+		bool bApart = true;
+		for (size_t I = 0; I < Claims.size(); ++I) for (size_t J = 0; J < I; ++J) bApart &= Claims[I].Building != Claims[J].Building || Claims[I].Side != Claims[J].Side || Claims[I].A >= Claims[J].C || Claims[J].A >= Claims[I].C;
+		Ok(bApart && Claims.size() > 200, "no two scenes share a wall");
+		// what lies on open ground can be stepped over
+		for (const Placed& P : All) if (P.What == Part::Luggage || P.What == Part::Goods || P.What == Part::Covered || P.What == Part::Hearth || P.What == Part::Bedding)
+		{
+			float Top = 0;
+			for (const Vert& V : Piece(P.What, P.Variant, 0).Verts) Top = std::max(Top, V.Z);
+			Ok(Top < 34, std::string(Info(P.What).Slot) + " is low enough to step over");
+		}
+	}
+	for (const Plan& P : Plans) DressBuilding(P, Claims, All);
 	DressStreets(Map, City, Surface.data(), Plans, Props, All);
+	{
+		std::vector<Placed> Fences;
+		DressFences(Map, Fences);
+		long Edges = 0;
+		for (int32_t N = 0; N < MAP_N * MAP_N; ++N) if (Map.BOf[N] < 0) for (const int32_t Way : {0, 3}) Edges += Map.EdgeKind(N, Way) == Edge::FENCE;
+		Ok(static_cast<long>(Fences.size()) == Edges && Edges > 1000, "every metre of fence is drawn");
+		std::map<Part, int> Kinds;
+		for (const Placed& P : Fences) ++Kinds[P.What];
+		Ok(Kinds.size() == 3, "there are three kinds of fence");
+		for (const Part What : {Part::FenceLog, Part::FenceConcrete, Part::FenceScrap}) for (int32_t V = 0; V < Info(What).Variants; ++V)
+		{
+			bool bThin = true;
+			for (const Vert& Q : Piece(What, V, 0).Verts) bThin &= Q.Z > 210 || (std::fabs(Q.X) < 25 && std::fabs(Q.Y) < 60);
+			Ok(bThin, "a fence stays on its line");
+		}
+		std::printf("fences: %ld m: %d log, %d concrete, %d scrap\n", Edges, Kinds[Part::FenceLog], Kinds[Part::FenceConcrete], Kinds[Part::FenceScrap]);
+	}
 	for (const Placed& P : All)
 	{
 		// World/Rules/Z1Roads.cpp draws the asphalt 6 cm and the paint 7 cm over the ground
@@ -227,6 +270,7 @@ int main(int argc, char** argv)
 		// from inside: every wall, floor and ceiling is covered, and nothing solid sticks out of the metre blocked for it
 		long Storeys = 0, Tris = 0, Most = 0, Pieces = 0, PieceTris1 = 0, PieceTris0 = 0, MostPieces = 0;
 		std::map<int32_t, Mesh> Kit[2];
+		std::map<std::string, int> Left;
 		for (const Building& B : Map.Buildings)
 		{
 			const Layout L = LayoutRooms(B);
@@ -267,12 +311,30 @@ int main(int argc, char** argv)
 						bIn &= X > B.Cx + 0.05 && Z > B.Cz + 0.05 && X < B.Cx + B.W - 0.05 && Z < B.Cz + B.D - 0.05;
 					}
 					Ok(bIn, Name + " keeps its " + Info(P.What).Slot + " indoors");
+					if (P.What < Part::BedHospital || P.What >= Part::OnWall)
+					{
+						// what the last people left is low, or flat against a wall, and in one room with its middle
+						const int32_t Home = L.At(Fl, static_cast<int32_t>(P.X + MAP_HALF - B.Cx), static_cast<int32_t>(P.Z + MAP_HALF - B.Cz));
+						bool bOne = true, bLow = true;
+						for (const Vert& V : Kit[0][Key].Verts)
+						{
+							const double Lx = V.X * P.Sx / 100, Ly = V.Y * P.Sy / 100, X = P.X + Lx * Cs - Ly * Sn + MAP_HALF - B.Cx, Z = P.Z + Lx * Sn + Ly * Cs + MAP_HALF - B.Cz;
+							bOne &= L.At(Fl, static_cast<int32_t>(X), static_cast<int32_t>(Z)) == Home;
+							bLow &= V.Z * P.Sz < 36 || P.What == Part::OnWall || (P.What == Part::ByWall && V.X < 46);
+						}
+						const bool bScatter = P.What == Part::Papers || P.What == Part::Junk || P.What == Part::Rubble;
+						Ok(bOne || bScatter, Name + " keeps its " + Info(P.What).Slot + " in one room");
+						Ok(bLow || bScatter, Name + " leaves no " + Info(P.What).Slot + " in the way");
+						++Left[P.What == Part::OnWall ? "walls" : P.What == Part::ByWall ? "heaps" : bScatter ? "litter" : "floors"];
+					}
 				}
 				Pieces += static_cast<long>(In.size()); PieceTris0 += T0; MostPieces = std::max(MostPieces, T0);
 				++Storeys; Tris += M.Triangles(); Most = std::max<long>(Most, M.Triangles());
 			}
 		}
 		std::printf("inside: %ld storeys, %ld triangles each (most %ld), %ld pieces each with %ld near and %ld far triangles (most %ld)\n", Storeys, Tris / Storeys, Most, Pieces / Storeys, PieceTris0 / Storeys, PieceTris1 / Storeys, MostPieces);
+		std::printf("signs of life: %d on walls, %d on floors, %d stacked against walls\n", Left["walls"], Left["floors"], Left["heaps"]);
+		Ok(Left["walls"] > 800 && Left["floors"] > 800 && Left["heaps"] > 100, "rooms show who lived there");
 	}
 	std::map<int32_t, Mesh> Near;
 	long BlockPieces = 0, PieceTris = 0;
@@ -293,6 +355,91 @@ int main(int argc, char** argv)
 	long Doors = 0;
 	for (const Plan& P : Plans) { DoorLeaves(P, Map, Leaves); for (int32_t S = 0; S < 4; ++S) for (const uint8_t K : P.Kinds[S]) Doors += K == Edge::DOOR || K == Edge::DOOR_OPEN; }
 	Ok(static_cast<long>(Leaves.size()) == Doors && Doors > 100, "every outside door has a leaf");
+	{
+		// doors that open, shut, shake and break, on a copy of the map
+		World Mine = Map;
+		std::vector<Leaf> Hung = HangDoors(Mine, Plans);
+		Ok(static_cast<long>(Hung.size()) == Doors, "every door hangs");
+		int Flat = 0;
+		for (Leaf& L : Hung)
+		{
+			const std::string Name = "door of " + Mine.Buildings[L.Building].Type + " " + std::to_string(L.Building);
+			auto Rest = [&](double Dt) { int N = 0; while (Swing(L, Dt) && N < 2000) ++N; return N * Dt; };
+			const Mesh M = Piece(L.What, L.Variant, 0);
+			// the leaf's lowest and highest point, and how far it reaches indoors, in the pose it has now
+			auto Reach = [&](double& Lo, double& Hi, double& In)
+			{
+				const Placed P = Pose(L);
+				const double Sp = std::sin(P.Pitch / 57.29577951308232), Cp = std::cos(P.Pitch / 57.29577951308232), Sr = std::sin(P.Roll / 57.29577951308232), Cr = std::cos(P.Roll / 57.29577951308232);
+				const double Sy = std::sin(P.Yaw / 57.29577951308232), Cy = std::cos(P.Yaw / 57.29577951308232);
+				Lo = 1e9; Hi = In = -1e9;
+				for (const Vert& V : M.Verts)
+				{
+					// FRotationMatrix: roll, then pitch, then yaw
+					const double X = V.X * Cp * Cy + V.Y * (Sr * Sp * Cy - Cr * Sy) - V.Z * (Cr * Sp * Cy + Sr * Sy);
+					const double Y = V.X * Cp * Sy + V.Y * (Sr * Sp * Sy + Cr * Cy) + V.Z * (Cy * Sr - Cr * Sp * Sy);
+					const double Z = V.X * Sp - V.Y * Sr * Cp + V.Z * Cr * Cp;
+					const double Up = P.Y - L.Y + Z / 100;
+					Lo = std::min(Lo, Up); Hi = std::max(Hi, Up);
+					In = std::max(In, -(X * DIR_X[L.Dir] + Y * DIR_Z[L.Dir]) / 100);
+				}
+			};
+			double Lo, Hi, In;
+			const uint8_t Was = Mine.EdgeKind(L.Node, L.Dir);
+			Mine.SetEdge(L.Node, L.Dir, Edge::DOOR_OPEN);
+			Ok(Notice(L, Mine) || Was == Edge::DOOR_OPEN, Name + " notices that it opened");
+			const double Took = Rest(1.0 / 60);
+			Ok(Took < 1.2 && L.Turned > 95, Name + " swings open in about a second");
+			Reach(Lo, Hi, In);
+			Ok(Lo > -0.01 && Hi > 2.0 && In > 0.7 && In < 1.0, Name + " opens inwards");
+			Mine.SetEdge(L.Node, L.Dir, Edge::DOOR);
+			Ok(Notice(L, Mine), Name + " notices that it shut");
+			Rest(1.0 / 30);
+			Reach(Lo, Hi, In);
+			Ok(L.Turned == 0 && In < 0.12, Name + " shuts in its frame");
+			L.Shake = 1;
+			Ok(Rest(1.0 / 60) < 1.0 && L.Shake == 0, Name + " stops shaking");
+			Mine.SetEdge(L.Node, L.Dir, Edge::DOOR_OPEN);
+			L.bOpen = L.bBroken = true;
+			Ok(Rest(1.0 / 60) < 3.0 && L.Fallen == 1, Name + " comes to rest when it breaks");
+			Reach(Lo, Hi, In);
+			Ok(Lo > -0.035, Name + " does not sink into the floor");
+			Ok(L.bFlat ? Hi < 0.2 && In > 2.0 : Hi > 1.9, Name + " lies flat indoors or hangs");
+			Flat += L.bFlat;
+			Leaf Again = L;
+			Settle(Again);
+			Ok(std::fabs(Pose(Again).Pitch - Pose(L).Pitch) < 0.01 && std::fabs(Pose(Again).Yaw - Pose(L).Yaw) < 0.01, Name + " stays as it broke");
+		}
+		Ok(Flat > 20 && Flat < Doors - 20, "some fall and some hang");
+		for (const bool bWood : {false, true}) Sound(ShardMesh(bWood), "a splinter");
+		std::vector<Shard> Air;
+		Burst(Air, {10, 5, 10}, 1, 0, 5, 1.8, 1, 9);
+		Splinter(Air, Hung[0], 11);
+		Ok(Air.size() == 50, "a pane and a door give fifty bits");
+		double T = 0;
+		int Outside = 0;
+		for (const Shard& S : Air) Outside += !S.bWood && S.V.X > 0;
+		Ok(Outside > 20, "glass goes the way of the blow");
+		for (; !Air.empty() && T < 20; T += 1.0 / 60)
+		{
+			bool bAbove = true;
+			std::vector<Shard> Next;
+			for (Shard& S : Air) if (Fly(S, 1.0 / 60)) { bAbove &= S.P.Y > S.Floor - 0.2; Next.push_back(S); }
+			Air.swap(Next);
+			if (!bAbove) { Ok(false, "nothing falls through the floor"); break; }
+		}
+		Ok(T < 10, "the bits are cleared away");
+		std::vector<Placed> Lie;
+		for (const Plan& P : Plans) for (int32_t Side = 0; Side < 4; ++Side) for (int32_t S = 0; S < P.Len(Side); ++S) if (IsWindow(P.Kind(Side, 0, S))) Spilled(P, Map, Side, 0, S, Lie);
+		bool bLow = true;
+		for (const Placed& P : Lie)
+		{
+			const bool bIn = Map.BOf[Map.GroundCell(P.X, P.Z)] >= 0;
+			bLow &= std::fabs(P.Y - (bIn ? Map.Buildings[P.Building].BaseY : Map.HeightAt(P.X, P.Z))) < 0.03;
+		}
+		Ok(bLow && Lie.size() > 1000, "broken glass lies on the floor and the ground");
+		std::printf("doors: %ld, %d of them fall flat when broken\n", Doors, Flat);
+	}
 	std::vector<Placed> Only;
 	DressStreets(Map, Block, Surface.data(), Plans, Props, Only);
 	for (const Placed& P : Only) Ok(Block.Holds(P.X + MAP_HALF, P.Z + MAP_HALF), "the first block's pieces stay in it");

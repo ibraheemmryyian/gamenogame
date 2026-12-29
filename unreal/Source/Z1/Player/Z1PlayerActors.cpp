@@ -16,6 +16,8 @@
 #include "Net/Z1NetSubsystem.h"
 #include "Weapons/Z1HeldItemComponent.h"
 #include "Z1BodyComponent.h"
+#include "Rules/Z1Fell.h"
+#include "Rules/Z1Motor.h"
 #include "Rules/Z1PlayerItems.h"
 #include "Rules/Z1Rig.h"
 #include "Z1Constants.h"
@@ -90,6 +92,20 @@ void AZ1PlayerActors::HandleActors(const z1::ActorSnapshot& Snapshot)
 	{
 		Seen.Add(Rec.Id);
 		TArray<FSample>& Track = Samples.FindOrAdd(Rec.Id);
+		if (Track.Num() > 0)
+		{
+			// a storey or so up or down in one snapshot, hardly any way across: a watchtower ladder
+			const z1::ActorRec& Was = Track.Last().Rec;
+			const double Rise = Rec.Y - Was.Y, Across = FVector2D(Rec.X - Was.X, Rec.Z - Was.Z).Size();
+			if (FMath::Abs(Rise) > 2.5 && FMath::Abs(Rise) < 9.0 && Across < 6.0)
+			{
+				FMotion& Motion = Motions.FindOrAdd(Rec.Id);
+				Motion.ClimbAt = Track.Last().Time;
+				Motion.ClimbFor = z1::player::ClimbSeconds(Rise);
+				Motion.ClimbFrom = FVector(Was.X, Was.Y, Was.Z);
+				Motion.ClimbTo = FVector(Rec.X, Rec.Y, Rec.Z);
+			}
+		}
 		Track.Add({ Snapshot.Time, Rec });
 		if (Track.Num() > 8) Track.RemoveAt(0);
 		if (!People.Contains(Rec.Id)) People.Add(Rec.Id, MakePerson(Rec));
@@ -117,6 +133,8 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		for (const int32 Key : All) RemovePerson(Key);
 		Zombies.Reset();
 		Loaded.Reset();
+		Helpers.Reset();
+		Haulers.Reset();
 		bHaveOffset = false;
 	}
 	else if (Type == TEXT("timber")) HandleTimber(Message);
@@ -132,6 +150,39 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		Motions.FindOrAdd(Who).Gesture.Start(Def && Def->chop ? z1::player::GestureKind::Fell : z1::player::SwingGesture(Def),
 			Def && Def->rate > 0 ? FMath::Min(Def->rate, 1.0) : 0.6);
 	}
+	else if (Type == TEXT("treehit") && Message->TryGetNumberField(TEXT("by"), Id))
+	{
+		// their axe takes the way ours does: it bites, or skids off the side of the trunk
+		const int32 Who = static_cast<int32>(Id);
+		const TArray<FSample>* Track = Samples.Find(Who);
+		const UZ1GameSubsystem* State = GameState();
+		double Tree = -1;
+		if (!Track || Track->Num() == 0 || !State || Who == State->MyId || !Message->TryGetNumberField(TEXT("id"), Tree)) return;
+		const std::vector<z1::Tree>& Trees = State->Rules().Trees;
+		const int32 Which = static_cast<int32>(Tree);
+		if (Which < 0 || Which >= static_cast<int32>(Trees.size())) return;
+		z1::player::GesturePlayer& Arms = Motions.FindOrAdd(Who).Gesture;
+		if (Arms.Kind() != z1::player::GestureKind::Fell || Arms.Stopping())
+		{
+			Arms.Start(z1::player::GestureKind::Fell, 1.1); // a survivor at their own tree: no swing was announced
+			return;
+		}
+		const z1::ActorRec& Rec = Track->Last().Rec;
+		const z1::Tree& Trunk = Trees[Which];
+		const z1::player::Vec3 Eye{ Rec.X, Rec.Y + 1.6, Rec.Z }, Look = z1::player::LookDir(Rec.Yaw, Rec.Pitch);
+		Arms.Strike(z1::player::GlanceOf(Eye, Look, { Trunk.X, Trunk.Y, Trunk.Z }, { Trunk.X, Trunk.Y + 3.0, Trunk.Z }, z1::player::TRUNK_RADIUS * Trunk.S));
+	}
+	else if (Type == TEXT("sound") && Message->TryGetNumberField(TEXT("by"), Id))
+	{
+		// what somebody else did with their hands, from the noise it made
+		const int32 Who = static_cast<int32>(Id);
+		const UZ1GameSubsystem* State = GameState();
+		FString Kind;
+		if (!State || Who == State->MyId || !People.Contains(Who) || !Message->TryGetStringField(TEXT("k"), Kind)) return;
+		if (Kind != TEXT("door") && Kind != TEXT("loot")) return;
+		FMotion& Motion = Motions.FindOrAdd(Who);
+		if (!Motion.Gesture.Active()) Motion.Gesture.Start(Kind == TEXT("door") ? z1::player::GestureKind::Push : z1::player::GestureKind::PickUp);
+	}
 	else if (Type == TEXT("actorGone") && Message->TryGetNumberField(TEXT("id"), Id)) RemovePerson(static_cast<int32>(Id));
 	else if (Type == TEXT("zdead") && Message->TryGetNumberField(TEXT("id"), Id)) Zombies.Remove(static_cast<int32>(Id));
 }
@@ -140,6 +191,34 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 void AZ1PlayerActors::HandleTimber(const TSharedPtr<FJsonObject>& Message)
 {
 	using z1::player::GestureKind;
+	// who has a sled's rope
+	const TArray<TSharedPtr<FJsonValue>>* Sleds = nullptr;
+	if (Message->TryGetArrayField(TEXT("sleds"), Sleds))
+	{
+		for (const TSharedPtr<FJsonValue>& One : *Sleds)
+		{
+			const TSharedPtr<FJsonObject> Sled = One.IsValid() ? One->AsObject() : nullptr;
+			double SledId = 0, Puller = 0;
+			if (!Sled.IsValid() || !Sled->TryGetNumberField(TEXT("id"), SledId)) continue;
+			Sled->TryGetNumberField(TEXT("by"), Puller);
+			if (Puller > 0) Haulers.Add(static_cast<int32>(SledId), static_cast<int32>(Puller));
+			else Haulers.Remove(static_cast<int32>(SledId));
+		}
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Gone = nullptr;
+	if (Message->TryGetArrayField(TEXT("sgone"), Gone))
+		for (const TSharedPtr<FJsonValue>& One : *Gone) Haulers.Remove(static_cast<int32>(One->AsNumber()));
+
+	const TSharedPtr<FJsonObject>* Help = nullptr;
+	if (Message->TryGetObjectField(TEXT("help"), Help))
+	{
+		for (const auto& Pair : (*Help)->Values)
+		{
+			const int32 Carrier = FCString::Atoi(*FString(*Pair.Key)), Helper = Pair.Value.IsValid() ? static_cast<int32>(Pair.Value->AsNumber()) : 0;
+			if (Helper) Helpers.Add(Carrier, Helper);
+			else Helpers.Remove(Carrier);
+		}
+	}
 	const TSharedPtr<FJsonObject>* Carry = nullptr;
 	if (Message->TryGetObjectField(TEXT("carry"), Carry))
 	{
@@ -159,7 +238,8 @@ void AZ1PlayerActors::HandleTimber(const TSharedPtr<FJsonObject>& Message)
 	const int32 Who = static_cast<int32>(By);
 	if (Who == State->MyId || !People.Contains(Who)) return;
 	const GestureKind Kind = Why == TEXT("place") ? GestureKind::Lay : Why == TEXT("pick") ? GestureKind::Shoulder
-		: Why == TEXT("drop") ? GestureKind::Drop : Why == TEXT("throw") ? GestureKind::Throw : Why == TEXT("take") ? GestureKind::TakeBack : GestureKind::None;
+		: Why == TEXT("drop") ? GestureKind::Drop : Why == TEXT("throw") ? GestureKind::Throw : Why == TEXT("take") ? GestureKind::TakeBack
+		: Why == TEXT("grab") ? GestureKind::PickUp : Why == TEXT("load") ? GestureKind::Lay : GestureKind::None;
 	if (Kind == GestureKind::None) return;
 	FMotion& Motion = Motions.FindOrAdd(Who);
 	Motion.Gesture.Start(Kind);
@@ -190,12 +270,27 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 		else if (Motion.Speed < 1.0) Gesture.Start(GestureKind::Craft);
 	}
 	else if (!bWorking && Gesture.Kind() == GestureKind::Craft) Gesture.Stop();
+	if (Rec.Anim != z1::Anim::USE && Gesture.Kind() == GestureKind::Wrap) Gesture.Stop();
 	if (Rec.Anim == z1::Anim::USE && Motion.LastAnim != z1::Anim::USE && !Gesture.Active() && GetWorld()->GetTimeSeconds() - Motion.ToldAt > 0.6)
 	{
-		const bool bConsume = Def && (Def->Is("food") || Def->Is("drink") || Def->Is("med"));
-		Gesture.Start(bConsume ? GestureKind::Eat : GestureKind::MarkOut);
+		const bool bConsume = Def && (Def->Is("food") || Def->Is("drink"));
+		// a bandage goes round for as long as they are at it
+		if (Def && Def->Is("med")) Gesture.Start(GestureKind::Wrap);
+		else Gesture.Start(bConsume ? GestureKind::Eat : GestureKind::MarkOut);
 	}
 	Motion.LastAnim = Rec.Anim;
+	bool bHauling = false;
+	for (const TPair<int32, int32>& Rope : Haulers)
+		if (Rope.Value == Id) bHauling = true;
+	if (bHauling && !Gesture.Active()) Gesture.Start(GestureKind::Haul);
+	else if (!bHauling && Gesture.Kind() == GestureKind::Haul) Gesture.Stop();
+	// busy for long with nothing to eat or bind: going through something
+	Motion.UseFor = Rec.Anim == z1::Anim::USE ? Motion.UseFor + DeltaSeconds : 0;
+	const bool bGoingThrough = Motion.UseFor > 0.9 && Motion.Speed < 0.6 && !(Def && (Def->Is("food") || Def->Is("drink") || Def->Is("med")));
+	if (bGoingThrough && !Gesture.Active()) Gesture.Start(GestureKind::Search);
+	else if (Rec.Anim != z1::Anim::USE && Gesture.Kind() == GestureKind::Search) Gesture.Stop();
+	if (Motion.ClimbFor > 0 && Gesture.Kind() != GestureKind::Climb) Gesture.Start(GestureKind::Climb);
+	else if (Motion.ClimbFor <= 0 && Gesture.Kind() == GestureKind::Climb) Gesture.Stop();
 
 	std::vector<z1::player::GestureEvent> Unheard; // the server sends their sounds
 	Gesture.Update(DeltaSeconds, Unheard);
@@ -209,6 +304,8 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 	In.kind = z1::player::PoseKindOf(Def);
 	In.aim = (Rec.Flags & z1::Af::AIMING) || Rec.Anim == z1::Anim::AIM || Rec.Anim == z1::Anim::FIRE;
 	In.carrying = Loaded.Contains(Id); // the logs themselves are drawn by the building folder
+	for (const TPair<int32, int32>& Two : Helpers)
+		if (Two.Value == Id) In.carrying = true; // the far end of somebody's log
 	In.down = Rec.Anim == z1::Anim::DOWN || Rec.Anim == z1::Anim::DEAD;
 	// the snapshot only says they are reloading: count from when it began
 	Motion.ReloadFor = Rec.Anim == z1::Anim::RELOAD ? Motion.ReloadFor + DeltaSeconds : 0;
@@ -219,6 +316,7 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 		In.weight = Gesture.Weight();
 		In.gestureLeft = Gesture.Def().useLeft;
 		In.leftOnTool = Gesture.Def().leftOnTool;
+		In.keepRight = Gesture.Def().keepRight;
 	}
 	const z1::player::Rig Rig = z1::player::BuildRig(In);
 	const bool bModel = View.Body.Component != nullptr; // an imported survivor: its own clips move it
@@ -326,7 +424,33 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 		const FSample& B = (*Track)[I];
 		const FSample& A = (*Track)[I > 0 ? I - 1 : 0];
 		const double K = B.Time > A.Time ? FMath::Clamp((At - A.Time) / (B.Time - A.Time), 0.0, 1.0) : 1.0;
-		const double X = FMath::Lerp<double>(A.Rec.X, B.Rec.X, K), Y = FMath::Lerp<double>(A.Rec.Y, B.Rec.Y, K), Z = FMath::Lerp<double>(A.Rec.Z, B.Rec.Z, K);
+		double X = FMath::Lerp<double>(A.Rec.X, B.Rec.X, K), Y = FMath::Lerp<double>(A.Rec.Y, B.Rec.Y, K), Z = FMath::Lerp<double>(A.Rec.Z, B.Rec.Z, K);
+		if (FMotion* Motion = Motions.Find(Pair.Key))
+		{
+			if (Motion->ClimbFor > 0)
+			{
+				const double Part = (At - Motion->ClimbAt) / Motion->ClimbFor;
+				if (Part >= 1.0) Motion->ClimbFor = 0;
+				else
+				{
+					const z1::player::Vec3 On = z1::player::ClimbPath({ Motion->ClimbFrom.X, Motion->ClimbFrom.Y, Motion->ClimbFrom.Z }, { Motion->ClimbTo.X, Motion->ClimbTo.Y, Motion->ClimbTo.Z }, Part);
+					X = On.x; Y = On.y; Z = On.z;
+				}
+			}
+			// gone through a window since the last frame: hands on the sill
+			else if (Motion->bHasPos && State->IsWorldLoaded())
+			{
+				const z1::World& Map = State->Rules();
+				const int32 Dx = FMath::FloorToInt32(X) - FMath::FloorToInt32(Motion->LastPos.X), Dz = FMath::FloorToInt32(Z) - FMath::FloorToInt32(Motion->LastPos.Z);
+				if (FMath::Abs(Dx) + FMath::Abs(Dz) == 1)
+				{
+					const int32 Node = Map.NodeAt(Motion->LastPos.X, Motion->LastPos.Z, Motion->LastPos.Y);
+					for (int32 Dir = 0; Dir < 4; ++Dir)
+						if (z1::DIR_X[Dir] == Dx && z1::DIR_Z[Dir] == Dz && Node >= 0 && Node < Map.NodeCount && Map.EdgeKind(Node, Dir) == z1::Edge::WINDOW_BROKEN)
+							Motion->Gesture.Start(z1::player::GestureKind::Vault);
+				}
+			}
+		}
 		const double Yaw = A.Rec.Yaw + FMath::FindDeltaAngleRadians(static_cast<double>(A.Rec.Yaw), static_cast<double>(B.Rec.Yaw)) * K;
 		Pair.Value.Root->SetWorldLocationAndRotation(Z1Coords::ToUE(X, Y, Z), FRotator(0.0, Z1Coords::YawToUE(Yaw), 0.0));
 		FZ1PersonView& View = Pair.Value;
