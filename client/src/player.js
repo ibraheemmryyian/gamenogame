@@ -288,7 +288,7 @@ export function structAction(S, def, player) {
   if (def.power) return { ...base, verb: S.on ? 'Shut off' : 'Start', detail: `${S.fuel > 0 ? 'Fuel for ' + Math.max(1, Math.round(S.fuel / 60)) + ' min' : 'Out of fuel'}. Running, it carries ${NOISE[def.noise]} m` };
   if (def.converts) return { ...base, verb: 'Feed and empty', detail: `${S.on ? (S.queue ? 'Cutting' : 'Ready') : 'No power'}. Cutting carries ${NOISE[def.noise]} m` };
   if (def.needs) return { ...base, verb: null, detail: S.on ? 'Powered' : 'No power. It needs a running generator within 30 m' };
-  if (def.cook) return { ...base, verb: S.on ? 'Put out' : 'Light', detail: hurt };
+  if (def.cook || (def.light && !def.needs)) return { ...base, verb: S.on ? 'Put out' : 'Light', detail: hurt };
   if (def.grows || def.gives) return { ...base, verb: S.stock ? (def.grows ? 'Dig up' : 'Collect') : null, detail: S.stock ? `${S.stock} ready` : def.grows ? 'Still growing' : 'Waiting for rain' };
   if (def.bench) return { ...base, verb: 'Work at', act: 'bench', detail: hurt };
   if (def.spawn) return { ...base, verb: null, detail: 'You can wake up here if you die' };

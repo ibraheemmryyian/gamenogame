@@ -18,6 +18,7 @@ const sledMass = s => s.load.reduce((n, c) => n + mass(c), 0);
 /** what a dragged sled costs the one pulling it, shaped like load() for logs on the shoulder */
 export const sledDrag = s => { const slow = Math.round((.2 + .25 * sledMass(s) / SLED_HOLD) * 100) / 100; return { slow, max: 3 * (1 - slow) * 1.25 }; };
 const sledView = s => ({ id: s.id, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: +s.yaw.toFixed(3), load: s.load, by: s.by, own: s.own, ...(s.cr ? { cr: s.cr } : {}) });
+const BRACE = { scrap: 1, nails: 4 }, maxHp = q => HP[q.k] * (q.rf ? 2 : 1);
 const planView = q => ({ id: q.id, k: q.k, q: q.q, a: q.a, b: q.b, ...(q.u ? { u: q.u } : {}), own: q.own, ...(q.cr ? { cr: q.cr } : {}) });
 const ARM = 3.1, MAX_PIECES = 6000, PILE_R = 3.6, FOOT_SHARE = .55, OUT_OF_REACH = 1.35, THROW = 5.2;
 const item = c => ({ k: c.k, q: c.q, ...(c.sp ? { sp: 1 } : {}) });
@@ -35,7 +36,7 @@ export class TimberYard {
   // --- requests. handle() answers undefined when the message is none of its business, else an error text or null
   handle(p, m) {
     switch (m.t) {
-      case 'tpick': return this.pick(p, m.id); case 'tplace': return this.place(p, m.p); case 'tplan': return this.plan(p, m.p); case 'tunplan': return this.unplan(p, m.id); case 'tdrop': return this.drop(p, m); case 'tcut': return this.cut(p, m); case 'ttake': return this.take(p, m.id); case 'tdoor': return this.door(p, m.id); case 'tfix': return this.fix(p, m.id); case 'tsled': return this.sled(p, m);
+      case 'tpick': return this.pick(p, m.id); case 'tplace': return this.place(p, m.p); case 'tplan': return this.plan(p, m.p); case 'tunplan': return this.unplan(p, m.id); case 'tdrop': return this.drop(p, m); case 'tcut': return this.cut(p, m); case 'ttake': return this.take(p, m.id); case 'tdoor': return this.door(p, m.id); case 'tfix': return this.fix(p, m.id); case 'tbrace': return this.brace(p, m.id); case 'tsled': return this.sled(p, m);
       case 'fire': case 'throw': case 'melee': case 'reload': return p.carry?.length || p.sled ? null : undefined; // both arms are full
       case 'hammer': return this.hammer(p, m.id); case 'interact': if (m.kind === 'struct') this.feedMill(p, m.id); return undefined;
     } return undefined;
@@ -132,8 +133,15 @@ export class TimberYard {
   }
   /** a few pegs and wedges put a battered piece right again: no wood, but every blow is heard */
   fix(p, id) {
-    const q = this.T.pieces.get(id), now = this.sim.clock(); if (!q) return 'Nothing there'; if (now < (p.nextHammer || 0)) return null; if (held(p)?.[0] !== 'hammer') return 'You need a hammer in your hands'; if (!this.reach(p, q.a, q.b, ARM + .4)) return 'Too far away'; if (q.hp >= HP[q.k]) return null;
-    p.nextHammer = now + .45; q.hp = Math.min(HP[q.k], q.hp + HP[q.k] * .2); this.hurtHp.add(q); this.sim.combat.anim(p, ANIM.WORK, .5); this.sim.noise(p.x, p.y + 1, p.z, 'hammer', { by: p.id, node: p.node }); return null;
+    const q = this.T.pieces.get(id), now = this.sim.clock(); if (!q) return 'Nothing there'; if (now < (p.nextHammer || 0)) return null; if (held(p)?.[0] !== 'hammer') return 'You need a hammer in your hands'; if (!this.reach(p, q.a, q.b, ARM + .4)) return 'Too far away'; if (q.hp >= maxHp(q)) return null;
+    p.nextHammer = now + .45; q.hp = Math.min(maxHp(q), q.hp + maxHp(q) * .2); this.hurtHp.add(q); this.sim.combat.anim(p, ANIM.WORK, .5); this.sim.noise(p.x, p.y + 1, p.z, 'hammer', { by: p.id, node: p.node }); return null;
+  }
+
+  /** iron straps round a log or a board: twice the blows before it gives */
+  brace(p, id) {
+    const q = this.T.pieces.get(id), now = this.sim.clock(); if (!q) return 'Nothing there'; if (now < (p.nextHammer || 0)) return null; if (held(p)?.[0] !== 'hammer') return 'You need a hammer in your hands'; if (q.k === 'door') return 'A door is braced already'; if (q.rf) return 'It is braced already'; if (!this.friendly(p, q)) return 'That is not yours'; if (!this.reach(p, q.a, q.b, ARM + .4)) return 'Too far away';
+    if (Object.entries(BRACE).some(([k, n]) => Inv.count(p.inv, k) < n)) return `Bracing takes ${BRACE.scrap} scrap and ${BRACE.nails} nails`; for (const [k, n] of Object.entries(BRACE)) Inv.take(p.inv, k, n); p.invDirty = true;
+    p.nextHammer = now + .6; q.rf = 1; q.hp += HP[q.k]; this.sim.combat.anim(p, ANIM.WORK, .8); this.sim.noise(p.x, p.y + 1, p.z, 'hammer', { by: p.id, node: p.node }); this.say({ pieces: [view(q)], why: 'brace', by: p.id }); return null;
   }
 
   // --- the axe
@@ -149,7 +157,7 @@ export class TimberYard {
     if (l && m.m === 'spike') { l.sp = 1; this.say({ loose: [viewLoose(l)], why: 'spike', by: p.id }); return null; } // a stake to drive in
     if (l) { this.loose.delete(l.id); const out = cutPiece({ ...l, a, b }, m.m, at).map((o, i) => this._layEnds(o, m.m === 'split' ? (i - 1.5) * .06 : 0)); this.say({ lgone: [l.id], loose: out.map(viewLoose), why: m.m, by: p.id }); return null; }
     if (m.m === 'spike') { q.sp = 1; q.b[1] = +q.b[1].toFixed(3); this.say({ pieces: [view(q)], why: 'spike', by: p.id }); this._shake([...q.under], 'cut'); return null; }
-    const src = job ? job.list[0].p : q, own = src.own, cr = src.cr ? { cr: src.cr } : {}, f = src.hp / HP.log, under = this._take(src), pieces = [], loose = []; if (job) { const o = cutOut(src, job.list[0].from, job.list[0].to); for (const k of o.keep) pieces.push(this._add({ ...k, own, ...cr, hp: HP.log * f })); loose.push(this._layEnds(o.out, 0, .55, p)); } else for (const o of cutPiece(src, m.m, at)) if (m.m === 'split') loose.push(this._layEnds(o)); else pieces.push(this._add({ ...o, own, ...cr, hp: src.hp }));
+    const src = job ? job.list[0].p : q, own = src.own, cr = src.cr ? { cr: src.cr } : {}, f = Math.min(1, src.hp / HP.log), under = this._take(src), pieces = [], loose = []; if (job) { const o = cutOut(src, job.list[0].from, job.list[0].to); for (const k of o.keep) pieces.push(this._add({ ...k, own, ...cr, hp: HP.log * f })); loose.push(this._layEnds(o.out, 0, .55, p)); } else for (const o of cutPiece(src, m.m, at)) if (m.m === 'split') loose.push(this._layEnds(o)); else pieces.push(this._add({ ...o, own, ...cr, hp: Math.min(src.hp, HP[o.k]) }));
     this.say({ gone: [src.id], pieces: pieces.map(view), loose: loose.map(viewLoose), why: job ? 'open' : m.m, by: p.id }); this._shake([...under, ...pieces.map(o => o.id)], 'cut'); return null;
   }
 

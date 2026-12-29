@@ -156,7 +156,7 @@ export function buildNoise(def) {
 export const CATEGORIES = [
   { id: 'walls', name: 'Walls', items: ['wall_log', 'wall_plank', 'wall_scrap', 'wall_metal', 'gate', 'barricade', 'fence_electric'] },
   { id: 'defence', name: 'Traps and watch', items: ['spikes', 'deadfall', 'tin_alarm', 'tower', 'floodlight'] },
-  { id: 'living', name: 'Shelter', items: ['shelter', 'bed', 'campfire', 'chest', 'lograck', 'garden', 'rain'] },
+  { id: 'living', name: 'Shelter', items: ['shelter', 'bed', 'campfire', 'lantern', 'chest', 'lograck', 'garden', 'rain'] },
   { id: 'works', name: 'Workshop', items: ['workbench', 'generator', 'sawmill', 'radio'] },
 ];
 export const TIER_TEXT = { 1: 'Draws little attention once it stands', 2: 'Seen from far off. People will notice', 3: 'Runs on power. Light and noise bring them to you' };

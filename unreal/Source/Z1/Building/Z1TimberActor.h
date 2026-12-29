@@ -11,6 +11,7 @@
 #include <optional>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include "Z1TimberActor.generated.h"
 
 class UInputComponent;
@@ -70,6 +71,8 @@ private:
 	void UpdateGhost();
 	void Redraw();
 	void DrawGhost();
+	/** the twelve edges of the room a piece will take, as thin lines */
+	static void Outline(UInstancedStaticMeshComponent* Into, const z1::Piece& Piece, double Line);
 	bool Aim(FZ1Aim& Out) const;
 	bool EnemyNear(const FZ1Aim& A) const;
 	int32 HeldSlot() const;
@@ -117,6 +120,11 @@ private:
 	std::unordered_map<int, std::vector<z1::Carried>> Others;
 	/** wood marked out but not built (the server's "plans") */
 	std::vector<z1::Piece> Marks;
+	/** logs and boards strapped with iron: twice the health */
+	std::unordered_set<int> Braced;
+	double FullOf(const z1::Piece& Piece) const;
+	/** iron straps, and splinters where a piece has been beaten on: what a glance should tell you */
+	void DrawWear(const z1::Piece& Piece);
 
 	struct FPerson { FVector At, To; double Yaw = 0, ToYaw = 0; };
 	TMap<int32, FPerson> People;
@@ -164,6 +172,8 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DustBits;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CutLines;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MarkLines;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Straps;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Splinters;
 	/** the pale sawn ends of every log: placed or lying, moving, on your shoulder and on theirs */
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> EndGrain;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingEnds;
