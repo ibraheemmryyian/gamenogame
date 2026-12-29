@@ -96,8 +96,8 @@ namespace
 			Out = Mix(Out, C.Dark, Smooth(Tip - 0.08, Tip, Along));                                                    // the nose
 			// the eye: a dark, wet spot on the side of the skull
 			const V3 Eye{P.Skull.X + (P.Nose.X - P.Skull.X) * 0.27, 0, P.Skull.Z + P.Skull.Y * 0.30};
-			const double E = std::hypot(A.X - Eye.X, A.Z - Eye.Z), R = P.Skull.Y * 0.21;
-			if (std::fabs(N.Y) > 0.5) Out = Mix(Out, Paint{0.004, 0.003, 0.003, 0.08}, Smooth(R * 1.25, R * 0.85, E));
+			const double E = std::hypot(A.X - Eye.X, A.Z - Eye.Z), R = P.Skull.Y * (K == Beast::Boar ? 0.10 : (K == Beast::Rabbit || K == Beast::Rat ? 0.20 : 0.15));
+			if (std::fabs(N.Y) > 0.5) Out = Mix(Out, Paint{0.006, 0.004, 0.003, 0.06}, Smooth(R * 1.25, R * 0.85, E));
 			const double Streak = 0.85 + 0.30 * Noise({A.X * 0.5, A.Y * 1.4, A.Z * 1.4});
 			return Paint{Out.R * Streak, Out.G * Streak, Out.B * Streak, Out.Rough};
 		};

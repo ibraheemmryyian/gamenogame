@@ -334,13 +334,21 @@ void AZ1BookModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 	}
 	else if (Type == TEXT("story"))
 	{
+		// the mark moves about as you do: the page is only redrawn when its words change
+		auto Words = [this]()
+		{
+			FString All = Story.Title + Story.Next;
+			for (const FStoryGoal& G : Story.Goals) All += FString::Printf(TEXT("%s%d"), *G.Text, G.Have);
+			return All;
+		};
+		const FString Before = Words();
 		ReadStory(M);
-		if (View == EView::Road) bDirty = true;
+		if (View == EView::Road && Words() != Before) bDirty = true;
 	}
 	else if (Type == TEXT("storyBeat"))
 	{
 		const FString Title = Text(M, TEXT("title")), Line = Text(M, TEXT("text"));
-		if (AZ1HUD* H = Hud(GetWorld())) H->ShowCard(Title, Line);
+		if (AZ1HUD* H = Hud(GetWorld())) H->ShowCard(Title, Line, Text(M, TEXT("hint")));
 		Log(TEXT("story"), Title + TEXT(". ") + Line);
 		Sound(TEXT("toll"));
 	}
@@ -559,6 +567,7 @@ void AZ1BookModule::ReadStory(const FJsonObject& M)
 	Story.Of = static_cast<int32>(Number(M, TEXT("of")));
 	Story.Title = Text(M, TEXT("title"));
 	Story.Brief = Text(M, TEXT("brief"));
+	Story.Next = Text(M, TEXT("next"));
 	Story.bDone = Truthy(M, TEXT("done"));
 	Story.bCall = Truthy(M, TEXT("call"));
 	const double Hold = Number(M, TEXT("hold"));
@@ -771,8 +780,11 @@ void AZ1BookModule::ShowGoal()
 
 	H->StoryLines.Reset();
 	H->StoryTitle = Story.N == 0 ? FString() : Story.bDone ? FString(TEXT("Haven got through")) : FString::Printf(TEXT("%d of %d: %s"), Story.N, Story.Of, *Story.Title);
+	if (!Story.Next.IsEmpty()) H->StoryLines.Add(Story.Next);
 	for (const FStoryGoal& G : Story.Goals)
 	{
+		// a single goal is already what the line above says
+		if (!Story.Next.IsEmpty() && G.Goal <= 1) continue;
 		H->StoryLines.Add(G.Goal > 1 ? FString::Printf(TEXT("%s  %d/%d"), *G.Text, G.Have, G.Goal) : G.Text);
 	}
 	H->StoryHoldEnd = Story.HoldEnd;

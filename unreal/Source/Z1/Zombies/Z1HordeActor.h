@@ -58,7 +58,6 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FarBodies;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FarHeads;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CrowdBodies;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CrowdHeads;
 
 	static constexpr int32 MaxDressed = 32;  // skinned bodies cost a small GPU the most
 	static constexpr float DressedDistance = 50.f;  // metres

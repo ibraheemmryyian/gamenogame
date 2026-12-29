@@ -6,7 +6,8 @@
 //   4 The long climb  somebody calls from the top of the tallest tower.
 //   5 Hold Haven      light the beacon and keep the settlement until the helicopter is down.
 // The client only draws what view() says, so the words and the rules live here.
-// Wire: `story` (the whole view; sent after welcome and on every change), `storyBeat {title, text}` (a chapter turned),
+// Each player also gets `next`, one line saying what to do now, and the compass mark that goes with it.
+// Wire: `story` (the view for that player; after welcome and whenever it changes), `storyBeat {title, text, hint?}`,
 // `storyCall {s}` (the call from the tower started), client `interact {kind:'story', id:0}`, dialog choices `story:*`.
 import { HALF, FLOOR_H } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
@@ -17,7 +18,11 @@ import { dirName } from './events.js';
 import { hyp, log } from './util.js';
 
 export const CALL_S = 10, HOLD_S = 300, HOLD_R = 90, AWAY_S = 30, RETRY_S = 90;
-const SIREN_EVERY = 12, CALL_EVERY = 2, BEACON_EVERY = 4, LURE_EVERY = 15, SHOW_EVERY = 5;
+const SIREN_EVERY = 12, CALL_EVERY = 2, BEACON_EVERY = 4, LURE_EVERY = 15, GUIDE_EVERY = 1;
+/** what a building is called on the compass */
+const PLACE_WORD = { hardware: 'hardware store', warehouse: 'warehouse', apartment: 'apartments', tower: 'tower', highrise: 'high-rise', house: 'house', store: 'shop', office: 'offices', police: 'police station', hospital: 'hospital', cabin: 'cabin', barn: 'barn', gas: 'fuel stop', barracks: 'barracks', pharmacy: 'pharmacy' };
+/** how else to come by a thing the chapter needs */
+const ALSO = { bandage: ', or make them from cloth', plank: ', or cut them from logs' };
 /** [seconds into the siege, how many dead, compass angle they come from]: the waves that come for the beacon */
 const WAVES = [[0, 25, .6], [75, 35, 3.4], [150, 45, 5], [215, 40, 2]];
 /** seconds before the end at which the helicopter is called, so that it is down as the clock runs out */
@@ -50,6 +55,7 @@ const WATCH = [['Cass Ilves', 'f', 'rifle', 'ammo_762', [40, -8]], ['Hollis Gran
 export class Story {
   constructor(sim) {
     this.sim = sim; this.chapter = 0; this.got = {}; this.helpers = []; this.done = false; this.hold = null; this.retryAt = 0; this.callers = new Map(); this.acc = 0;
+    this.heard = new Set(); this.told = new Set(); this.sent = new Map();   // who has asked about this chapter, who has had the opening, what each last got
   }
   // --- places --------------------------------------------------------------------------------------
   haven() { const s = this.sim.world.sites.find(q => q.id === 'haven'); return { x: s.x - HALF, z: s.z - HALF, r: s.r }; }
@@ -66,10 +72,10 @@ export class Story {
   }
 
   // --- what the client draws -----------------------------------------------------------------------
-  view() {
+  view(p = null) {
     const C = CHAPTERS[this.chapter], H = this.haven(), b = this.tower(), who = this.giver()?.name || C.giver;
     const v = { t: 'story', n: this.chapter + 1, of: CHAPTERS.length, title: C.title, brief: C.brief, done: this.done, hold: 0, call: false, goals: [], where: null };
-    if (this.done) { v.brief = 'Haven got through. Kestrel is coming back.'; return v; }
+    v.next = ''; if (this.done) { v.brief = 'Haven got through. Kestrel is coming back.'; return v; }
     if (C.needs) {
       v.goals = Object.entries(C.needs).map(([id, n]) => ({ text: ITEMS[id].name, have: this.got[id] || 0, goal: n }));
       v.where = { x: H.x, z: H.z, label: `${who}, Haven` };
@@ -79,11 +85,56 @@ export class Story {
     } else if (this.hold) {
       v.hold = Math.max(1, Math.ceil(this.hold.end - this.sim.time)); v.goals = [{ text: 'Stay inside Haven', have: 0, goal: 1 }]; v.where = { x: H.x, z: H.z, label: 'Haven' };
     } else {
-      v.goals = [{ text: `Talk to ${who} to light the beacon`, have: 0, goal: 1 }]; v.where = { x: H.x, z: H.z, label: `${who}, Haven` };
+      v.goals = [{ text: 'Light the beacon', have: 0, goal: 1 }]; v.where = { x: H.x, z: H.z, label: `${who}, Haven` };
     }
+    if (p) this._guide(p, v);
     return v;
   }
-  show() { this.sim.out.all(this.view()); }
+  /** each player hears only what has changed for them */
+  show() { for (const p of this.sim.players.online()) this._tell(p); }
+  _tell(p) { const v = this.view(p), s = JSON.stringify(v); if (this.sent.get(p.id) === s) return; this.sent.set(p.id, s); this.sim.out.to(p.id, v); }
+  /** what a player is sent on joining: the view, and the first time, what this is all about */
+  welcome(p) {
+    const v = this.view(p); this.sent.set(p.id, JSON.stringify(v)); const out = [v];
+    if (!this.done && !this.told.has(p.id)) {
+      this.told.add(p.id);
+      out.push({ t: 'storyBeat', title: 'Last Signal', text: `Somebody is flying the supply drops. Follow the gold mark to Haven and talk to ${this.giver()?.name || CHAPTERS[this.chapter].giver}.`, hint: 'E talks and opens doors. Tab is your pack. M is the map.' });
+    }
+    return out;
+  }
+
+  // --- what to do now ------------------------------------------------------------------------------
+  /** fills in `next` for this player, and moves the mark to where that is */
+  _guide(p, v) {
+    const C = CHAPTERS[this.chapter], H = this.haven(), g = this.giver(), who = g?.name || C.giver;
+    const inHaven = Math.abs(p.x - H.x) <= H.r && Math.abs(p.z - H.z) <= H.r, atGate = !inHaven && Math.abs(p.x - H.x) <= H.r + 18 && Math.abs(p.z - H.z) <= H.r + 18;
+    const toGiver = text => {
+      if (g && inHaven) v.where = { x: Math.round(g.x / 3) * 3, z: Math.round(g.z / 3) * 3, label: who };
+      else v.where = { x: H.x, z: H.z, label: `${who}, Haven` };
+      v.next = atGate ? 'Stand at Haven\'s gate and a guard will let you in' : g && inHaven && this.sim.people.asleep(g) ? `${who} is asleep until morning` : text;
+    };
+    if (this.hold) { v.next = 'Stay inside Haven until Kestrel is down'; return; }
+    if (this.chapter === 3) {
+      const b = this.tower(); if (!b) return; const inside = this.sim.world.bOf[p.node] === b.id;
+      v.next = this.atTop(p) ? 'Press E to call Kestrel' : inside ? `Climb: floor ${this.sim.world.floorOf(p.node) + 1} of ${b.floors}` : 'Go to the tallest tower and take the stairs up'; return;
+    }
+    if (!this.heard.has(p.id)) return toGiver(inHaven ? `Find ${who} and press E to talk` : `Go to Haven and talk to ${who}`);
+    if (!C.needs) return toGiver(`When Haven is ready, tell ${who} to light the beacon`);
+    const lack = Object.entries(C.needs).map(([id, n]) => [id, n - (this.got[id] || 0) - Inv.count(p.inv, id)]).find(([, n]) => n > 0);
+    if (!lack) return toGiver(`Take what you carry to ${who} in Haven`);
+    const [id, n] = lack, at = this._nearest(id, p);
+    v.next = `Find ${n} more ${ITEMS[id].name}${ALSO[id] || ''}`;
+    if (at) v.where = { x: at.x, z: at.z, label: `${ITEMS[id].name}: ${PLACE_WORD[at.type] || 'building'}` };
+  }
+  /** the closest building outside Haven that has one lying in it now, low floors first */
+  _nearest(item, p) {
+    const L = this.sim.loot, w = this.sim.world; let best = null, bd = Infinity;
+    for (let i = 0; i < L.spots.length; i++) {
+      const s = L.spots[i]; if (s.own) continue; const d = hyp(s.x, s.z, p.x, p.z) + s.f * 25; if (d >= bd || L.get(i)?.item !== item) continue;
+      bd = d; best = w.buildings[s.b];
+    }
+    return best && { x: best.x + best.w / 2 - HALF, z: best.z + best.d / 2 - HALF, type: best.type };
+  }
 
   // --- talking -------------------------------------------------------------------------------------
   /** the story's lines in this person's menu */
@@ -102,6 +153,7 @@ export class Story {
   _left() { return Object.entries(CHAPTERS[this.chapter].needs || {}).map(([id, n]) => [id, n - (this.got[id] || 0)]).filter(([, n]) => n > 0).map(([id, n]) => `${n} ${ITEMS[id].name}`).join(', '); }
   /** what they say to a story choice */
   choose(a, p, c) {
+    this.heard.add(p.id);
     if (c === 'story:ask') {
       if (this.done) return 'Every week, near enough. You did that.';
       const C = CHAPTERS[this.chapter];
@@ -147,7 +199,7 @@ export class Story {
     }
   }
   _turn() {
-    this._beat(); this._reward(); this.got = {}; this.helpers = [];
+    this._beat(); this._reward(); this.got = {}; this.helpers = []; this.heard.clear();
     if (this.chapter < CHAPTERS.length - 1) this.chapter++; else this.done = true;
     this.show();
   }
@@ -156,7 +208,7 @@ export class Story {
   _light() {
     if (this.chapter !== 4 || this.hold || this.done || this.sim.time < this.retryAt) return;
     const t = this.sim.time;
-    this.hold = { t0: t, end: t + HOLD_S, wave: 0, away: 0, siren: t, beacon: t, lure: t, show: t + SHOW_EVERY, pilot: 0 };
+    this.hold = { t0: t, end: t + HOLD_S, wave: 0, away: 0, siren: t, beacon: t, lure: t, pilot: 0 };
     this.sim.out.all({ t: 'storyBeat', title: 'The beacon is lit', text: 'Five minutes. Stay inside Haven. The dead have heard it.' });
     this.show();
   }
@@ -193,7 +245,6 @@ export class Story {
       if (E && E.phase !== 'down' && t < S.end + 45) return; // still on its way in
       this.helpers = inside.map(p => p.id); this.hold = null; return this._turn();
     }
-    if (t >= S.show) { S.show = t + SHOW_EVERY; this.show(); }
   }
 
   tick(dt) {
@@ -203,10 +254,11 @@ export class Story {
       if (this.sim.time >= this.callers.get(id)) { this.callers.set(id, this.sim.time + CALL_EVERY); this.sim.noise(p.x, p.y + 1, p.z, 'radio', { by: p.id, node: p.node }); }
     }
     if (this.hold) this._siege(dt);
+    if ((this.acc += dt) >= GUIDE_EVERY) { this.acc = 0; this.show(); }
   }
 
   // --- saving ----------------------------------------------------------------------------------------
   // a siege does not survive a restart: the beacon can simply be lit again
-  serialize() { return { chapter: this.chapter, got: this.got, helpers: this.helpers, done: this.done }; }
-  restore(d) { this.chapter = Math.max(0, Math.min(CHAPTERS.length - 1, d.chapter | 0)); this.got = { ...d.got }; this.helpers = [...(d.helpers || [])]; this.done = !!d.done; }
+  serialize() { return { chapter: this.chapter, got: this.got, helpers: this.helpers, done: this.done, heard: [...this.heard], told: [...this.told] }; }
+  restore(d) { this.chapter = Math.max(0, Math.min(CHAPTERS.length - 1, d.chapter | 0)); this.got = { ...d.got }; this.helpers = [...(d.helpers || [])]; this.done = !!d.done; this.heard = new Set(d.heard); this.told = new Set(d.told); }
 }

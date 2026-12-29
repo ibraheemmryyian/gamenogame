@@ -1,7 +1,6 @@
 #include "City/Z1CityMeshes.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
-#include "MeshDescription.h"
 #include "Misc/PackageName.h"
 #include "StaticMeshAttributes.h"
 #include "StaticMeshResources.h"
@@ -10,7 +9,7 @@ namespace
 {
 	const FName CitySlots[2] = {FName(TEXT("Wall")), FName(TEXT("Trim"))};
 
-	void Describe(const z1::city::Mesh& From, FMeshDescription& Out)
+	void DescribeOne(const z1::city::Mesh& From, FMeshDescription& Out)
 	{
 		FStaticMeshAttributes Attributes(Out);
 		Attributes.Register();
@@ -71,7 +70,21 @@ namespace
 
 namespace Z1CityMeshes
 {
+	void Describe(const TArray<z1::city::Mesh>& Levels, TArray<FMeshDescription>& Out)
+	{
+		Out.Reset();
+		Out.SetNum(Levels.Num());
+		for (int32 L = 0; L < Levels.Num(); ++L) DescribeOne(Levels[L], Out[L]);
+	}
+
 	UStaticMesh* Make(const TArray<z1::city::Mesh>& Levels, double Near, double Far)
+	{
+		TArray<FMeshDescription> Described;
+		Describe(Levels, Described);
+		return Build(Described, Near, Far);
+	}
+
+	UStaticMesh* Build(const TArray<FMeshDescription>& Levels, double Near, double Far)
 	{
 		UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage(), NAME_None, RF_Transient);
 		for (const FName& Name : CitySlots)
@@ -83,17 +96,13 @@ namespace Z1CityMeshes
 			Mesh->GetStaticMaterials().Add(Part);
 		}
 
-		TArray<FMeshDescription> Descriptions;
-		Descriptions.SetNum(Levels.Num());
 		TArray<const FMeshDescription*> List;
-		for (int32 L = 0; L < Levels.Num(); ++L)
-		{
-			Describe(Levels[L], Descriptions[L]);
-			List.Add(&Descriptions[L]);
-		}
+		for (const FMeshDescription& Level : Levels) List.Add(&Level);
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
 		Params.bBuildSimpleCollision = false;
 		Params.bFastBuild = true;
+		Params.bCommitMeshDescription = false;  // the editor would pack away a copy of every wall as if to save it
+		Params.bMarkPackageDirty = false;
 		Mesh->BuildFromMeshDescriptions(List, Params);
 
 		// a level is used while the mesh is smaller on screen than its size here: about 2.2 x radius / distance
