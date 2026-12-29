@@ -12,6 +12,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
+struct FMeshDescription;
 
 USTRUCT()
 struct FZ1CityHouse
@@ -45,6 +46,7 @@ struct FZ1CityStorey
 	int32 Floor = 0;
 	bool bClose = false;    // its furniture in full detail
 	double Seen = 0.0;      // when it was last wanted
+	std::vector<z1::city::Placed> Things;  // what stands in it
 };
 
 UCLASS()
@@ -59,7 +61,8 @@ public:
 
 private:
 	void LoadLooks();
-	void BuildShell(int32 House);
+	void BuildShells();
+	void BuildShell(int32 House, const TArray<FMeshDescription>& Levels);
 	void BuildBulk(int32 House);
 	void BuildPanes(int32 House);
 	void BuildDoors();
