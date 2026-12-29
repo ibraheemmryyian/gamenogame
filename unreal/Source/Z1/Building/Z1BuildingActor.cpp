@@ -1,4 +1,5 @@
 #include "Building/Z1BuildingActor.h"
+#include "Art/Z1ModelArt.h"
 #include "Building/Z1TimberActor.h"
 #include "Vehicles/Z1VehiclesActor.h"
 #include "Loot/Z1LootActor.h"
@@ -51,6 +52,11 @@ void AZ1BuildingActor::InitModule(UZ1GameSubsystem& Game)
 	Cloth = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.20f, 0.17f, 0.11f));
 	Fire = Z1Art::Instances(this, Z1Art::Cone(), FLinearColor(1.0f, 0.35f, 0.02f), false, false);
 	Spikes = Z1Art::Instances(this, Z1Art::Cone(), FLinearColor(0.30f, 0.18f, 0.08f));
+	if (UStaticMesh* Stake = Z1Models3D::Find(TEXT("Props"), TEXT("spike")))  // Tools/art/build_wood.py, same size as the cone
+	{
+		Spikes->SetStaticMesh(Stake);
+		Spikes->EmptyOverrideMaterials();
+	}
 	Unbuilt = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.55f, 0.45f, 0.20f), false, false);
 	GhostGood = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.15f, 0.5f, 0.15f), false, false);
 	GhostBad = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.6f, 0.05f, 0.03f), false, false);
@@ -73,6 +79,7 @@ z1::build::Struct AZ1BuildingActor::ReadStruct(const TSharedPtr<FJsonObject>& M)
 	S.need = static_cast<int>(JNum(M, TEXT("need")));
 	S.stock = static_cast<int>(JNum(M, TEXT("stock")));
 	S.queue = static_cast<int>(JNum(M, TEXT("queue")));
+	S.logs = static_cast<int>(JNum(M, TEXT("logs")));
 	S.on = JFlag(M, TEXT("on"));
 	S.open = JFlag(M, TEXT("open"));
 	S.owner = static_cast<int>(JNum(M, TEXT("owner")));
@@ -477,6 +484,30 @@ void AZ1BuildingActor::Redraw()
 		{
 			Box(Unbuilt, 0, 0, 0, Wide * 0.9, 0.05, Deep * 0.9);
 			if (Done > 0) Box(Timberwork, 0, 0.05, 0, Wide * 0.5, Done, Deep * 0.5);
+		}
+		else if (Id == "deadfall")
+		{
+			// two forked stakes and the log between them: up on its trigger, or down where it fell
+			for (const double End : {-0.9, 0.9}) Box(Timberwork, End, 0, -0.55, 0.14, 1.5, 0.14);
+			for (const double End : {-0.9, 0.9}) Box(Timberwork, End, 0, 0.55, 0.14, 0.5, 0.14);
+			if (S.on)
+			{
+				Box(Timberwork, 0, 1.35, -0.55, 2.1, 0.1, 0.1);
+				Box(Timberwork, 0, 1.45, -0.1, 2.0, 0.36, 0.36);
+			}
+			else Box(Timberwork, 0, 0.02, 0, 2.0, 0.36, 0.36);
+		}
+		else if (Id == "lograck")
+		{
+			// stakes at both ends, and the stack between them: four across, three high
+			const bool bAlongX = Wide >= Deep;
+			auto Place = [&](double Along, double Across, double Up, double Long, double Thick, double Tall)
+			{
+				Box(Timberwork, bAlongX ? Along : Across, Up, bAlongX ? Across : Along, bAlongX ? Long : Thick, Tall, bAlongX ? Thick : Long);
+			};
+			for (const double End : {-1.1, 1.1})
+				for (const double Side : {-0.82, 0.82}) Place(End, Side, 0, 0.16, 0.16, 1.2);
+			for (int I = 0; I < S.logs && I < 12; I++) Place(0, (I % 4 - 1.5) * 0.36, 0.08 + (I / 4) * 0.34, 3.2, 0.33, 0.33);
 		}
 		else if (Id == "spikes")
 		{

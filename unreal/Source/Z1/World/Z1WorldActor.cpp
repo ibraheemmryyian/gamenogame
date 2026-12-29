@@ -69,7 +69,10 @@ void AZ1WorldActor::Tick(float DeltaSeconds)
 		const double Distance = FMath::Sqrt(FMath::Square(Cx - Viewer.X) + FMath::Square(Cz - Viewer.Z)) - FMath::Max(B.W, B.D) * 0.5;
 		// City/ paints a room behind each pane of its own buildings until the viewer is about 24 m away
 		const bool bWant = Distance < (BuildingViews[I].bDetail ? (B.OwnShell ? 44.0 : 90.0) : (B.OwnShell ? 34.0 : 70.0));
-		if (bWant != BuildingViews[I].bDetail) { BuildBuilding(I, bWant); break; }
+		const int32 Here = FMath::Clamp(FMath::FloorToInt32((Viewer.Y - B.BaseY + 0.3) / z1::FLOOR_H), 0, B.Floors - 1);
+		const bool bClimbed = bWant && FMath::Abs(Here - BuildingViews[I].Storey) > 1;
+		if (bWant && (bClimbed || !BuildingViews[I].bDetail)) BuildingViews[I].Storey = Here;
+		if (bWant != BuildingViews[I].bDetail || bClimbed) { BuildBuilding(I, bWant); break; }
 	}
 }
 

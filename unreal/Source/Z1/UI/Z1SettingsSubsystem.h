@@ -34,4 +34,5 @@ private:
 	void Save() const;
 	void ApplyKeys() const;
 	z1::settings::Store Store;
+	bool bWindowChosen = false;  // picked in the menu this run, so it beats the command line
 };

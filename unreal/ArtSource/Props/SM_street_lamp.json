@@ -1,0 +1,25 @@
+{
+ "M0_steel": {
+  "colour": "T_made_lamp_steel_c.jpg",
+  "normal": "T_made_lamp_steel_n.jpg",
+  "orm": "T_made_lamp_steel_orm.jpg"
+ },
+ "M1_dark": {
+  "flat": [
+   0.013,
+   0.0144,
+   0.0144
+  ],
+  "metallic": 0.6,
+  "roughness": 0.5
+ },
+ "M2_lens": {
+  "flat": [
+   0.6172,
+   0.552,
+   0.3419
+  ],
+  "metallic": 0.0,
+  "roughness": 0.15
+ }
+}

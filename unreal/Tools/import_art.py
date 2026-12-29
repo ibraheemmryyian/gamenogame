@@ -10,6 +10,9 @@ It ends with a list of what was imported and what failed, also written to unreal
 Lines start with IMPORTED, UPDATED, ALREADY, WARNING or FAILED; the last line, "Z1 ART IMPORT: ...", counts them.
 Running it again is safe: only what is missing, or has changed in git since the last run, is done again.
 
+Each asset stands on its own: one that fails is taken out of its slot, so the game draws its stand-in, and the rest
+go on. If the editor dies on one, the next run leaves that one out (unreal/Saved/z1-art-skip.txt) and does the rest.
+
  1. Zombies, survivors and trees from unreal/ArtSource go to Content/Z1/Art, with materials of our own.
  2. Surface photo textures are downloaded from ambientCG.com (CC0) into Content/Z1/Art/_Textures as
     T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}, and the ground and wall slots get materials,
@@ -17,6 +20,7 @@ Running it again is safe: only what is missing, or has changed in git since the 
     other materials (init_unreal.build) are made in the same run.
  3. Loose .fbx or .glb files in unreal/ArtDrop/<Category>/<SlotName>.glb are imported under that slot.
 """
+import contextlib
 import glob
 import hashlib
 import json
@@ -37,11 +41,14 @@ SOURCE = os.path.join(UNREAL_DIR, "ArtSource")
 DROP = os.path.join(UNREAL_DIR, "ArtDrop")
 DOWNLOADS = os.path.join(SOURCE, "Downloads")
 REPORT = os.path.join(UNREAL_DIR, "Saved", "z1-art-import.txt")
+RUNNING = os.path.join(UNREAL_DIR, "Saved", "z1-art-running.txt")  # what is being worked on, for after a crash
+SKIP = os.path.join(UNREAL_DIR, "Saved", "z1-art-skip.txt")        # what the editor has died on before
 ART = "/Game/Z1/Art"
 MATERIAL_VERSION = "2"
 
 lib = unreal.MaterialEditingLibrary
-assets = unreal.EditorAssetLibrary
+# the editor's own subsystem, not EditorAssetLibrary: that one needs a plugin this project does not list
+assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
 
 # material slot the game loads -> (ambientCG material, centimetres one copy covers). Graphics' Rules/Z1Surface.cpp
 # repeats this table and a test compares the two.
@@ -83,12 +90,75 @@ return normalize(N + t * M.x + b * M.y);
 """
 
 report = []
+skipped = set()
+working = []
 
 
 def note(status, name, text=""):
     line = "%-8s %s%s" % (status, name, (": " + text) if text else "")
     report.append(line)
+    try:  # written as it goes, so that a crash does not lose the list
+        with open(REPORT, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
     (unreal.log_warning if status in ("FAILED", "WARNING") else unreal.log)("z1 art: " + line)
+
+
+# ------------------------------------------------------------------------------------------------ crashes
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return [line.strip() for line in f if line.strip()]
+    except OSError:
+        return []
+
+
+def write_lines(path, lines):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join(line + "\n" for line in lines))
+
+
+def recover():
+    """what the editor died on last time is left out from now on, so one bad file cannot stop the rest every time"""
+    died_on = read_lines(RUNNING)
+    skipped.clear()
+    skipped.update(read_lines(SKIP))
+    if died_on:
+        skipped.add(died_on[-1])  # the innermost step
+        write_lines(SKIP, sorted(skipped))
+        write_lines(RUNNING, [])
+
+
+@contextlib.contextmanager
+def working_on(key):
+    """an ordinary error clears the mark on the way out; only a dead editor leaves it behind"""
+    working.append(key)
+    write_lines(RUNNING, working)
+    try:
+        yield
+    finally:
+        working.pop()
+        write_lines(RUNNING, working)
+
+
+def left_out(key, name=None):
+    if key not in skipped:
+        return False
+    note("FAILED", name or key, "the editor died on this before, so it is left out; delete unreal/Saved/z1-art-skip.txt "
+                                "to try it again")
+    return True
+
+
+def drop(target):
+    """takes an asset of ours out of its slot, so that the game draws its stand-in and not something broken"""
+    try:
+        if assets.does_asset_exist(target) and tag(assets.load_asset(target)):
+            assets.delete_asset(target)
+    except Exception:
+        unreal.log_warning(traceback.format_exc())
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -123,7 +193,15 @@ def set_tag(asset, value, key="Z1Source"):
 
 
 def import_file(path, folder, name=None, replace=False):
+    stem, extension = os.path.splitext(os.path.basename(path))
+    if name and name != stem:
+        # Interchange names what it imports after the file and ignores destination_name, so give the file the name
+        named = os.path.join(DOWNLOADS, "_named", name + extension)
+        os.makedirs(os.path.dirname(named), exist_ok=True)
+        shutil.copyfile(path, named)
+        path = named
     task = unreal.AssetImportTask()
+    task.set_editor_property("async_", False)
     task.set_editor_property("filename", path)
     task.set_editor_property("destination_path", folder)
     if name:
@@ -191,13 +269,20 @@ def make_material(folder, name, build, usage, version=MATERIAL_VERSION):
         material = assets.load_asset(path)
         if tag(material, "Z1Version") == version:
             return material
+        if not tag(material, "Z1Version"):  # ours carry a version: this one was put there by hand
+            note("ALREADY", name, "something of your own is in this slot; kept")
+            return material
         lib.delete_all_material_expressions(material)
     else:
         material = tools().create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
-    build(Graph(material), material)
-    for flag in usage:
-        lib.set_material_usage(material, getattr(unreal.MaterialUsage, flag))
-    lib.recompile_material(material)
+    try:
+        build(Graph(material), material)
+        for flag in usage:
+            lib.set_material_usage(material, getattr(unreal.MaterialUsage, flag))
+        lib.recompile_material(material)
+    except Exception:
+        assets.delete_asset(path)  # half a material draws as a checkerboard; without one the game uses its own
+        raise
     set_tag(material, version, "Z1Version")
     note("UPDATED" if old else "IMPORTED", name)
     return material
@@ -324,15 +409,18 @@ def surfaces():
     textures = {}
     for category, table in (("Ground", GROUND), ("Buildings", BUILDINGS)):
         for slot, (asset, tile) in table.items():
+            if left_out("surface:" + slot, slot):
+                continue
             try:
-                if asset not in textures:
-                    textures[asset] = surface_textures(asset)
-                if not textures[asset]:
-                    note("FAILED", slot, "no %s textures" % asset)
-                    continue
-                make_material("%s/%s" % (ART, category), slot,
-                              lambda g, m, t=textures[asset], size=tile: shade(g, m, t, size),
-                              ("MATUSAGE_INSTANCED_STATIC_MESHES",), version)
+                with working_on("surface:" + slot):
+                    if asset not in textures:
+                        textures[asset] = surface_textures(asset)
+                    if not textures[asset]:
+                        note("FAILED", slot, "no %s textures" % asset)
+                        continue
+                    make_material("%s/%s" % (ART, category), slot,
+                                  lambda g, m, t=textures[asset], size=tile: shade(g, m, t, size),
+                                  ("MATUSAGE_INSTANCED_STATIC_MESHES",), version)
             except Exception as error:
                 unreal.log_warning(traceback.format_exc())
                 note("FAILED", slot, str(error))
@@ -434,36 +522,27 @@ def dress(stem, folder, mesh, masters):
 
 
 def measure(slot, mesh):
-    """height and facing, read off the imported mesh"""
-    height = mesh.get_bounds().box_extent.z * 2.0
-    if not 150.0 <= height <= 210.0:
-        note("WARNING", slot, "is %.0f cm tall, expected 170 to 190" % height)
+    """height, read off the imported mesh; if people face the wrong way, the console variable z1.ArtYaw turns them"""
     try:
-        actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-        actor = actors.spawn_actor_from_class(unreal.SkeletalMeshActor, unreal.Vector(0, 0, 0))
-        try:
-            body = actor.skeletal_mesh_component
-            body.set_skinned_asset_and_update(mesh)
-            names = [str(n) for n in body.get_all_socket_names()]
-            foot = next(n for n in names if re.search(r"L.Foot$", n))
-            toe = next(n for n in names if re.search(r"L.Toe0$", n))
-            ahead = body.get_socket_location(toe) - body.get_socket_location(foot)
-            if not ahead.y > abs(ahead.x):
-                note("WARNING", slot, "toes point x=%.0f y=%.0f, not +Y: try the console variable z1.ArtYaw" % (ahead.x, ahead.y))
-        finally:
-            actors.destroy_actor(actor)
+        height = mesh.get_bounds().box_extent.z * 2.0
+        if not 140.0 <= height <= 230.0:
+            note("WARNING", slot, "is %.0f cm tall, expected 170 to 200" % height)
     except Exception as error:
-        note("WARNING", slot, "facing not checked (%s)" % error)
+        note("WARNING", slot, "height not checked (%s)" % error)
 
 
 def body_levels(slot, mesh):
     """lower levels of detail for bodies further off: dozens of zombies can be on screen, on a small GPU"""
+    if "lods:" + slot in skipped:
+        note("WARNING", slot, "no lower levels of detail: making them took the editor down before")
+        return
     try:
         editor = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
         if editor.get_lod_count(mesh) < 3:
-            if not editor.regenerate_lod(mesh, 3):
-                note("WARNING", slot, "no lower levels of detail")
-            assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+            with working_on("lods:" + slot):
+                if not editor.regenerate_lod(mesh, 3):
+                    note("WARNING", slot, "no lower levels of detail")
+                assets.save_loaded_asset(mesh, only_if_is_dirty=False)
     except Exception as error:
         note("WARNING", slot, "no lower levels of detail (%s)" % error)
 
@@ -473,30 +552,68 @@ def characters():
     if not files:
         note("FAILED", "characters", "nothing in ArtSource/Characters; pull the branch")
         return
-    masters = body_materials()
+    try:
+        masters = body_materials()
+    except Exception as error:
+        unreal.log_warning(traceback.format_exc())
+        note("WARNING", "characters", "no material of our own, so they keep the imported ones (%s)" % error)
+        masters = None
     for path in files:
         slot = os.path.splitext(os.path.basename(path))[0]
         folder = "%s/%s/%s" % (ART, "Zombies" if "zombie" in slot else "Characters", slot)
+        if left_out(slot):
+            drop_body(folder)
+            continue
         try:
-            source, wanted = digest(path), len(glb_info(path)["animations"])
-            meshes, clips = found(folder, unreal.SkeletalMesh), found(folder, unreal.AnimSequence)
-            status = "ALREADY"
-            if not (meshes and len(clips) >= wanted and tag(meshes[0]) == source):
-                again = has_assets(folder)
-                import_file(path, folder, replace=again)
-                meshes, clips = found(folder, unreal.SkeletalMesh), found(folder, unreal.AnimSequence)
-                if not meshes or len(clips) < wanted:
-                    note("FAILED", slot, "%d skeletal meshes and %d of %d animations after import" % (len(meshes), len(clips), wanted))
-                    continue
-                set_tag(meshes[0], source)
-                status = "UPDATED" if again else "IMPORTED"
-            dress(slot[3:], folder, meshes[0], masters)
-            measure(slot, meshes[0])
-            body_levels(slot, meshes[0])
-            note(status, slot, "%d animations" % len(clips))
+            with working_on(slot):
+                body(path, slot, folder, masters)
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
+            drop_body(folder)
             note("FAILED", slot, str(error))
+
+
+def drop_body(folder):
+    """a body without its animations is worse than the stand-in"""
+    try:
+        meshes = found(folder, unreal.SkeletalMesh)
+        if meshes and tag(meshes[0]):
+            assets.delete_directory(folder)
+    except Exception:
+        unreal.log_warning(traceback.format_exc())
+
+
+def body(path, slot, folder, masters):
+    source, wanted = digest(path), len(glb_info(path)["animations"])
+    meshes, clips = found(folder, unreal.SkeletalMesh), found(folder, unreal.AnimSequence)
+    if meshes and not tag(meshes[0]):
+        note("ALREADY", slot, "something of your own is in this slot; kept")
+        return
+    status = "ALREADY"
+    if not (meshes and len(clips) >= wanted and tag(meshes[0]) == source):
+        again = has_assets(folder)
+        import_file(path, folder, replace=again)
+        meshes, clips = found(folder, unreal.SkeletalMesh), found(folder, unreal.AnimSequence)
+        if meshes:
+            set_tag(meshes[0], "unfinished")  # ours, whatever happens next
+        if not meshes or len(clips) < wanted:
+            raise RuntimeError("%d skeletal meshes and %d of %d animations after import"
+                               % (len(meshes), len(clips), wanted))
+        set_tag(meshes[0], source)
+        status = "UPDATED" if again else "IMPORTED"
+    # the game finds a clip by its name, and without "idle" it draws the stand-in
+    idle = re.compile(r"a_%s_idle(?![a-z0-9])" % slot[3:], re.IGNORECASE)
+    if not any(idle.search(c.get_name()) for c in clips):
+        raise RuntimeError("no animation is named A_%s_idle; got %s" % (slot[3:], ", ".join(c.get_name() for c in clips)))
+    if masters:
+        try:
+            dress(slot[3:], folder, meshes[0], masters)
+        except Exception as error:
+            unreal.log_warning(traceback.format_exc())
+            note("WARNING", slot, "kept the imported materials (%s)" % error)
+    measure(slot, meshes[0])
+    body_levels(slot, meshes[0])
+    note(status, slot, "%d animations" % len(clips))
 
 
 # downtown's walls: the same photos, coloured, dirtied and rained on building by building (Source/Z1/City)
@@ -519,6 +636,10 @@ def city_walls():
     sky = weather()
     kinds = unreal.MaterialSamplerType
     for slot, (name, size) in CITY.items():
+        if left_out("city:" + slot, slot):
+            continue
+        working.append("city:" + slot)
+        write_lines(RUNNING, working)
         try:
             textures = surface_textures(name)
             if not textures:
@@ -562,6 +683,9 @@ def city_walls():
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
             note("FAILED", slot, str(error))
+        finally:
+            working.pop()
+            write_lines(RUNNING, working)
 
 
 # ------------------------------------------------------------------------------------------------ meshes
@@ -682,6 +806,36 @@ def levels_of_detail(mesh, levels=FEWER):
     unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_lods(mesh, options)
 
 
+def without_nanite(mesh, slot):
+    """the importer turns Nanite on, which costs a small graphics chip more than it saves, above all on leaves"""
+    try:
+        editor = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        settings = editor.get_nanite_settings(mesh)
+        if settings.get_editor_property("enabled"):
+            settings.set_editor_property("enabled", False)
+            editor.set_nanite_settings(mesh, settings, True)
+    except Exception as error:
+        note("WARNING", slot, "could not turn Nanite off (%s)" % error)
+
+
+def lighten(mesh, slot, levels=FEWER):
+    """what keeps a still mesh cheap to draw"""
+    without_nanite(mesh, slot)
+    if "lods:" + slot in skipped:
+        note("WARNING", slot, "no lower levels of detail: making them took the editor down before")
+        return
+    try:
+        with working_on("lods:" + slot):
+            levels_of_detail(mesh, levels)
+    except Exception as error:
+        note("WARNING", slot, "no lower levels of detail (%s)" % error)
+
+
+def part_names(path):
+    """the material names in a .glb, in the order of the mesh's material slots"""
+    return [m.get("name", "") for m in glb_info(path).get("materials", [])]
+
+
 def trees():
     folder = os.path.join(SOURCE, "Trees")
     files = sorted(glob.glob(os.path.join(folder, "SM_tree_*.glb")))
@@ -691,32 +845,37 @@ def trees():
     looks = tree_materials(folder, files)
     for path in files:
         slot = os.path.splitext(os.path.basename(path))[0]
+        target = "%s/Trees/%s" % (ART, slot)
+        if left_out(slot):
+            drop(target)
+            continue
         try:
-            mesh, status = slot_mesh(path, "Trees", slot)
-            if not mesh:
-                continue
-            for index, entry in enumerate(mesh.get_editor_property("static_materials")):
-                label = str(entry.get_editor_property("material_slot_name")).lower()
-                material = looks.get(slot, {}).get(label)
-                if material:
+            with working_on(slot):
+                mesh, status = slot_mesh(path, "Trees", slot)
+                if not mesh:
+                    continue
+                names = part_names(path)
+                for index, entry in enumerate(mesh.get_editor_property("static_materials")):
+                    label = str(entry.get_editor_property("material_slot_name")).lower()
+                    material = looks.get(slot, {}).get(label)
+                    if not material and index < len(names):
+                        material = looks.get(slot, {}).get(names[index].lower())
+                    if not material:
+                        raise RuntimeError("no material for the part '%s'" % label)
                     mesh.set_material(index, material)
-                else:
-                    note("WARNING", slot, "no entry for the material '%s'" % label)
-            try:
-                levels_of_detail(mesh, TREES_FEWER)
-            except Exception as error:
-                note("WARNING", slot, "no lower levels of detail (%s)" % error)
-            assets.save_loaded_asset(mesh, only_if_is_dirty=False)
-            note(status, slot)
+                lighten(mesh, slot, TREES_FEWER)
+                assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+                note(status, slot)
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
+            drop(target)
             note("FAILED", slot, str(error))
 
 
 # ------------------------------------------------------------------------------------------------ scanned models
 
 # ArtSource/<folder>/SM_<name>.glb becomes Content/Z1/Art/<folder>/SM_<name>, the slot the game loads
-MODELS = ("Items", "Props", "Buildings", "Vehicles", "Rocks", "Foliage")
+MODELS = ("Items", "Props", "Buildings", "Vehicles", "Rocks", "Foliage", "Furniture")
 
 
 def solid_picture(name, rgb, kind):
@@ -815,43 +974,50 @@ def models():
     for path in files:
         slot = os.path.splitext(os.path.basename(path))[0]
         category = os.path.basename(os.path.dirname(path))
+        target = "%s/%s/%s" % (ART, category, slot)
+        if left_out(slot):
+            drop(target)
+            continue
         try:
-            mesh, status = slot_mesh(path, category, slot)
-            if not mesh:
-                continue
-            with open(path[:-4] + ".json", encoding="utf-8") as f:
-                parts = json.load(f)
-            for index, entry in enumerate(mesh.get_editor_property("static_materials")):
-                label = str(entry.get_editor_property("material_slot_name"))
-                match = next((n for n in parts if n.lower() == label.lower()), None)
-                if match is None and len(parts) == 1:
-                    match = next(iter(parts))
-                if match is None:
-                    note("WARNING", slot, "no entry for the material '%s'" % label)
+            with working_on(slot):
+                mesh, status = slot_mesh(path, category, slot)
+                if not mesh:
                     continue
-                # models cut from one scan share their pictures, and so their materials
-                part = parts[match]
-                key = os.path.splitext(part.get("colour", "%s_%s" % (slot, match)))[0]
-                mesh.set_material(index, surface_instance("MI_" + key[2:] if key.startswith("T_") else "MI_" + key, part, masters))
-            try:
-                levels_of_detail(mesh)
-            except Exception as error:
-                note("WARNING", slot, "no lower levels of detail (%s)" % error)
-            assets.save_loaded_asset(mesh, only_if_is_dirty=False)
-            note(status, slot)
+                with open(path[:-4] + ".json", encoding="utf-8") as f:
+                    parts = json.load(f)
+                names = part_names(path)
+                for index, entry in enumerate(mesh.get_editor_property("static_materials")):
+                    label = str(entry.get_editor_property("material_slot_name"))
+                    match = next((n for n in parts if n.lower() == label.lower()), None)
+                    if match is None and index < len(names) and names[index] in parts:
+                        match = names[index]
+                    if match is None and len(parts) == 1:
+                        match = next(iter(parts))
+                    if match is None:
+                        raise RuntimeError("no entry for the material '%s'" % label)
+                    # models cut from one scan share their pictures, and so their materials
+                    part = parts[match]
+                    key = os.path.splitext(part.get("colour", "%s_%s" % (slot, match)))[0]
+                    mesh.set_material(index, surface_instance("MI_" + key[2:] if key.startswith("T_") else "MI_" + key,
+                                                              part, masters))
+                lighten(mesh, slot)
+                assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+                note(status, slot)
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
+            drop(target)
             note("FAILED", slot, str(error))
 
 
 def drops():
     for path in sorted(glob.glob(os.path.join(DROP, "*", "*.*"))):
         slot, ext = os.path.splitext(os.path.basename(path))
-        if ext.lower() in (".fbx", ".glb", ".gltf"):
+        if ext.lower() in (".fbx", ".glb", ".gltf") and not left_out(slot):
             try:
-                mesh, status = slot_mesh(path, os.path.basename(os.path.dirname(path)), slot)
-                if mesh:
-                    note(status, slot)
+                with working_on(slot):
+                    mesh, status = slot_mesh(path, os.path.basename(os.path.dirname(path)), slot)
+                    if mesh:
+                        note(status, slot)
             except Exception as error:
                 unreal.log_warning(traceback.format_exc())
                 note("FAILED", slot, str(error))
@@ -875,11 +1041,19 @@ def finish():
 
 def main():
     try:
+        os.makedirs(os.path.dirname(REPORT), exist_ok=True)
+        open(REPORT, "w").close()
         levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
         if levels and levels.is_in_play_in_editor():
             note("FAILED", "start", "stop Play first, then run this again")
             return
-        unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game/Z1", "/Z1Graphics"], True)
+        recover()
+        registry = unreal.AssetRegistryHelpers.get_asset_registry()
+        registry.scan_paths_synchronous(["/Game/Z1", "/Z1Graphics"], True)
+        try:
+            registry.wait_for_completion()  # started from the command line, the editor may still be reading the project
+        except Exception as error:
+            note("WARNING", "start", "could not wait for the asset registry (%s)" % error)
         for step in (characters, trees, models, graphics_materials, surfaces, city_walls, drops):
             try:
                 step()

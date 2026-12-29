@@ -240,7 +240,9 @@ Action StructAction(const Struct& s, const Buildable& def, bool standingOnIt)
 	}
 	const std::string hurt = s.hp < def.hp * 0.98 ? std::to_string(std::max(1, Half(s.hp / def.hp * 100))) + "% intact" : "";
 	const std::string carries = def.noise ? std::to_string(NoiseRadius(def.noise)) : "";
-	if (def.store) { a.verb = "Open"; a.detail = hurt; }
+	if (def.trap) { a.verb = s.on ? "" : "Set again"; a.detail = std::string(s.on ? "Set. It drops on the dead that walk under it" : "Sprung") + (hurt.empty() ? std::string() : ". " + hurt); }
+	else if (def.logs) { a.verb = "Stack or take"; a.detail = std::to_string(s.logs) + " of " + std::to_string(def.logs) + " logs" + (hurt.empty() ? std::string() : ". " + hurt); }
+	else if (def.store) { a.verb = "Open"; a.detail = hurt; }
 	else if (def.gate) { a.verb = s.open ? "Close" : "Open"; a.detail = hurt; }
 	else if (def.climb) { a.verb = standingOnIt ? "Climb down" : "Climb"; a.detail = hurt; }
 	else if (def.power)

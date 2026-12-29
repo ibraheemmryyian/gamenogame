@@ -56,6 +56,8 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 	View.Frames->ClearInstances();
 
 	const double X0 = B.Cx - z1::MAP_HALF, Z0 = B.Cz - z1::MAP_HALF;
+	// from the street or a room, only the storeys next to the viewer's can be seen into (City/ paints the others' windows)
+	const int32 Below = B.OwnShell ? View.Storey - 3 : 0, Above = B.OwnShell ? View.Storey + 4 : B.Floors;
 
 	// --- walls: runs of the same edge kind along each grid line are one piece
 	for (int32 F = 0; F < B.Floors; ++F)
@@ -68,7 +70,7 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 			for (int32 Line = 0; Line <= Lines; ++Line)
 			{
 				const bool bOuter = Line == 0 || Line == Lines;
-				if (bOuter ? B.OwnShell : !bDetail) continue;
+				if (bOuter ? B.OwnShell : !bDetail || F < Below || F > Above) continue;
 				auto KindAt = [&](int32 Along) -> uint8
 				{
 					const int32 Across = Line < Lines ? Line : Lines - 1;
@@ -136,6 +138,7 @@ void AZ1WorldActor::BuildBuilding(int32 Index, bool bDetail)
 	View.Floors->AddInstance(Z1Art::Box(FVector(X0 + B.W * 0.5, B.BaseY - 0.8, Z0 + B.D * 0.5), FVector(B.W, 1.58, B.D)), true);
 	for (int32 F = 0; bDetail && F < B.Floors; ++F)
 	{
+		if (F < Below || F > Above) continue;
 		const double Y = B.BaseY + F * z1::FLOOR_H;
 		for (int32 Z = 0; Z < B.D; ++Z)
 		{

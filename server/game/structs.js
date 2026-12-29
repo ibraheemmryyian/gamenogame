@@ -1,5 +1,5 @@
 // Base building: blueprint -> hammer blows -> a structure that changes the world's edges/cells.
-import { N, HALF, EDGE, NF } from '../../shared/constants.js';
+import { N, HALF, EDGE, NF, ZS } from '../../shared/constants.js';
 import { BUILDABLES, footprint, edgeRun } from '../../shared/buildables.js';
 import { NOISE } from '../../shared/noise.js';
 import { ITEMS } from '../../shared/items.js';
@@ -17,7 +17,7 @@ export class Structs {
   constructor(sim) { this.sim = sim; this.all = new Map(); this.edgeOf = new Map(); this.cellOf = new Map(); this.dirty = new Set(); this.mobs = new Map(); this.tSlow = 0; this.tFast = 0; this.nextMigration = 90; this.migrations = 0; }
   view(s, withStore = false) {
     const v = { id: s.id, def: s.def, x: s.x, z: s.z, node: s.node, rot: s.rot, y: +s.y.toFixed(2), done: s.done, need: s.need, hp: Math.round(s.hp), on: !!s.on, owner: s.owner, open: !!s.open };
-    if (s.fuel !== undefined) v.fuel = Math.round(s.fuel); if (s.stock !== undefined) v.stock = s.stock; if (s.queue) v.queue = s.queue;
+    if (s.fuel !== undefined) v.fuel = Math.round(s.fuel); if (s.stock !== undefined) v.stock = s.stock; if (s.queue) v.queue = s.queue; if (s.logs !== undefined) v.logs = s.logs;
     if (withStore && s.store) v.store = s.store; return v;
   }
   send(s) { if (this.sim.ready) this.sim.out.all({ t: 'struct', ...this.view(s) }); }
@@ -107,7 +107,7 @@ export class Structs {
   }
   _finish(s) {
     const def = BUILDABLES[s.def]; const k = slotsFor(def); if (k) s.store = Inv.empty(k);
-    if (def.power) { s.fuel = ITEMS.fuel.fuel; s.on = false; } if (def.grows || def.gives) { s.stock = 0; s.t = 0; } if (def.converts) { s.queue = 0; s.t = 0; } if (def.cook) s.on = true;
+    if (def.power) { s.fuel = ITEMS.fuel.fuel; s.on = false; } if (def.grows || def.gives) { s.stock = 0; s.t = 0; } if (def.converts) { s.queue = 0; s.t = 0; } if (def.cook) s.on = true; if (def.logs) s.logs = 0; if (def.trap) s.on = true;
     this._apply(s);
   }
   /** one unit of material, or one repair. a = any actor with an inventory. Returns an error text or null. */
@@ -139,7 +139,7 @@ export class Structs {
     if (this.complete(s)) { s.edges.forEach(([n, d], i) => this.sim.layerEdge(n, d, s.under[i])); for (const n of s.cells) { w.flags[n] &= ~((def.blocks ? NF.BLOCKED : 0) | (def.hazard ? NF.HAZARD : 0)); this.sim.navChanged(n); } }
     this.sim.out.all({ t: 'structGone', id: s.id }); for (const p of this.sim.players.all.values()) if (p.perch === s.id) { p.node = w.groundCell(p.x, p.z); this.sim.players.letFall(p); } // after structGone: the client must not stand on a deck that is no longer there
   }
-  _spill(s, share) { const c = this.pos(s), L = this.sim.loot; for (const [m, n] of Object.entries(s.got)) { const k = Math.floor(n * share); if (k) L.drop(m, k, null, c.x, s.y, c.z, s.node); } if (s.store) for (const q of s.store) if (q) L.drop(q[0], q[1], q[2], c.x, s.y, c.z, s.node); if (s.queue) L.drop('log', s.queue, null, c.x, s.y, c.z, s.node); }
+  _spill(s, share) { const c = this.pos(s), L = this.sim.loot; for (const [m, n] of Object.entries(s.got)) { const k = Math.floor(n * share); if (k) L.drop(m, k, null, c.x, s.y, c.z, s.node); } if (s.store) for (const q of s.store) if (q) L.drop(q[0], q[1], q[2], c.x, s.y, c.z, s.node); if (s.queue) L.drop('log', s.queue, null, c.x, s.y, c.z, s.node); this.sim.timber?.spillRack(s, c); }
   demolish(p, id) {
     const s = this.all.get(id); if (!s) return 'Nothing there'; if (this.dist(s, p) > 5) return 'Too far away'; if (!this.friendly(p, s)) return 'That is not yours';
     const c = this.pos(s); this.remove(s); this._spill(s, this.complete(s) ? 0.5 : 1); this.sim.noise(c.x, s.y + 1, c.z, 'hammer', { by: p.id }); return null;
@@ -164,7 +164,7 @@ export class Structs {
     const s = this.all.get(id); if (!s) return 'Nothing there'; if (p.perch === s.id) { this.climb(p, s); return null; } if (this.dist(s, p) > 3.4) return 'Too far away';
     if (!this.complete(s)) return this.hammer(p, id); const def = BUILDABLES[s.def];
     if (!this.friendly(p, s)) return def.gate ? 'The gate is barred' : 'Locked. It belongs to someone else';
-    if (def.gate) return this.setOpen(s, !s.open, p.id) ? null : 'Someone is in the gateway'; if (def.climb) { this.climb(p, s); return null; }
+    if (def.logs) return this.sim.timber.rack(p, s); if (def.trap) return this.reset(p, s); if (def.gate) return this.setOpen(s, !s.open, p.id) ? null : 'Someone is in the gateway'; if (def.climb) { this.climb(p, s); return null; }
     if (def.power) {
       if (s.fuel < GEN_TANK - ITEMS.fuel.fuel && (s.fuel < 60 || p.inv[p.slot]?.[0] === 'fuel') && Inv.take(p.inv, 'fuel', 1)) { s.fuel += ITEMS.fuel.fuel; p.invDirty = true; this.send(s); return null; }
       if (!s.on && s.fuel <= 0) return 'Out of fuel'; s.on = !s.on; if (s.on) s.nextNoise = 0; this._power(); this.send(s); return null;
@@ -227,12 +227,21 @@ export class Structs {
   _fast() {
     const h = this.sim.horde, t = this.sim.time;
     for (const s of this.all.values()) {
-      const def = BUILDABLES[s.def]; if (!(def.tin || def.hazard) || !this.complete(s)) continue; let hit = 0; const set = new Set(s.cells), c = this.pos(s);
+      const def = BUILDABLES[s.def]; if (def.trap && s.on && this.complete(s)) this._spring(s, def); if (!(def.tin || def.hazard) || !this.complete(s)) continue; let hit = 0; const set = new Set(s.cells), c = this.pos(s);
       h.queryRadius(c.x, c.z, 1.6, id => { if (set.has(h.node[id])) hit++; });
       if (def.hazard && hit) this.damage(s, hit);
       if (def.hazard) for (const a of this.sim.actors.values()) if (a.alive && !a.crouch && set.has(a.node) && a.speed > 1) this.sim.combat.hurt(a, def.hazard * 0.3, { kind: 'spikes' });
       if (def.tin && t >= (s.nextTin || 0)) { for (const a of this.sim.actors.values()) if (a.alive && a.speed > 0.3 && set.has(a.node) && !this.friendly(a, s)) hit++; if (hit) { s.nextTin = t + 6; this.sim.noise(c.x, s.y, c.z, 'tin_alarm', { node: s.node }); } }
     }
+  }
+  /** a set trap goes off when one of the dead is under it: everything in the footprint takes the log, once */
+  _spring(s, def) {
+    const h = this.sim.horde, set = new Set(s.cells), c = this.pos(s), under = []; h.queryRadius(c.x, c.z, 1.8, i => { if (h.state[i] !== ZS.DEAD && set.has(h.node[i])) under.push(i); }); if (!under.length) return;
+    s.on = false; const by = typeof s.owner === 'number' ? s.owner : 0; for (const i of under) h.damage(i, def.trap, { from: by, knock: 1 }); this.sim.noise(c.x, s.y + .5, c.z, 'door_bash', { node: s.node }); this.send(s);
+  }
+  /** lifting the log back onto its stick: a moment's work, and it can be heard */
+  reset(p, s) {
+    if (s.on) return 'It is set already'; const now = this.sim.clock(); if (now < (p.nextHammer || 0)) return null; p.nextHammer = now + 1; s.on = true; this.sim.combat.anim(p, ANIM.WORK, .9); this.sim.noise(p.x, p.y, p.z, 'place', { by: p.id, node: p.node }); this.send(s); return null;
   }
   storeChanged(s) { for (const p of this.sim.players.online()) if (p.openStore === s.id) { if (this.dist(s, p) > 4) p.openStore = 0; else this.sim.out.to(p.id, { t: 'struct', ...this.view(s, true) }); } }
   basesOf(id) { return [...this.all.values()].filter(s => s.owner === id && this.complete(s)); }

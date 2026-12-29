@@ -8,6 +8,7 @@
 #include "Core/Z1PlayerPawnBase.h"
 #include "Core/Z1Shapes.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"

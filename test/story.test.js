@@ -3,14 +3,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeSim, spawn, teleport, give, run, count } from '../server/game/testkit.mjs';
 import { CHAPTERS, HOLD_S, AWAY_S, RETRY_S, CALL_S } from '../server/game/story.js';
+import { SIDES } from '../server/game/sides.js';
 
+const at = (sim, id) => { sim.story.chapter = CHAPTERS.findIndex(C => C.id === id); };
 const nextTo = (sim, p, a) => { p.x = a.x + 1; p.z = a.z; p.y = a.y; p.node = a.node; };
 const talk = (sim, p, choice) => { const a = sim.story.giver(); a.task = null; a.lock = 0; nextTo(sim, p, a); const hour = sim.people.asleep; sim.people.asleep = () => false; const e = sim.people.talk(p, a.id, choice); sim.people.asleep = hour; return e; };
 const last = (sim, t) => sim.sent.filter(m => m.t === t).at(-1);
 
 test('the view names the chapter, its needs and who to see', () => {
   const sim = makeSim({ npcs: true }), v = sim.story.view();
-  assert.equal(v.n, 1); assert.equal(v.of, 5); assert.equal(v.title, 'Static');
+  assert.equal(v.n, 1); assert.equal(v.of, 7); assert.equal(v.title, 'Static');
   assert.deepEqual(v.goals, [{ text: 'Electronics', have: 0, goal: 4 }, { text: 'Scrap Metal', have: 0, goal: 6 }]);
   assert.equal(v.where.label, 'Oren Tak, Haven');
 });
@@ -38,7 +40,7 @@ test('somebody else in Haven takes over from the dead', () => {
 });
 
 test('finishing the walls brings two people to stand watch', () => {
-  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); sim.story.chapter = 1; const before = sim.people.npcs.size;
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); at(sim, 'walls'); const before = sim.people.npcs.size;
   give(p, ['plank', 16], ['nails', 40]);
   assert.equal(talk(sim, p, 'story:give'), null);
   assert.equal(sim.story.chapter, 2); assert.equal(sim.people.npcs.size, before + 2);
@@ -56,16 +58,16 @@ test('the top of the tallest tower can be walked to', () => {
 const climb = (sim, p) => { const b = sim.story.tower(), w = sim.world, r = b.layout.rooms.find(q => q.f === b.floors - 1); const n = w.bnode(b, b.floors - 1, r.x, r.z); p.node = n; p.x = w.worldX(n); p.z = w.worldZ(n); p.y = p.gy = w.nodeY(n, p.x, p.z); };
 
 test('the call goes out only from the top floor, and takes a while', () => {
-  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); sim.story.chapter = 3;
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); at(sim, 'climb');
   assert.match(sim.story.call(p), /top floor/);
   climb(sim, p); assert.ok(sim.story.atTop(p));
   assert.equal(sim.story.view().call, true);
-  assert.equal(sim.story.call(p), null); run(sim, CALL_S - 1); assert.equal(sim.story.chapter, 3);
-  run(sim, 2); assert.equal(sim.story.chapter, 4);
+  assert.equal(sim.story.call(p), null); run(sim, CALL_S - 1); assert.equal(sim.story.C.id, 'climb');
+  run(sim, 2); assert.equal(sim.story.C.id, 'lights');
   assert.ok(sim.horde.heard.some(n => n.kind === 'radio'), 'the call is loud');
 });
 
-const light = sim => { const p = spawn(sim, 'ana'); sim.story.chapter = 4; assert.equal(talk(sim, p, 'story:light'), null); const H = sim.story.haven(); teleport(sim, p, H.x + 3, H.z + 3); return p; };
+const light = sim => { const p = spawn(sim, 'ana'); at(sim, 'hold'); assert.equal(talk(sim, p, 'story:light'), null); const H = sim.story.haven(); teleport(sim, p, H.x + 3, H.z + 3); return p; };
 const keepAlive = p => () => { p.hp = 100; p.food = p.water = 100; p.alive = true; p.connected = true; };
 
 test('holding Haven until the helicopter is down wins', () => {
@@ -73,7 +75,7 @@ test('holding Haven until the helicopter is down wins', () => {
   assert.equal(sim.story.view().hold, HOLD_S);
   run(sim, HOLD_S + 60, keepAlive(p));
   assert.equal(sim.story.done, true);
-  assert.equal(last(sim, 'storyBeat').title, 'Haven holds');
+  assert.ok(sim.sent.some(m => m.t === 'storyBeat' && m.title === 'Haven holds'));
   assert.ok(sim.sent.some(m => m.t === 'event' && m.name === 'Kestrel'), 'the helicopter came');
   assert.ok(sim.sent.some(m => m.t === 'event' && m.kind === 'herd'), 'herds came');
 });
@@ -81,7 +83,7 @@ test('holding Haven until the helicopter is down wins', () => {
 test('leaving Haven loses the night, and the beacon can be lit again', () => {
   const sim = makeSim({ npcs: true }), p = light(sim);
   teleport(sim, p, -700, -33); run(sim, AWAY_S + 2, keepAlive(p));
-  assert.equal(sim.story.hold, null); assert.equal(sim.story.done, false); assert.equal(sim.story.chapter, 4);
+  assert.equal(sim.story.hold, null); assert.equal(sim.story.done, false); assert.equal(sim.story.C.id, 'hold');
   talk(sim, p, 'story:light'); assert.equal(sim.story.hold, null, 'not yet');
   run(sim, RETRY_S, keepAlive(p)); assert.equal(talk(sim, p, 'story:light'), null); assert.ok(sim.story.hold);
 });
@@ -93,4 +95,110 @@ test('the story is saved with the world', () => {
   delete data.story; assert.equal(makeSim({ data }).story.chapter, 0, 'an older save starts at the beginning');
 });
 
-test('every chapter has its words', () => { for (const C of CHAPTERS) assert.ok(C.title && C.brief && C.talk && C.beat.length === 2 && (C.needs || C.goal)); });
+test('every chapter has its words', () => { for (const C of CHAPTERS) assert.ok(C.id && C.title && C.brief && C.talk && C.beat.length === 2 && (C.needs || C.goal)); });
+
+test('each player is told what to do now, and where', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'), H = sim.story.haven();
+  let v = sim.story.view(p);
+  assert.equal(v.next, 'Go to Haven and talk to Oren Tak'); assert.equal(v.where.label, 'Oren Tak, Haven');
+  const [first, opening] = sim.story.welcome(p);
+  assert.equal(first.t, 'story'); assert.equal(opening.t, 'storyBeat'); assert.match(opening.text, /talk to Oren Tak/); assert.match(opening.hint, /E talks/);
+  assert.equal(sim.story.welcome(p).length, 1, 'the opening is told once');
+  talk(sim, p, 'story:ask'); teleport(sim, p, H.x - H.r - 120, H.z);
+  v = sim.story.view(p);
+  assert.equal(v.next, 'Find 4 more Electronics'); assert.match(v.where.label, /^Electronics: /);
+  assert.ok(Math.abs(v.where.x - H.x) > H.r || Math.abs(v.where.z - H.z) > H.r, 'never points at what Haven owns');
+  give(p, ['electronics', 4]); assert.match(sim.story.view(p).next, /more Scrap Metal/);
+  give(p, ['scrap', 6]); assert.equal(sim.story.view(p).next, 'Take what you carry to Oren Tak in Haven');
+  at(sim, 'climb'); assert.match(sim.story.view(p).next, /tallest tower/);
+  climb(sim, p); assert.equal(sim.story.view(p).next, 'Press E to call Kestrel');
+});
+
+test('a player is sent the view again only when it changes', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); p.connected = true;
+  const views = () => sim.sent.filter(m => m.t === 'story' && m.to === p.id).length;
+  run(sim, 1.2); const n = views(); assert.ok(n >= 1);
+  run(sim, 5, () => { p.hp = 100; }); assert.equal(views(), n);
+  give(p, ['electronics', 1]); talk(sim, p, 'story:give'); assert.ok(views() > n);
+});
+
+// --- the eight places, Haven and callings --------------------------------------------------------
+const stand = (sim, p, s) => { p.node = s.node; p.x = s.x; p.z = s.z; p.y = p.gy = s.y; };
+const point = (sim, id) => sim.story.points().find(q => q.id === id);
+const quiet = p => () => { p.hp = 100; p.food = p.water = 100; p.alive = true; p.connected = true; };
+const read = (sim, p, i) => { const S = SIDES[i]; sim.story.found.add(S.id); const q = point(sim, 10 + i); stand(sim, p, q); assert.equal(sim.story.call(p, q.id), null); return point(sim, 30 + i); };
+
+test('every place has a spot to read at and somebody to answer, reachable from outside', () => {
+  const sim = makeSim(), w = sim.world;
+  assert.equal(SIDES.length, 8);
+  for (const S of SIDES) {
+    assert.ok(sim.story.place(S.id), S.id);
+    for (const where of [S.note, S.who]) {
+      const s = sim.story.spot(S.id, where); assert.ok(s, `${S.id} ${where}`);
+      const b = w.buildings[s.b]; assert.equal(b.site, S.id); assert.equal(b.type, where[0], `${S.id} has no ${where[0]}`);
+      const seen = new Set([s.node]), q = [s.node]; let out = false;
+      while (q.length && !out && seen.size < 6000) { const n = q.shift(); for (let d = 0; d < 4; d++) { const m = w.neighbor(n, d); if (m < 0 || seen.has(m) || sim.nav.step(n, d, null) < 0) continue; seen.add(m); q.push(m); if (w.bOf[m] < 0) { out = true; break; } } }
+      assert.ok(out, `${S.id} ${where}: walled in`);
+    }
+    assert.ok(S.options.every(o => o.id && o.text && o.say && o.fate), S.id);
+  }
+});
+
+test('walking up to a place finds it, and there is something to read', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'), m = sim.story.place('millbrook'); teleport(sim, p, m.x, m.z + 20);
+  run(sim, 1.5, quiet(p));
+  assert.ok(sim.story.found.has('millbrook'));
+  assert.ok(sim.sent.some(x => x.t === 'storyBeat' && x.title === 'Millbrook'));
+  const v = sim.story.view(p); assert.ok(v.extra.includes('Millbrook: Read the duty log')); assert.ok(v.points.some(q => q.verb === 'Read the duty log'));
+});
+
+test('a choice takes what it costs, is made once, and changes who lives at Haven', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'), meet = read(sim, p, 0);
+  assert.match(sim.sent.at(-1 - [...sim.sent].reverse().findIndex(m => m.t === 'storyBeat')).text, /Odile Renn/);
+  stand(sim, p, meet); assert.equal(sim.story.call(p, meet.id), null);
+  const d = last(sim, 'dialog'); assert.equal(d.npc, -100); assert.equal(d.choices[0].locked, true, 'no beans yet'); assert.match(d.choices[0].text, /4 Canned Beans/);
+  assert.match(sim.story.answer(p, d.npc, 'bring'), /do not have/);
+  give(p, ['beans', 5]); const before = sim.people.npcs.size;
+  assert.equal(sim.story.answer(p, d.npc, 'bring'), null);
+  assert.equal(count(p.inv, 'beans'), 1); assert.equal(sim.people.npcs.size, before + 1);
+  assert.equal([...sim.people.npcs.values()].at(-1).name, 'Odile Renn');
+  assert.match(sim.story.answer(p, d.npc, 'stay'), /settled/);
+  assert.ok(sim.story.view(p).book.some(l => /Millbrook\. Odile Renn teaches/.test(l)));
+  assert.equal(sim.story.level, 1, 'three deeds make Haven keep a store');
+});
+
+test('the motel does not wait', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'), i = SIDES.findIndex(S => S.id === 'motel'); read(sim, p, i);
+  assert.ok(sim.story.sides.motel.until > sim.time);
+  sim.story.sides.motel.until = sim.time + .5; run(sim, 2, quiet(p));
+  assert.equal(sim.story.sides.motel.choice, 'late'); assert.ok(sim.story.view(p).book.some(l => /in time/.test(l)));
+});
+
+test('rations come once a day, and callings once a rank', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); sim.story.level = 1;
+  const marta = sim.story.quartermaster(); assert.equal(marta.name, 'Marta Voss');
+  const ask = c => { marta.task = null; nextTo(sim, p, marta); sim.people.asleep = () => false; return sim.people.talk(p, marta.id, c); };
+  const water = count(p.inv, 'water'); assert.equal(ask('story:rations'), null); assert.equal(count(p.inv, 'water'), water + 2);
+  assert.match(String(ask('story:rations')), /cannot say/);
+  p.record.done = ['search10', 'make1', 'day1'];
+  assert.equal(ask('story:calling'), null); const d = last(sim, 'dialog'); assert.equal(d.npc, -200); assert.equal(d.choices.length, 3);
+  assert.equal(sim.story.answer(p, -200, 'hands'), null); assert.deepEqual(p.record.calls, ['hands']);
+  assert.match(sim.story.answer(p, -200, 'eye'), /cannot choose/);
+});
+
+test('what was done out there shows on the last night', () => {
+  const sim = makeSim({ npcs: true }), p = light(sim); assert.ok(p);
+  const sim2 = makeSim({ npcs: true }); sim2.story.sides.station = { stage: 'done', choice: 'fuel' }; sim2.story.sides.quarry = { stage: 'done', choice: 'wire' };
+  const q = light(sim2); assert.equal(sim2.story.view(q).hold, HOLD_S - 60);
+  run(sim2, HOLD_S, quiet(q));
+  assert.equal(sim2.story.done, true);
+  assert.ok(sim2.sent.some(m => m.t === 'storyBeat' && m.title === 'The haul road'));
+  assert.ok(sim2.sent.some(m => m.t === 'storyBeat' && m.quiet && /Ferrante/.test(m.text)), 'the epilogue remembers');
+});
+
+test('places and choices are saved, and a five-chapter save finds its chapter', () => {
+  const sim = makeSim({ npcs: true }), p = spawn(sim, 'ana'); read(sim, p, 1); sim.story.level = 2;
+  const data = JSON.parse(JSON.stringify(sim.serialize())), again = makeSim({ data });
+  assert.deepEqual(again.story.sides.airfield, { stage: 'read' }); assert.ok(again.story.found.has('airfield')); assert.equal(again.story.level, 2);
+  data.story = { chapter: 3, got: {}, helpers: [], done: false }; assert.equal(makeSim({ data }).story.C.id, 'climb');
+});

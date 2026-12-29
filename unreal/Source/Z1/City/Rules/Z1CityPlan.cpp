@@ -22,9 +22,9 @@ namespace
 	template <size_t N> const Rgb& Pick(const Rgb (&List)[N], uint32_t H) { return List[H % N]; }
 }
 
-Frame Plan::Side(int32_t Side) const
+Frame Plan::Side(int32_t Way) const
 {
-	switch (Side)
+	switch (Way)
 	{
 	case 0: return {static_cast<double>(W), 0, 0, -1, 0, 0, -1};
 	case 1: return {static_cast<double>(W), 0, static_cast<double>(D), 0, -1, 1, 0};
@@ -33,9 +33,9 @@ Frame Plan::Side(int32_t Side) const
 	}
 }
 
-void Plan::Cell(int32_t Side, int32_t S, int32_t& X, int32_t& Z) const
+void Plan::Cell(int32_t Way, int32_t S, int32_t& X, int32_t& Z) const
 {
-	switch (Side)
+	switch (Way)
 	{
 	case 0: X = W - 1 - S; Z = 0; break;
 	case 1: X = W - 1; Z = D - 1 - S; break;

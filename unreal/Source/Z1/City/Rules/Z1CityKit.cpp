@@ -819,7 +819,8 @@ namespace
 			if (Lod == 0) for (const double S : {-0.52, 0.52}) for (int32_t I = 0; I < 8; ++I) B.Rod({S, R, O}, {S + std::cos(Pi * I / 4) * (R - 0.03), R + std::sin(Pi * I / 4) * (R - 0.03), O}, 0.0025, 3);
 			B.Use(Skin::Paint, {0.03f, 0.09f, 0.10f}, 0.6, 0.6, 0.3);
 			const V3 Crank{-0.08, 0.29, O}, Seat{-0.2, 0.78, O}, Head{0.36, 0.80, O}, Rear{-0.52, R, O}, Fore{0.52, R, O};
-			for (const auto& Tube : {std::pair<V3, V3>{Crank, Seat}, {Seat, Head}, {Crank, Head}, {Crank, Rear}, {Rear, Seat}, {Head, Fore}}) B.Rod(Tube.first, Tube.second, 0.017, Lod > 0 ? 3 : 6);
+			const std::pair<V3, V3> Tubes[] = {{Crank, Seat}, {Seat, Head}, {Crank, Head}, {Crank, Rear}, {Rear, Seat}, {Head, Fore}};
+			for (const std::pair<V3, V3>& Tube : Tubes) B.Rod(Tube.first, Tube.second, 0.017, Lod > 0 ? 3 : 6);
 			B.Rod(Head, {0.33, 0.96, O}, 0.013, 4);
 			B.Use(Skin::Rubber, {0.02f, 0.02f, 0.02f}, 0.5);
 			B.Rod({0.33, 0.96, O - 0.1}, {0.33, 0.97, O + 0.22}, 0.014, 5, true);

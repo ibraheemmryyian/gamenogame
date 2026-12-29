@@ -10,6 +10,7 @@
 #include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
 #include "StaticMeshAttributes.h"
+#include "StaticMeshResources.h"
 
 namespace
 {
@@ -79,7 +80,7 @@ namespace
 
 namespace Z1WildMeshes
 {
-	UStaticMesh* Make(const TArray<z1::wild::Mesh>& Levels)
+	UStaticMesh* Make(const TArray<z1::wild::Mesh>& Levels, double Near, double Far)
 	{
 		UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage(), NAME_None, RF_Transient);
 		FStaticMaterial Part(nullptr, WildSlot);
@@ -99,13 +100,21 @@ namespace Z1WildMeshes
 		Params.bBuildSimpleCollision = false;
 		Params.bFastBuild = true;
 		Mesh->BuildFromMeshDescriptions(List, Params);
+		// a level is used while the mesh is smaller on screen than its size here: about 2.2 x radius / distance
+		if (FStaticMeshRenderData* Data = Levels.Num() > 1 ? Mesh->GetRenderData() : nullptr)
+		{
+			const double Radius = Mesh->GetBounds().SphereRadius;
+			const double At[3] = {0.0, Near, Far};
+			for (int32 L = 1; L < Levels.Num() && L < 3; ++L) Data->ScreenSize[L].Default = static_cast<float>(2.2 * Radius / FMath::Max(1.0, At[L]));
+			Data->ScreenSize[0].Default = FMath::Max(8.0f, Data->ScreenSize[1].Default * 2.0f);
+		}
 		return Mesh;
 	}
 
 	UMaterialInterface* Material()
 	{
 		// REVISION in the plugin's z1_wild.py; the folder number is VERSION in its init_unreal.py
-		const FString Name(TEXT("M_Z1_Wild_r1"));
+		const FString Name(TEXT("M_Z1_Wild_r2"));
 		for (int32 Version = 30; Version > 0; --Version)
 		{
 			const FString Package = FString::Printf(TEXT("/Z1Graphics/Materials/V%d/%s"), Version, *Name);
