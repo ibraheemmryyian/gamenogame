@@ -18,7 +18,7 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 | Fire escapes and street lamps | fire escapes assembled from a scanned CC0 one, lamps made by code with more shape | `Tools/art/build_street.py` |
 | Built logs, their sawn ends, stakes and spikes | made by `Tools/art/build_wood.py` | logs keep the photographed bark |
 | Rubble, sandbags, bow, arrows, molotov, pill bottles, nails, cloth, jerky, suppressor, plank | made by `Tools/art/build_made.py` | good at game distance, not scans |
-| Cars | one scanned car under a tarpaulin, stretched four ways | no usable free car found; see FAB-PACKS.md |
+| Cars | a scanned car under a tarpaulin, and four weathered cars made by `Tools/art/build_cars.py` | plainer than a bought car up close; see FAB-PACKS.md |
 | Rocks, grass, ferns, bushes, pebbles, dead wood | scanned CC0, trimmed hard | check the frame rate |
 
 ## Still a stand-in
