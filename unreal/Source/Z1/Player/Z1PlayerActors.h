@@ -63,6 +63,7 @@ private:
 	TMap<int32, z1::ZombieRec> Zombies;
 	TMap<int32, FMotion> Motions;
 	TSet<int32> Loaded;                             // who has timber on their shoulder, by actor id
+	TMap<int32, int32> Haulers;                  // sled to whoever is pulling it
 	TMap<int32, int32> Helpers;                  // carrier to whoever has the other end of their log
 	double Offset = 0;                              // server time minus ours
 	bool bHaveOffset = false;

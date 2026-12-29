@@ -484,7 +484,7 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 	const double Weight = Gesture.Weight();
 	const double Motion2 = Play->dead ? 0.0 : FMath::Clamp(static_cast<double>(Play->headBob), 0.0, 1.0) * (Cam.firstPerson ? 1.0 : 0.3);
 	double Roll = Pose.camRoll * Weight + Gesture.ShakeRoll();
-	if (Play->handsBusy && Cam.firstPerson) Roll += FMath::Sin(Motor.bobPh) * 0.8 * Motor.bobA; // a log sways you
+	if (Play->handsBusy && !bDragging && Cam.firstPerson) Roll += FMath::Sin(Motor.bobPh) * 0.8 * Motor.bobA; // a log sways you
 	const FRotator Extra((Pose.camPitch * Weight - Gesture.ShakePitch()) * Motion2, Pose.camYaw * Weight * Motion2, Roll * Motion2);
 	const FVector Down(0.0, 0.0, Pose.camDrop * Weight * Motion2 * Z1Coords::CM);
 	FRotator Look = Z1Coords::Rot(Cam.yaw, Cam.pitch);
@@ -564,7 +564,7 @@ void AZ1PlayerPawn::DrawBody(const FString& Item, double DeltaSeconds)
 	In.pitch = Motor.pitch;
 	In.kind = z1::player::PoseKindOf(Def);
 	In.aim = Motor.aim;
-	In.carrying = Play->handsBusy;
+	In.carrying = Play->handsBusy && !bDragging;
 	In.down = Play->dead;
 	In.reload = ReloadT();
 	// your melee swing moves the body when nothing else does
@@ -649,7 +649,7 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 	const z1::player::Motor& Motor = Play->motor;
 	const z1::player::Hands& Held = Play->hands;
 	const z1::player::ItemDef* Def = Held.Def();
-	const bool bCarry = Play->handsBusy;
+	const bool bCarry = Play->handsBusy && !bDragging;
 	const FString Shown = GestureItem(Item);
 	ViewItem->SetItem(Shown);
 	View.top = FMath::Max(0.02, ViewItem->TopMetres());
@@ -803,6 +803,16 @@ void AZ1PlayerPawn::HandleSent(const FString& Type, const TSharedPtr<FJsonObject
 	}
 	else if (Type == TEXT("interact") && (Text(TEXT("kind")) == TEXT("corpse") || Text(TEXT("kind")) == TEXT("car") || Text(TEXT("kind")) == TEXT("event"))) StartGesture(GestureKind::Search, 0);
 	else if (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("loot")) StartGesture(GestureKind::PickUp, 0);
+	else if (Type == TEXT("tsled"))
+	{
+		const FString Do = Text(TEXT("do"));
+		if (Do == TEXT("make") || Do == TEXT("load")) StartGesture(GestureKind::Lay, 0.62);
+		else if (Do == TEXT("take")) StartGesture(GestureKind::TakeBack);
+		else if (Do == TEXT("grab")) StartGesture(GestureKind::PickUp, 0);
+		else if (Do == TEXT("break")) StartGesture(GestureKind::Pry);
+		else Gesture.Stop();
+	}
+	else if (Type == TEXT("tbrace")) StartGesture(GestureKind::Hammer, 0.6);
 	else if (Type == TEXT("hammer") || Type == TEXT("tfix")) StartGesture(GestureKind::Hammer, 0.45);
 	else if (Type == TEXT("demolish")) StartGesture(GestureKind::Pry);
 	else if (Type == TEXT("tdoor") || (Type == TEXT("interact") && Text(TEXT("kind")) == TEXT("door"))) StartGesture(GestureKind::Push);
@@ -870,6 +880,9 @@ void AZ1PlayerPawn::UpdateGesture(double DeltaSeconds)
 	CrouchSmooth += ((Motor.crouch ? 1.0 : 0.0) - CrouchSmooth) * z1::player::Ease(10, DeltaSeconds);
 	CarryYaw += z1::player::WrapAngle(Motor.yaw - CarryYaw) * z1::player::Ease(12, DeltaSeconds);
 	// searching and butchering stop when you walk away; a find is worked for as long as the server said
+	if (bDragging && !Play->dead && !Gesture.Active()) Gesture.Start(z1::player::GestureKind::Haul);
+	else if (!bDragging && Gesture.Kind() == z1::player::GestureKind::Haul) Gesture.Stop();
+
 	// hand over hand up a watchtower, or up a log leaned too steep to simply walk
 	const z1::player::Motor& Legs = Play->motor;
 	if (DeltaSeconds > 0)

@@ -399,6 +399,16 @@ namespace z1::player
 				g.sounds = { { .24, "place" }, { .74, "place" } };
 				g.seconds = .9; g.loop = true; g.hideItem = true;
 			}
+			// a sled's rope in both fists behind the hips, leaning into it
+			{
+				GestureDef& g = set(GestureKind::Haul);
+				const GestureShape pull{ { .36, -.36, -.26 }, { -.9, .2, 1.35 }, { -.36, -.36, -.26 }, { .26, .86, -.24 }, { -.26, .86, -.24 }, { -1.3, 0, 1.45 } };
+				const GestureShape heave{ { .36, -.38, -.23 }, { -.95, .2, 1.35 }, { -.36, -.38, -.23 }, { .26, .82, -.30 }, { -.26, .82, -.30 }, { -1.35, 0, 1.45 } };
+				const GestureBody easy{ .34, 0, .06, -3.0, 0, 0, .03, 0 };
+				const GestureBody hard{ .44, 0, .09, -5.0, 0, 0, .05, 0 };
+				g.keys = { At(.0, E::Smooth, pull, easy), At(.5, E::Smooth, heave, hard), At(1.0, E::Smooth, pull, easy) };
+				g.seconds = 1.2; g.loop = true; g.hideItem = true;
+			}
 			return all;
 		}
 

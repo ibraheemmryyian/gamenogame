@@ -1260,6 +1260,7 @@ void AZ1TimberActor::Tick(float DeltaSeconds)
 			Slow = FMath::RoundToDouble((0.2 + 0.25 * Heavy / 128.0) * 100) / 100;
 		}
 		State->LocalPlayer->SetCarried(Slow, bArmsFull || IsDragging(), ShoulderLoad);
+		State->LocalPlayer->SetDragging(IsDragging());
 	}
 	DrawCarried();
 	DrawSleds(DeltaSeconds);

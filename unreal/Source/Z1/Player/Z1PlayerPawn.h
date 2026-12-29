@@ -44,6 +44,7 @@ public:
 	virtual FString GetHeldItem() const override;
 	virtual bool IsAiming() const override;
 	virtual void SetCarried(double Slow, bool bHandsBusy, double Load) override;
+	virtual void SetDragging(bool bNow) override { bDragging = bNow; }
 	virtual void AddShake(double Amount) override;
 	virtual int32 GetAmmo() const override;
 	virtual bool GetViewRay(FVector& OutStart, FVector& OutDir) const override;
@@ -95,6 +96,7 @@ private:
 	z1::player::GesturePlayer BodySwing; // the third person figure's own melee swing (first person has Z1ViewPose's)
 	double LastReload = -1;          // 0..1 through the reload last frame, for its knocks
 	int32 ChopTree = -1;             // the tree the axe is going into
+	bool bDragging = false;          // a sled's rope is in our hands
 	double LastFeet = 0, Rising = 0; // how fast the feet are going up, smoothed: a climbing log
 	bool bHasFeet = false;
 	std::vector<z1::player::Target> Around; // bodies near enough to be hit, as of this frame

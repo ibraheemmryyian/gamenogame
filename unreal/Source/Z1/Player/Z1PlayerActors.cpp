@@ -134,6 +134,7 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		Zombies.Reset();
 		Loaded.Reset();
 		Helpers.Reset();
+		Haulers.Reset();
 		bHaveOffset = false;
 	}
 	else if (Type == TEXT("timber")) HandleTimber(Message);
@@ -190,6 +191,24 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 void AZ1PlayerActors::HandleTimber(const TSharedPtr<FJsonObject>& Message)
 {
 	using z1::player::GestureKind;
+	// who has a sled's rope
+	const TArray<TSharedPtr<FJsonValue>>* Sleds = nullptr;
+	if (Message->TryGetArrayField(TEXT("sleds"), Sleds))
+	{
+		for (const TSharedPtr<FJsonValue>& One : *Sleds)
+		{
+			const TSharedPtr<FJsonObject> Sled = One.IsValid() ? One->AsObject() : nullptr;
+			double SledId = 0, Puller = 0;
+			if (!Sled.IsValid() || !Sled->TryGetNumberField(TEXT("id"), SledId)) continue;
+			Sled->TryGetNumberField(TEXT("by"), Puller);
+			if (Puller > 0) Haulers.Add(static_cast<int32>(SledId), static_cast<int32>(Puller));
+			else Haulers.Remove(static_cast<int32>(SledId));
+		}
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Gone = nullptr;
+	if (Message->TryGetArrayField(TEXT("sgone"), Gone))
+		for (const TSharedPtr<FJsonValue>& One : *Gone) Haulers.Remove(static_cast<int32>(One->AsNumber()));
+
 	const TSharedPtr<FJsonObject>* Help = nullptr;
 	if (Message->TryGetObjectField(TEXT("help"), Help))
 	{
@@ -219,7 +238,8 @@ void AZ1PlayerActors::HandleTimber(const TSharedPtr<FJsonObject>& Message)
 	const int32 Who = static_cast<int32>(By);
 	if (Who == State->MyId || !People.Contains(Who)) return;
 	const GestureKind Kind = Why == TEXT("place") ? GestureKind::Lay : Why == TEXT("pick") ? GestureKind::Shoulder
-		: Why == TEXT("drop") ? GestureKind::Drop : Why == TEXT("throw") ? GestureKind::Throw : Why == TEXT("take") ? GestureKind::TakeBack : GestureKind::None;
+		: Why == TEXT("drop") ? GestureKind::Drop : Why == TEXT("throw") ? GestureKind::Throw : Why == TEXT("take") ? GestureKind::TakeBack
+		: Why == TEXT("grab") ? GestureKind::PickUp : Why == TEXT("load") ? GestureKind::Lay : GestureKind::None;
 	if (Kind == GestureKind::None) return;
 	FMotion& Motion = Motions.FindOrAdd(Who);
 	Motion.Gesture.Start(Kind);
@@ -259,6 +279,11 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 		else Gesture.Start(bConsume ? GestureKind::Eat : GestureKind::MarkOut);
 	}
 	Motion.LastAnim = Rec.Anim;
+	bool bHauling = false;
+	for (const TPair<int32, int32>& Rope : Haulers)
+		if (Rope.Value == Id) bHauling = true;
+	if (bHauling && !Gesture.Active()) Gesture.Start(GestureKind::Haul);
+	else if (!bHauling && Gesture.Kind() == GestureKind::Haul) Gesture.Stop();
 	// busy for long with nothing to eat or bind: going through something
 	Motion.UseFor = Rec.Anim == z1::Anim::USE ? Motion.UseFor + DeltaSeconds : 0;
 	const bool bGoingThrough = Motion.UseFor > 0.9 && Motion.Speed < 0.6 && !(Def && (Def->Is("food") || Def->Is("drink") || Def->Is("med")));
