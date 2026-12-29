@@ -1,12 +1,12 @@
 // Animals and birds end to end: where they live, what frightens them, how they give people away, hunting, saving.
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { makeSim, run, spawn, teleport, flat, give, count } from '../server/game/testkit.mjs'; import { Horde } from '../server/sim/horde.js';
-import { habitat, PREY0 } from '../server/game/wildlife.js'; import { BEAST, BIRD, BIRDS, CRY, SPECIES, TRACE, flightAt } from '../shared/wildlife.js'; import { NF, ZS } from '../shared/constants.js';
+import { habitat, PREY0 } from '../server/game/wildlife.js'; import { BEAST, BIRD, BIRDS, CRY, SPECIES, TRACE, SHY, flightAt } from '../shared/wildlife.js'; import { NF, ZS } from '../shared/constants.js';
 
 const sent = (sim, t, f = () => true) => sim.sent.filter(m => m.t === t && f(m));
 /** a world with nothing wild in it but one group (or flock) on flat ground, and one player some way off */
 function stage(kind, d = 60, n = 3) {
-  const sim = makeSim(), W = sim.wild, F = flat(sim, 100, 535, 9), A = spawn(sim, 'Ann'); A.connected = true; W.groups.length = 0; W.flocks.length = 0; teleport(sim, A, F.wx + d, F.wz); let g = null, f = null;
+  const sim = makeSim(), W = sim.wild, F = flat(sim, 100, 535, 9), A = spawn(sim, 'Ann'); A.connected = true; W.shy = 0; W.groups.length = 0; W.flocks.length = 0; teleport(sim, A, F.wx + d, F.wz); let g = null, f = null;
   if (BIRDS[kind]) { f = { id: 900, kind, n, hx: F.wx, hz: F.wz, x: F.wx, z: F.wz, y: sim.world.heightAt(F.wx, F.wz), s: BIRD.FEED, r: 3, awake: true, until: 1e9, nervous: 0, ver: 1 }; W.flocks.push(f); }
   else { g = { id: 901, kind, hx: F.wx, hz: F.wz, x: F.wx, z: F.wz, cap: n, n, grow: 0, awake: false }; W.groups.push(g); W._rouse(g, sim.time); }
   return { sim, W, F, A, g, f, kin: () => W._kin(g), dist: a => Math.hypot(a.x - A.x, a.z - A.z) };
@@ -56,6 +56,11 @@ test('a boar warns, then charges; walk away in time and it lets you', () => {
   run(sim, 4); assert.ok(A.hp >= hp - 3, 'then it runs off'); const b = stage('boar', 25, 1); run(b.sim, 8); assert.equal(b.A.hp, 100, 'keep your distance and nothing happens'); assert.ok(F);
 });
 
+test('while the animals are plain shapes, none comes near enough to see it, and none bites', () => {
+  const near = (kind, d, n, hp = 100) => { const q = stage(kind, d, n); q.W.shy = SHY; q.A.hp = hp; let low = 1e9; run(q.sim, 2); run(q.sim, 25, () => { for (const a of q.kin()) if (a.st !== BEAST.RUN) low = Math.min(low, q.dist(a)); }); return { ...q, low }; };
+  for (const [kind, d, n, hp] of [['dog', 30, 4, 100], ['dog', 30, 4, 35], ['boar', 14, 2, 100], ['fox', 14, 1, 100]]) { const q = near(kind, d, n, hp); assert.ok(q.low > SHY - 1.6, `${kind} stood ${q.low.toFixed(1)} m away`); assert.ok(q.A.hp >= hp - 1, `${kind} did not bite`); if (kind === 'dog') assert.ok(q.sim.horde.heard.some(h => h.kind === 'dog_bark'), 'it still gives you away'); }
+});
+
 test('dogs bark at you from a distance, which the dead hear, and come in when you are hurt', () => {
   const { sim, A, dist, kin } = stage('dog', 30, 4); run(sim, 14); assert.ok(sim.horde.heard.filter(h => h.kind === 'dog_bark').length >= 2, 'barking'); assert.equal(A.hp, 100, 'nobody bites a healthy person who stands still'); assert.ok(Math.min(...kin().map(dist)) > 4); A.hp = 40; run(sim, 12); assert.ok(A.hp < 34, `bitten: ${A.hp}`);
   const hp = A.hp; sim.noise(A.x, A.y + 1, A.z, 'pistol', { by: A.id }); A.bleed = 0; run(sim, 5); assert.ok(A.hp >= hp - 9, 'a shot drives them off'); assert.ok(Math.min(...kin().map(dist)) > 15);
@@ -71,7 +76,7 @@ test('hunting: a bullet, a blood trail, a body, a knife; crows find what is left
 });
 
 test('the real horde hunts a wounded animal and leaves a healthy one alone', () => {
-  const go = hurt => { const sim = makeSim({ Horde }), A = spawn(sim, 'Ann'), F = flat(sim, 100, 535, 9); A.connected = true; teleport(sim, A, F.wx + 95, F.wz); const W = sim.wild, w = sim.world; W.groups.length = 0; W.flocks.length = 0; const g = { id: 9, kind: 'boar', hx: F.wx, hz: F.wz, x: F.wx, z: F.wz, cap: 1, n: 1, awake: false }; W.groups.push(g); W._rouse(g, 0); const a = W._kin(g)[0]; W._think = W._bolt = () => {}; a.want = 0; if (hurt) a.bleed = 1;
+  const go = hurt => { const sim = makeSim({ Horde }), A = spawn(sim, 'Ann'), F = flat(sim, 100, 535, 9); A.connected = true; teleport(sim, A, F.wx + 95, F.wz); const W = sim.wild, w = sim.world; W.shy = 0; W.groups.length = 0; W.flocks.length = 0; const g = { id: 9, kind: 'boar', hx: F.wx, hz: F.wz, x: F.wx, z: F.wz, cap: 1, n: 1, awake: false }; W.groups.push(g); W._rouse(g, 0); const a = W._kin(g)[0]; W._think = W._bolt = () => {}; a.want = 0; if (hurt) a.bleed = 1;
     const h = sim.horde; let k = 0; for (let i = 0; i < h.count && k < 6; i++) if (w.bOf[h.node[i]] < 0 && h.state[i] === ZS.WANDER) { const n = w.groundCell(F.wx + 14 + k, F.wz + k - 3); h.node[i] = n; h.x[i] = w.worldX(n); h.z[i] = w.worldZ(n); h.y[i] = w.heightAt(h.x[i], h.z[i]); h.yaw[i] = -Math.PI / 2; h.herd[i] = -1; h.sp.put(i, n, h.x[i], h.z[i]); k++; }
     run(sim, 45); return { sim, a }; };
   const { sim, a } = go(true); assert.ok(!a.alive, 'they brought it down'); assert.ok([...sim.wild.traces.values()].some(T => T.kind === TRACE.CARCASS)); assert.ok(sim.horde.actors.size <= 2 && !sim.horde.actors.has(PREY0 + a.id)); assert.ok(go(false).a.alive);
