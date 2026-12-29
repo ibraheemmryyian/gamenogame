@@ -36,9 +36,10 @@ namespace z1::player
 	{
 		std::vector<int> parent;                      // by bone, a parent always before its children
 		int bone[static_cast<int>(Limb::Count)];
+		int toeR = -1, toeL = -1;                     // not needed; they say which way the feet point
 		SkeletonMap() { for (int& b : bone) b = -1; }
 		int At(Limb l) const { return bone[static_cast<int>(l)]; }
-		/** every limb found, and every parent before its child */
+		/** every limb found, every parent before its child, and each limb hanging from the one above it */
 		bool Valid() const;
 	};
 
@@ -53,6 +54,9 @@ namespace z1::player
 	SkeletonAxes AxesOf(const SkeletonMap& map, const std::vector<BoneT>& reference);
 
 	std::vector<BoneT> ComponentSpace(const SkeletonMap& map, const std::vector<BoneT>& local);
+	/** whether the rest pose is a person standing upright with arms and legs of real length, evenly scaled.
+	    A body that is not is left to its clips */
+	bool Plausible(const SkeletonMap& map, const std::vector<BoneT>& reference);
 
 	/** how much of the arms is taken over, 0..1 each */
 	struct ArmWeights
@@ -63,7 +67,8 @@ namespace z1::player
 	/** which arms this moment takes from the clip */
 	ArmWeights ArmsOf(const RigInput& in);
 
-	/** `base` is the rig without the gesture and `act` with it; `local` is this frame's clip, changed in place */
-	void PoseSkeleton(const SkeletonMap& map, const SkeletonAxes& axes, const Rig& base, const Rig& act,
+	/** `base` is the rig without the gesture and `act` with it; `local` is this frame's clip, changed in place.
+	    False, with `local` untouched, if the result would be broken: then show the clip */
+	bool PoseSkeleton(const SkeletonMap& map, const SkeletonAxes& axes, const Rig& base, const Rig& act,
 		const ArmWeights& arms, std::vector<BoneT>& local);
 }

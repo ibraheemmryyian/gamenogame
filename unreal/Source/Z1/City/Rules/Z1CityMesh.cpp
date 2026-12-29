@@ -271,7 +271,7 @@ double Brush::Text(const char* Words, double S, double Y, double O0, double O1, 
 		const bool bNarrow = *C == 'I' || *C == '\'' || *C == '.';
 		if (const char* Strokes = StrokesOf(*C))
 		{
-			const double Left = At - (bNarrow ? Cell : 0.0);
+			const double From = At - (bNarrow ? Cell : 0.0);
 			int32_t Digits[4], Have = 0;
 			for (const char* P = Strokes; *P; ++P)
 			{
@@ -279,7 +279,7 @@ double Brush::Text(const char* Words, double S, double Y, double O0, double O1, 
 				Digits[Have++] = *P - '0';
 				if (Have < 4) continue;
 				Have = 0;
-				double Ax = Left + Digits[0] * Cell, Ay = Y + Digits[1] * Cell, Bx = Left + Digits[2] * Cell, By = Y + Digits[3] * Cell;
+				double Ax = From + Digits[0] * Cell, Ay = Y + Digits[1] * Cell, Bx = From + Digits[2] * Cell, By = Y + Digits[3] * Cell;
 				const double L = std::hypot(Bx - Ax, By - Ay);
 				if (L < 1e-6) continue;
 				const double Dx = (Bx - Ax) / L, Dy = (By - Ay) / L;

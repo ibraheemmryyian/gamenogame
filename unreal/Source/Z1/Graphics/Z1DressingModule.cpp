@@ -233,7 +233,7 @@ UInstancedStaticMeshComponent* AZ1DressingModule::NewInstances(UStaticMesh* Mesh
 			static_cast<int64>(EShadowCacheInvalidationBehavior::Rigid));
 	}
 	// Tens of thousands of plants: keep them out of the bounced-light scene. It costs a small GPU dearly, and it
-	// left the ground under a forest nearly black.
+	// can leave the ground under a forest nearly black.
 	Component->bAffectDistanceFieldLighting = false;
 	Component->bAffectDynamicIndirectLighting = false;
 	// past 60 m nobody sees a branch move. The property has no setter in every version, so set it by name.
