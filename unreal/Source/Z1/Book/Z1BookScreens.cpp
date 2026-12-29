@@ -391,10 +391,12 @@ TSharedRef<SWidget> AZ1BookModule::BuildRoad()
 		Left->AddSlot()[ Label(Story.bDone ? FString(TEXT("Last Signal: told")) : FString::Printf(TEXT("Last Signal, chapter %d of %d"), Story.N, Story.Of), 12, Tape()) ];
 		Left->AddSlot()[ Label(Story.Title, 18, Chalk(), true) ];
 		Left->AddSlot()[ Label(Story.Brief, 11, Dim()) ];
+		if (!Story.Next.IsEmpty()) Left->AddSlot()[ Label(TEXT("Now: ") + Story.Next, 11, Chalk()) ];
 		for (const FStoryGoal& G : Story.Goals)
 		{
 			Left->AddSlot()[ Label(G.Goal > 1 ? FString::Printf(TEXT("%s  %d of %d"), *G.Text, G.Have, G.Goal) : G.Text, 11, Chalk()) ];
 		}
+		for (const FString& L : Story.Book) Left->AddSlot()[ Label(L, 11, Dim()) ];
 		Left->AddSlot().Padding(0, 14, 0, 0)[ Label(TEXT("Your road"), 12, Tape()) ];
 	}
 	if (Count > 0)

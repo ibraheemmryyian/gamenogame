@@ -8,7 +8,7 @@
 // A wounded animal leaves a trail of blood, and the dead hunt it. A dead one can be butchered with a blade, or feeds them.
 // Wire and numbers: shared/wildlife.js.
 import { HALF, N, NF, ZS } from '../../shared/constants.js';
-import { ANIMALS, SPECIES, BIRDS, BEAST, BIRD, CRY, CRY_QUIET, TRACE, BUTCHER_S, WILD_REACH, BLADES, flightAt } from '../../shared/wildlife.js';
+import { ANIMALS, SPECIES, BIRDS, BEAST, BIRD, CRY, CRY_QUIET, TRACE, BUTCHER_S, WILD_REACH, BLADES, SHY, flightAt } from '../../shared/wildlife.js';
 import { ITEMS } from '../../shared/items.js';
 import { ANIM } from '../../shared/protocol.js';
 import { RNG, hash32 } from '../../shared/rng.js';
@@ -39,7 +39,7 @@ export class Wildlife {
   constructor(sim) {
     this.sim = sim; this.rng = new RNG(hash32(sim.seed, 7117)); // its own dice, so animals never shift anyone else's
     this.groups = []; this.flocks = []; this.beasts = new Map(); this.traces = new Map(); this.known = new Map();
-    this.nextId = 1; this.acc = 0; this.wakeT = 0; this.crowT = 0; this.sendT = 0; this.stats = { startled: 0, barks: 0, killed: 0 };
+    this.shy = SHY; this.nextId = 1; this.acc = 0; this.wakeT = 0; this.crowT = 0; this.sendT = 0; this.stats = { startled: 0, barks: 0, killed: 0 };
     this._index(); this._settle();
   }
 
@@ -120,6 +120,7 @@ export class Wildlife {
     for (const p of this.sim.actors.values()) { if (!p.alive || Math.abs(p.y - a.y) > 6) continue; const d = hyp(p.x, p.z, a.x, a.z); if (d < 60 && d < wd) { wd = d; who = p; } }
     if (Z) { a.scared = 'dead'; return this._bolt(a, Z.x, Z.z, t); }
     if (g.flee > t && a.st !== BEAST.RUN) return this._bolt(a, g.fx, g.fz, t, true);
+    if (this.shy && who && wd < this.shy && a.kind !== 'rat' && a.st !== BEAST.RUN) { a.scared = 'person'; a.foe = 0; if (a.kind === 'boar') this.cry('boar_grunt', a.x, a.y + .6, a.z); return this._bolt(a, who.x, who.z, t); }
     if (a.kind === 'dog') return this._dog(a, who, wd, t, ps); if (a.kind === 'boar') return this._boar(a, who, wd, t);
     if (a.st === BEAST.RUN) { if (t < a.until || (who && wd < S.fear * 1.3 * loudness(who))) { this._keepRunning(a, t); return; } this._calm(a, t, true); return; }
     if (who) {
@@ -153,8 +154,8 @@ export class Wildlife {
       a.st = BEAST.BITE; a.want = a.S.run; a.dir = Math.atan2(p.x - a.x, p.z - a.z);
       if (hyp(p.x, p.z, a.x, a.z) < 1.35 && Math.abs(p.y - a.y) < 1.4) { this._hurtPerson(p, 19, a); a.foe = 0; this._bolt(a, p.x, p.z, t); } return;
     }
-    if (who && wd < 7.5 * (who.crouch ? .6 : 1) && t > a.nip) { a.foe = who.id; a.nip = t + 9; a.st = BEAST.THREAT; a.want = 0; a.chargeAt = t + 1.3; a.until = t + 5; a.yaw = Math.atan2(who.x - a.x, who.z - a.z); this.cry('boar_grunt', a.x, a.y + .6, a.z); return; }
-    if (who && wd < 14 && a.st !== BEAST.THREAT) { a.st = BEAST.ALERT; a.want = 0; a.yaw = Math.atan2(who.x - a.x, who.z - a.z); a.until = t + 2; return; }
+    if (!this.shy && who && wd < 7.5 * (who.crouch ? .6 : 1) && t > a.nip) { a.foe = who.id; a.nip = t + 9; a.st = BEAST.THREAT; a.want = 0; a.chargeAt = t + 1.3; a.until = t + 5; a.yaw = Math.atan2(who.x - a.x, who.z - a.z); this.cry('boar_grunt', a.x, a.y + .6, a.z); return; }
+    if (who && wd < (this.shy ? 18 : 14) && a.st !== BEAST.THREAT) { a.st = this.shy ? BEAST.THREAT : BEAST.ALERT; a.want = 0; a.yaw = Math.atan2(who.x - a.x, who.z - a.z); a.until = t + 2; return; }
     this._idle(a, t);
   }
   /** A pack follows you at a distance and barks. It comes in when you are hurt, or when you walk into the middle of it. */
@@ -164,7 +165,7 @@ export class Wildlife {
     if (a.lead || !this.beasts.has(g.leader)) {
       g.leader = a.id; let best = null, bd = 46; for (const p of ps) { const d = hyp(p.x, p.z, a.x, a.z); if (p.alive && this.sim.world.bOf[p.node] < 0 && !p.perch && d < bd * (p.crouch ? .5 : 1)) { bd = d; best = p; } }
       if (best && hyp(best.x, best.z, g.hx, g.hz) < 120) { if (g.foe !== best.id) { g.foe = best.id; g.bold = 0; } foe = best; g.lost = t + 8; } else if (foe && t > (g.lost || 0)) { g.foe = 0; foe = null; }
-      if (foe) { const weak = foe.hp < 45 || foe.bleed > 0, close = hyp(foe.x, foe.z, a.x, a.z) < 5; if (kin >= 2 && t > (g.rest || 0) && !(g.bold > t) && (weak || close || (this.sim.dark && kin >= 4 && this.rng.chance(.01)))) { g.bold = t + 12; g.rest = t + 24; this.cry('dog_growl', a.x, a.y + .5, a.z); } }
+      if (foe) { const weak = foe.hp < 45 || foe.bleed > 0, close = hyp(foe.x, foe.z, a.x, a.z) < 5; if (!this.shy && kin >= 2 && t > (g.rest || 0) && !(g.bold > t) && (weak || close || (this.sim.dark && kin >= 4 && this.rng.chance(.01)))) { g.bold = t + 12; g.rest = t + 24; this.cry('dog_growl', a.x, a.y + .5, a.z); } }
     }
     if (!foe || !foe.alive) { if (this.sim.dark && a.lead && this.rng.chance(.0012)) this.cry('dog_howl', a.x, a.y + .5, a.z); return this._idle(a, t); }
     const d = hyp(foe.x, foe.z, a.x, a.z), to = Math.atan2(foe.x - a.x, foe.z - a.z);
@@ -172,7 +173,7 @@ export class Wildlife {
       if (d < 1.25 && Math.abs(foe.y - a.y) < 1.2) { if (t > a.nip) { a.nip = t + 1.3; a.st = BEAST.BITE; a.want = 0; a.yaw = to; this._hurtPerson(foe, 8, a); } return; }
       a.st = BEAST.RUN; a.scared = 'heel'; a.want = a.S.run; a.dir = this._way(a, to, Math.min(3, d)); return;
     }
-    a.scared = null; const ring = 11 + (a.id % 4) * 2.2, side = a.id % 2 ? 1 : -1; // circling: never quite in reach
+    a.scared = null; const ring = (this.shy ? this.shy + 4.5 : 11) + (a.id % 4) * 2.2, side = a.id % 2 ? 1 : -1; // circling: never quite in reach
     if (d < ring - 3) { a.st = BEAST.WALK; a.want = 3.2; a.dir = this._way(a, to + Math.PI, 3); } else if (d > ring + 5) { a.st = BEAST.WALK; a.want = d > 26 ? 5.5 : 2.6; a.dir = this._way(a, to, 3); } else if (this.rng.chance(.3)) { a.st = BEAST.WALK; a.want = 1.5; a.dir = this._way(a, to + side * 1.45, 3); } else { a.st = BEAST.THREAT; a.want = 0; a.yaw = to; }
     if (t > (g.barkAt || 0) && a.want < 3) { g.barkAt = t + this.rng.range(2.2, 5.5); this.stats.barks++; a.st = BEAST.THREAT; a.yaw = to; this.cry('dog_bark', a.x, a.y + .5, a.z); }
   }

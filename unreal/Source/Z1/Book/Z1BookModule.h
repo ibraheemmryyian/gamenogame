@@ -41,14 +41,17 @@ private:
 	struct FFaction { FString Name, Standing; double Rep = 0; };
 	struct FBench { double X = 0, Z = 0; };
 	struct FStoryGoal { FString Text; int32 Have = 0, Goal = 1; };
+	struct FStoryPoint { int32 Id = 0; FString Label, Verb; z1::book::Place At; };
 	struct FStory
 	{
 		int32 N = 0, Of = 0;                     // chapter, from 1; 0 until the server says
-		FString Title, Brief, Where;
+		FString Title, Brief, Where, Next;          // Next: what this player should do now
 		bool bDone = false, bCall = false, bWhere = false;
 		double HoldEnd = 0.0;                    // world seconds, 0 for none
 		z1::book::Place Place;
 		TArray<FStoryGoal> Goals;
+		TArray<FStoryPoint> Points;              // things within reach of the story
+		TArray<FString> Extra, Book;             // more lines for the screen, and for the field book
 	};
 
 	void LoadCatalog(UZ1GameSubsystem& Game);
@@ -60,6 +63,7 @@ private:
 	void ShowGoal();
 	void ReadStory(const FJsonObject& Message);
 	bool CanCall() const;
+	const FStoryPoint* PointInReach() const;
 	FString KitLine(const z1::book::Stage& S) const;
 	void Log(const FString& Kind, const FString& Text, const FString& Note = FString());
 
@@ -103,7 +107,8 @@ private:
 	std::vector<std::string> Known;                  // recipes learned
 	z1::book::Record Record;
 	FStory Story;
-	double CallLeft = 0.0, CallTotal = 1.0;        // the call from the tower, while it runs
+	double CallLeft = 0.0, CallTotal = 1.0;        // a slow thing of the story, while it runs
+	FString CallText;
 	FVector CallFrom = FVector::ZeroVector;
 	std::map<std::string, double> Skills;
 	TArray<FEntry> Journal;

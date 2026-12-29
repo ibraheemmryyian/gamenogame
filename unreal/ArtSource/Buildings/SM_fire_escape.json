@@ -1,0 +1,17 @@
+{
+ "M0_modular_fire_escape_02": {
+  "colour": "T_modular_fire_escape_modular_fire_escape_02_c_1024.jpg",
+  "normal": "T_modular_fire_escape_modular_fire_escape_02_n_1024.jpg",
+  "orm": "T_modular_fire_escape_modular_fire_escape_02_orm_1024.jpg"
+ },
+ "M1_modular_fire_escape_01_002": {
+  "colour": "T_modular_fire_escape_modular_fire_escape_01_002_c_1024.jpg",
+  "normal": "T_modular_fire_escape_modular_fire_escape_01_002_n_1024.jpg",
+  "orm": "T_modular_fire_escape_modular_fire_escape_01_002_orm_1024.jpg"
+ },
+ "M2_modular_fire_escape_01_004": {
+  "colour": "T_modular_fire_escape_modular_fire_escape_01_004_c_1024.jpg",
+  "normal": "T_modular_fire_escape_modular_fire_escape_01_004_n_1024.jpg",
+  "orm": "T_modular_fire_escape_modular_fire_escape_01_004_orm_1024.jpg"
+ }
+}

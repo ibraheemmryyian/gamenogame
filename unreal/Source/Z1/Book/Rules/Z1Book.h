@@ -96,6 +96,8 @@ Goal NextGoal(const Catalog& C, const Record& R, int Max = 3);
 struct Place { double X = 0, Y = 0, Z = 0, W = 0, D = 0; };   // middle, floor height, footprint in metres
 bool AtPlace(const Place& P, double X, double Y, double Z);
 std::string Countdown(double Seconds);                         // "4:05"
+// a thing of the story to press: close enough to reach, on the same floor
+bool InReach(const Place& P, double X, double Y, double Z);
 
 // --- trade: what is offered, as index -> count
 using Pile = std::map<int, int>;

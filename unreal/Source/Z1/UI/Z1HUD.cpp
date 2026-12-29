@@ -497,6 +497,7 @@ void AZ1HUD::DrawHUD()
 		}
 	}
 	DrawNames(U);
+	DrawStorySpots(U);
 	DrawCompass(W, U);
 	DrawNoise(W, H, U);
 	DrawLeft(H, U);
@@ -513,6 +514,27 @@ void AZ1HUD::DrawHUD()
 		Y += U * 1.7f;
 	}
 	Text(NetText, W - U * 1.7f, U * 1.7f, U * 0.9f, Z1HudStyle::Dim(), 1.f);
+}
+
+// a small gold mark over each thing of the story that can be pressed, once you are near it
+void AZ1HUD::DrawStorySpots(float U)
+{
+	using namespace Z1HudStyle;
+	UZ1GameSubsystem* Game = Session();
+	const APlayerController* PC = GetOwningPlayerController();
+	if (!Game || !PC || !PC->PlayerCameraManager || !Game->IsWorldLoaded() || (Menus.IsValid() && Menus->Current() != EZ1Screen::None)) return;
+	const FVector Eye = Z1Coords::ToGame(PC->PlayerCameraManager->GetCameraLocation());
+	for (const FStorySpot& Spot : StorySpots)
+	{
+		const float Distance = static_cast<float>(FVector::Dist(Eye, Spot.At));
+		FVector2D Screen;
+		if (Distance > 40 || !PC->ProjectWorldLocationToScreen(Z1Coords::ToUE(Spot.At.X, Spot.At.Y + 1.2, Spot.At.Z), Screen, true)) continue;
+		const float X = static_cast<float>(Screen.X), Y = static_cast<float>(Screen.Y), S = U * 0.4f;
+		const float Alpha = FMath::Clamp((40.f - Distance) / 10.f, 0.f, 1.f);
+		DrawLine(X, Y - S, X + S, Y, Tape(Alpha), 3); DrawLine(X + S, Y, X, Y + S, Tape(Alpha), 3);
+		DrawLine(X, Y + S, X - S, Y, Tape(Alpha), 3); DrawLine(X - S, Y, X, Y - S, Tape(Alpha), 3);
+		if (Distance < 14) Text(Spot.Label, X, Y - U * 1.8f, U * 0.85f, Chalk(Alpha), 0.5f);
+	}
 }
 
 void AZ1HUD::ShowCard(const FString& Title, const FString& Line, const FString& Extra)

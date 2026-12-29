@@ -11,6 +11,7 @@
 
 class SZ1Pack;
 class UInstancedStaticMeshComponent;
+class UPointLightComponent;
 class UStaticMesh;
 
 /** what the blueprint list draws */
@@ -46,6 +47,8 @@ private:
 	void Redraw();
 	void BindKeys();
 	void OnBuildKey();
+	/** a little light over the find under the crosshair, so it can be made out in a dim room */
+	void Shine(float DeltaSeconds);
 
 	struct FItem { FString Item; int32 N = 1; FVector At = FVector::ZeroVector; bool bOwned = false; };
 	struct FBody { FVector At = FVector::ZeroVector; FString Name; double Yaw = 0; };
@@ -57,9 +60,13 @@ private:
 	bool bDirtyWorld = true;
 	bool bDirtyScreen = false;
 	bool bKeysBound = false;
+	FVector GlintAt = FVector::ZeroVector; // game space
+	double GlintSeen = -1.0;
+	float GlintStrength = 0.f;
 
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Finds;  // one per rarity
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Corpses;
+	UPROPERTY() TObjectPtr<UPointLightComponent> Glint;
 	// real models and bodies, when imported: one set of copies per model, one posed survivor per corpse
 	UPROPERTY() TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>> Models;
 	UPROPERTY() TArray<FZ1CharacterArt> CorpseArt;

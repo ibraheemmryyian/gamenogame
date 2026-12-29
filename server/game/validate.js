@@ -18,7 +18,7 @@ export const SCHEMA = {
   build: { id: 's', x: 'i', z: 'i', node: 'i?', rot: 'i' }, hammer: { id: 'i' }, demolish: { id: 'i' },
   dialog: { npc: 'i', choice: 's?' }, trade: { npc: 'i', give: 'pairs', take: 'pairs' }, order: { npc: 'i', job: 's' },
   respawn: { at: 'id?' }, chat: { text: 's' },
-  tpick: { id: 'i' }, tplace: { p: 'wood' }, tdrop: { n: 'i?', v: 'v3?' }, tcut: { id: 'i', m: 's', at: 'i' }, ttake: { id: 'i' }, tdoor: { id: 'i' }, tfix: { id: 'i' }, tplan: { p: 'wood' }, tunplan: { id: 'i' },
+  tpick: { id: 'i' }, tplace: { p: 'wood' }, tdrop: { n: 'i?', v: 'v3?' }, tcut: { id: 'i', m: 's', at: 'i' }, ttake: { id: 'i' }, tdoor: { id: 'i' }, tfix: { id: 'i' }, tbrace: { id: 'i' }, tplan: { p: 'wood' }, tunplan: { id: 'i' }, tsled: { do: 's', id: 'i?' },
 };
 /** -> {msg} | {err} */
 export function parse(raw) {
