@@ -1,0 +1,25 @@
+{
+ "M0_steel": {
+  "colour": "T_made_place_steel_c.jpg",
+  "normal": "T_made_place_steel_n.jpg",
+  "orm": "T_made_place_steel_orm.jpg"
+ },
+ "M1_orange": {
+  "flat": [
+   0.6172,
+   0.107,
+   0.0091
+  ],
+  "metallic": 0.0,
+  "roughness": 0.8
+ },
+ "M2_white": {
+  "flat": [
+   0.6172,
+   0.5906,
+   0.5149
+  ],
+  "metallic": 0.0,
+  "roughness": 0.8
+ }
+}

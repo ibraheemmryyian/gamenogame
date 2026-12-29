@@ -1,0 +1,30 @@
+{
+ "M0_steel": {
+  "colour": "T_made_place_steel_c.jpg",
+  "normal": "T_made_place_steel_n.jpg",
+  "orm": "T_made_place_steel_orm.jpg"
+ },
+ "M1_sign": {
+  "colour": "T_made_place_sign_c.jpg",
+  "normal": "T_made_place_sign_n.jpg",
+  "orm": "T_made_place_sign_orm.jpg"
+ },
+ "M2_neon": {
+  "flat": [
+   0.7605,
+   0.0802,
+   0.2384
+  ],
+  "metallic": 0.0,
+  "roughness": 0.3
+ },
+ "M3_letters": {
+  "flat": [
+   0.7305,
+   0.6867,
+   0.552
+  ],
+  "metallic": 0.0,
+  "roughness": 0.5
+ }
+}

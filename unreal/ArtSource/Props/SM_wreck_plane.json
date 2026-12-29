@@ -1,0 +1,39 @@
+{
+ "M0_plane": {
+  "colour": "T_made_place_plane_c.jpg",
+  "normal": "T_made_place_plane_n.jpg",
+  "orm": "T_made_place_plane_orm.jpg"
+ },
+ "M1_stripe": {
+  "colour": "T_made_place_stripe_c.jpg",
+  "normal": "T_made_place_stripe_n.jpg",
+  "orm": "T_made_place_stripe_orm.jpg"
+ },
+ "M2_glass": {
+  "flat": [
+   0.0091,
+   0.0144,
+   0.0194
+  ],
+  "metallic": 0.5,
+  "roughness": 0.15
+ },
+ "M3_metal": {
+  "flat": [
+   0.0685,
+   0.0685,
+   0.0648
+  ],
+  "metallic": 0.8,
+  "roughness": 0.5
+ },
+ "M4_rubber": {
+  "flat": [
+   0.008,
+   0.008,
+   0.008
+  ],
+  "metallic": 0.0,
+  "roughness": 0.92
+ }
+}

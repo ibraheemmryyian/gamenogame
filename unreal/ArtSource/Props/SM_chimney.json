@@ -1,0 +1,21 @@
+{
+ "M0_brick": {
+  "colour": "T_made_place_brick_c.jpg",
+  "normal": "T_made_place_brick_n.jpg",
+  "orm": "T_made_place_brick_orm.jpg"
+ },
+ "M1_steel": {
+  "colour": "T_made_place_steel_c.jpg",
+  "normal": "T_made_place_steel_n.jpg",
+  "orm": "T_made_place_steel_orm.jpg"
+ },
+ "M2_soot": {
+  "flat": [
+   0.007,
+   0.006,
+   0.0056
+  ],
+  "metallic": 0.0,
+  "roughness": 0.95
+ }
+}

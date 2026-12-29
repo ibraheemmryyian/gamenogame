@@ -1,0 +1,35 @@
+{
+ "M0_stop": {
+  "colour": "T_made_place_stop_c.jpg",
+  "normal": "T_made_place_stop_n.jpg",
+  "orm": "T_made_place_stop_orm.jpg"
+ },
+ "M1_glass": {
+  "flat": [
+   0.0452,
+   0.0762,
+   0.0844
+  ],
+  "metallic": 0.5,
+  "roughness": 0.12
+ },
+ "M2_wood": {
+  "colour": "T_made_place_wood_c.jpg",
+  "normal": "T_made_place_wood_n.jpg",
+  "orm": "T_made_place_wood_orm.jpg"
+ },
+ "M3_stop_sign": {
+  "colour": "T_made_place_stop_sign_c.jpg",
+  "normal": "T_made_place_stop_sign_n.jpg",
+  "orm": "T_made_place_stop_sign_orm.jpg"
+ },
+ "M4_letters": {
+  "flat": [
+   0.7305,
+   0.6867,
+   0.552
+  ],
+  "metallic": 0.0,
+  "roughness": 0.5
+ }
+}
