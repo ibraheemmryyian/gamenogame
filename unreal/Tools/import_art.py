@@ -29,12 +29,17 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import traceback
 import urllib.request
 import zipfile
 import zlib
 
 import unreal
+
+# the graphics plugin's shared shader values; the editor has this folder on its path, the line is in case it does not
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Plugins", "Z1Graphics", "Content", "Python"))
+import z1_look
 
 UNREAL_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SOURCE = os.path.join(UNREAL_DIR, "ArtSource")
@@ -244,6 +249,7 @@ class Graph:
 
     def code(self, text, width, inputs):
         n = self.node(unreal.MaterialExpressionCustom, -800)
+        text = z1_look.share(text)
         pins = []
         for pin_name, _, _ in inputs:
             pin = unreal.CustomInput()
@@ -263,6 +269,7 @@ class Graph:
 
 def make_material(folder, name, build, usage, version=MATERIAL_VERSION):
     """creates the material, or rebuilds it in place when this script's version of it has moved on"""
+    version = "%s-look%s" % (version, z1_look.VERSION)
     path = "%s/%s" % (folder, name)
     old = assets.does_asset_exist(path)
     if old:
@@ -713,7 +720,7 @@ def city_walls():
                 g.out(g.code(z1_city.PHOTO_COLOUR, 3, [
                     ("P", position, ""), ("N", face, ""), ("Eye", eye, ""), ("What", sets[0], ""), ("T2", sets[1], ""),
                     ("T3", sets[2], ""), ("Photo", photo, "RGB"), ("Mean", mean, "RGB"), ("Wet", wet, "")]), "MP_BASE_COLOR")
-                g.out(g.code("return lerp(Rough, Rough * 0.45, Wet);", 1, [("Rough", rough, "R"), ("Wet", wet, "")]), "MP_ROUGHNESS")
+                g.out(g.code("return lerp(Rough, Rough * Z1_WET_GLOSS, Wet);", 1, [("Rough", rough, "R"), ("Wet", wet, "")]), "MP_ROUGHNESS")
                 g.out(hollow, "MP_AMBIENT_OCCLUSION", "R")
                 material.set_editor_property("tangent_space_normal", False)
                 g.out(g.code(z1_city.PHOTO_NORMAL, 3, [("N", face, ""), ("M", bumps, "RGB")]), "MP_NORMAL")
@@ -953,7 +960,7 @@ def model_materials():
             tint = g.node(unreal.MaterialExpressionVectorParameter, -900)
             tint.set_editor_property("parameter_name", "Tint")
             tint.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
-            mixed = g.code("return C * T;", 3, [("C", colour, "RGB"), ("T", tint, "")])
+            mixed = g.code("return min(C * T, Z1_ALBEDO_MAX);", 3, [("C", colour, "RGB"), ("T", tint, "")])
             g.out(mixed, "MP_BASE_COLOR")
             g.out(g.sample(blank["Normal"], kinds.SAMPLERTYPE_NORMAL, parameter="Normal"), "MP_NORMAL", "RGB")
             orm = g.sample(blank["ORM"], kinds.SAMPLERTYPE_MASKS, parameter="ORM")
