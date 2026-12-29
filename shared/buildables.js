@@ -13,6 +13,7 @@ export const BUILDABLES = Object.fromEntries([
   B('spikes', 'Stake Line', 'cell', { log: 2 }, 260, { w: 2, d: 1, blocks: 0, hazard: 18, tier: 1 }),
   B('deadfall', 'Deadfall Trap', 'cell', { log: 3 }, 200, { w: 2, d: 2, blocks: 0, trap: 260, tier: 1 }), // a log on a trigger stick: drops on whatever walks under, then has to be set again
   B('campfire', 'Campfire', 'cell', { log: 1 }, 80, { w: 1, d: 1, blocks: 1, light: 9, cook: 1, tier: 1 }),
+  B('dryrack', 'Drying Rack', 'cell', { log: 2, plank: 2 }, 100, { w: 2, d: 1, blocks: 1, dries: ['raw_meat', 'jerky', 2], tier: 1 }), // raw meat hung in the air keeps as jerky: slower than a fire, but it can be left
   B('lantern', 'Lantern Post', 'cell', { log: 1, cloth: 1, fuel: 1 }, 90, { w: 1, d: 1, blocks: 1, light: 16, tier: 1 }), // light to build by, with no generator
   B('shelter', 'Log Shelter', 'cell', { log: 8 }, 700, { w: 3, d: 3, blocks: 0, spawn: 1, tier: 1 }),
   B('bed', 'Bedroll', 'cell', { cloth: 5 }, 60, { w: 1, d: 2, blocks: 0, spawn: 1, tier: 1 }),

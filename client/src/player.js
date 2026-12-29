@@ -286,6 +286,7 @@ export function structAction(S, def, player) {
   if (def.gate) return { ...base, verb: S.open ? 'Close' : 'Open', detail: hurt };
   if (def.climb) return { ...base, verb: player.deck?.id === S.id ? 'Climb down' : 'Climb', detail: hurt };
   if (def.power) return { ...base, verb: S.on ? 'Shut off' : 'Start', detail: `${S.fuel > 0 ? 'Fuel for ' + Math.max(1, Math.round(S.fuel / 60)) + ' min' : 'Out of fuel'}. Running, it carries ${NOISE[def.noise]} m` };
+  if (def.dries) return { ...base, verb: S.stock ? 'Take down and hang more' : 'Hang meat', detail: S.stock ? `${S.stock} dried${S.queue ? `, ${S.queue} drying` : ''}` : S.queue ? `${S.queue} drying` : 'Raw meat dries into jerky' };
   if (def.converts) return { ...base, verb: 'Feed and empty', detail: `${S.on ? (S.queue ? 'Cutting' : 'Ready') : 'No power'}. Cutting carries ${NOISE[def.noise]} m` };
   if (def.needs) return { ...base, verb: null, detail: S.on ? 'Powered' : 'No power. It needs a running generator within 30 m' };
   if (def.cook || (def.light && !def.needs)) return { ...base, verb: S.on ? 'Put out' : 'Light', detail: hurt };

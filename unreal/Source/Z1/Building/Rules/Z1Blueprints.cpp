@@ -250,6 +250,11 @@ Action StructAction(const Struct& s, const Buildable& def, bool standingOnIt)
 		a.verb = s.on ? "Shut off" : "Start";
 		a.detail = (s.fuel > 0 ? "Fuel for " + std::to_string(std::max(1, Half(s.fuel / 60))) + " min" : std::string("Out of fuel")) + ". Running, it carries " + carries + " m";
 	}
+	else if (def.dries)
+	{
+		a.verb = s.stock ? "Take down and hang more" : "Hang meat";
+		a.detail = s.stock ? std::to_string(s.stock) + " dried" + (s.queue ? ", " + std::to_string(s.queue) + " drying" : "") : s.queue ? std::to_string(s.queue) + " drying" : "Raw meat dries into jerky";
+	}
 	else if (def.convertsFrom) { a.verb = "Feed and empty"; a.detail = std::string(s.on ? (s.queue ? "Cutting" : "Ready") : "No power") + ". Cutting carries " + carries + " m"; }
 	else if (def.needs) a.detail = s.on ? "Powered" : "No power. It needs a running generator within 30 m";
 	else if (def.cook || (def.light > 0 && !def.needs)) { a.verb = s.on ? "Put out" : "Light"; a.detail = hurt; }
