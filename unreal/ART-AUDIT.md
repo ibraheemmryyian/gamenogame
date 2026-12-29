@@ -25,7 +25,7 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 
 | What | Today |
 |---|---|
-| Animals | plain shapes made by code, unless the Fab animal pack is added (FAB-PACKS.md row 6) |
+| Animals | our own rigged meshes with painted fur (stag, doe, boar, rabbit, fox, dog, rat), seven movements each. Smoother and stiffer than scanned or bought ones; the Fab animal pack (FAB-PACKS.md row 6) is still better. Birds are made by code |
 | Herbs in the pack | simple shapes |
 | Traffic signals, shop doors, balconies, roof gear, news boxes, pallets | made by the downtown code |
 | Walls, floors and windows away from the block | flat boxes with photo textures |
