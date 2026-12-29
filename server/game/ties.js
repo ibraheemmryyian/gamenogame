@@ -51,7 +51,8 @@ export class Ties {
     for (const V of [...this.owed]) {
       if (t < V.at) continue; const p = sim.actors.get(V.p); if (!p || !p.alive || !p.connected || sim.world.bOf[p.node] >= 0 || sim.society.inHaven(p.x, p.z, 60)) { V.at = t + 45; continue; } if (!this._send(V, p)) { V.at = t + 60; continue; } this.owed.splice(this.owed.indexOf(V), 1);
     }
-    for (const a of [...sim.people.npcs.values()]) if ((a.hunter && (t > a.hunter.until || !sim.actors.get(a.hunter.p)) && !sim.playersNear(a.x, a.z, 90)) || (a.passing && t > a.passing && !a.boss && !a.hunter && !a.lame && !sim.playersNear(a.x, a.z, 240) && !this.owed.some(q => q.id === a.id))) { // people who only came for this move on, out of sight sim.people.npcs.delete(a.id); sim.actors.delete(a.id); a.alive = false; sim.out.all({ t: 'actorGone', id: a.id }); }
+    // people who only came for this move on, out of sight
+    for (const a of [...sim.people.npcs.values()]) if ((a.hunter && (t > a.hunter.until || !sim.actors.get(a.hunter.p)) && !sim.playersNear(a.x, a.z, 90)) || (a.passing && t > a.passing && !a.boss && !a.hunter && !a.lame && !sim.playersNear(a.x, a.z, 240) && !this.owed.some(q => q.id === a.id))) { sim.people.npcs.delete(a.id); sim.actors.delete(a.id); a.alive = false; sim.out.all({ t: 'actorGone', id: a.id }); }
   }
   _from(p) { const sim = this.sim, l = sim.nav.pts.filter(q => { const d = hyp(q.x, q.z, p.x, p.z); return d > NEAR[0] && d < NEAR[1] && !sim.playersNear(q.x, q.z, 90) && !sim.society.inHaven(q.x, q.z, 40); }); return l.length ? this.rng.pick(l) : null; }
   _send(V, p) {

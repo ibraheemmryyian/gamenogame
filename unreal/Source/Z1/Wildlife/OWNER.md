@@ -1,6 +1,6 @@
 # Wildlife
 
-Animals, birds, what people left behind, blood, insects, and the quiet sounds of a place. **Not yet compiled in Unreal.**
+Animals, birds, what people left behind, blood, footprints, insects, and the quiet sounds of a place. **Not yet compiled in Unreal.**
 The plan and the rules of play: `docs/plans/2026-12-28-living-world.md`.
 
 | File | What |
