@@ -1,5 +1,6 @@
 // The client hears through walls the way the server does: Z1Acoustics against shared/acoustics.js on the real map.
 #include "Z1Acoustics.h"
+#include "Z1Mixer.h"
 #include "Z1Sky.h"
 #include "Z1World.h"
 
@@ -63,6 +64,28 @@ int main(int argc, char** argv)
 			if (std::fabs(C.Rain - Rain) > 0.001 || std::fabs(C.Wind - Wind) > 0.001 || std::fabs(audio::WeatherHearing(C.Rain, C.Wind, Indoors != 0, Radius) - Keep) > 0.001) ++Bad;
 			++Skies;
 		}
+	}
+	// a warehouse rings, a house is soft, the street is not a room; and a shot indoors comes back off the walls
+	{
+		double Hall = 0, Home = 0; int Halls = 0, Homes = 0;
+		for (const Building& B : W.Buildings)
+		{
+			if (B.Type != "warehouse" && B.Type != "house") continue;
+			const double X = B.Cx - MAP_HALF + B.W / 2.0 + 0.3, Z = B.Cz - MAP_HALF + B.D / 2.0 + 0.3, Y = B.BaseY + 1.6;
+			const audio::RoomShape Shape = audio::MeasureRoom(W, {X, Y, Z, W.NodeAt(X, Z, Y - 1.5)});
+			if (!Shape.Indoors || !(Shape.Rt60 > 0.05 && Shape.Rt60 < 8)) ++Bad;
+			if (B.Type == "warehouse") { Hall += Shape.Rt60; ++Halls; } else { Home += Shape.Rt60; ++Homes; }
+		}
+		if (!Halls || !Homes || !(Hall / Halls > 1.7 * Home / Homes)) ++Bad;
+		std::printf("rooms: warehouses ring %.2f s, houses %.2f s\n", Halls ? Hall / Halls : 0, Homes ? Home / Homes : 0);
+		if (audio::MeasureRoom(W, {-700, W.HeightAt(-700, -33) + 1.6, -33, W.NodeAt(-700, -33, W.HeightAt(-700, -33))}).Indoors) ++Bad;
+		audio::Mixer Dry, Wet;
+		Wet.SetRoom({true, 1.8f, 0.02f, 5000});
+		Dry.Shot("pistol"); Wet.Shot("pistol");
+		const size_t Plain = Dry.TakeCues().size();
+		const std::vector<audio::Cue> Rung = Wet.TakeCues();
+		if (Rung.size() < Plain + 3) ++Bad;
+		for (const audio::Cue& C : Rung) if (C.Gain > 1.2f || C.Delay > 2) ++Bad;
 	}
 	// an echo: two people in the street west of a tower hear the sound again off its wall
 	int Echoed = 0;

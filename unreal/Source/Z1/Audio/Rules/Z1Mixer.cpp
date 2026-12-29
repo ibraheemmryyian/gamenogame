@@ -168,6 +168,7 @@ void Mixer::Play(const std::string& Name, const Vec3& At, float Radius, float Ga
 	C.Delay = Delay + (Travel && P.Distance > 12 ? P.Distance / detail::SpeedOfSound : 0.f);
 	C.Bus = Bus; C.Tier = P.Tier; C.Weight = G + Priority; C.LowPass = P.LowPass;
 	Cues.push_back(C);
+	if (!P.Blocked && P.Distance < 25) Reverberate(C);
 }
 
 void Mixer::Own(const std::string& Name, float Gain, EBus Bus, float Delay, float Pan, float Rate)
@@ -178,6 +179,30 @@ void Mixer::Own(const std::string& Name, float Gain, EBus Bus, float Delay, floa
 	C.Rate = Rate * Rand(0.96f, 1.04f);
 	C.Weight = 4;   // your own body and interface are never the voice to drop
 	Cues.push_back(C);
+	Reverberate(C);
+}
+
+// indoors a sharp sound comes back off the walls: a few copies, each later, quieter and duller, gone when the room's
+// reverberation time is up (60 dB down)
+void Mixer::Reverberate(const Cue& Dry)
+{
+	if (!Walls.Indoors || Walls.Rt60 < 0.15f || Dry.Gain < 0.08f || Now - Rang < 0.07) return;
+	const std::string& K = Dry.Name;
+	const bool Sharp = detail::IsGun(K) || detail::In(K, {"explosion", "glass", "door", "door_bash", "chop", "hammer", "tree_fall", "tin_alarm", "body_fall", "crate_pry", "place", "ricochet", "z_scream"})
+		|| K.rfind("step_", 0) == 0 || K.rfind("impact_", 0) == 0;
+	if (!Sharp) return;
+	Rang = Now;
+	const float First = std::clamp(Walls.Delay * 1.5f, 0.03f, 0.12f);
+	for (const float Late : {First, First * 2.3f, First * 3.9f, std::max(First * 6.f, Walls.Rt60 * 0.3f)})
+	{
+		const float G = Dry.Gain * 0.45f * std::pow(10.f, -3.f * Late / Walls.Rt60);
+		if (G < 0.012f) continue;
+		Cue C = Dry;
+		C.Gain = G; C.Delay = Dry.Delay + Late; C.Rate = Dry.Rate * Rand(0.985f, 1.015f); C.Pan = Rand(-0.6f, 0.6f);
+		C.LowPass = Dry.LowPass > 0 ? std::min(Dry.LowPass, Walls.Damp) : Walls.Damp;
+		C.Weight = G * 0.5f;   // the first to go when every voice is busy
+		Cues.push_back(C);
+	}
 }
 
 void Mixer::DuckTo(float Depth, float Release) { Duck = Depth; DuckRelease = Release; DuckHold = Now + 0.12; }

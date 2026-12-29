@@ -350,6 +350,52 @@ Heard Trace(const World& W, const SoundPoint& Source, double R, double Reach, co
 	return Give(Len, Times(Via->T, Fence.T));
 }
 
+namespace acoustics
+{
+	// share of a sound that one touch of the surfaces takes, by what the building is
+	double Soak(const std::string& Type)
+	{
+		if (Type == "hospital" || Type == "police" || Type == "barracks") return 0.07;                      // tile and concrete
+		if (Type == "warehouse" || Type == "barn") return 0.1;                                             // big, bare, metal and boards
+		if (Type == "store" || Type == "hardware" || Type == "gas") return 0.18;                            // shelves
+		if (Type == "office" || Type == "tower" || Type == "highrise") return 0.2;
+		return 0.32;                                                                                       // homes: cloth and furniture
+	}
+}
+
+RoomShape MeasureRoom(const World& W, const SoundPoint& Ears)
+{
+	RoomShape Out;
+	const int32_t B = W.BOf[Ears.Node];
+	if (B < 0) return Out;
+	const Building& Bd = W.Buildings[B];
+	constexpr int32_t Ways = 12;
+	constexpr double Far = 30, Turn = 6.283185307179586;
+	const double West = Bd.Cx - MAP_HALF, North = Bd.Cz - MAP_HALF, East = West + Bd.W, South = North + Bd.D;
+	double Sum = 0, Out_ = 0;
+	for (int32_t I = 0; I < Ways; ++I)
+	{
+		const double Dx = std::cos(Turn * (I + 0.5) / Ways), Dz = std::sin(Turn * (I + 0.5) / Ways);
+		// how far this way the outer wall is
+		const double ToX = Dx > 1e-9 ? (East - Ears.X) / Dx : Dx < -1e-9 ? (West - Ears.X) / Dx : Far;
+		const double ToZ = Dz > 1e-9 ? (South - Ears.Z) / Dz : Dz < -1e-9 ? (North - Ears.Z) / Dz : Far;
+		const double Edge = std::max(0.0, std::min(ToX, ToZ)), Reach = std::min(Far, Edge + 1.0);
+		const double Hit = Reach * W.Raycast(Ears.X, Ears.Y, Ears.Z, Ears.X + Dx * Reach, Ears.Y, Ears.Z + Dz * Reach);
+		if (Hit > Edge + 0.5) Out_ += 1;    // nothing stopped it before it was out of doors
+		Sum += std::max(0.5, std::min(Hit, Edge));
+	}
+	const double Radius = Sum / Ways, Floor = Turn / 2 * Radius * Radius, Walls = Turn * Radius * FLOOR_H, Soaks = acoustics::Soak(Bd.Type);
+	Out.Indoors = true;
+	Out.Open = Out_ / Ways;
+	Out.Volume = Floor * FLOOR_H;
+	Out.Surface = 2 * Floor + Walls;
+	Out.Absorb = (2 * Floor * Soaks + Walls * (Soaks * (1 - Out.Open) + Out.Open)) / Out.Surface;
+	Out.Rt60 = 0.161 * Out.Volume / (Out.Surface * Out.Absorb);
+	Out.Delay = 4 * Out.Volume / Out.Surface / 343.0;
+	Out.Damp = 7000 - 12000 * std::min(0.4, Out.Absorb);
+	return Out;
+}
+
 double WeatherHearing(double Rain, double Wind, bool Indoors, double Radius)
 {
 	double Lost = Indoors ? 0.15 * Rain : 0.35 * Rain + 0.15 * std::max(0.0, (Wind - 0.3) / 0.7);

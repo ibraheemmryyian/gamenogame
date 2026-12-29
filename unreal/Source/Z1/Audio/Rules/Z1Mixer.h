@@ -36,6 +36,8 @@ struct Path { float Distance = 0, Gain = 0; ETier Tier = ETier::Near; bool Block
 // how a sound got here through and round buildings (Z1Acoustics.h). Shaped false = open air, nothing to say
 struct Travelled { bool Shaped = false, Reached = false; float Length = 0, Through = 1, Clear = 1; Vec3 From; };
 struct EchoAt { Vec3 At; float Length = 0; };    // a reflection off a building front
+// how the room you stand in answers (Z1Acoustics.h MeasureRoom): seconds to die away, seconds wall to wall, Hz it dulls above
+struct RoomTone { bool Indoors = false; float Rt60 = 0, Delay = 0, Damp = 0; };
 struct Loop { std::string Name; Vec3 At; float Radius = 0, Level = 0, Gain = 0, Target = 0; double Until = 0, Next = 0; ETier Tier = ETier::Far; float LowPass = 0; };
 struct Bed { float Level = 0, Target = 0, Tau = 1; EBus Bus = EBus::Ambience; bool Positional = false, Muffled = false; Vec3 At; };
 
@@ -102,11 +104,13 @@ public:
 	bool Indoors() const { return Indoor; }
 	// how far a noise of this radius reaches your ears in this weather: your own and the ambience are not touched
 	float HearingReach(float Radius) const;
+	void SetRoom(const RoomTone& Tone) { Walls = Tone; }
 
 private:
 	float Rand();                                        // [0, 1)
 	float Rand(float A, float B) { return A + Rand() * (B - A); }
 	void DuckTo(float Depth, float Release);
+	void Reverberate(const Cue& Dry);
 	void Reflect(const std::string& Name, const Vec3& From, float Gain, float Delay);
 	void Ring(float Amount);
 	void StartLoop(const std::string& Key, const std::string& Name, const Vec3& At, float Radius, float Ttl, float Gain);
@@ -120,6 +124,8 @@ private:
 	Vec3 Ears{0, 1.6f, 0};
 	bool Indoor = false;
 	float Rain = 0, Wind = 0;                            // of the last Update: they shorten how far you hear
+	RoomTone Walls;
+	double Rang = -1;                                    // when the room last answered
 	double Now = 0;
 	uint32_t Random;
 	std::vector<Cue> Cues;

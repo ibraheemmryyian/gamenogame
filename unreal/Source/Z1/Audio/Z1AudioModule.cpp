@@ -278,6 +278,13 @@ void AZ1AudioModule::Slow()
 	Environment.City = z1::audio::CityAt(Ears.X, Ears.Z);
 	if (Game->IsWorldLoaded())
 	{
+		// the room round you, measured again five times a second
+		const z1::World& Map = Game->Rules();
+		const z1::audio::RoomShape Around = z1::audio::MeasureRoom(Map, {Ears.X, Ears.Y, Ears.Z, Map.NodeAt(Ears.X, Ears.Z, Ears.Y - 1.5)});
+		Mixer.SetRoom({Around.Indoors, static_cast<float>(Around.Rt60), static_cast<float>(Around.Delay), static_cast<float>(Around.Damp)});
+	}
+	if (Game->IsWorldLoaded())
+	{
 		const z1::sky::Conditions Weather = z1::sky::At(Game->Rules().Seed, Game->Day, Game->Hour);
 		Environment.Rain = static_cast<float>(Weather.Rain);
 		Environment.Wind = static_cast<float>(Weather.Wind);
