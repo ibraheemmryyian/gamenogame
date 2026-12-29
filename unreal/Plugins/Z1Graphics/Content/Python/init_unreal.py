@@ -217,7 +217,9 @@ GRASS_WIND = """
 float phase = dot(P.xy, float2(0.012, 0.009));
 float gust = sin(T * 0.7 + dot(P.xy, float2(0.0011, 0.0007))) * 0.5 + 0.5;
 float push = UV.y * UV.y * (1.5 + 13.0 * Wind * (0.4 + gust));
-return float3(sin(T * 2.3 + phase) * push, cos(T * 1.9 + phase) * push * 0.6, 0.0);
+// towards the edge of where grass is grown, the blades sink into the ground, so none appears or vanishes at full height
+float gone = saturate((length(P.xy - Eye.xy) - FadeStart) / max(FadeSpan, 1.0));
+return float3(sin(T * 2.3 + phase) * push, cos(T * 1.9 + phase) * push * 0.6, -gone * UV.y * 70.0);
 """
 
 # Swells big enough to move the surface (the grid near the viewer) and small ripples that only bend the light.
@@ -454,7 +456,8 @@ def grass(b, material):
     b.out(colour, "MP_SUBSURFACE_COLOR")
     b.out(b.constant(0.75), "MP_ROUGHNESS")
     b.out(b.code(GRASS_WIND, 3, [
-        ("P", b.position()), ("UV", b.uv()), ("T", b.time()), ("Wind", b.sky("Wind"))]), "MP_WORLD_POSITION_OFFSET")
+        ("P", b.position()), ("UV", b.uv()), ("T", b.time()), ("Wind", b.sky("Wind")), ("Eye", b.eye()),
+        ("FadeStart", b.scalar("FadeStart", 1.0e9)), ("FadeSpan", b.scalar("FadeSpan", 1.0))]), "MP_WORLD_POSITION_OFFSET")
 
 
 def leaves(b, material):
@@ -526,7 +529,7 @@ def star(b, material):
 MATERIALS = [
     ("M_Z1_Surface", surface, True),
     ("M_Z1_Canopy", canopy, True),
-    ("M_Z1_Grass", grass, True),
+    ("M_Z1_Grass_r2", grass, True),
     ("M_Z1_Leaves", leaves, True),
     ("M_Z1_Glass", glass, True),
     ("M_Z1_Water_r2", water, False),
