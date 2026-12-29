@@ -9,7 +9,7 @@ import os
 import unreal
 
 # the number after the dash is VERSION in init_unreal.py, whose weather values these materials read
-VERSION = "1-4"
+VERSION = "2-4"
 WEATHER = "/Z1Graphics/Materials/V4/MPC_Z1_Weather"
 
 lib = unreal.MaterialEditingLibrary
@@ -32,9 +32,21 @@ struct FP
         f = f * f * (3.0 - 2.0 * f);
         return lerp(lerp(H2(i), H2(i + float2(1, 0)), f.x), lerp(H2(i + float2(0, 1)), H2(i + float2(1, 1)), f.x), f.y);
     }
+    // rings where drops land: one drop to each 40 cm square, each in its own time
+    float2 Ring(float2 m, float s)
+    {
+        float2 i = floor(m / 0.4);
+        float2 d = frac(m / 0.4) - 0.5 - (float2(H2(i + 7.1), H2(i + 3.7)) - 0.5) * 0.4;
+        float r = length(d);
+        float age = frac(s * 1.3 + H2(i));
+        float off = r - age * 0.4;
+        return d / max(r, 0.001) * sin(off * 70.0) * saturate(1.0 - abs(off) * 16.0) * (1.0 - age);
+    }
 };
 FP o;
 float2 m = (P.xy + P.zz * 0.7) * 0.01;
+// the ground just above the water is soaked (walls are left alone: Puddles is 0 on them)
+Wet = max(Wet, saturate(1.0 - P.z / 40.0) * Puddles);
 float puddle = saturate((o.N2(m / 4.3 + 31.0) - 0.55) * 8.0) * saturate(Wet * 1.5 - 0.5) * step(0.97, N.z) * Puddles;
 """
 COLOUR = SHARED + """
@@ -53,7 +65,8 @@ float3 an = abs(N);
 float3 t = an.z > 0.7 ? float3(1, 0, 0) : (an.x > an.y ? float3(0, 1, 0) : float3(1, 0, 0));
 float3 b = an.z > 0.7 ? float3(0, 1, 0) : float3(0, 0, -1);
 float fade = saturate(1.2 - length(P - Eye) / 6000.0) * (1.0 - puddle);
-return normalize(N + (t * M.x + b * M.y) * fade);
+float rain = saturate((Wet - 0.7) * 6.0) * puddle * saturate(1.0 - length(P - Eye) / 2500.0);
+return normalize(N + (t * M.x + b * M.y) * fade - float3(o.Ring(P.xy * 0.01, T) * rain * 0.35, 0.0));
 """
 
 
@@ -97,7 +110,8 @@ def build(graph, material, textures, tile_cm):
     graph.out(graph.code(COLOUR, 3, shared + [("Near", near, "RGB"), ("Far", far, "RGB"), ("Shade", shade, ""),
                                               ("AO", occlusion, "R")]), "MP_BASE_COLOR")
     graph.out(graph.code(ROUGH, 1, shared + [("Rough", rough, "R")]), "MP_ROUGHNESS")
-    graph.out(graph.code(NORMAL, 3, shared + [("Eye", eye, ""), ("M", bumps, "RGB")]), "MP_NORMAL")
+    time = graph.node(unreal.MaterialExpressionTime, -1400)
+    graph.out(graph.code(NORMAL, 3, shared + [("Eye", eye, ""), ("M", bumps, "RGB"), ("T", time, "")]), "MP_NORMAL")
     graph.out(occlusion, "MP_AMBIENT_OCCLUSION", "R")
     if slot in ("M_wall_warehouse", "M_wall_barracks"):
         graph.out(graph.constant(0.6), "MP_METALLIC")

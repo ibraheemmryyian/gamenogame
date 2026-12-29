@@ -39,7 +39,8 @@ private:
 	void BuildLiving(UZ1GameSubsystem& Game);
 	void UpdateLiving(float DeltaSeconds, const z1::sky::Conditions& Sky, const z1::sky::Look& Now);
 	void PlaceStreetLights(const FVector& Eye, int32 Count);
-	void PlaceRoomLights(int32 Count, float Dusk);
+	void PlaceRoomLights(int32 Count, int32 Shadows, float Dusk);
+	void PlaceLandmarks(const FVector& Eye, int32 Count);
 	void Govern(float DeltaSeconds);
 
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
@@ -53,12 +54,16 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> EngineCloud;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> StreetLights;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> RoomLights;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> LandmarkLights;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Litter;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CloudShadow;
 
 	TArray<FVector> LampSpots;  // the lamps that still work, UE cm
 	TArray<uint8> LampStutters;
 	TArray<int32> LitLamps;     // which spot each street light stands at
+	TArray<FVector> LandmarkSpots;  // where each marked place's light hangs, UE cm
+	TArray<FString> LandmarkKinds;
+	TArray<int32> LitLandmarks;     // which spot each landmark light stands at
 	TArray<FTransform> Bits;    // the litter
 	z1::budget::Governor Governor;
 	double LiveSeconds = 0.0, GovernedScale = 0.0;

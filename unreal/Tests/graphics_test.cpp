@@ -1,5 +1,6 @@
 // Checks the graphics rules (sun, weather, surfaces, ground cover). Not part of the Unreal build.
 #include "Z1Budget.h"
+#include "Z1Landmark.h"
 #include "Z1Sky.h"
 #include "Z1Surface.h"
 #include "Z1Scatter.h"
@@ -195,6 +196,43 @@ static void Versions()
 	Ok(FileText("../Source/Z1/Graphics/Z1SkyModule.cpp").find("/Z1Graphics/Materials/V" + V + "/") != std::string::npos, "the sky looks there");
 }
 
+static void Places()
+{
+	// every kind of place the world has, so a new one cannot go dark unnoticed
+	for (const char* Kind : {"camp", "raiders", "settlement", "village", "farm", "orchard", "lumber", "works", "quarry", "gas",
+		"station", "hospital", "military", "airfield", "motel", "landing"})
+	{
+		places::Light Mark;
+		Ok(places::LightFor(Kind, Mark) && Mark.Candela > 0.0 && Mark.Height > 0.0, "a place has its light");
+	}
+	places::Light Mark;
+	Ok(!places::LightFor("city", Mark) && !places::LightFor("street", Mark), "the city is lit by its lamps");
+	for (int I = 0; I < 400; ++I)
+	{
+		for (places::Motion Move : {places::Motion::Steady, places::Motion::Fire, places::Motion::Beacon})
+		{
+			const double B = places::Beat(Move, I * 0.037);
+			Ok(B > 0.0 && B <= 1.0, "a light flickers within its strength");
+		}
+	}
+}
+
+static void Drying()
+{
+	// after rain the ground stays damp through the next block, with no drops landing on it
+	int Seen = 0;
+	for (int Block = 1; Block < 400; ++Block)
+	{
+		if (sky::Preset(sky::Pick(7, Block - 1)).Rain <= 0.1 || sky::Preset(sky::Pick(7, Block)).Rain > 0.1) continue;
+		const double Hour = Block * sky::BLOCK_HOURS + 1.5;
+		const sky::Conditions C = sky::At(7, static_cast<int>(Hour / 24.0), std::fmod(Hour, 24.0));
+		Ok(C.Wet > 0.25 && C.Wet < 0.7, "still damp an hour and a half after");
+		++Seen;
+	}
+	Ok(Seen > 0, "it rained and then stopped");
+	Ok(sky::Compose(6.2, sky::Preset(sky::Weather::Clear)).FogColor[2] > sky::Compose(19.8, sky::Preset(sky::Weather::Clear)).FogColor[2], "morning is bluer than evening");
+}
+
 static void Budget()
 {
 	for (int Level = 1; Level < 4; ++Level)
@@ -255,6 +293,8 @@ int main(int Argc, char** Argv)
 {
 	Sky();
 	Budget();
+	Places();
+	Drying();
 	Versions();
 	Surfaces();
 	Models();
