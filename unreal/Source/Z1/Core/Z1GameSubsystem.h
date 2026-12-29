@@ -17,6 +17,7 @@ DECLARE_MULTICAST_DELEGATE(FZ1OnSession);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FZ1OnMessage, const FString& /*Type*/, const TSharedPtr<FJsonObject>& /*Message*/);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FZ1OnEdge, int32 /*Node*/, int32 /*Dir*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FZ1OnTree, int32 /*TreeId*/);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FZ1OnTreeHeld, int32 /*TreeId*/, bool /*held*/);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FZ1OnToast, const FString& /*Text*/, const FString& /*Tone: empty or warn*/);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FZ1OnLocalSound, const FString& /*Name, as in client/src/audio/synth.js*/, const FVector& /*game position*/);
 
@@ -58,6 +59,7 @@ public:
 	FZ1OnMessage OnMessage;          // every JSON message, after the state above was updated
 	FZ1OnEdge OnEdgeChanged;         // a door, window or structure edge changed (the other side changed too)
 	FZ1OnTree OnTreeFelled;
+	FZ1OnTreeHeld OnTreeHeld;        // somebody else draws this standing tree for now (it is being cut): leave it out, or put it back
 	FZ1OnToast OnToast;
 	FZ1OnLocalSound OnLocalSound;    // sounds this client makes itself (own shots, steps); server sounds arrive as "sound" messages
 	FZ1OnMessage OnSent;             // every message this client sends but "state", so the body can act it out
