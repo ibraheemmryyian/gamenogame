@@ -433,10 +433,18 @@ void AZ1PlayerPawn::Drain()
 			bHitStrong = Event.head || Event.kill;
 			View.Hit(Event.melee ? 1.0 : 0.25);
 			Feeling.Hit(Event.melee, Event.head, Event.kill);
+			bHitLegs = Event.legs;
+			bHitPlaced = Event.hasPoint;
+			if (Event.hasPoint) HitPoint = Z1Coords::ToUE(Z1Game(Event.to));
 			Sound(Event.kill ? TEXT("hit_kill") : TEXT("hit_tick"), At);
 			if (Event.melee) Sound(TEXT("smack"), At);
 			break;
 		case z1::player::Feedback::Hurt: Sound(TEXT("hurt"), At); break;
+		case z1::player::Feedback::Blocked:
+			Feeling.Hit(true, false, false); // the arms take it: the same stop as a blow that lands
+			View.Hit(.8);
+			Sound(TEXT("smack"), At);
+			break;
 		case z1::player::Feedback::Notice:
 			if (State) State->OnToast.Broadcast(FString(UTF8_TO_TCHAR(Event.text.c_str())), FString(TEXT("warn")));
 			break;
@@ -507,6 +515,20 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 	{
 		Marker->bShowMark = !Play->dead && Play->t - HitAt < (bHitStrong ? 0.35 : 0.18);
 		Marker->bMarkStrong = bHitStrong;
+		Marker->bMarkLegs = bHitLegs;
+		// a dot where the round landed, while the marker shows
+		Marker->bShowSpot = false;
+		if (const APlayerController* PC = bHitPlaced ? Cast<APlayerController>(GetController()) : nullptr)
+		{
+			FVector2D Screen;
+			int32 Width = 0, Height = 0;
+			PC->GetViewportSize(Width, Height);
+			if (Width > 0 && Height > 0 && PC->ProjectWorldLocationToScreen(HitPoint, Screen))
+			{
+				Marker->bShowSpot = true;
+				Marker->Spot = FVector2D(Screen.X / Width, Screen.Y / Height);
+			}
+		}
 	}
 }
 
@@ -586,7 +608,7 @@ double AZ1PlayerPawn::ReloadT() const
 {
 	const z1::player::Hands& Held = Play->hands;
 	const z1::player::ItemDef* Def = Held.Def();
-	return !Play->handsBusy && Held.reloadT > 0 && Def && Def->reload > 0 ? 1 - Held.reloadT / Def->reload : -1;
+	return !Play->handsBusy && Held.reloadT > 0 && Def && Held.reloadDur > 0 ? 1 - Held.reloadT / Held.reloadDur : -1; // one shell or one magazine
 }
 
 FString AZ1PlayerPawn::GestureItem(const FString& Item) const
@@ -625,7 +647,8 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 	Now.shotAt = Play->shotAt;
 	Now.swingAt = Gesture.Active() && !Gesture.Stopping() ? -9 : Play->swingAt; // a gesture replaces the plain swing
 	Now.swingDur = Play->swingDur;
-	Now.reload = !bCarry && Held.reloadT > 0 && Def && Def->reload > 0 ? 1 - Held.reloadT / Def->reload : -1;
+	Now.reload = !bCarry && Held.reloadT > 0 && Def && Held.reloadDur > 0 ? 1 - Held.reloadT / Held.reloadDur : -1;
+	Now.guard = Play->guard && !bCarry && !Gesture.Active() ? 1 : 0;
 	Now.use = Play->busy.active && Play->busy.anim == z1::Anim::USE ? Play->busy.t / Play->busy.dur : Held.useT > 0 ? Held.useT / Held.UseTime() : 0;
 	Now.block = bCarry || Gesture.Active() ? 0 : Play->WallAhead();
 	// and nothing else in the hands moves while a blade bites
@@ -902,7 +925,18 @@ void AZ1PlayerPawn::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 		const bool bMade = Gesture.Kind() == z1::player::GestureKind::Craft && Words.StartsWith(TEXT("Made "));
 		if (bRefused || bMade) Gesture.Stop();
 	}
-	else if (Type == TEXT("hitmark")) Play->OnHitMark(Flag(M, TEXT("head")), Flag(M, TEXT("kill")), Flag(M, TEXT("melee")));
+	else if (Type == TEXT("hitmark"))
+	{
+		// a shot's marker also says which part and where, from a server with the Unreal combat rules
+		FString Zone;
+		M.TryGetStringField(TEXT("zone"), Zone);
+		z1::player::Vec3 Point;
+		const TArray<TSharedPtr<FJsonValue>>* P = nullptr;
+		const bool bPlaced = M.TryGetArrayField(TEXT("p"), P) && P->Num() == 3;
+		if (bPlaced) Point = { (*P)[0]->AsNumber(), (*P)[1]->AsNumber(), (*P)[2]->AsNumber() };
+		Play->OnHitMark(Flag(M, TEXT("head")), Flag(M, TEXT("kill")), Flag(M, TEXT("melee")), Zone == TEXT("legs"), bPlaced ? &Point : nullptr);
+	}
+	else if (Type == TEXT("blocked")) Play->OnBlocked(Num(M, TEXT("dmg")), Num(M, TEXT("dx")), Num(M, TEXT("dz")));
 	else if (Type == TEXT("dead"))
 	{
 		Play->OnDead();

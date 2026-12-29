@@ -31,13 +31,14 @@ namespace z1::player
 		enum Kind
 		{
 			Step, Land, Jumped, Vaulted, Shot, Dry, Jam, Swung, Thrown, ReloadStarted, Reloaded, UseStarted,
-			HammerBlow, HitMark, Hurt, Died, Spawned, Notice
+			HammerBlow, HitMark, Hurt, Died, Spawned, Notice, Blocked, Shoved
 		} kind;
 		std::string item;
 		std::string text;
 		Vec3 from, to;           // Shot: muzzle side and where the crosshair rested
 		double value = 0;        // Step: mv, Land: speed, Swung: seconds, Hurt: damage
 		bool head = false, kill = false, melee = false, onBody = false, hitSomething = false, suppressed = false;
+		bool legs = false, hasPoint = false; // HitMark from a shot: where it landed (`to`), when the server says
 	};
 
 	struct PlayInput
@@ -104,7 +105,11 @@ namespace z1::player
 		void OnYou(const YouMsg& m, bool force);
 		void OnPos(double x, double y, double z) { motor.Place(x, y, z, false); }
 		void OnHurt(double dmg, double dx, double dz);
-		void OnHitMark(bool head, bool kill, bool melee);
+		void OnHitMark(bool head, bool kill, bool melee, bool legs = false, const Vec3* point = nullptr);
+		/** the server says a raised guard took a blow */
+		void OnBlocked(double dmg, double dx, double dz);
+		/** true while a hand weapon or bare hands are held up to parry (weighted only) */
+		bool guard = false;
 		void OnDead();
 		/** welcome or spawned: put the player where the server says */
 		void OnSpawn(const YouMsg& m, double x, double y, double z, bool hasYaw, double yaw);
@@ -122,6 +127,12 @@ namespace z1::player
 		bool jamTold = false;
 		// only with `weighted`: a click that comes a moment early is kept, and shooting from a sprint raises the gun first
 		double pressedAt = -9, raiseAt = -9, readyUntil = -9;
+		double climbed = 0;              // aim lifted by recoil that will settle back
+		double seenPitch = 0;            // to notice the player pulling down on their own
+		double swayAmount = 0, swayYaw = 0, swayPitch = 0;
+		double shoveAt = -9;
+		int burst = 0;                   // shots into this burst, for the recoil pattern
+		void Settle(double dt, bool aimingGun);
 		void Act(double dt, const PlayInput& in, const std::vector<Target>& bodies);
 		void Swung(double dur);
 		void Send(const char* type, const std::string& fields);

@@ -115,7 +115,7 @@ export class Combat {
     const it = held(p), W = it && ITEMS[it[0]], now = this.sim.clock(); if (!W || W.kind !== 'weapon') return 'Nothing to fire';
     if (p.reload) { if (W.mag > 1 && it[2]?.mag > 0 && (W.id === 'shotgun' || p.reload.shells)) p.reload = null; else return null; } const gap = 60 / W.rpm;
     if (now < (p.nextFire || 0) - Math.min(0.045, gap * 0.4)) { p.early = (p.early || 0) + 1; return null; } if (p.busy) return null; const meta = it[2] || (it[2] = { mag: 0 }); if (condOf(meta) <= 0) return `Your ${W.name} is jammed. Mend it with a repair kit`;
-    if (!(meta.mag > 0)) { this.reload(p); return null; } const len = Math.hypot(...m.d); if (len < 1e-3) return 'Bad direction'; const d = m.d.map(q => q / len);
+    if (!(meta.mag > 0)) { this.reload(p, m.v >= 2); return null; } const len = Math.hypot(...m.d); if (len < 1e-3) return 'Bad direction'; const d = m.d.map(q => q / len);
     let o = m.o; const ey = eyeY(p); if (Math.hypot(o[0] - p.x, o[1] - ey, o[2] - p.z) > 1.3 || !this.sim.sees(p.x, ey, p.z, o[0], o[1], o[2])) o = [p.x, ey, p.z];
     p.nextFire = Math.max(now, p.nextFire || 0) + gap; meta.mag--; p.invDirty = true; p.yaw = Math.atan2(d[0], d[2]);
     const spread = W.spread * (p.aim ? 0.6 : 1.9) * (p.speed > 1 ? 1.7 : 1) * (p.crouch ? 0.8 : 1) * (p.stamina < 15 ? 1.4 : 1); this.shoot(p, it[0], meta.sup, o, d, { spread, seed: m.seed || 0, back: REWIND, deep: m.v >= 2 }); this.wear(p, it); return null;
