@@ -17,6 +17,7 @@
 #include "Weapons/Z1HeldItemComponent.h"
 #include "Z1BodyComponent.h"
 #include "Rules/Z1Fell.h"
+#include "Rules/Z1Motor.h"
 #include "Rules/Z1PlayerItems.h"
 #include "Rules/Z1Rig.h"
 #include "Z1Constants.h"
@@ -91,6 +92,20 @@ void AZ1PlayerActors::HandleActors(const z1::ActorSnapshot& Snapshot)
 	{
 		Seen.Add(Rec.Id);
 		TArray<FSample>& Track = Samples.FindOrAdd(Rec.Id);
+		if (Track.Num() > 0)
+		{
+			// a storey or so up or down in one snapshot, hardly any way across: a watchtower ladder
+			const z1::ActorRec& Was = Track.Last().Rec;
+			const double Rise = Rec.Y - Was.Y, Across = FVector2D(Rec.X - Was.X, Rec.Z - Was.Z).Size();
+			if (FMath::Abs(Rise) > 2.5 && FMath::Abs(Rise) < 9.0 && Across < 6.0)
+			{
+				FMotion& Motion = Motions.FindOrAdd(Rec.Id);
+				Motion.ClimbAt = Track.Last().Time;
+				Motion.ClimbFor = z1::player::ClimbSeconds(Rise);
+				Motion.ClimbFrom = FVector(Was.X, Was.Y, Was.Z);
+				Motion.ClimbTo = FVector(Rec.X, Rec.Y, Rec.Z);
+			}
+		}
 		Track.Add({ Snapshot.Time, Rec });
 		if (Track.Num() > 8) Track.RemoveAt(0);
 		if (!People.Contains(Rec.Id)) People.Add(Rec.Id, MakePerson(Rec));
@@ -217,6 +232,8 @@ void AZ1PlayerActors::Animate(int32 Id, FZ1PersonView& View, const z1::ActorRec&
 		else Gesture.Start(bConsume ? GestureKind::Eat : GestureKind::MarkOut);
 	}
 	Motion.LastAnim = Rec.Anim;
+	if (Motion.ClimbFor > 0 && Gesture.Kind() != GestureKind::Climb) Gesture.Start(GestureKind::Climb);
+	else if (Motion.ClimbFor <= 0 && Gesture.Kind() == GestureKind::Climb) Gesture.Stop();
 
 	std::vector<z1::player::GestureEvent> Unheard; // the server sends their sounds
 	Gesture.Update(DeltaSeconds, Unheard);
@@ -347,7 +364,33 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 		const FSample& B = (*Track)[I];
 		const FSample& A = (*Track)[I > 0 ? I - 1 : 0];
 		const double K = B.Time > A.Time ? FMath::Clamp((At - A.Time) / (B.Time - A.Time), 0.0, 1.0) : 1.0;
-		const double X = FMath::Lerp<double>(A.Rec.X, B.Rec.X, K), Y = FMath::Lerp<double>(A.Rec.Y, B.Rec.Y, K), Z = FMath::Lerp<double>(A.Rec.Z, B.Rec.Z, K);
+		double X = FMath::Lerp<double>(A.Rec.X, B.Rec.X, K), Y = FMath::Lerp<double>(A.Rec.Y, B.Rec.Y, K), Z = FMath::Lerp<double>(A.Rec.Z, B.Rec.Z, K);
+		if (FMotion* Motion = Motions.Find(Pair.Key))
+		{
+			if (Motion->ClimbFor > 0)
+			{
+				const double Part = (At - Motion->ClimbAt) / Motion->ClimbFor;
+				if (Part >= 1.0) Motion->ClimbFor = 0;
+				else
+				{
+					const z1::player::Vec3 On = z1::player::ClimbPath({ Motion->ClimbFrom.X, Motion->ClimbFrom.Y, Motion->ClimbFrom.Z }, { Motion->ClimbTo.X, Motion->ClimbTo.Y, Motion->ClimbTo.Z }, Part);
+					X = On.x; Y = On.y; Z = On.z;
+				}
+			}
+			// gone through a window since the last frame: hands on the sill
+			else if (Motion->bHasPos && State->IsWorldLoaded())
+			{
+				const z1::World& Map = State->Rules();
+				const int32 Dx = FMath::FloorToInt32(X) - FMath::FloorToInt32(Motion->LastPos.X), Dz = FMath::FloorToInt32(Z) - FMath::FloorToInt32(Motion->LastPos.Z);
+				if (FMath::Abs(Dx) + FMath::Abs(Dz) == 1)
+				{
+					const int32 Node = Map.NodeAt(Motion->LastPos.X, Motion->LastPos.Z, Motion->LastPos.Y);
+					for (int32 Dir = 0; Dir < 4; ++Dir)
+						if (z1::DIR_X[Dir] == Dx && z1::DIR_Z[Dir] == Dz && Node >= 0 && Node < Map.NodeCount && Map.EdgeKind(Node, Dir) == z1::Edge::WINDOW_BROKEN)
+							Motion->Gesture.Start(z1::player::GestureKind::Vault);
+				}
+			}
+		}
 		const double Yaw = A.Rec.Yaw + FMath::FindDeltaAngleRadians(static_cast<double>(A.Rec.Yaw), static_cast<double>(B.Rec.Yaw)) * K;
 		Pair.Value.Root->SetWorldLocationAndRotation(Z1Coords::ToUE(X, Y, Z), FRotator(0.0, Z1Coords::YawToUE(Yaw), 0.0));
 		FZ1PersonView& View = Pair.Value;

@@ -401,7 +401,11 @@ void AZ1PlayerPawn::Drain()
 			break;
 		case z1::player::Feedback::Land: Feeling.Land(Event.value); Sound(TEXT("land"), At); break;
 		case z1::player::Feedback::Jumped: Sound(TEXT("loot"), At); break;
-		case z1::player::Feedback::Vaulted: Sound(TEXT("vault"), At); break;
+		case z1::player::Feedback::Vaulted:
+			Sound(TEXT("vault"), At);
+			Gesture.Start(z1::player::GestureKind::Vault); // hands on the sill
+			BodySwing.Stop();
+			break;
 		case z1::player::Feedback::Dry:
 		case z1::player::Feedback::Jam: Sound(TEXT("dry"), At); break;
 		case z1::player::Feedback::ReloadStarted: Sound(TEXT("reload"), At); LastReload = 0; break;
@@ -843,6 +847,20 @@ void AZ1PlayerPawn::UpdateGesture(double DeltaSeconds)
 	CrouchSmooth += ((Motor.crouch ? 1.0 : 0.0) - CrouchSmooth) * z1::player::Ease(10, DeltaSeconds);
 	CarryYaw += z1::player::WrapAngle(Motor.yaw - CarryYaw) * z1::player::Ease(12, DeltaSeconds);
 	// searching and butchering stop when you walk away; a find is worked for as long as the server said
+	// hand over hand up a watchtower, or up a log leaned too steep to simply walk
+	const z1::player::Motor& Legs = Play->motor;
+	if (DeltaSeconds > 0)
+	{
+		const double Rise = bHasFeet && FMath::Abs(Legs.body.y - LastFeet) < 1.0 ? (Legs.body.y - LastFeet) / DeltaSeconds : 0.0;
+		Rising += (FMath::Min(Rise, 8.0) - Rising) * z1::player::Ease(6, DeltaSeconds);
+		LastFeet = Legs.body.y;
+		bHasFeet = true;
+	}
+	const bool bSteep = Legs.grounded && !Legs.vault.active && Legs.speed > 0.5 && Rising > Legs.speed * 1.15;
+	const bool bClimbing = !Play->dead && (Legs.climb.active || bSteep);
+	if (bClimbing && !Gesture.Active()) Gesture.Start(z1::player::GestureKind::Climb);
+	else if (!bClimbing && Gesture.Kind() == z1::player::GestureKind::Climb) Gesture.Stop();
+
 	const bool bOnFind = Gesture.Kind() == z1::player::GestureKind::Search || Gesture.Kind() == z1::player::GestureKind::Butcher;
 	if (bOnFind && Motor.speed > 2.2) Gesture.Stop();
 	if (Gesture.Kind() == z1::player::GestureKind::Butcher && Now > WorkUntil) Gesture.Stop();

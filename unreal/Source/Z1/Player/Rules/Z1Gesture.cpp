@@ -376,6 +376,29 @@ namespace z1::player
 				};
 				g.seconds = .75; g.impact = .48; g.kick = .35; g.loop = true; g.tool = "hammer";
 			}
+			// over a sill: both hands plant on it, push down and back, and let go on the far side
+			{
+				GestureDef& g = set(GestureKind::Vault);
+				const GestureShape plant{ { .24, -.30, -.46 }, { -.2, .2, 1.25 }, { -.24, -.30, -.46 }, { .26, 1.02, .50 }, { -.26, 1.02, .50 }, { -.2, 0, 1.45 } };
+				const GestureShape push{ { .31, -.42, -.26 }, { -.55, .3, 1.25 }, { -.31, -.42, -.26 }, { .34, .82, .06 }, { -.34, .82, .06 }, { -.5, 0, 1.45 } };
+				g.keys = {
+					At(.22, E::Out, plant, { .38, 0, .05, -8.0, 0, 3.5, .01, 0 }),
+					At(.52, E::Smooth, push, { .48, .14, .12, -4.0, 0, 6.5, .03, 0 }),
+					At(.74, E::Smooth, push, { .20, .08, .04, 2.5, 0, 2.0, 0, 0 }),
+				};
+				g.seconds = .9; g.hideItem = true;
+			}
+			// hand over hand, rungs or a leaning log
+			{
+				GestureDef& g = set(GestureKind::Climb);
+				const GestureShape right{ { .20, .02, -.42 }, { 1.55, .1, 1.45 }, { -.20, -.25, -.40 }, { .20, 1.96, .32 }, { -.20, 1.34, .34 }, { 1.5, 0, 1.45 } };
+				const GestureShape left{ { .20, -.25, -.40 }, { 1.0, .1, 1.45 }, { -.20, .02, -.42 }, { .20, 1.34, .34 }, { -.20, 1.96, .32 }, { .9, 0, 1.45 } };
+				const GestureBody onRight{ .14, -.16, .03, 4.0, -.8, 1.4, .01, 0 };
+				const GestureBody onLeft{ .14, .16, .03, 4.0, .8, -1.4, .01, 0 };
+				g.keys = { At(.0, E::Smooth, right, onRight), At(.5, E::Smooth, left, onLeft), At(1.0, E::Smooth, right, onRight) };
+				g.sounds = { { .24, "place" }, { .74, "place" } };
+				g.seconds = .9; g.loop = true; g.hideItem = true;
+			}
 			return all;
 		}
 

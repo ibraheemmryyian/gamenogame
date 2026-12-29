@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "Z1Motor.h"
 #include "Player/Rules/Z1Gesture.h"
 #include "Player/Rules/Z1Rig.h"
 
@@ -159,6 +160,16 @@ int main()
 		CHECK(Dist(a.Pose().grip, b.Pose().grip) < 1e-6 && Dist(a.Pose().grip, c.Pose().grip) < 1e-6, "both come back");
 		c.Start(GestureKind::Fell, 1.0);
 		CHECK(!c.Glanced(), "a new swing starts clean");
+	}
+
+	{
+		// the way up a watchtower and down again
+		const Vec3 ground{ 0, 1, 0 }, deck{ 1, 5, 2 };
+		CHECK(Dist(ClimbPath(ground, deck, 0), ground) < 1e-9 && Dist(ClimbPath(ground, deck, 1), deck) < 1e-9, "from the ground to the deck");
+		CHECK(Dist(ClimbPath(deck, ground, 0), deck) < 1e-9 && Dist(ClimbPath(deck, ground, 1), ground) < 1e-9, "and back");
+		CHECK(ClimbPath(ground, deck, .5).x < .01 && ClimbPath(ground, deck, .5).y > 2.5, "up first, then over");
+		CHECK(ClimbPath(deck, ground, .15).y > 4.99 && ClimbPath(deck, ground, .15).x < .9, "off the deck first, then down");
+		CHECK(ClimbSeconds(4) > 1.2 && ClimbSeconds(4) < 2.0 && ClimbSeconds(-4) == ClimbSeconds(4), "a tower takes a moment");
 	}
 
 	std::printf("gestures: %d passed, %d failed\n", passed, failed);
