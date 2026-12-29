@@ -344,6 +344,7 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 
 	std::vector<z1::player::Target> Bodies;
 	if (BodiesProvider) BodiesProvider(Bodies);
+	Play->viewTime = ViewTimeProvider ? ViewTimeProvider() : 0.0;
 	Play->Frame(Delta, Input, Bodies);
 	WriteLook(); // recoil moved the aim
 	Drain();     // noises and effects, and what the camera should feel of them

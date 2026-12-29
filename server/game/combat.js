@@ -7,7 +7,7 @@ import { ANIM } from '../../shared/protocol.js';
 import * as Inv from './inv.js';
 import { clamp, hyp, angDiff } from './util.js';
 import { PREY0 } from './wildlife.js';
-import { POWER, THROUGH, THROUGH_BODY, coverCost, zoneOf, blocked, weary, shove } from './unrealfeel.js';
+import { POWER, THROUGH, THROUGH_BODY, coverCost, zoneOf, blocked, weary, shove, early, rewind, SLACK } from './unrealfeel.js';
 
 export const REWIND = 0.12, EYE = 1.62, EYE_CROUCH = 1.1;
 const FISTS = { dmg: 9, reach: 1.4, rate: .6, stamina: 4, arc: .8 };
@@ -113,12 +113,13 @@ export class Combat {
   // --- player requests: return an error text, or null
   fire(p, m) {
     const it = held(p), W = it && ITEMS[it[0]], now = this.sim.clock(); if (!W || W.kind !== 'weapon') return 'Nothing to fire';
+    const unreal = m.v >= 2; if (unreal && p.reload && !p.reload.shells && p.reload.until - this.sim.time < SLACK) this._finishReload(p); // the shot overtook the end of the reload
     if (p.reload) { if (W.mag > 1 && it[2]?.mag > 0 && (W.id === 'shotgun' || p.reload.shells)) p.reload = null; else return null; } const gap = 60 / W.rpm;
-    if (now < (p.nextFire || 0) - Math.min(0.045, gap * 0.4)) { p.early = (p.early || 0) + 1; return null; } if (p.busy) return null; const meta = it[2] || (it[2] = { mag: 0 }); if (condOf(meta) <= 0) return `Your ${W.name} is jammed. Mend it with a repair kit`;
+    if (early(p.nextFire, now, unreal, Math.min(0.045, gap * 0.4))) { p.early = (p.early || 0) + 1; return null; } if (p.busy) return null; const meta = it[2] || (it[2] = { mag: 0 }); if (condOf(meta) <= 0) return `Your ${W.name} is jammed. Mend it with a repair kit`;
     if (!(meta.mag > 0)) { this.reload(p, m.v >= 2); return null; } const len = Math.hypot(...m.d); if (len < 1e-3) return 'Bad direction'; const d = m.d.map(q => q / len);
     let o = m.o; const ey = eyeY(p); if (Math.hypot(o[0] - p.x, o[1] - ey, o[2] - p.z) > 1.3 || !this.sim.sees(p.x, ey, p.z, o[0], o[1], o[2])) o = [p.x, ey, p.z];
     p.nextFire = Math.max(now, p.nextFire || 0) + gap; meta.mag--; p.invDirty = true; p.yaw = Math.atan2(d[0], d[2]);
-    const spread = W.spread * (p.aim ? 0.6 : 1.9) * (p.speed > 1 ? 1.7 : 1) * (p.crouch ? 0.8 : 1) * (p.stamina < 15 ? 1.4 : 1); this.shoot(p, it[0], meta.sup, o, d, { spread, seed: m.seed || 0, back: REWIND, deep: m.v >= 2 }); this.wear(p, it); return null;
+    const spread = W.spread * (p.aim ? 0.6 : 1.9) * (p.speed > 1 ? 1.7 : 1) * (p.crouch ? 0.8 : 1) * (p.stamina < 15 ? 1.4 : 1); this.shoot(p, it[0], meta.sup, o, d, { spread, seed: m.seed || 0, back: unreal ? rewind(this.sim, m.at, REWIND) : REWIND, deep: unreal }); this.wear(p, it); return null;
   }
   /** `shells` (Unreal): the rifle and the shotgun take one round at a time, and a shot stops the reload */
   reload(a, shells = false) {
@@ -131,11 +132,11 @@ export class Combat {
   }
 
   /** swing whatever is in hand; used by players and NPCs */
-  melee(a, yaw, pitch = 0, bonus = 1, tired = false) {
-    const it = held(a), W = it && ITEMS[it[0]].kind === 'melee' ? ITEMS[it[0]] : FISTS, now = this.sim.clock(), sim = this.sim; if (now < (a.nextSwing || 0) - 0.03 || a.busy) return null; if (a.kind === 'player' && !tired && a.stamina < W.stamina * .5) return 'Too tired';
+  melee(a, yaw, pitch = 0, bonus = 1, tired = false, at = undefined) {
+    const it = held(a), W = it && ITEMS[it[0]].kind === 'melee' ? ITEMS[it[0]] : FISTS, now = this.sim.clock(), sim = this.sim; if (early(a.nextSwing, now, tired, 0.03) || a.busy) return null; if (a.kind === 'player' && !tired && a.stamina < W.stamina * .5) return 'Too tired';
     const arms = tired ? weary(a.stamina) : null; if (arms) bonus *= arms.power; // tired arms swing slower and softer (Unreal), they do not refuse
-    a.nextSwing = now + W.rate * (arms ? arms.slow : 1); if (a.kind === 'player') { a.stamina = Math.max(0, a.stamina - W.stamina); bonus *= bladeScale(it); } a.yaw = yaw; this.anim(a, ANIM.MELEE, Math.min(.7, W.rate)); sim.out.near(a.x, a.z, 90, { t: 'swing', id: a.id });
-    const h = sim.horde, ey = eyeY(a) - .2, list = [], reach = W.reach + .35, cone = W.arc / 2 + .15, back = a.kind === 'player' ? REWIND : 0; // a player swung at what their screen showed, a moment ago
+    a.nextSwing = Math.max(now, tired ? a.nextSwing || 0 : 0) + W.rate * (arms ? arms.slow : 1); if (a.kind === 'player') { a.stamina = Math.max(0, a.stamina - W.stamina); bonus *= bladeScale(it); } a.yaw = yaw; this.anim(a, ANIM.MELEE, Math.min(.7, W.rate)); sim.out.near(a.x, a.z, 90, { t: 'swing', id: a.id });
+    const h = sim.horde, ey = eyeY(a) - .2, list = [], reach = W.reach + .35, cone = W.arc / 2 + .15, back = a.kind !== 'player' ? 0 : tired ? rewind(sim, at, REWIND) : REWIND; // a player swung at what their screen showed, a moment ago
     h.queryRadius(a.x, a.z, reach + (back ? .8 : 0), i => { if (h.state[i] === ZS.DEAD || Math.abs(h.y[i] - a.y) > 1.6) return; const X = h.x[i] - (h.mx?.[i] || 0) * back, Z = h.z[i] - (h.mz?.[i] || 0) * back, d = hyp(X, Z, a.x, a.z), dir = Math.atan2(X - a.x, Z - a.z); if (d > reach || (d > .5 && Math.abs(angDiff(dir, yaw)) > cone)) return; if (sim.sees(a.x, ey, a.z, h.x[i], h.y[i] + 1.1, h.z[i])) list.push({ d, i, dir }); });
     for (const b of sim.actors.values()) { if (b === a || !b.alive || Math.abs(b.y - a.y) > 1.6 || (a.kind === 'npc' && !sim.people.hostile(a, b))) continue; const q = this._actorAt(b, back), d = hyp(q.x, q.z, a.x, a.z), dir = Math.atan2(q.x - a.x, q.z - a.z); if (d < reach && Math.abs(angDiff(dir, yaw)) < cone && sim.sees(a.x, ey, a.z, b.x, b.y + 1.1, b.z)) list.push({ d, b, dir }); }
     if (a.kind === 'player') list.push(...sim.wild.reach(a, reach, yaw, cone));
@@ -212,7 +213,7 @@ export class Combat {
     if (killer) this.sim.society.killed(killer, a); if (a.kind === 'player') this.sim.players.died(a, killer, kind); else this.sim.people.died(a, killer, kind);
   }
   tick(dt) {
-    const t = this.sim.time; for (const a of this.sim.actors.values()) { const h = a.hist || (a.hist = []); h.push({ t, x: a.x, y: a.y, z: a.z, crouch: a.crouch }); if (h.length > 8) h.shift(); if (a.reload && t >= a.reload.until) this._finishReload(a); }
+    const t = this.sim.time; for (const a of this.sim.actors.values()) { const h = a.hist || (a.hist = []); h.push({ t, x: a.x, y: a.y, z: a.z, crouch: a.crouch }); if (h.length > 12) h.shift(); if (a.reload && t >= a.reload.until) this._finishReload(a); }
     this.proj = this.proj.filter(q => this._proj(q, dt));
     for (const f of this.fires) if (t >= f.next) { f.next = t + .5; this.sim.timber.blast(f.x, f.y, f.z, f.r, 9, f.by); for (const a of [...this.sim.actors.values()]) if (a.alive && Math.abs(a.y - f.y) < 2 && hyp(a.x, a.z, f.x, f.z) < f.r) this.hurt(a, 6, { by: f.by, kind: 'fire' }); for (const s of [...this.sim.structs.all.values()]) { const c = this.sim.structs.pos(s); if (hyp(c.x, c.z, f.x, f.z) < f.r && Math.abs(s.y - f.y) < 3) this.sim.structs.damage(s, 6, f.by); } }
     this.fires = this.fires.filter(f => t < f.until);
