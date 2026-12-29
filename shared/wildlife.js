@@ -35,6 +35,9 @@ export const CRY = { birds_up: 52, crow_call: 70, deer_alarm: 40, boar_grunt: 20
 /** these are heard by players only: the dead already know, or do not care */
 export const CRY_QUIET = ['feeding', 'dog_growl', 'boar_grunt', 'crow_call', 'fox_call', 'dog_howl'];
 
+/** Metres. The Unreal client's animals are plain shapes that look right from about here outwards, so for now none comes nearer
+ *  to a person: boar warn and leave, dogs circle and bark but do not bite. 0 lets them charge and bite; set it when better animals are in. */
+export const SHY = 9;
 export const BUTCHER_S = 4, SEARCH_S = 2.5, WILD_REACH = 2.6;
 export const BLADES = ['knife', 'machete', 'axe'];
 /** kinds of trace on the wire */

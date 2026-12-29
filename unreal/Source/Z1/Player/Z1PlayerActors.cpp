@@ -1,5 +1,6 @@
 #include "Z1PlayerActors.h"
 #include "Art/Rules/Z1ArtClips.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"

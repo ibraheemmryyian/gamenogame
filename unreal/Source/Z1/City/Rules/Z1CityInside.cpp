@@ -393,10 +393,10 @@ void FurnishStorey(const World& Map, const Building& B, const Layout& L, int32_t
 				if (Shut(F.X, F.Z, Side)) return 0.385;
 				return Taken[(F.Z + Dz) * B.W + F.X + Dx] == 2 ? 0.5 : 0.92;
 			};
-			const double Right = Reach(1), Left = Reach(-1);
-			Wide = std::min(1.0, (Right + Left) / (2 * Half));
+			const double RoomR = Reach(1), RoomL = Reach(-1);
+			Wide = std::min(1.0, (RoomR + RoomL) / (2 * Half));
 			const double Fit = Half * Wide;
-			Shift = std::clamp(0.0, -Left + Fit, Right - Fit);
+			Shift = std::clamp(0.0, -RoomL + Fit, RoomR - Fit);
 		}
 		Put(What, Look, F.X, F.Z, F.Rot, Shift, 0, What == Part::TableRound ? 0.18 : F.What == Furn::Wheelchair || F.What == Furn::Chair ? 0.06 : 0.0, Turn, 1, Wide, 1);
 	}
