@@ -138,3 +138,5 @@
 | SM_plant_pot_* (built by Tools/art/build_furniture.py) | fern_02 | Poly Haven | https://polyhaven.com/a/fern_02 (copy from github.com/zuujis-cc0/polyhaven-models-nature) | CC0 | free | 2026-12-29 |
 | SM_door_panel_01, SM_door_inner_01 (leaf cut out and given a back by Tools/art/build_doors.py) | modular_urban_apartments_facade | Poly Haven | https://polyhaven.com/a/modular_urban_apartments_facade (copy from github.com/zuujis-cc0/polyhaven-models-architecture) | CC0 | free | 2026-12-29 |
 | SM_door_steel_01, 02, SM_door_inner_02 (leaf cut out and given a back by Tools/art/build_doors.py) | modular_factory_facade | Poly Haven | https://polyhaven.com/a/modular_factory_facade (copy from github.com/zuujis-cc0/polyhaven-models-architecture) | CC0 | free | 2026-12-29 |
+| SM_helicopter, SM_helicopter_rotor | made by Tools/art/build_heli.py | z1 | | CC0 | free | 2026-12-29 |
+| SM_supply_crate, SM_supply_crate_lid (split and fitted by Tools/art/build_heli.py) | wooden_military_crate | Poly Haven | https://polyhaven.com/a/wooden_military_crate (copy from github.com/zuujis-cc0/polyhaven-models-containers-and-storage) | CC0 | free | 2026-12-29 |

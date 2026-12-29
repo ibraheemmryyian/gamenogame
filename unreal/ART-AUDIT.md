@@ -14,6 +14,7 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 | Trees | trunks and limbs from scanned trees, crowns as photographs of their own leaves | 9 kinds, 3,000 to 4,500 triangles each, about 18,000 in the world: check the frame rate |
 | Room furniture: chairs, tables, sofas, armchairs, shelves, cupboards, desks, carts, bed frames, cookers, TVs, tills, crates, barrels, pictures, ceiling lamps, pot plants, a wheelchair | scanned CC0, fitted into the space the game blocks | `Tools/art/build_furniture.py`; shelves come empty, unlike the stand-ins |
 | House, steel and inside doors | leaves cut from scanned CC0 facades | `Tools/art/build_doors.py` |
+| Drop helicopter and supply crate | helicopter made by `Tools/art/build_heli.py`, crate a scanned CC0 one with its own lid | good from the ground; not a scan |
 | Rubble, sandbags, bow, arrows, molotov, pill bottles, nails, cloth, jerky, suppressor, plank | made by `Tools/art/build_made.py` | good at game distance, not scans |
 | Cars | one scanned car under a tarpaulin, stretched four ways | no usable free car found; see FAB-PACKS.md |
 | Rocks, grass, ferns, bushes, pebbles, dead wood | scanned CC0, trimmed hard | check the frame rate |
@@ -27,5 +28,5 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 | Street lamps, traffic signals, shop doors, balconies, fire escapes, roof gear, news boxes, pallets | made by the downtown code |
 | Walls, floors and windows away from the block | flat boxes with photo textures |
 | Things you build: logs, spikes, fires | simple shapes (building task) |
-| Helicopter and supply crate | simple shapes |
+| Lockbox | simple shapes |
 | Hospital beds, kitchen units, fridges, baths, toilets, basins, radiators, rugs, curtains | made by the downtown code; no free scan found for these |

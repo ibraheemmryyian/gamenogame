@@ -1,4 +1,5 @@
 #include "Events/Z1EventsModule.h"
+#include "Art/Z1ModelArt.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
@@ -152,6 +153,18 @@ void AZ1EventsModule::Draw(int32 Id, const z1::events::Event& E)
 	FZ1EventView& View = Views.FindOrAdd(Id);
 	const bool bStash = E.Kind == "stash";
 	const bool bThere = bStash || E.Phase == "down" || E.Phase == "open";
+	// an imported model (Tools/art/build_heli.py) in place of the boxes, with its own materials
+	auto Real = [this](USceneComponent* Parent, UStaticMesh* Mesh, const FVector& At)
+	{
+		UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+		Comp->SetMobility(EComponentMobility::Movable);
+		Comp->SetStaticMesh(Mesh);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetupAttachment(Parent);
+		Comp->RegisterComponent();
+		Comp->SetRelativeLocation(At);
+		return Comp;
+	};
 	if (bThere && !View.Box)
 	{
 		const double Y = bStash || !Game->IsWorldLoaded() ? E.Y : Game->Rules().HeightAt(E.X, E.Z);
@@ -165,10 +178,20 @@ void AZ1EventsModule::Draw(int32 Id, const z1::events::Event& E)
 		}
 		else
 		{
-			Piece(View.Box, Z1Art::Cube(), CrateGreen, FVector(0, 0.33, 0), FVector(1.24, 0.66, 0.84));
-			for (const double X : {-0.5, 0.5}) Piece(View.Box, Z1Art::Cube(), Dark, FVector(X, 0.33, 0), FVector(0.08, 0.58, 0.88));
-			Piece(View.Box, Z1Art::Cube(), Stencil, FVector(0, 0.33, 0.422), FVector(0.6, 0.15, 0.005));
-			View.Lid = Piece(View.Box, Z1Art::Cube(), CrateGreen, FVector(0, 0.695, 0), FVector(1.28, 0.07, 0.88));
+			UStaticMesh* Crate = Z1Models3D::Find(TEXT("Props"), TEXT("supply_crate"));
+			UStaticMesh* CrateLid = Z1Models3D::Find(TEXT("Props"), TEXT("supply_crate_lid"));
+			if (Crate && CrateLid)
+			{
+				Real(View.Box, Crate, FVector::ZeroVector);
+				View.Lid = Real(View.Box, CrateLid, FVector(0, 0, 68));
+			}
+			else
+			{
+				Piece(View.Box, Z1Art::Cube(), CrateGreen, FVector(0, 0.33, 0), FVector(1.24, 0.66, 0.84));
+				for (const double X : {-0.5, 0.5}) Piece(View.Box, Z1Art::Cube(), Dark, FVector(X, 0.33, 0), FVector(0.08, 0.58, 0.88));
+				Piece(View.Box, Z1Art::Cube(), Stencil, FVector(0, 0.33, 0.422), FVector(0.6, 0.15, 0.005));
+				View.Lid = Piece(View.Box, Z1Art::Cube(), CrateGreen, FVector(0, 0.695, 0), FVector(1.28, 0.07, 0.88));
+			}
 
 			UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
 			Light->SetMobility(EComponentMobility::Movable);
@@ -194,19 +217,31 @@ void AZ1EventsModule::Draw(int32 Id, const z1::events::Event& E)
 		if (!View.Flight.Legs.empty() && !View.Heli && !View.Flight.Flown)
 		{
 			View.Heli = Group(GetRootComponent());
-			USceneComponent* Body = View.Heli;
-			const FRotator Along(90, 0, 0);   // a cylinder stands up; lay it along the body
-			Piece(Body, Z1Art::Cylinder(), Olive, FVector(0, 1.7, 0.35), FVector(2.3, 5.3, 2.3), Along);
-			Piece(Body, Z1Art::Sphere(), Glass, FVector(0, 1.85, 3.1), FVector(2.0, 1.6, 2.6));
-			Piece(Body, Z1Art::Cylinder(), Olive, FVector(0, 2.2, -5.5), FVector(0.7, 6.4, 0.7), Along);
-			Piece(Body, Z1Art::Cube(), Olive, FVector(0, 3.1, -8.65), FVector(0.12, 2.0, 0.9));
-			Piece(Body, Z1Art::Cube(), Dark, FVector(0, 3.05, -0.2), FVector(1.64, 0.6, 3.0));
-			Piece(Body, Z1Art::Cylinder(), Dark, FVector(0, 3.6, 0), FVector(0.28, 0.5, 0.28));
-			for (const double S : {-1.35, 1.35}) Piece(Body, Z1Art::Cube(), Dark, FVector(S, 0.05, 0.35), FVector(0.14, 0.14, 5.3));
-			View.Rotor = Group(Body);
-			View.Rotor->SetRelativeLocation(FVector(0, 0, 390));
-			Piece(View.Rotor, Z1Art::Cube(), Dark, FVector::ZeroVector, FVector(0.44, 0.06, 14.8));
-			Piece(View.Rotor, Z1Art::Cube(), Dark, FVector::ZeroVector, FVector(14.8, 0.06, 0.44));
+			UStaticMesh* Hull = Z1Models3D::Find(TEXT("Props"), TEXT("helicopter"));
+			UStaticMesh* Blades = Z1Models3D::Find(TEXT("Props"), TEXT("helicopter_rotor"));
+			if (Hull && Blades)
+			{
+				Real(View.Heli, Hull, FVector::ZeroVector);
+				View.Rotor = Group(View.Heli);
+				View.Rotor->SetRelativeLocation(FVector(0, 0, 390));
+				Real(View.Rotor, Blades, FVector::ZeroVector);
+			}
+			else
+			{
+				USceneComponent* Body = View.Heli;
+				const FRotator Along(90, 0, 0);   // a cylinder stands up; lay it along the body
+				Piece(Body, Z1Art::Cylinder(), Olive, FVector(0, 1.7, 0.35), FVector(2.3, 5.3, 2.3), Along);
+				Piece(Body, Z1Art::Sphere(), Glass, FVector(0, 1.85, 3.1), FVector(2.0, 1.6, 2.6));
+				Piece(Body, Z1Art::Cylinder(), Olive, FVector(0, 2.2, -5.5), FVector(0.7, 6.4, 0.7), Along);
+				Piece(Body, Z1Art::Cube(), Olive, FVector(0, 3.1, -8.65), FVector(0.12, 2.0, 0.9));
+				Piece(Body, Z1Art::Cube(), Dark, FVector(0, 3.05, -0.2), FVector(1.64, 0.6, 3.0));
+				Piece(Body, Z1Art::Cylinder(), Dark, FVector(0, 3.6, 0), FVector(0.28, 0.5, 0.28));
+				for (const double S : {-1.35, 1.35}) Piece(Body, Z1Art::Cube(), Dark, FVector(S, 0.05, 0.35), FVector(0.14, 0.14, 5.3));
+				View.Rotor = Group(Body);
+				View.Rotor->SetRelativeLocation(FVector(0, 0, 390));
+				Piece(View.Rotor, Z1Art::Cube(), Dark, FVector::ZeroVector, FVector(0.44, 0.06, 14.8));
+				Piece(View.Rotor, Z1Art::Cube(), Dark, FVector::ZeroVector, FVector(14.8, 0.06, 0.44));
+			}
 			View.Heli->SetVisibility(false, true);
 		}
 	}
