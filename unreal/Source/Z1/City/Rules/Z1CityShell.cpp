@@ -103,11 +103,11 @@ namespace
 			{
 				Vert& V = B.M.Verts[I];
 				const double X = V.X / 100.0 - B.F.X, Z = V.Y / 100.0 - B.F.Z, S = X * B.F.Sx + Z * B.F.Sz, Y = V.Z / 100.0;
-				const float Left = static_cast<float>(1.0 - Sooty(S, Y));
-				V.R = V.R * Left + 0.006f * (1 - Left);
-				V.G = V.G * Left + 0.006f * (1 - Left);
-				V.B = V.B * Left + 0.006f * (1 - Left);
-				V.Gloss *= Left;
+				const float Kept = static_cast<float>(1.0 - Sooty(S, Y));
+				V.R = V.R * Kept + 0.006f * (1 - Kept);
+				V.G = V.G * Kept + 0.006f * (1 - Kept);
+				V.B = V.B * Kept + 0.006f * (1 - Kept);
+				V.Gloss *= Kept;
 			}
 		}
 
@@ -408,13 +408,13 @@ namespace
 
 		void ShopFront()
 		{
-			const std::vector<Run> All = Runs(0);
+			const std::vector<Run> Bays = Runs(0);
 			const double Head = 2.82;       // top of the high lights; the server's glass stops at WIN_TOP
 			// 0 painted joinery, 1 aluminium with a lit box, 2 chrome bands and a neon name, 3 a market with a painted board
 			const int32_t How = L.Shopfront;
 			const Finish Joinery = How == 1 ? Finish{Skin::Metal, {0.17f, 0.17f, 0.165f}} : How == 2 ? Finish{Skin::Metal, {0.24f, 0.24f, 0.235f}} : Finish{Skin::Paint, L.Accent};
 			const Finish Riser = How == 1 ? Finish{Skin::Tile, {L.Accent.R * 0.8f + 0.05f, L.Accent.G * 0.8f + 0.05f, L.Accent.B * 0.8f + 0.05f}} : How == 2 ? Finish{Skin::Tile, {0.30f, 0.29f, 0.25f}} : How == 3 ? Finish{Skin::Boards, L.Accent} : Joinery;
-			for (const Run& R : All)
+			for (const Run& R : Bays)
 			{
 				if (R.Class == 0)
 				{
@@ -485,7 +485,7 @@ namespace
 			if (How == 1) LitBox();
 			else if (How == 2) Neon();
 			else Fascia(Joinery);
-			if (Lod < 2 && (How == 0 || How == 3)) Awnings(All);
+			if (Lod < 2 && (How == 0 || How == 3)) Awnings(Bays);
 		}
 
 		/** a long box with panels that used to glow. Some have fallen out and show the tubes */
@@ -629,17 +629,17 @@ namespace
 			for (int32_t I = 0; I < 3; ++I) B.Panel(S + 0.04, Y + 0.04 + I * 0.032, S + W - 0.04 - 0.05 * ((Seed >> I) & 1), Y + 0.048 + I * 0.032, O + 0.006);
 		}
 
-		void Awnings(const std::vector<Run>& All)
+		void Awnings(const std::vector<Run>& Bays)
 		{
 			if (P.Seed % 4 == 3 && L.Shopfront != 3) return;
 			const bool bStripes = L.Shopfront == 3 || (P.Seed >> 4 & 1);
 			const Rgb Dark = L.Accent, Pale{0.36f, 0.33f, 0.27f};
-			for (const Run& R : All)
+			for (const Run& R : Bays)
 			{
 				if (R.Class == 0 || R.S1 - R.S0 < 2) continue;
 				Dice D(Hash(P.Seed, static_cast<uint32_t>(R.S0), 91));
 				if (D.Chance(0.25)) continue;  // torn down long ago
-				const double A = R.S0 + 0.05, C = R.S1 - 0.05, Back = 2.86, Fore = 2.40, Out = T + 1.15;
+				const double A = R.S0 + 0.05, C = R.S1 - 0.05, High = 2.86, Low = 2.40, Out = T + 1.15;
 				const int32_t Count = std::max(2, static_cast<int32_t>((C - A) / 0.32));
 				for (int32_t I = 0; I < Count; ++I)
 				{
@@ -647,23 +647,23 @@ namespace
 					if (Lod == 0 && D.Chance(0.09)) continue;  // a strip has rotted out
 					const double Sag = 0.05 * std::sin((I + 0.5) / Count * 3.14159) + D.Range(0.0, 0.03);
 					Solid(Skin::Cloth, bStripes && (I & 1) ? Pale : Dark, 0.7);
-					const V3 Q[4] = {{Sa, Back, T}, {Sc, Back, T}, {Sc, Fore, Out}, {Sa, Fore, Out}};
-					const V3 M0{Sa, (Back + Fore) * 0.5 - Sag, (T + Out) * 0.5}, M1{Sc, (Back + Fore) * 0.5 - Sag, (T + Out) * 0.5};
+					const V3 Q[4] = {{Sa, High, T}, {Sc, High, T}, {Sc, Low, Out}, {Sa, Low, Out}};
+					const V3 M0{Sa, (High + Low) * 0.5 - Sag, (T + Out) * 0.5}, M1{Sc, (High + Low) * 0.5 - Sag, (T + Out) * 0.5};
 					for (const double Up : {1.0, -1.0})  // seen from above and below
 					{
 						B.Quad(Q[0], Q[1], M1, M0, {0, Up, Up * 0.4});
 						B.Quad(M0, M1, Q[2], Q[3], {0, Up, Up * 0.4});
-						const double Hem = Fore - 0.17 - (bStripes && (I & 1) ? 0.03 : 0.0);
+						const double Hem = Low - 0.17 - (bStripes && (I & 1) ? 0.03 : 0.0);
 						B.Quad(Q[3], Q[2], {Sc, Hem, Out + 0.01}, {Sa, Hem, Out + 0.01}, {0, 0, Up});
 					}
 				}
 				if (Lod > 0) continue;
 				Solid(Skin::Metal, {0.10f, 0.10f, 0.095f}, 0.6);
-				B.Rod({A, Fore, Out}, {C, Fore, Out}, 0.016, 5);
+				B.Rod({A, Low, Out}, {C, Low, Out}, 0.016, 5);
 				for (const double S : {A, (A + C) * 0.5, C})
 				{
-					B.Rod({S, Back, T}, {S, Fore, Out}, 0.013, 5);
-					B.Rod({S, 2.3, T}, {S, Fore, Out}, 0.013, 5);
+					B.Rod({S, High, T}, {S, Low, Out}, 0.013, 5);
+					B.Rod({S, 2.3, T}, {S, Low, Out}, 0.013, 5);
 				}
 			}
 		}
@@ -742,10 +742,10 @@ namespace
 					if (std::fabs((A + C) * 0.5 - Door) < 2.6 + (C - A) * 0.5 && P.Type == "tower") continue;  // the lobby's canopy hangs there
 					K += 5 + (K >> 9 & 1);
 					const uint32_t Look = Hash(K, static_cast<uint32_t>(R.S0), 3);
-					const Rgb Boards[] = {{0.020f, 0.055f, 0.110f}, {0.130f, 0.020f, 0.018f}, {0.022f, 0.070f, 0.042f}, {0.330f, 0.310f, 0.260f}, {0.030f, 0.030f, 0.032f}, {0.250f, 0.150f, 0.025f}};
-					const uint32_t Pick = Look % std::size(Boards);
+					const Rgb Colours[] = {{0.020f, 0.055f, 0.110f}, {0.130f, 0.020f, 0.018f}, {0.022f, 0.070f, 0.042f}, {0.330f, 0.310f, 0.260f}, {0.030f, 0.030f, 0.032f}, {0.250f, 0.150f, 0.025f}};
+					const uint32_t Pick = Look % std::size(Colours);
 					const double Y0 = 2.44, Y1 = 2.98;
-					Solid(Skin::Paint, Boards[Pick], 0.5, 0.3);
+					Solid(Skin::Paint, Colours[Pick], 0.5, 0.3);
 					B.Box(A, Y0, T, C, Y1, T + 0.09, Lod == 0 ? NoBack : Front);
 					if (Lod > 0) continue;
 					Solid(Skin::Metal, {0.14f, 0.14f, 0.135f}, 0.5, 0.4);
@@ -1118,16 +1118,16 @@ namespace
 
 		void Chimney(double Len, double Half, double Rise)
 		{
-			const double S = Len * (P.Seed >> 6 & 1 ? 0.24 : 0.76), O = Half * 0.3 * (P.Seed >> 7 & 1 ? 1 : -1), Foot = H + Rise * 0.45, Up = H + Rise + 0.75;
+			const double S = Len * (P.Seed >> 6 & 1 ? 0.24 : 0.76), O = Half * 0.3 * (P.Seed >> 7 & 1 ? 1 : -1), Low = H + Rise * 0.45, Up = H + Rise + 0.75;
 			if (P.Type == "cabin")  // a stove pipe with a hat
 			{
 				Solid(Skin::Metal, {0.07f, 0.068f, 0.065f}, 0.7);
-				B.Drum(S, O, Foot, Up, 0.09, 0.09, Lod > 0 ? 5 : 10);
+				B.Drum(S, O, Low, Up, 0.09, 0.09, Lod > 0 ? 5 : 10);
 				if (Lod < 2) B.Drum(S, O, Up + 0.08, Up + 0.2, 0.17, 0.03, Lod > 0 ? 5 : 10);
 				return;
 			}
 			Paint({Skin::Brick, {0.165f, 0.066f, 0.045f}}, 0.4, 0.7);
-			B.Box(S - 0.38, Foot, O - 0.28, S + 0.38, Up, O + 0.28, All & ~Bottom);
+			B.Box(S - 0.38, Low, O - 0.28, S + 0.38, Up, O + 0.28, All & ~Bottom);
 			if (Lod > 1) return;
 			Paint({Skin::Concrete, {0.22f, 0.215f, 0.20f}}, 0.7, 0.8);
 			B.Box(S - 0.45, Up, O - 0.35, S + 0.45, Up + 0.1, O + 0.35);
