@@ -92,8 +92,8 @@ private:
 	TMap<int32, uint8> Whole;                     // by zombie id: arms gone (z1::Zm) and 1 if it crawls
 	std::vector<z1::Gib> Gibs;
 	std::vector<z1::Splint> Splints;
-	TArray<uint8> Hidden;                         // by body slot: which limbs that body has put away
-	TArray<int32> HiddenArt;                      // and on which look, since a new mesh shows them all again
+	TArray<uint8> Stowed;                         // by body slot: which limbs that body has put away
+	TArray<int32> StowedArt;                      // and on which look, since a new mesh shows them all again
 	double WearTimer = 0;
 	bool bWearDirty = false;
 };
