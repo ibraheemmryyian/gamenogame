@@ -98,10 +98,35 @@ export function buildPlaces({ site, add, fences }) {
   }
 }
 
+// what stands at each place: [model, x, z from the centre, turn, cells it blocks along its front, and across]
+const PROPS = {
+  millbrook: [['water_tower', 30, -44, 0, 1, 1], ['bus_stop', 0, -8, 0, 1, 3]],
+  airfield: [['wreck_plane', 70, 16, 0.35, 8, 1], ['windsock', -24, 14, 0, 1, 1], ['fuel_drums', -62, 15, 0.3, 2, 2], ['fuel_drums', 40, 10, 1.9, 2, 2]],
+  quarry: [['excavator', -15, 27, 0.7, 3, 3], ['stone_blocks', 14, 16, 0.2, 3, 2], ['stone_blocks', 18, 34, 1.7, 3, 2], ['stone_blocks', -12, -39, 0.1, 3, 2], ['fuel_drums', 30, -36, 0, 2, 2]],
+  motel: [['motel_sign', 38, 8, 1.57, 1, 3], ['vending_machine', -37, -22, -1.57, 1, 1], ['vending_machine', 9, 22, -1.57, 1, 1]],
+  ironworks: [['chimney', -14, -20, 0, 3, 3], ['pipe_stack', 18, -12, 0, 5, 2], ['scrap_heap', -22, 8, 0, 3, 3], ['scrap_heap', 40, -6, 2.1, 3, 3], ['fuel_drums', 24, 4, 0.8, 2, 2]],
+  orchard: [['tractor', 8, -22, 0.6, 3, 2], ['apple_crates', -10, -34, 0, 1, 1], ['apple_crates', -12, 8, 1.6, 1, 1], ['apple_crates', 20, -38, 0.4, 1, 1], ['hay_bales', 32, -4, 0.1, 1, 3], ['hay_bales', 2, -34, 1.6, 1, 3]],
+  blackwater: [['rowboat', -38, 31, -1.0, 4, 1], ['net_rack', -24, -6, 0.4, 1, 3], ['rowboat', -38, 39, 0.3, 4, 1]],
+  station: [['radio_mast', 24, 0, 0, 2, 2], ['satellite_dish', -26, -4, 2.2, 2, 2]],
+};
+// extra blocked spots a footprint cannot describe: the water tower is walked under, between its four legs
+const LEGS = { water_tower: [[1.7, 1.7], [1.7, -1.7], [-1.7, 1.7], [-1.7, -1.7]] };
+
 /** wrecks and parked cars around the places, then street lamps down Millbrook and boulders in the quarry's floor */
 export function dressPlaces({ site, car, prop, rng }) {
   for (const [id, list] of Object.entries(CARS)) { const s = site(id); for (const [x, z, rot] of list) car(s.x + x, s.z + z, rot + rng.range(-0.12, 0.12)); }
   { const s = site('millbrook'); for (let x = -64; x <= 64; x += 26) prop('street_lamp', s.x + x, s.z - 6, 0); }
+  // what stands there. A big thing blocks more than its own cell with unseen props named '_'
+  for (const [id, list] of Object.entries(PROPS)) {
+    const s = site(id);
+    for (const [model, x, z, rot, long, wide] of list) {
+      const X = s.x + x, Z = s.z + z, fx = Math.sin(rot), fz = Math.cos(rot);
+      prop(model, X, Z, rot);
+      for (const [dx, dz] of LEGS[model] || []) prop('_', X + dx, Z + dz);
+      for (let i = -(long - 1) / 2; i <= (long - 1) / 2; i++) for (let j = -(wide - 1) / 2; j <= (wide - 1) / 2; j++)
+        if (i || j) prop('_', X + fx * i + fz * j, Z + fz * i - fx * j);
+    }
+  }
 }
 /** what grows and lies there: orchard rows, and fallen stone in the quarry */
 export function growPlaces({ site, tree, rock, free, rng }) {

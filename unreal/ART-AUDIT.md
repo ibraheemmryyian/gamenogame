@@ -25,6 +25,7 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 
 | What | Today |
 |---|---|
+| The eight outer places | 19 props made by `Tools/art/build_places.py` (crashed plane, excavator, motel sign, chimney, tractor, water tower and more) | simple shapes with weathered paint; good from a few metres off, plain up close |
 | Animals | our own rigged meshes with painted fur (stag, doe, boar, rabbit, fox, dog, rat), seven movements each. Smoother and stiffer than scanned or bought ones; the Fab animal pack (FAB-PACKS.md row 6) is still better. Birds are made by code |
 | Herbs in the pack | simple shapes |
 | Traffic signals, shop doors, balconies, roof gear, news boxes, pallets | made by the downtown code |

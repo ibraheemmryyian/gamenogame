@@ -1,0 +1,30 @@
+{
+ "M0_tractor": {
+  "colour": "T_made_place_tractor_c.jpg",
+  "normal": "T_made_place_tractor_n.jpg",
+  "orm": "T_made_place_tractor_orm.jpg"
+ },
+ "M1_rubber": {
+  "flat": [
+   0.008,
+   0.008,
+   0.008
+  ],
+  "metallic": 0.0,
+  "roughness": 0.92
+ },
+ "M2_hub": {
+  "colour": "T_made_place_hub_c.jpg",
+  "normal": "T_made_place_hub_n.jpg",
+  "orm": "T_made_place_hub_orm.jpg"
+ },
+ "M3_dark": {
+  "flat": [
+   0.0103,
+   0.0103,
+   0.0097
+  ],
+  "metallic": 0.4,
+  "roughness": 0.7
+ }
+}
