@@ -120,11 +120,13 @@ class Model:
             self.looks[name] = entry
         return list(self.looks).index(name)
 
-    def add(self, bm, material, metres=0.4, uv=None, smooth=False, at=None):
+    def add(self, bm, material, metres=0.4, uv=None, smooth=False, at=None, inward=False):
         """takes a bmesh; its pictures are laid on from the sides, one every `metres`, unless uv(point) says"""
         if at is not None:
             bm.transform(at)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if inward:  # seen from inside
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
         layer = bm.loops.layers.uv.verify()
         for face in bm.faces:
             face.smooth = smooth

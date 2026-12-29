@@ -13,7 +13,7 @@ import { clamp, hyp, isCount } from './util.js';
 import { held } from './combat.js';
 import { BLOCK, canBlock } from './unrealfeel.js';
 
-const COAST = [60 + GROWN, 735 + GROWN], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
+const COAST = [60 + GROWN, 735 + GROWN], G = 9.81, SAFE_FALL = 3.4, HANG = 1.9, LINGER = 15, AIR_S = 1.9;
 const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt', 'carry', 'crew', 'known', 'skills', 'record'];
 const BONUS = { wild: ['herbs', 'cloth'], suburb: ['cloth', 'tin'], city: ['scrap', 'nails'], downtown: ['electronics', 'scrap'], military: ['ammo_9mm', 'scrap'], raiders: ['scrap', 'nails'], haven: ['cloth'] }; // a skilled searcher's extra find, by zone
 
@@ -92,12 +92,13 @@ export class Players {
     }
     if (!p.fall) { const g = this.sim.world.groundAt(p.node, p.x, p.z, p.y); if (m.y > g + 1.6 || m.y < g - 1.6) this.correct(p); p.y = g; p.jump = p.sunk ? 0 : clamp(m.y - g, 0, 1.25); } else p.jump = 0; // feet are the server's: a jump is only drawn (p.jump), it never lifts the body, the eyes or the reach, and nobody hangs up there
   }
-  _ground(p, oy) { const g = this.sim.world.groundAt(p.node, p.x, p.z, p.y); if (p.fall) return; if (oy - g > 1.3) { p.fall = { top: oy, v: 0 }; p.y = oy; } else p.y = g; p.gy = g; }
+  // going over an edge crouched is lowering yourself by your hands first
+  _ground(p, oy) { const g = this.sim.world.groundAt(p.node, p.x, p.z, p.y); if (p.fall) return; if (oy - g > 1.3) { const hang = p.crouch; p.fall = { top: oy - (hang ? HANG : 0), v: 0, hang }; p.y = oy; } else p.y = g; p.gy = g; }
   /** Whatever held this player up is gone (tower deck, timber floor, anything raised): they fall from where they are onto what is really below,
    *  _fall() does the damage. Call it after the support has left the world and the client has been told so. Offline people are just set down. */
   letFall(p) { const w = this.sim.world; p.perch = 0; p.gy = w.groundAt(p.node, p.x, p.z, p.y - .4); if (p.alive && !p.fall && p.y - p.gy > .3 && (p.connected || p.lingerUntil)) { p.fall = { top: p.y, v: 0 }; this.correct(p, true); } else if (!p.fall) p.y = p.gy; }
   _fall(p, dt) {
-    const f = p.fall, y0 = p.y; f.v += G * dt; p.y -= f.v * dt; const g = this.sim.world.groundAt(p.node, p.x, p.z, y0 - .4); if (p.y > g) return; p.y = p.gy = g; p.fall = null; const drop = f.top - g; this.sim.noise(p.x, p.y, p.z, 'land', { by: p.id, node: p.node });
+    const f = p.fall, y0 = p.y; f.v += G * dt; p.y -= f.v * dt; const g = this.sim.world.groundAt(p.node, p.x, p.z, y0 - .4); if (p.y > g) return; p.y = p.gy = g; p.fall = null; const drop = f.top - g; this.sim.noise(p.x, p.y, p.z, 'land', { by: p.id, node: p.node, scale: f.hang ? .4 : 1 });
     if (drop > SAFE_FALL) { this.sim.combat.hurt(p, (drop - SAFE_FALL) * 13 + 6, { kind: 'fall' }); if (p.alive && drop > 6) p.bleed = Math.min(3, p.bleed + 1); }
   }
   maxSpeed(p) { return p.carry?.length || p.sled || this.sim.timber.helping.has(p.id) ? this.sim.timber.maxSpeed(p) : p.crouch ? SPEED.sneak * 1.5 : p.stamina <= 0 ? 4.3 : SPEED.run * 1.12; }
@@ -128,6 +129,7 @@ export class Players {
     const act = () => {
       const c = p.inv[i]; if (!c || c[0] !== d.id || !Inv.takeAt(p.inv, i, 1)) return 'It is gone'; const cook = d.kind === 'food' && this.sim.structs.near(p.x, p.z, 4, (D, q) => D.cook && q.on) ? 1.4 : 1;
       const med = d.kind === 'med', heal = d.heal ? Math.min(100 - p.hp, d.heal * (med ? medHeal(this.level(p, 'med')) * (has(p, 'medic') ? 1.2 : 1) : 1)) : 0, xp = med ? heal / 5 + (d.stopsBleed && p.bleed ? 3 : 0) + (d.cures && p.infection ? 4 : 0) : 0; // treating a real wound teaches, a plaster on a scratch does not
+      if (d.id === 'raw_meat') { if (cook > 1) { const left = Inv.add(p.inv, 'cooked_meat', 1); if (left) this.sim.loot.drop('cooked_meat', left, null, p.x, p.y, p.z, p.node); p.invDirty = true; this.sim.wild.cooked(p); return null; } p.water = Math.max(0, p.water - 12); }
       if (d.food) p.food = Math.min(100, p.food + d.food * cook); if (d.water) p.water = Math.min(100, p.water + d.water); if (heal) p.hp += heal; if (d.stopsBleed) p.bleed = 0; if (d.cures) p.infection = 0; if (d.id === 'beans') Inv.add(p.inv, 'tin', 1);
       p.invDirty = true; this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); if (xp >= 1) this.gain(p, 'med', Math.round(xp)); return null;
     };

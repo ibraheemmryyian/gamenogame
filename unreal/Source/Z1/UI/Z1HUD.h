@@ -37,6 +37,7 @@ public:
 	float AwakeNear = 0.f, AwakeFar = 0.f;
 	FString PromptText;
 	float PromptHold = -1.f;
+	int32 WindowHint = 0;   // see z1::hud::UpstairsWindow
 
 	// events; positions in server metres
 	z1::hud::HudModel Model;

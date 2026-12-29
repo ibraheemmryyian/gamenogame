@@ -5,8 +5,8 @@ import { ZS, ZT, HALF, NF } from '../../shared/constants.js';
 import { CH, CHN } from './spatial.js';
 
 const CALM = 0, TURN = 1, SEEK = 2, SEARCH = 3, TICK = 0.05, SOUND = 340;
-// how keen an ear is, by ZT (walker, runner, crawler), give or take a tenth from one body to the next
-const EAR = [1, 1.15, 0.85], KEENEST = 1.27;
+// how keen an ear is, by ZT (walker, runner, crawler, brute, screamer), give or take a tenth from one body to the next
+const EAR = [1, 1.15, 0.85, 0.8, 1.15], KEENEST = 1.27;
 // something this loud drowns out the small sounds for whoever stands near it, for a few seconds
 const MASKS_FROM = 80, MASKED_BELOW = 50, MASK_NEAR = 0.35, MASKED = 0.6, MASK_S = 3;
 // The horde's own racket, kept from feeding on itself. In the open only the ones that truly saw or heard something call out, a call stirs a few,
@@ -141,8 +141,8 @@ export const senses = {
   },
   _moan(i) {
     if (this.moanTokens < 1) { this.moanT[i] = this.now + this.rng.range(0.2, 0.9); return; }
-    this.moanTokens--; this.moanT[i] = 0; this.moanCd[i] = this.now + this.rng.range(9, 20);
-    const run = this.type[i] === ZT.RUNNER; this._relay(i, run ? NOISE.scream : NOISE.moan, run ? 'scream' : 'moan');
+    this.moanTokens--; this.moanT[i] = 0; const cry = this.type[i] === ZT.SCREAMER; this.moanCd[i] = this.now + (cry ? this.rng.range(6, 11) : this.rng.range(9, 20));
+    const run = cry || this.type[i] === ZT.RUNNER; this._relay(i, cry ? NOISE.scream * 1.6 : run ? NOISE.scream : NOISE.moan, run ? 'scream' : 'moan');
     this.on('moan', { x: this.x[i], y: this.y[i], z: this.z[i], n: 1, scream: run });
   },
 
@@ -150,7 +150,7 @@ export const senses = {
   _look() {
     for (const r of this.actorList) {
       if (this.now < r.lookT) continue; r.lookT = this.now + 0.25; if (!r.visible) continue;
-      const lit = r.light > 0 && this.night > 0.2; let range = 34 * (r.crouch ? 0.5 : 1) * (r.speed > 4 ? 1.3 : r.speed < 0.3 ? 0.75 : 1) * (1 - 0.6 * this.night); if (lit) range = Math.max(range, 34 + 26 * this.night);
+      const lit = r.light > 0 && this.night > 0.2; let range = 34 * (r.crouch ? 0.5 : 1) * (r.speed > 4 ? 1.3 : r.speed < 0.3 ? 0.75 : 1) * (1 - 0.6 * this.night); if (lit) range = Math.max(range, 34 + 26 * this.night); if (this.world.bOf[r.node] < 0) range *= this.haze;
       const R = range * 1.25, S = this.sp, bA = this.world.bOf[r.node], fA = this.nav.floor(r.node); let quota = 26, fresh = false;
       const a0 = Math.max(0, Math.floor((r.x - R + HALF) / CH)), a1 = Math.min(CHN - 1, Math.floor((r.x + R + HALF) / CH)), b0 = Math.max(0, Math.floor((r.z - R + HALF) / CH)), b1 = Math.min(CHN - 1, Math.floor((r.z + R + HALF) / CH));
       for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) for (let i = S.cHead[b * CHN + a]; i >= 0 && quota > 0 && this.rays > 0; i = S.cNext[i]) {
@@ -172,7 +172,7 @@ export const senses = {
     const calm = this.mode[i] === CALM; if (this.target[i] !== r.id) { this.target[i] = r.id; this.hasGoal[i] = 0; }
     this.heat[i] = 1; this.hop[i] = 0; this.until[i] = this.now + 30; this._join(i, this._actorSlot(r));
     if (calm) this._rouse(i, this.rng.range(0.15, 0.7), Math.atan2(dx, dz)); else if (this.mode[i] !== TURN) this.mode[i] = SEEK;
-    if (!calm && this.moanT[i] === 0 && this.now > this.moanCd[i]) this.moanT[i] = this.now + this.rng.range(0.5, 5); // it can see you: it calls the others
+    if (!calm && this.moanT[i] === 0 && this.now > this.moanCd[i]) this.moanT[i] = this.now + this.rng.range(0.5, 5) * (this.type[i] === ZT.SCREAMER ? 0.15 : 1); // it can see you: it calls the others
   },
 
   // --- a building's share of aroused residents. Runs 4x a second

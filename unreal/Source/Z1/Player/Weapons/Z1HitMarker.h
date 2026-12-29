@@ -18,6 +18,7 @@ public:
 	bool bMarkLegs = false;
 	bool bShowSpot = false;
 	FVector2D Spot = FVector2D::ZeroVector; // where on the screen, 0..1
+	TArray<FVector2D> Arc; // the flight of what you are about to throw, on the screen, 0..1
 
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
 		FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;

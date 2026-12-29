@@ -1,0 +1,12 @@
+{
+ "M0_tower_leg": {
+  "colour": "T_made_place_tower_leg_c.jpg",
+  "normal": "T_made_place_tower_leg_n.jpg",
+  "orm": "T_made_place_tower_leg_orm.jpg"
+ },
+ "M1_tank": {
+  "colour": "T_made_place_tank_c.jpg",
+  "normal": "T_made_place_tank_n.jpg",
+  "orm": "T_made_place_tank_orm.jpg"
+ }
+}

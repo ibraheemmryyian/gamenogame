@@ -21,7 +21,7 @@ namespace z1 { struct ActorSnapshot; struct ZombieSnapshot; }
 struct FZ1WildTrace
 {
 	int32 Id = 0;
-	FString Kind;                       // carcass, blood, scene
+	FString Kind;                       // carcass, blood, track, scene
 	FVector Pos = FVector::ZeroVector;  // game space
 	double Yaw = 0;
 	int32 Which = 0;                    // the animal, or the scene
@@ -80,6 +80,7 @@ private:
 	UInstancedStaticMeshComponent* Shape(int32 Key);
 	void Put(int32 Key, const z1::wild::Axes& At);
 	void DrawBeasts(const FVector& Eye);
+	/** blood and footprints */
 	void DrawBlood();
 	void DrawBirds(const FVector& Eye);
 	void DrawMotes(const FVector& Me);

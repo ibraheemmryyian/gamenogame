@@ -4,7 +4,7 @@ namespace z1::budget
 {
 Extras For(int Level)
 {
-	static const Extras All[4] = {{4, 2, 0}, {8, 3, 60}, {14, 4, 140}, {24, 6, 300}};
+	static const Extras All[4] = {{4, 2, 0, 0, 2}, {8, 3, 60, 0, 3}, {14, 4, 140, 1, 5}, {24, 6, 300, 3, 8}};
 	return All[Level < 0 ? 0 : (Level > 3 ? 3 : Level)];
 }
 

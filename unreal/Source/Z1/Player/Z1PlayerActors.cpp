@@ -30,7 +30,7 @@ namespace
 
 void AZ1PlayerActors::InitModule(UZ1GameSubsystem& Game)
 {
-	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, SurvivorArt);
+	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 8, SurvivorArt);
 	Game.Net()->OnActors.AddUObject(this, &AZ1PlayerActors::HandleActors);
 	Game.Net()->OnZombies.AddUObject(this, &AZ1PlayerActors::HandleZombies);
 	Game.OnMessage.AddUObject(this, &AZ1PlayerActors::HandleMessage);

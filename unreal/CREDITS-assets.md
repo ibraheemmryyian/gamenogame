@@ -143,4 +143,27 @@
 | SM_fire_escape, SM_fire_escape_ladder (assembled by Tools/art/build_street.py) | modular_fire_escape | Poly Haven | https://polyhaven.com/a/modular_fire_escape (copy from github.com/zuujis-cc0/polyhaven-models-architecture) | CC0 | free | 2026-12-29 |
 | SM_street_lamp | made by Tools/art/build_street.py | z1 | | CC0 | free | 2026-12-29 |
 | SM_log, SM_log_end, SM_spike | made by Tools/art/build_wood.py | z1 | | CC0 | free | 2026-12-29 |
-| SM_car_sedan_02, SM_car_hatch_02, SM_car_van_02, SM_car_pickup_02 | made by Tools/art/build_cars.py | z1 | | CC0 | free | 2026-12-29 |
+| SM_car_sedan_02 to _04, SM_car_hatch_02 to _04, SM_car_van_02 to _04, SM_car_pickup_02 to _04 | made by Tools/art/build_cars.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_stag | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_doe | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_boar | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_rabbit | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_fox | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_dog | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_rat | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SM_wreck_plane, SM_windsock, SM_fuel_drums, SM_excavator, SM_stone_blocks, SM_motel_sign, SM_vending_machine, SM_chimney, SM_pipe_stack, SM_scrap_heap, SM_tractor, SM_apple_crates, SM_hay_bales, SM_rowboat, SM_net_rack, SM_radio_mast, SM_satellite_dish, SM_water_tower, SM_bus_stop | made by Tools/art/build_places.py | z1 | | CC0 | free | 2026-12-29 |
+| SK_zombie_11 | Male_Adult_02 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_12 | Female_Adult_04 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_13 | Business_Male_02 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_14 | Business_Female_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_15 | Fire_Male_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_16 | Male_Adult_12 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_17 | Female_Adult_10 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_18 | Chef_Female_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_19 | Delivery_Male_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_20 | Security_Male_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_21 | Sports_Male_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_zombie_22 | Gardener_Male_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_survivor_06 | Pilot_Female_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_survivor_07 | Wood_Male_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |
+| SK_survivor_08 | Female_Adult_12 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-29 |

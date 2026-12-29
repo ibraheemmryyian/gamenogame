@@ -1,10 +1,11 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { PLACE_LIFE } from '../shared/placelife.js';
 import { makeSim, run, spawn, teleport, give, count } from '../server/game/testkit.mjs'; import { parse } from '../server/game/validate.js'; import { N, HALF, GROWN } from '../shared/constants.js';
 const sim = makeSim({ npcs: true }), P = spawn(sim, 'Mal', -700, -33), who = r => [...sim.people.npcs.values()].find(a => a.role === r && a.faction === 'haven' && !a.missing), rep = () => sim.society.get('haven', P.id);
 const put = (a, x, z, yaw = 0) => { sim.people.halt(a); a.node = sim.nav.free(sim.world.nodeAt(x, z)); a.x = sim.world.worldX(a.node); a.z = sim.world.worldZ(a.node); a.y = sim.world.nodeY(a.node, a.x, a.z); a.yaw = yaw; a.task = null; }, far = [-400, 400];
 const ownSpot = () => sim.loot.spots.findIndex((s, i) => s.own && s.n < N * N && sim.loot.get(i) && sim.world.buildings[s.b].type === 'barn');
 const away = () => { let k = 0; for (const a of sim.people.npcs.values()) if (a.faction === 'haven' && !a.missing) put(a, far[0] + k++ * 2, far[1]); };
-test('population: Haven, Dogs and road survivors exist, once', () => { const n = f => [...sim.people.npcs.values()].filter(a => a.faction === f).length; assert.deepEqual([n('haven'), n('dogs'), n('survivors')], [15, 10, 8]); assert.equal(sim.people.gates.length, 4); });
+test('population: Haven, Dogs and road survivors exist, once', () => { const n = f => [...sim.people.npcs.values()].filter(a => a.faction === f).length; assert.deepEqual([n('haven'), n('dogs'), n('survivors')], [15, 10, 8 + Object.values(PLACE_LIFE).reduce((k, p) => k + p.folk.length, 0)]); assert.equal(sim.people.gates.length, 4); });
 test('unwitnessed theft has no consequence', () => { away(); const i = ownSpot(), L = sim.loot.get(i); teleport(sim, P, L.x, L.z); assert.equal(sim.loot.pickup(P, i), null); assert.equal(sim.society.crimes.length, 0); run(sim, 3); assert.equal(rep(), 0); });
 test('a witness knows, the faction does not until the report arrives', () => {
   away(); const i = ownSpot(), L = sim.loot.get(i), w = who('farmer'), g = who('guard'); teleport(sim, P, L.x, L.z); put(w, L.x + 1, L.z); w.yaw = Math.atan2(P.x - w.x, P.z - w.z); sim.sent.length = 0; assert.equal(sim.loot.pickup(P, i), null); assert.equal(sim.society.crimes.length, 1); assert.equal(rep(), 0); assert.ok(sim.sent.some(m => m.t === 'crime' && m.witnesses === 1)); assert.ok(w.op[P.id] < 0); teleport(sim, P, -700, -33);
