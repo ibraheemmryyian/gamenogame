@@ -11,7 +11,9 @@ import { hyp } from './util.js';
 
 const MY_PLANS = 80, MAX_PLANS = 1500;
 // the log sled: two full logs lashed together, a load of SLED_HOLD (sixteenths of a log, as mass() counts) and a rope to drag it by
-const SLED_HOLD = 128, SLED_FRAME = 32, SLED_ARM = 3.2, SLED_TRAIL = 1.6, SLED_LOST = 5, MY_SLEDS = 2, MAX_SLEDS = 60;
+const SLED_HOLD = 128, SLED_FRAME = 32, SLED_HALF = QL * 2, SLED_ARM = 2.4, SLED_TRAIL = 2.3, SLED_LOST = 7, MY_SLEDS = 2, MAX_SLEDS = 60;
+/** how far somebody is from a sled: it is as long as a log, so measure to its middle line */
+const sledAway = (s, p) => { const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), t = Math.max(-SLED_HALF, Math.min(SLED_HALF, (p.x - s.x) * fx + (p.z - s.z) * fz)); return hyp(s.x + fx * t, s.z + fz * t, p.x, p.z); };
 const sledMass = s => s.load.reduce((n, c) => n + mass(c), 0);
 /** what a dragged sled costs the one pulling it, shaped like load() for logs on the shoulder */
 export const sledDrag = s => { const slow = Math.round((.2 + .25 * sledMass(s) / SLED_HOLD) * 100) / 100; return { slow, max: 3 * (1 - slow) * 1.25 }; };
@@ -84,7 +86,7 @@ export class TimberYard {
     const s = this.sleds.get(m.id); if (!s) return 'Nothing there';
     if (m.do === 'let') { if (s.by !== p.id) return 'You are not pulling it'; this._unhitch(p); return null; }
     if (s.by && s.by !== p.id) return 'Someone else has the rope';
-    if (hyp(s.x, s.z, p.x, p.z) > SLED_ARM || Math.abs(s.y - p.y) > 2) return 'Too far away';
+    if (sledAway(s, p) > SLED_ARM || Math.abs(s.y - p.y) > 2) return 'Too far away';
     if (!this.friendly(p, s)) return 'That is not your sled';
     if (p.sled) return 'Let go of the sled first'; p.nextSled = now + .3; const c = this.carry(p);
     if (m.do === 'grab') { if (c.length) return 'Put down what you carry first'; s.by = p.id; p.sled = s.id; this.sim.combat.anim(p, ANIM.USE, .4); this.say({ sleds: [sledView(s)], why: 'grab', by: p.id }); return null; }
@@ -99,7 +101,7 @@ export class TimberYard {
     const c = this.carry(p), w = this.sim.world, logs = []; for (let i = c.length - 1; i >= 0 && logs.length < 2; i--) if (c[i].k === 'log' && c[i].q === 4 && !c[i].sp) logs.push(i);
     if (logs.length < 2) return 'A sled takes two full logs on your shoulder';
     if (this.sleds.size >= MAX_SLEDS || [...this.sleds.values()].filter(q => q.own === p.id).length >= MY_SLEDS) return 'Too many sleds already';
-    const x = p.x + Math.sin(p.yaw) * 1.4, z = p.z + Math.cos(p.yaw) * 1.4, node = w.groundCell(x, z); if (w.bOf[p.node] >= 0 || w.bOf[node] >= 0 || (w.flags[node] & NF.WATER)) return 'Not enough room here';
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), x = p.x + fx * SLED_TRAIL, z = p.z + fz * SLED_TRAIL; if (w.bOf[p.node] >= 0 || [-SLED_HALF, 0, SLED_HALF].some(t => { const n = w.groundCell(x + fx * t, z + fz * t); return w.bOf[n] >= 0 || (w.flags[n] & (NF.WATER | NF.BLOCKED)); })) return 'Not enough room here';
     for (const i of logs) c.splice(i, 1);
     const s = { id: this.sim.id(), x, y: p.y, z, yaw: p.yaw + Math.PI, load: [], by: 0, own: p.id, ...(p.crew ? { cr: p.crew } : {}) }; this.sleds.set(s.id, s); p.nextSled = this.sim.clock() + .5;
     this.sim.combat.anim(p, ANIM.WORK, .8); this.sim.noise(x, p.y, z, 'hammer', { by: p.id }); this.say({ sleds: [sledView(s)], carry: { [p.id]: c }, why: 'lash', by: p.id }); return null;

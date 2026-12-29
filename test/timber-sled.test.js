@@ -19,10 +19,10 @@ test('loading and unloading move exact wood, and only friends may', () => {
 });
 test('a pulled sled trails behind, slows the one pulling, and fills their hands', () => {
   const { sim, p, s } = made(); ok(send(sim, p, { do: 'grab', id: s.id })); assert.equal(s.by, p.id); assert.ok(sim.players.maxSpeed(p) < 3.01, 'no running with a sled'); assert.equal(sim.timber.handle(p, { t: 'melee', yaw: 0 }), null);
-  for (let i = 0; i < 40; i++) { p.z += .2; p.node = sim.world.groundCell(p.x, p.z); step(sim, .1); } assert.ok(Math.abs(Math.hypot(s.x - p.x, s.z - p.z) - 1.6) < .05, `trails at ${Math.hypot(s.x - p.x, s.z - p.z)}`); assert.ok(s.z < p.z); assert.ok(sim.sent.some(m => m.t === 'timber' && m.sleds && !m.why), 'everyone sees it move');
+  for (let i = 0; i < 40; i++) { p.z += .2; p.node = sim.world.groundCell(p.x, p.z); step(sim, .1); } assert.ok(Math.abs(Math.hypot(s.x - p.x, s.z - p.z) - 2.3) < .05, `trails at ${Math.hypot(s.x - p.x, s.z - p.z)}`); assert.ok(s.z < p.z); assert.ok(sim.sent.some(m => m.t === 'timber' && m.sleds && !m.why), 'everyone sees it move');
   const empty = sledDrag(s).max; s.load = logs(8); assert.ok(sledDrag(s).max < empty, 'a full sled is heavier'); ok(send(sim, p, { do: 'let', id: s.id })); assert.equal(s.by, 0); assert.equal(p.sled, 0); assert.equal(sim.players.maxSpeed(p) > 3, true);
 });
 test('the rope is let go on death, when the puller is far away, and across a restart', () => {
-  const { sim, p, s } = made(); ok(send(sim, p, { do: 'grab', id: s.id })); teleport(sim, p, F.wx + 30, F.wz); step(sim, .3); assert.equal(s.by, 0); assert.equal(p.sled, 0); teleport(sim, p, s.x, s.z + 1); ok(send(sim, p, { do: 'grab', id: s.id })); sim.players.died(p, null, 'bite'); assert.equal(s.by, 0);
+  const { sim, p, s } = made(); ok(send(sim, p, { do: 'grab', id: s.id })); teleport(sim, p, F.wx + 30, F.wz); step(sim, .3); assert.equal(s.by, 0); assert.equal(p.sled, 0); teleport(sim, p, s.x + 1, s.z); ok(send(sim, p, { do: 'grab', id: s.id })); sim.players.died(p, null, 'bite'); assert.equal(s.by, 0);
   s.load = logs(3); const data = JSON.parse(JSON.stringify(sim.serialize())), back = makeSim({ data }), t = [...back.timber.sleds.values()][0]; assert.equal(t.load.length, 3); assert.equal(t.by, 0); assert.equal(back.timber.wood(), sim.timber.wood()); delete data.timber.sleds; assert.equal(makeSim({ data }).timber.sleds.size, 0, 'older saves still load');
 });
