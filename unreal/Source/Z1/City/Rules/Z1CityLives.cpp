@@ -365,7 +365,7 @@ void LiveIn(const World& Map, const Building& B, const Layout& L, int32_t Floor,
 			switch (Lived)
 			{
 			case Who::Family:
-				if (bBed) { Hang(Part::OnWall, 0, 2, false); Lay(Part::OnFloor, 0, 0.8); Lay(Part::Luggage, 3, 1.45, 0.85); }
+				if (bBed) { Hang(Part::OnWall, 0, 2, false); Lay(Part::OnFloor, 0, 0.8); Lay(Part::Luggage, 3, 1.45, 0.78); }
 				if (bLiving) { Hang(Part::OnWall, 5, 2, false); if (D.Chance(0.5)) Lay(Part::OnFloor, 0, 0.8); }
 				if (bKitchen) { Hang(Part::OnWall, 0, 2, false); Hang(Part::OnWall, 2, 1, false); }
 				break;
@@ -392,8 +392,8 @@ void LiveIn(const World& Map, const Building& B, const Layout& L, int32_t Floor,
 				for (int32_t K = 0; K < 1 + R.W * R.D / 25; ++K) { Hang(Part::ByWall, 0, 2, true); Lay(Part::OnFloor, D.Chance(0.7) ? 3 : 1, 0.85); }
 				break;
 			case Who::Left:
-				if (bBed) { Lay(Part::Luggage, D.Int(0, 1), 1.45, 0.85); Lay(Part::Goods, 3, 1.4, 0.8); }
-				if (bLiving) { Hang(Part::OnWall, 8, 2, false); Lay(Part::Luggage, 2, 1.45, 0.85); }
+				if (bBed) { Lay(Part::Luggage, D.Int(0, 1), 1.45, 0.78); Lay(Part::Goods, 3, 1.4, 0.8); }
+				if (bLiving) { Hang(Part::OnWall, 8, 2, false); Lay(Part::Luggage, 2, 1.45, 0.78); }
 				break;
 			case Who::Squatters:
 				Hang(Part::Bedding, D.Int(0, 2), 3, true);
@@ -445,7 +445,7 @@ void LiveIn(const World& Map, const Building& B, const Layout& L, int32_t Floor,
 			if (Hash(B.Seed, static_cast<uint32_t>(I), 4709) % 6 == 0) { Hang(Part::Bedding, 1, 3, true); Lay(Part::Hearth, 1, 0.5); Hang(Part::OnWall, 3, 2, false); }
 			break;
 		case RoomKind::Lobby:
-			if (D.Chance(0.5)) Lay(Part::Luggage, D.Int(0, 2), 1.45, 0.85);
+			if (D.Chance(0.5)) Lay(Part::Luggage, D.Int(0, 2), 1.45, 0.78);
 			if (D.Chance(0.4)) Hang(Part::OnWall, 8, 2, false);
 			break;
 		default: break;
