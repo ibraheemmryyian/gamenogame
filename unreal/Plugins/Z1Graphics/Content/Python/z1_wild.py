@@ -8,7 +8,7 @@ Keep to plain HLSL: no arrays, no loops, no textures.
 """
 
 # raise this after any change below: the game asks for the name that ends in it (Z1WildMeshes.cpp says REVISION too)
-REVISION = 1
+REVISION = 2
 
 WILD_SHARED = """
 struct FV
@@ -73,7 +73,10 @@ def recipes(unreal, lib):
 
     def wild(b, material):
         material.set_editor_property("tangent_space_normal", False)
-        shared = [("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("L", b.local()), ("T1", uvs(b, 1)), ("T2", uvs(b, 2))]
+        # the pre-skinned position exists only in the vertex shader, so it is carried to the pixels
+        through = b.node(unreal.MaterialExpressionVertexInterpolator, -700)
+        b.join(b.local(), through, "")
+        shared = [("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("L", through), ("T1", uvs(b, 1)), ("T2", uvs(b, 2))]
         look = b.code(WILD_COLOUR, 4, shared + [("Wet", b.sky("Wetness"))])
         b.out(b.channels(look, True), "MP_BASE_COLOR")
         b.out(b.channels(look, False), "MP_ROUGHNESS")

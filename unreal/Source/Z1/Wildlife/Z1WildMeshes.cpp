@@ -114,7 +114,7 @@ namespace Z1WildMeshes
 	UMaterialInterface* Material()
 	{
 		// REVISION in the plugin's z1_wild.py; the folder number is VERSION in its init_unreal.py
-		const FString Name(TEXT("M_Z1_Wild_r1"));
+		const FString Name(TEXT("M_Z1_Wild_r2"));
 		for (int32 Version = 30; Version > 0; --Version)
 		{
 			const FString Package = FString::Printf(TEXT("/Z1Graphics/Materials/V%d/%s"), Version, *Name);
