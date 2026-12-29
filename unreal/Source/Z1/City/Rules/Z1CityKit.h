@@ -18,6 +18,8 @@ enum class Part : uint8_t
 	DoorShop, DoorPanel, DoorSteel,
 	// on the ground
 	Kerb, Drain, Manhole, Cabinet, NewsBox, Sandbags, Bags, Pallet, Rubble, Weeds, Papers, Leaves, Junk, Leaning, Billboard,
+	// what people left when it went wrong (Z1CityStoryKit.cpp)
+	Skid, Stain, GlassSpill, Luggage, Bedding, Hearth, Canopy, Heap, Graffiti, Posters, Memorial, Covered, Tape, Casings, Bin, Phone, Vending, Goods,
 	// what marks a place outside town from far off, all on roofs
 	TowerCab, Stack, Windsock, Hopper,
 	// one metre of fence, on the line between two cells
@@ -43,6 +45,10 @@ struct PartInfo
 const PartInfo& Info(Part What);
 /** our own version of a piece: faces +X, origin at the foot (or at the wall it hangs on) */
 Mesh Piece(Part What, int32_t Variant, int32_t Lod);
+/** what people left behind, in Z1CityStoryKit.cpp: false when What is not one of those */
+bool StoryPiece(Brush& B, Part What, int32_t Variant, int32_t Lod);
+/** metres of wall a sprayed message needs */
+double GraffitiWidth(int32_t Variant);
 /** the indoor half of Piece, in Z1CityFurniture.cpp */
 Mesh Furniture(Part What, int32_t Variant, int32_t Lod);
 
@@ -69,8 +75,15 @@ struct Area
 Area FirstBlock();
 Area WholeCity();
 
+/** one of the map's abandoned cars */
+struct Car { int32_t Id; double X, Y, Z, Rot; };
+/** a stretch of a building's wall that is taken, in metres along that side */
+struct Claim { int32_t Building, Side; double A, C; };
+/** the scenes people left behind them, on walls, round cars and in the street. Call it first: Claims tells DressBuilding which walls to keep free */
+void TellStories(const World& Map, const Area& Within, const uint8_t* Surface, const std::vector<Plan>& Plans, const std::vector<Car>& Cars, const std::vector<Prop>& Props, std::vector<Placed>& Out, std::vector<Claim>& Claims);
+
 /** what hangs on and stands on one building */
-void DressBuilding(const Plan& P, std::vector<Placed>& Out);
+void DressBuilding(const Plan& P, const std::vector<Claim>& Claims, std::vector<Placed>& Out);
 /** kerbs, street furniture and litter inside Within. Plans are all the city's, for what hangs between two. Surface is one byte per ground cell, as in FZ1WorldData */
 void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, const std::vector<Plan>& Plans, const std::vector<Prop>& Props, std::vector<Placed>& Out);
 

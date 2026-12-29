@@ -1175,6 +1175,11 @@ namespace
 		{"Props", "SM_bag_heap", 3, 180, true}, {"Props", "SM_pallet", 1, 150, true}, {"Props", "SM_rubble", 3, 160, true},
 		{"Foliage", "SM_weeds", 3, 110, false}, {"Props", "SM_papers", 3, 80, false}, {"Foliage", "SM_dead_leaves", 2, 70, false}, {"Props", "SM_street_junk", 9, 130, true},
 		{"Props", "SM_leaning_junk", 4, 150, true}, {"Buildings", "SM_billboard", 6, 700, true},
+		{"Props", "SM_skid_marks", 3, 90, false}, {"Props", "SM_ground_stain", 4, 80, false}, {"Props", "SM_glass_spill", 2, 35, false}, {"Props", "SM_luggage", 4, 90, true},
+		{"Props", "SM_bedding", 3, 80, true}, {"Props", "SM_campfire", 2, 70, true}, {"Props", "SM_canopy", 3, 160, true}, {"Props", "SM_barricade_heap", 3, 160, true},
+		{"Props", "SM_graffiti", 16, 90, false}, {"Props", "SM_missing_posters", 4, 60, false}, {"Props", "SM_memorial", 2, 60, true}, {"Props", "SM_covered_bodies", 2, 110, true},
+		{"Props", "SM_police_tape", 3, 60, false}, {"Props", "SM_shell_casings", 1, 25, false}, {"Props", "SM_wheelie_bin", 3, 140, true}, {"Props", "SM_payphone", 1, 120, true},
+		{"Props", "SM_vending_machine", 2, 150, true}, {"Props", "SM_dropped_goods", 4, 70, false},
 		{"Buildings", "SM_control_tower_cab", 1, 1500, true}, {"Buildings", "SM_mill_chimney", 1, 2500, true}, {"Buildings", "SM_windsock", 1, 500, true}, {"Buildings", "SM_quarry_hopper", 1, 1200, true},
 		{"Buildings", "SM_fence_log", 3, 600, true}, {"Buildings", "SM_fence_concrete", 3, 600, true}, {"Buildings", "SM_fence_scrap", 6, 600, true},
 		{"Props", "SM_street_cable", 2, 300, true}, {"Props", "SM_street_banner", 3, 400, true},
@@ -1251,7 +1256,9 @@ Mesh Piece(Part What, int32_t Variant, int32_t Lod)
 	case Part::FenceScrap: FenceScrap(B, Lod, Variant); break;
 	case Part::Cable: Cable(B, Lod, Variant); break;
 	case Part::Banner: Banner(B, Lod, Variant); break;
-	default: return Furniture(What, Variant, Lod);
+	default:
+		if (StoryPiece(B, What, Variant, Lod)) break;
+		return Furniture(What, Variant, Lod);
 	}
 	return std::move(B.M);
 }

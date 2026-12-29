@@ -169,7 +169,6 @@ int main(int argc, char** argv)
 
 	// --- where things stand
 	std::vector<Placed> All;
-	for (const Plan& P : Plans) DressBuilding(P, All);
 	std::vector<Prop> Props;
 	{
 		std::ifstream F(Dir + "/city-props.txt"); std::string M; Prop P{Part::Barrier, 0, 0, 0, 0};
@@ -181,6 +180,32 @@ int main(int argc, char** argv)
 			Props.push_back(P);
 		}
 	}
+	std::vector<Car> Cars;
+	{ std::ifstream F(Dir + "/city-cars.txt"); std::string M; Car C{0, 0, 0, 0, 0}; while (F >> M >> C.X >> C.Y >> C.Z >> C.Rot) { Cars.push_back(C); ++C.Id; } }
+	std::vector<Claim> Claims;
+	TellStories(Map, City, Surface.data(), Plans, Cars, Props, All, Claims);
+	{
+		std::map<Part, int> Told;
+		for (const Placed& P : All) ++Told[P.What];
+		for (int32_t K = static_cast<int32_t>(Part::Skid); K <= static_cast<int32_t>(Part::Goods); ++K)
+		{
+			const Part What = static_cast<Part>(K);
+			Ok(Told[What] > 3 || What == Part::GlassSpill, std::string(Info(What).Slot) + " is used on the map");
+			std::printf("%s%s %d", K == static_cast<int32_t>(Part::Skid) ? "stories: " : ", ", Info(What).Slot + 3, Told[What]);
+		}
+		std::printf("; %d pieces in all\n", static_cast<int32_t>(All.size()));
+		bool bApart = true;
+		for (size_t I = 0; I < Claims.size(); ++I) for (size_t J = 0; J < I; ++J) bApart &= Claims[I].Building != Claims[J].Building || Claims[I].Side != Claims[J].Side || Claims[I].A >= Claims[J].C || Claims[J].A >= Claims[I].C;
+		Ok(bApart && Claims.size() > 200, "no two scenes share a wall");
+		// what lies on open ground can be stepped over
+		for (const Placed& P : All) if (P.What == Part::Luggage || P.What == Part::Goods || P.What == Part::Covered || P.What == Part::Hearth || P.What == Part::Bedding)
+		{
+			float Top = 0;
+			for (const Vert& V : Piece(P.What, P.Variant, 0).Verts) Top = std::max(Top, V.Z);
+			Ok(Top < 34, std::string(Info(P.What).Slot) + " is low enough to step over");
+		}
+	}
+	for (const Plan& P : Plans) DressBuilding(P, Claims, All);
 	DressStreets(Map, City, Surface.data(), Plans, Props, All);
 	{
 		std::vector<Placed> Fences;

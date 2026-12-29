@@ -370,6 +370,13 @@ int main(int argc, char** argv)
 		for (int K = From; K < From + Count && K < int(Part::Count); ++K) for (int V = 0; V < Info(Part(K)).Variants; ++V, ++N)
 			Put.push_back({Part(K), uint8_t(V), Lx + (N / 8) * 2.6, Map.HeightAt(Lx, Lz) + (Part(K) == Part::CeilingLamp ? 2.0 : 0.05), Lz + (N % 8) * 1.9, 180});
 	}
+	std::vector<Claim> Claims;
+	{
+		std::vector<Car> Cars; std::ifstream F(Dir + "/city-cars.txt"); std::string M; Car C{0, 0, 0, 0, 0};
+		while (F >> M >> C.X >> C.Y >> C.Z >> C.Rot) { Cars.push_back(C); ++C.Id; }
+		if (!Gallery) TellStories(Map, WholeCity(), Surface.data(), Plans, Cars, Props, Put, Claims);
+		if (std::getenv("Z1_LIST")) for (const Placed& P : Put) std::printf("%s %d %.1f %.1f %.1f %.0f %d\n", Info(P.What).Slot, P.Variant, P.X, P.Y, P.Z, P.Yaw, P.Building);
+	}
 	for (const Plan& P : Plans)
 	{
 		const double D = std::max(0.0, std::hypot(P.X0 + P.W * 0.5 - Ex, P.Z0 + P.D * 0.5 - Ez) - 14);
@@ -390,7 +397,7 @@ int main(int argc, char** argv)
 				AddMesh(PaneMesh, &G, P.Kind(Side, Fl, C) == Edge::WINDOW_BROKEN ? MBroken : MGlass);
 			}
 		}
-		DressBuilding(P, Put);
+		DressBuilding(P, Claims, Put);
 		DoorLeaves(P, Map, Put);
 	}
 	if (!Gallery) DressFences(Map, Put);

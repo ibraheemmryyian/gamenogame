@@ -39,6 +39,23 @@ namespace
 		}
 	}
 
+	/** the map's street furniture, by the piece that stands for each model */
+	std::vector<city::Prop> StreetProps(const FZ1WorldData& Data)
+	{
+		std::vector<city::Prop> Props;
+		for (const FZ1Prop& P : Data.Props)
+		{
+			city::Prop Out{city::Part::Barrier, P.Pos.X, P.Pos.Y, P.Pos.Z, P.Rot};
+			const FString Slot = TEXT("SM_") + P.Model;
+			for (uint8 K = 0; K < static_cast<uint8>(city::Part::Count); ++K)
+			{
+				if (Slot == UTF8_TO_TCHAR(city::Info(static_cast<city::Part>(K)).Slot)) Out.What = static_cast<city::Part>(K);
+			}
+			Props.push_back(Out);
+		}
+		return Props;
+	}
+
 	FTransform PlaceOf(const city::Placed& P)
 	{
 		return FTransform(FRotator(0.0, P.Yaw, 0.0), Z1Coords::ToUE(P.X, P.Y, P.Z), FVector(P.Sx, P.Sy, P.Sz));
@@ -78,25 +95,23 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 
 	Houses.SetNum(static_cast<int32>(Plans.size()));
 	std::vector<city::Placed> Everything;
+	std::vector<city::Claim> Claims;
+	std::vector<city::Prop> Props = StreetProps(Game.Data());
+	std::vector<city::Car> Cars;
+	for (int32 I = 0; I < Game.Data().Cars.Num(); ++I)
+	{
+		const FZ1Car& Parked = Game.Data().Cars[I];
+		Cars.push_back({I, Parked.Pos.X, Parked.Pos.Y, Parked.Pos.Z, Parked.Rot});
+	}
+	city::TellStories(Rules, Within, Game.Data().Surface.GetData(), Plans, Cars, Props, Everything, Claims);
 	BuildShells();
 	const double Walls = FPlatformTime::Seconds();
 	for (int32 I = 0; I < Houses.Num(); ++I)
 	{
 		BuildPanes(I);
-		city::DressBuilding(Plans[I], Everything);
+		city::DressBuilding(Plans[I], Claims, Everything);
 	}
 
-	std::vector<city::Prop> Props;
-	for (const FZ1Prop& P : Game.Data().Props)
-	{
-		city::Prop Out{city::Part::Barrier, P.Pos.X, P.Pos.Y, P.Pos.Z, P.Rot};
-		const FString Slot = TEXT("SM_") + P.Model;
-		for (uint8 K = 0; K < static_cast<uint8>(city::Part::Count); ++K)
-		{
-			if (Slot == UTF8_TO_TCHAR(city::Info(static_cast<city::Part>(K)).Slot)) Out.What = static_cast<city::Part>(K);
-		}
-		Props.push_back(Out);
-	}
 	city::DressStreets(Rules, Within, Game.Data().Surface.GetData(), Neighbours, Props, Everything);
 	if (HowMuch > 1)
 	{

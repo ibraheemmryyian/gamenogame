@@ -28,7 +28,7 @@ namespace
 		}
 	};
 
-	void OnWalls(const Plan& P, Placer& Pl)
+	void OnWalls(const Plan& P, const std::vector<Claim>& Claims, Placer& Pl)
 	{
 		const Style& L = P.Look;
 		const double T = L.Stand;
@@ -42,6 +42,7 @@ namespace
 			auto Solid = [&](int32_t Floor, double A, double C)
 			{
 				for (int32_t S = static_cast<int32_t>(std::floor(A)); S < C; ++S) if (P.Kind(Side, Floor, S) != Edge::WALL) return false;
+				if (Floor == 0) for (const Claim& Q : Claims) if (Q.Building == P.Id && Q.Side == Side && Q.A < C && Q.C > A) return false;
 				return A >= 0 && C <= N;
 			};
 
@@ -243,11 +244,11 @@ void DressFences(const World& Map, std::vector<Placed>& Out)
 	}
 }
 
-void DressBuilding(const Plan& P, std::vector<Placed>& Out)
+void DressBuilding(const Plan& P, const std::vector<Claim>& Claims, std::vector<Placed>& Out)
 {
 	Placer Pl{P, Out, Frame{}, 0};
 	Landmarks(P, Pl);
-	OnWalls(P, Pl);
+	OnWalls(P, Claims, Pl);
 	OnRoof(P, Pl);
 }
 
