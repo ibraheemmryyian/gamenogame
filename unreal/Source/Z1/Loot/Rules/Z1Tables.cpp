@@ -88,6 +88,8 @@ const std::vector<LootTable>& LootTables()
 const std::vector<Recipe>& Recipes()
 {
 	static const std::vector<Recipe> table = {
+		{"axe", {"axe", 1}, {{"scrap", 4}, {"cloth", 2}}, 6, "hammer", false, false},
+		{"hammer", {"hammer", 1}, {{"scrap", 2}}, 4, "hammer", false, false},
 		{"bandage", {"bandage", 2}, {{"cloth", 2}}, 2, nullptr, false, false},
 		{"plank", {"plank", 4}, {{"log", 1}}, 3, "chop", false, false},
 		{"arrow", {"arrow", 4}, {{"plank", 1}, {"scrap", 1}}, 3, nullptr, false, false},
