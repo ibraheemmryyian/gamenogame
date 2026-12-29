@@ -155,7 +155,7 @@ private:
 	void OnShoulder();
 	void OnReload();
 	void OnShove();
-	static bool Held(const APlayerController& PC, const TCHAR* Action);
+	static bool ActionHeld(const APlayerController& PC, const TCHAR* Action);
 	void OnFireMode();
 	void OnLight();
 	void OnEmptyHands();
