@@ -1,6 +1,6 @@
 // Freeform timber, authoritative side: who carries what, what stands, what falls. The rules of shape and support live in shared/timber.js.
 // Wood is always in exactly one place: this.T.pieces, this.loose, a player's carry list or an inventory. Each move between them is one call.
-import { N, HALF, SPEED, ZS } from '../../shared/constants.js';
+import { N, HALF, NF, SPEED, ZS } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
 import { BUILDABLES } from '../../shared/buildables.js';
 import { ANIM } from '../../shared/protocol.js';
@@ -10,32 +10,38 @@ import { held, eyeY } from './combat.js';
 import { hyp } from './util.js';
 
 const MY_PLANS = 80, MAX_PLANS = 1500;
+// the log sled: two full logs lashed together, a load of SLED_HOLD (sixteenths of a log, as mass() counts) and a rope to drag it by
+const SLED_HOLD = 128, SLED_FRAME = 32, SLED_ARM = 3.2, SLED_TRAIL = 1.6, SLED_LOST = 5, MY_SLEDS = 2, MAX_SLEDS = 60;
+const sledMass = s => s.load.reduce((n, c) => n + mass(c), 0);
+/** what a dragged sled costs the one pulling it, shaped like load() for logs on the shoulder */
+export const sledDrag = s => { const slow = Math.round((.2 + .25 * sledMass(s) / SLED_HOLD) * 100) / 100; return { slow, max: 3 * (1 - slow) * 1.25 }; };
+const sledView = s => ({ id: s.id, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: +s.yaw.toFixed(3), load: s.load, by: s.by, own: s.own, ...(s.cr ? { cr: s.cr } : {}) });
 const planView = q => ({ id: q.id, k: q.k, q: q.q, a: q.a, b: q.b, ...(q.u ? { u: q.u } : {}), own: q.own, ...(q.cr ? { cr: q.cr } : {}) });
 const ARM = 3.1, MAX_PIECES = 6000, PILE_R = 3.6, FOOT_SHARE = .55, OUT_OF_REACH = 1.35, THROW = 5.2;
 const item = c => ({ k: c.k, q: c.q, ...(c.sp ? { sp: 1 } : {}) });
 const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
 export class TimberYard {
-  constructor(sim) { this.sim = sim; this.T = new Timber(sim.world); this.plans = new Map(); this.loose = new Map(); this.cuts = new Map(); this.falling = new Map(); this.hurtHp = new Set(); this.later = []; this.moved = false; this.tHp = 0; this.stats = { fell: 0, broken: 0 }; }
+  constructor(sim) { this.sim = sim; this.T = new Timber(sim.world); this.plans = new Map(); this.sleds = new Map(); this.tSled = 0; this.loose = new Map(); this.cuts = new Map(); this.falling = new Map(); this.hurtHp = new Set(); this.later = []; this.moved = false; this.tHp = 0; this.stats = { fell: 0, broken: 0 }; }
   carry(p) { return p.carry ||= []; }
   say(m) { if (this.sim.ready) this.sim.out.all({ t: 'timber', ...m }); }
-  snapshot() { const carry = {}; for (const p of this.sim.players.all.values()) if (p.carry?.length && this.sim.actors.has(p.id)) carry[p.id] = p.carry; return { t: 'timber', full: true, pieces: [...this.T.pieces.values()].map(view), loose: [...this.loose.values()].map(viewLoose), carry, plans: [...this.plans.values()].map(planView) }; }
+  snapshot() { const carry = {}; for (const p of this.sim.players.all.values()) if (p.carry?.length && this.sim.actors.has(p.id)) carry[p.id] = p.carry; return { t: 'timber', full: true, pieces: [...this.T.pieces.values()].map(view), loose: [...this.loose.values()].map(viewLoose), carry, plans: [...this.plans.values()].map(planView), sleds: [...this.sleds.values()].map(sledView) }; }
   showCarry(p) { this.say({ carry: { [p.id]: this.carry(p) } }); }
   /** every sixteenth of a log there is, for tests and /health */
-  wood() { let n = 0; for (const p of this.T.pieces.values()) n += mass(p); for (const l of this.loose.values()) n += mass(l); for (const p of this.sim.players.all.values()) for (const c of p.carry || []) n += mass(c); return n; }
+  wood() { let n = 0; for (const p of this.T.pieces.values()) n += mass(p); for (const l of this.loose.values()) n += mass(l); for (const p of this.sim.players.all.values()) for (const c of p.carry || []) n += mass(c); for (const s of this.sleds.values()) n += SLED_FRAME + sledMass(s); return n; }
 
   // --- requests. handle() answers undefined when the message is none of its business, else an error text or null
   handle(p, m) {
     switch (m.t) {
-      case 'tpick': return this.pick(p, m.id); case 'tplace': return this.place(p, m.p); case 'tplan': return this.plan(p, m.p); case 'tunplan': return this.unplan(p, m.id); case 'tdrop': return this.drop(p, m); case 'tcut': return this.cut(p, m); case 'ttake': return this.take(p, m.id); case 'tdoor': return this.door(p, m.id); case 'tfix': return this.fix(p, m.id);
-      case 'fire': case 'throw': case 'melee': case 'reload': return p.carry?.length ? null : undefined; // both arms are full
+      case 'tpick': return this.pick(p, m.id); case 'tplace': return this.place(p, m.p); case 'tplan': return this.plan(p, m.p); case 'tunplan': return this.unplan(p, m.id); case 'tdrop': return this.drop(p, m); case 'tcut': return this.cut(p, m); case 'ttake': return this.take(p, m.id); case 'tdoor': return this.door(p, m.id); case 'tfix': return this.fix(p, m.id); case 'tsled': return this.sled(p, m);
+      case 'fire': case 'throw': case 'melee': case 'reload': return p.carry?.length || p.sled ? null : undefined; // both arms are full
       case 'hammer': return this.hammer(p, m.id); case 'interact': if (m.kind === 'struct') this.feedMill(p, m.id); return undefined;
     } return undefined;
   }
   reach(p, a, b, far) { const y = eyeY(p); return segSeg(a, b, [p.x, y - .8, p.z], [p.x, y, p.z]).d <= far; }
   room(p, k) { const c = this.carry(p); return c.length && c[0].k !== k ? 0 : CARRY[k] - c.length; }
   pick(p, id) {
-    const l = this.loose.get(id), now = this.sim.clock(); if (!l) return 'Someone else has it already'; if (now < (p.nextLift || 0)) return null; if (!this.reach(p, ...looseEnds(l), ARM)) return 'Too far away'; let n = this.room(p, l.k); if (n < 1) return this.carry(p)[0].k !== l.k ? 'Put down what you carry first' : 'You cannot shoulder more';
+    const l = this.loose.get(id), now = this.sim.clock(); if (!l) return 'Someone else has it already'; if (p.sled) return 'Let go of the sled first'; if (now < (p.nextLift || 0)) return null; if (!this.reach(p, ...looseEnds(l), ARM)) return 'Too far away'; let n = this.room(p, l.k); if (n < 1) return this.carry(p)[0].k !== l.k ? 'Put down what you carry first' : 'You cannot shoulder more';
     p.nextLift = now + .35; const got = [l]; if (l.k === 'plank') for (const q of this.loose.values()) if (got.length < Math.min(n, 4) && q !== l && q.k === 'plank' && q.q === l.q && hyp(q.x, q.z, l.x, l.z) < 1.3 && Math.abs(q.y - l.y) < .8) got.push(q); // a stack of boards comes up together
     for (const q of got) { this.loose.delete(q.id); this.cuts.delete(q.id); p.carry.push(item(q)); } this.sim.combat.anim(p, ANIM.USE, .45); this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); this.say({ lgone: got.map(q => q.id), carry: { [p.id]: p.carry }, why: 'pick', by: p.id }); return null;
   }
@@ -71,9 +77,48 @@ export class TimberYard {
   /** where a thrown log comes down */
   _throw(o, v) { let [x, y, z] = o, vy = v[1], s = 0; const w = this.sim.world; for (; s < 3; s += .05) { const nx = x + v[0] * .05, ny = y + vy * .05, nz = z + v[2] * .05; if (w.raycast(x, y, z, nx, ny, nz) < .999 || ny < w.heightAt(nx, nz) + R) break; x = nx; y = ny; z = nz; vy -= 9.81 * .05; } return { at: [x, y, z], s: Math.max(.2, s) }; }
   /** dead, or gone for good: everything on the shoulder lands at their feet */
-  dropAll(p) { const c = this.carry(p); if (!c.length) return; const out = c.map((q, i) => this._lay(q, p.x + (i % 4 - 1.5) * .3, p.y + 1, p.z + (i >> 2) * .3, p.yaw)); p.carry = []; this.say({ loose: out.map(viewLoose), carry: { [p.id]: [] }, why: 'drop' }); }
+  dropAll(p) { this._unhitch(p); const c = this.carry(p); if (!c.length) return; const out = c.map((q, i) => this._lay(q, p.x + (i % 4 - 1.5) * .3, p.y + 1, p.z + (i >> 2) * .3, p.yaw)); p.carry = []; this.say({ loose: out.map(viewLoose), carry: { [p.id]: [] }, why: 'drop' }); }
+  // --- the sled
+  sled(p, m) {
+    const now = this.sim.clock(); if (now < (p.nextSled || 0)) return null; if (m.do === 'make') return this._lash(p);
+    const s = this.sleds.get(m.id); if (!s) return 'Nothing there';
+    if (m.do === 'let') { if (s.by !== p.id) return 'You are not pulling it'; this._unhitch(p); return null; }
+    if (s.by && s.by !== p.id) return 'Someone else has the rope';
+    if (hyp(s.x, s.z, p.x, p.z) > SLED_ARM || Math.abs(s.y - p.y) > 2) return 'Too far away';
+    if (!this.friendly(p, s)) return 'That is not your sled';
+    if (p.sled) return 'Let go of the sled first'; p.nextSled = now + .3; const c = this.carry(p);
+    if (m.do === 'grab') { if (c.length) return 'Put down what you carry first'; s.by = p.id; p.sled = s.id; this.sim.combat.anim(p, ANIM.USE, .4); this.say({ sleds: [sledView(s)], why: 'grab', by: p.id }); return null; }
+    if (m.do === 'load') { if (!c.length) return 'Your hands are empty'; let n = 0; while (c.length && sledMass(s) + mass(c[c.length - 1]) <= SLED_HOLD) { s.load.push(c.pop()); n++; } if (!n) return 'The sled is full'; }
+    else if (m.do === 'take') { const top = s.load[s.load.length - 1]; if (!top) return 'The sled is empty'; if (this.room(p, top.k) < 1) return c[0].k !== top.k ? 'Put down what you carry first' : 'You cannot shoulder more'; const want = top.k === 'plank' ? 4 : 1; for (let i = 0; i < want && s.load.length && s.load[s.load.length - 1].k === top.k && this.room(p, top.k) > 0; i++) c.push(s.load.pop()); }
+    else if (m.do === 'break') { if (s.load.length) return 'Unload it first'; this.sleds.delete(s.id); const out = [0, 1].map(i => this._lay({ k: 'log', q: 4 }, s.x + Math.cos(s.yaw) * (i - .5) * .6, s.y + .5, s.z - Math.sin(s.yaw) * (i - .5) * .6, s.yaw)); this.sim.noise(s.x, s.y, s.z, 'place', { by: p.id }); this.say({ sgone: [s.id], loose: out.map(viewLoose), why: 'break', by: p.id }); return null; }
+    else return 'Unknown request';
+    this.sim.combat.anim(p, ANIM.USE, .45); this.sim.noise(s.x, s.y, s.z, 'place', { by: p.id }); this.say({ sleds: [sledView(s)], carry: { [p.id]: c }, why: m.do, by: p.id }); return null;
+  }
+  /** two whole logs off the shoulder, lashed side by side just ahead */
+  _lash(p) {
+    const c = this.carry(p), w = this.sim.world, logs = []; for (let i = c.length - 1; i >= 0 && logs.length < 2; i--) if (c[i].k === 'log' && c[i].q === 4 && !c[i].sp) logs.push(i);
+    if (logs.length < 2) return 'A sled takes two full logs on your shoulder';
+    if (this.sleds.size >= MAX_SLEDS || [...this.sleds.values()].filter(q => q.own === p.id).length >= MY_SLEDS) return 'Too many sleds already';
+    const x = p.x + Math.sin(p.yaw) * 1.4, z = p.z + Math.cos(p.yaw) * 1.4, node = w.groundCell(x, z); if (w.bOf[p.node] >= 0 || w.bOf[node] >= 0 || (w.flags[node] & NF.WATER)) return 'Not enough room here';
+    for (const i of logs) c.splice(i, 1);
+    const s = { id: this.sim.id(), x, y: p.y, z, yaw: p.yaw + Math.PI, load: [], by: 0, own: p.id, ...(p.crew ? { cr: p.crew } : {}) }; this.sleds.set(s.id, s); p.nextSled = this.sim.clock() + .5;
+    this.sim.combat.anim(p, ANIM.WORK, .8); this.sim.noise(x, p.y, z, 'hammer', { by: p.id }); this.say({ sleds: [sledView(s)], carry: { [p.id]: c }, why: 'lash', by: p.id }); return null;
+  }
+  _unhitch(p) { const s = p.sled && this.sleds.get(p.sled); p.sled = 0; if (!s || s.by !== p.id) return; s.by = 0; this.say({ sleds: [sledView(s)], why: 'let', by: p.id }); }
+  /** every pulled sled trails on its rope behind whoever has it */
+  _haul(dt) {
+    const moved = [];
+    for (const s of this.sleds.values()) {
+      if (!s.by) continue; const p = this.sim.actors.get(s.by);
+      if (!p || !p.alive || p.sled !== s.id || p.perch || p.connected === false || hyp(s.x, s.z, p.x, p.z) > SLED_LOST) { if (p) p.sled = 0; s.by = 0; this.say({ sleds: [sledView(s)], why: 'let' }); continue; }
+      const dx = s.x - p.x, dz = s.z - p.z, d = hyp(s.x, s.z, p.x, p.z); if (d <= SLED_TRAIL && Math.abs(s.y - p.y) < .05) continue;
+      if (d > SLED_TRAIL) { s.x = p.x + dx / d * SLED_TRAIL; s.z = p.z + dz / d * SLED_TRAIL; s.yaw = Math.atan2(p.x - s.x, p.z - s.z); }
+      if (!p.fall && !(p.jump > .25)) s.y = p.y; s.dirty = true;
+    }
+    if ((this.tSled -= dt) <= 0) { this.tSled = .1; for (const s of this.sleds.values()) if (s.dirty) { s.dirty = false; moved.push(sledView(s)); } if (moved.length) this.say({ sleds: moved }); }
+  }
   take(p, id) {
-    const q = this.T.pieces.get(id), now = this.sim.clock(); if (!q) return 'Nothing there'; if (now < (p.nextLift || 0)) return null; if (!this.friendly(p, q)) return 'That is not yours. An axe does not ask, though'; if (!this.reach(p, q.a, q.k === 'door' ? add(q.b, [0, 1, 0], 1) : q.b, ARM + .5)) return 'Too far away'; p.nextLift = now + .5;
+    const q = this.T.pieces.get(id), now = this.sim.clock(); if (!q) return 'Nothing there'; if (p.sled) return 'Let go of the sled first'; if (now < (p.nextLift || 0)) return null; if (!this.friendly(p, q)) return 'That is not yours. An axe does not ask, though'; if (!this.reach(p, q.a, q.k === 'door' ? add(q.b, [0, 1, 0], 1) : q.b, ARM + .5)) return 'Too far away'; p.nextLift = now + .5;
     const parts = q.k === 'door' ? Array.from({ length: 4 }, () => ({ k: 'plank', q: 4 })) : [item(q)], room = this.room(p, parts[0].k), keep = parts.splice(0, Math.max(0, room)), under = this._take(q), m = [(q.a[0] + q.b[0]) / 2, Math.max(q.a[1], q.b[1]), (q.a[2] + q.b[2]) / 2]; p.carry.push(...keep);
     const left = parts.map((c, i) => this._lay(c, p.x + Math.sin(p.yaw) * (.8 + i * .2), p.y + .6, p.z + Math.cos(p.yaw) * (.8 + i * .2), p.yaw + 1.57)); this.sim.combat.anim(p, ANIM.USE, .5); this.sim.noise(m[0], m[1], m[2], q.k === 'log' ? 'place' : 'hammer', { by: p.id }); this.say({ gone: [id], loose: left.map(viewLoose), carry: { [p.id]: p.carry }, why: 'take', by: p.id }); this._shake(under, 'take'); return null;
   }
@@ -91,7 +136,7 @@ export class TimberYard {
 
   // --- the axe
   cut(p, m) {
-    const it = held(p), W = it && ITEMS[it[0]], now = this.sim.clock(); if (p.carry?.length) return 'Put down what you carry first'; if (!W?.chop) return 'You need an axe in your hands'; const q = this.T.pieces.get(m.id), l = q ? null : this.loose.get(m.id), t = q || l; if (!t) return 'Nothing to cut'; const theirs = q && !this.friendly(p, q); if (q?.k === 'door' && !theirs) return 'Take a door down with your hands';
+    const it = held(p), W = it && ITEMS[it[0]], now = this.sim.clock(); if (p.carry?.length) return 'Put down what you carry first'; if (p.sled) return 'Let go of the sled first'; if (!W?.chop) return 'You need an axe in your hands'; const q = this.T.pieces.get(m.id), l = q ? null : this.loose.get(m.id), t = q || l; if (!t) return 'Nothing to cut'; const theirs = q && !this.friendly(p, q); if (q?.k === 'door' && !theirs) return 'Take a door down with your hands';
     if (now < (p.nextSwing || 0) - .03 || p.busy) return null; if (p.stamina < W.stamina / 2) return 'Too tired'; const [a, b] = l ? looseEnds(l) : [q.a, q.b]; if (!this.reach(p, a, b, ARM + .3)) return 'Too far away'; if (theirs) return this._hack(p, q, W, now); // somebody else's timber: an axe breaks it, but never cuts it into wood to carry off
     const at = m.at | 0; let job = null, need, spot;
     if (m.m === 'door' || m.m === 'window') { job = q && openingAt(this.T, q, q.len / 2, m.m); if (!job) return 'That wall cannot be opened there'; need = BLOWS.open; const c = job.list[0]; spot = add(c.p.a, c.p.dir, (c.from + c.to) / 2 * QL); }
@@ -177,15 +222,16 @@ export class TimberYard {
   takeLogs(p, n) { const inv = Math.min(n, Inv.count(p.inv, 'log')), undo = []; while (undo.length < n - inv) { const u = this._grab(p, 'log', 9); if (!u) { for (const b of undo.reverse()) b(); return false; } undo.push(u); } if (inv) { Inv.take(p.inv, 'log', inv); p.invDirty = true; } return true; }
 
   tick(dt) {
-    const sim = this.sim, t = sim.time; if (this.falling.size) { const due = []; for (const [id, at] of this.falling) if (t >= at) due.push(id); if (due.length) { for (const id of due) this.falling.delete(id); this._collapse(due); } }
+    const sim = this.sim, t = sim.time; if (this.sleds.size) this._haul(dt); if (this.falling.size) { const due = []; for (const [id, at] of this.falling) if (t >= at) due.push(id); if (due.length) { for (const id of due) this.falling.delete(id); this._collapse(due); } }
     if (this.later.length) { const now = this.later.filter(q => t >= q.at); if (now.length) { this.later = this.later.filter(q => t < q.at); for (const q of now) { sim.noise(q.l.x, q.l.y, q.l.z, 'place', { by: q.by }); if (q.hit && q.l.k === 'log') { const h = sim.horde, hit = []; h.queryRadius(q.l.x, q.l.z, 1.1, i => { if (h.state[i] !== ZS.DEAD && Math.abs(h.y[i] - q.l.y) < 1.4) hit.push(i); }); for (const i of hit.slice(0, 3)) h.damage(i, 42, { from: q.by, knock: 1, dirX: Math.sin(q.l.yaw), dirZ: Math.cos(q.l.yaw) }); } } } }
     if (this.moved) { this.moved = false; for (const p of sim.players.all.values()) if (p.alive && !p.perch && !p.fall) { const g = sim.world.groundAt(p.node, p.x, p.z, p.y); if (p.gy - g > 1.3 && (p.connected || p.lingerUntil)) p.fall = { top: p.y, v: 0 }; else if (g < p.gy) p.gy = p.y = g; } }
     if ((this.tHp -= dt) <= 0) { this.tHp = .3; if (this.hurtHp.size) { this.say({ hp: [...this.hurtHp].map(q => [q.id, Math.round(q.hp)]) }); this.hurtHp.clear(); } }
   }
-  maxSpeed(p) { return load(p?.carry).max; } // nobody runs with a log on the shoulder, and two are slower than one
-  serialize() { return { pieces: [...this.T.pieces.values()].map(q => ({ ...view(q), hp: q.hp })), loose: [...this.loose.values()], plans: [...this.plans.values()].map(planView) }; }
+  maxSpeed(p) { const s = p?.sled && this.sleds.get(p.sled); return s ? sledDrag(s).max : load(p?.carry).max; } // nobody runs with a log on the shoulder, and two are slower than one
+  serialize() { return { pieces: [...this.T.pieces.values()].map(q => ({ ...view(q), hp: q.hp })), loose: [...this.loose.values()], plans: [...this.plans.values()].map(planView), sleds: [...this.sleds.values()].map(s => ({ ...sledView(s), by: 0 })) }; }
   restore(d) {
     for (const q of d.plans || []) this.plans.set(q.id, q); // saves from before plans have none
+    for (const s of d.sleds || []) { if (!s.load.every(c => mass(c) > 0) || !Number.isFinite(s.x + s.y + s.z + s.yaw)) throw new Error(`bad sled ${JSON.stringify(s).slice(0, 120)} in save`); this.sleds.set(s.id, { ...s, by: 0 }); }
     for (const v of d.pieces) { if (!HP[v.k] || !(mass(v) > 0)) throw new Error(`bad timber ${JSON.stringify(v).slice(0, 120)} in save`); this.T.add({ ...v }); } for (const l of d.loose) { if (!(mass(l) > 0) || !Number.isFinite(l.x + l.y + l.z)) throw new Error(`bad loose timber ${JSON.stringify(l).slice(0, 120)} in save`); this.loose.set(l.id, l); }
     const at = this.sim.time + 1; for (const q of this.T.settle([...this.T.pieces.keys()])) this.falling.set(q.id, at); // whatever was coming down when the lights went out still does
   }
