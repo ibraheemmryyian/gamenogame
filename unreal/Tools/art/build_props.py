@@ -147,10 +147,12 @@ def box_of(obj):
     return (Vector((min(c[k] for c in co) for k in range(3))), Vector((max(c[k] for c in co) for k in range(3))))
 
 
-def load(root, spec):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+def load(root, spec, fresh=True):
+    if fresh:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+    there = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=source_file(root, spec["source"]))
-    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    meshes = [o for o in bpy.data.objects if o.type == "MESH" and o not in there]
     keep = [o for o in meshes if re.search(spec.get("parts", "."), o.name)]
     if spec.get("one") and keep:  # several copies side by side: take the most detailed one
         keep = [max(keep, key=lambda o: len(o.data.vertices))]
@@ -171,7 +173,7 @@ def load(root, spec):
             o.data.transform(Matrix.Rotation(i * 2 * math.pi / len(keep) + 0.4, 4, "Z"))
             o.data.transform(Matrix.Translation((math.cos(i * 2.4) * spec["stack"], math.sin(i * 2.4) * spec["stack"], 0)))
     for o in list(bpy.data.objects):
-        if o not in keep:
+        if o not in keep and o not in there:
             bpy.data.objects.remove(o)
     bpy.ops.object.select_all(action="DESELECT")
     for o in keep:

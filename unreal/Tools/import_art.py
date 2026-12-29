@@ -875,7 +875,7 @@ def trees():
 # ------------------------------------------------------------------------------------------------ scanned models
 
 # ArtSource/<folder>/SM_<name>.glb becomes Content/Z1/Art/<folder>/SM_<name>, the slot the game loads
-MODELS = ("Items", "Props", "Buildings", "Vehicles", "Rocks", "Foliage")
+MODELS = ("Items", "Props", "Buildings", "Vehicles", "Rocks", "Foliage", "Furniture")
 
 
 def solid_picture(name, rgb, kind):

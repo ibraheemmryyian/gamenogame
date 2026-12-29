@@ -1,0 +1,21 @@
+{
+ "P0_M0_vintage_cabinet_01_a": {
+  "colour": "T_vintage_cabinet_01_vintage_cabinet_01_a_c_1024.jpg",
+  "normal": "T_vintage_cabinet_01_vintage_cabinet_01_a_n_1024.jpg",
+  "orm": "T_vintage_cabinet_01_vintage_cabinet_01_a_orm_1024.jpg"
+ },
+ "P0_M1_vintage_cabinet_01_b": {
+  "colour": "T_vintage_cabinet_01_vintage_cabinet_01_b_c_1024.jpg",
+  "normal": "T_vintage_cabinet_01_vintage_cabinet_01_b_n_1024.jpg",
+  "orm": "T_vintage_cabinet_01_vintage_cabinet_01_b_orm_1024.jpg"
+ },
+ "P0_M2_vintage_cabinet_01_glass": {
+  "flat": [
+   0.8,
+   0.8,
+   0.8
+  ],
+  "normal": "T_vintage_cabinet_01_vintage_cabinet_01_glass_n_1024.jpg",
+  "orm": "T_vintage_cabinet_01_vintage_cabinet_01_glass_orm_1024.jpg"
+ }
+}

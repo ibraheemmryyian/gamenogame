@@ -1,0 +1,13 @@
+{
+ "P0_M0_planter_pot_clay": {
+  "colour": "T_planter_pot_clay_planter_pot_clay_c_512.jpg",
+  "normal": "T_planter_pot_clay_planter_pot_clay_n_512.jpg",
+  "orm": "T_planter_pot_clay_planter_pot_clay_orm_512.jpg"
+ },
+ "P1_M0_fern_02": {
+  "colour": "T_fern_02_fern_02_c_512.png",
+  "masked": true,
+  "normal": "T_fern_02_fern_02_n_512.jpg",
+  "orm": "T_fern_02_fern_02_orm_512.jpg"
+ }
+}

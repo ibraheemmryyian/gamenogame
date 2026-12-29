@@ -1,4 +1,4 @@
-# What you see, and how good it is (2026-12-28)
+# What you see, and how good it is (2026-12-29)
 
 Nothing here has been compiled or imported in Unreal yet. "Checked" means rendered outside Unreal.
 
@@ -12,6 +12,7 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 | Survivors, zombies, bodies | Rocketbox avatars, 15 of them | 2048 px faces, shine maps, torn wounds, scratches and clouded eyes on zombies. Still plainer than a paid pack up close: simple hair, stiff clothes |
 | Barriers, hydrants, bins, bags, junk, meter boxes, air conditioners, manholes | scanned CC0 | |
 | Trees | trunks and limbs from scanned trees, crowns as photographs of their own leaves | 9 kinds, 3,000 to 4,500 triangles each, about 18,000 in the world: check the frame rate |
+| Room furniture: chairs, tables, sofas, armchairs, shelves, cupboards, desks, carts, bed frames, cookers, TVs, tills, crates, barrels, pictures, ceiling lamps, pot plants, a wheelchair | scanned CC0, fitted into the space the game blocks | `Tools/art/build_furniture.py`; shelves come empty, unlike the stand-ins |
 | Rubble, sandbags, bow, arrows, molotov, pill bottles, nails, cloth, jerky, suppressor, plank | made by `Tools/art/build_made.py` | good at game distance, not scans |
 | Cars | one scanned car under a tarpaulin, stretched four ways | no usable free car found; see FAB-PACKS.md |
 | Rocks, grass, ferns, bushes, pebbles, dead wood | scanned CC0, trimmed hard | check the frame rate |
@@ -26,4 +27,4 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 | Walls, floors and windows away from the block | flat boxes with photo textures |
 | Things you build: logs, spikes, fires | simple shapes (building task) |
 | Helicopter and supply crate | simple shapes |
-| Room furniture | none |
+| Hospital beds, kitchen units, fridges, baths, toilets, basins, radiators, rugs, curtains, inside doors | made by the downtown code; no free scan found for these |

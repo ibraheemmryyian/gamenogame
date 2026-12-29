@@ -1,0 +1,12 @@
+{
+ "P0_M0_side_table_01": {
+  "colour": "T_side_table_01_side_table_01_c_1024.jpg",
+  "normal": "T_side_table_01_side_table_01_n_1024.jpg",
+  "orm": "T_side_table_01_side_table_01_orm_1024.jpg"
+ },
+ "P1_M0_Television_01": {
+  "colour": "T_Television_01_Television_01_c_1024.jpg",
+  "normal": "T_Television_01_Television_01_n_1024.jpg",
+  "orm": "T_Television_01_Television_01_orm_1024.jpg"
+ }
+}

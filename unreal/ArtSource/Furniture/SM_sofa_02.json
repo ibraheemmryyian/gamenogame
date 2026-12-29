@@ -1,0 +1,13 @@
+{
+ "P0_M0_sofa_03": {
+  "colour": "T_sofa_03_sofa_03_c_1024.jpg",
+  "normal": "T_sofa_03_sofa_03_n_1024.jpg",
+  "orm": "T_sofa_03_sofa_03_orm_1024.jpg"
+ },
+ "P0_M1_sofa_03_fringe": {
+  "colour": "T_sofa_03_sofa_03_fringe_c_1024.png",
+  "masked": true,
+  "normal": "T_sofa_03_sofa_03_fringe_n_1024.jpg",
+  "orm": "T_sofa_03_sofa_03_fringe_orm_1024.jpg"
+ }
+}
