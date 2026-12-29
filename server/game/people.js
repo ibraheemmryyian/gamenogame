@@ -75,7 +75,7 @@ export class People {
   asleep(a) { return a.task === 'sleep'; }
   /** can this person see that actor right now? */
   sees(a, b, range = 45) {
-    const d = hyp(a.x, a.z, b.x, b.z); if (this.sim.dark && !b.light) range *= .45; if (b.crouch) range *= .75; if (d > range || this.asleep(a)) return false;
+    const d = hyp(a.x, a.z, b.x, b.z); if (this.sim.dark && !b.light) range *= .45; if (this.sim.world.bOf[b.node] < 0) range *= this.sim.weather.sight; if (b.crouch) range *= .75; if (d > range || this.asleep(a)) return false;
     if (d > 5 && Math.abs(angDiff(Math.atan2(b.x - a.x, b.z - a.z), a.yaw)) > 1.75) return false; return this.sim.sees(a.x, eyeY(a), a.z, b.x, eyeY(b) - .15, b.z);
   }
   witnesses(faction, who, x, y, z, victim) { const out = []; for (const a of this.npcs.values()) { if (!a.alive || a.faction !== faction || a.boss || a.id === who.id) continue; if (a === victim) { if (hyp(a.x, a.z, who.x, who.z) < 90) out.push(a); continue; } if (hyp(a.x, a.z, x, z) < 60 && this.sees(a, who)) out.push(a); } return out; }

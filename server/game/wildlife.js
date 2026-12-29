@@ -75,6 +75,8 @@ export class Wildlife {
     if (dead) { sim.horde.noise(x, y, z, r, { kind, node }); sim.people.hear(x, y, z, r, kind, node, 0); }
     sim.out.near(x, z, Math.max(30, r * 1.5), { t: 'sound', k: kind, x: +x.toFixed(1), y: +y.toFixed(1), z: +z.toFixed(1), r, by: 0 });
   }
+  /** how well animals notice people in this weather: a wet day is a hunter's day */
+  keen() { const w = this.sim.weather; return (w.carry + w.sight) / 2; }
   _players() { return [...this.sim.players.online()]; }
   /** how far you can go from x,z in a direction before something is in the way */
   _clear(x, z, a, max) { const w = this.sim.world, sx = Math.sin(a), sz = Math.cos(a); for (let d = 1.2; d <= max; d += 1.2) if (!this._open(w.groundCell(x + sx * d, z + sz * d))) return d - 1.2; return max; }
@@ -124,14 +126,14 @@ export class Wildlife {
     if (a.kind === 'dog') return this._dog(a, who, wd, t, ps); if (a.kind === 'boar') return this._boar(a, who, wd, t);
     if (a.st === BEAST.RUN) { if (t < a.until || (who && wd < S.fear * 1.3 * loudness(who))) { this._keepRunning(a, t); return; } this._calm(a, t, true); return; }
     if (who) {
-      const R = S.fear * loudness(who) * (a.bleed ? 1.5 : 1); if (wd < R) { if (a.kind === 'deer' && t > (g.barkAt || 0)) { g.barkAt = t + 9; this.cry('deer_alarm', a.x, a.y + 1, a.z); } a.scared = 'person'; return this._bolt(a, who.x, who.z, t); }
+      const R = S.fear * loudness(who) * (a.bleed ? 1.5 : 1) * this.keen(); if (wd < R) { if (a.kind === 'deer' && t > (g.barkAt || 0)) { g.barkAt = t + 9; this.cry('deer_alarm', a.x, a.y + 1, a.z); } a.scared = 'person'; return this._bolt(a, who.x, who.z, t); }
       if (wd < R * 1.6) { a.st = BEAST.ALERT; a.want = 0; a.yaw = Math.atan2(who.x - a.x, who.z - a.z); a.until = t + this.rng.range(1.5, 4); return; } // head up, looking straight at you: the last warning
     }
     this._idle(a, t);
   }
   _idle(a, t) {
     if (t < a.until) return; const S = a.S, g = a.g, r = this.rng;
-    if (!this._awakeHour(S) && r.chance(.7)) { a.st = BEAST.REST; a.want = 0; a.until = t + r.range(12, 40); return; }
+    if ((!this._awakeHour(S) && r.chance(.7)) || (a.kind !== 'boar' && r.chance(this.sim.weather.now.rain * .8))) { a.st = BEAST.REST; a.want = 0; a.until = t + r.range(12, 40); return; }
     const far = hyp(a.x, a.z, g.x, g.z), meal = a.kind === 'fox' || a.kind === 'dog' || a.kind === 'boar' || a.kind === 'rat' ? this._meal(a, 55) : null;
     if (meal && hyp(meal.x, meal.z, a.x, a.z) < 1.4) { a.st = BEAST.GRAZE; a.want = 0; a.yaw = Math.atan2(meal.x - a.x, meal.z - a.z); a.until = t + r.range(4, 12); return; }
     if (a.lead && r.chance(.2)) { const n = this._spot(g.hx, g.hz, 45); if (n >= 0) { g.x = this.sim.world.worldX(n); g.z = this.sim.world.worldZ(n); } } // the herd follows its leader's idea of better grass
@@ -256,13 +258,13 @@ export class Wildlife {
     if (f.s === BIRD.FLY) { if (t >= f.until) { const L = f.next; Object.assign(f, { tree: undefined, line: undefined }, L); f.next = null; f.until = t + (L.s === BIRD.CIRCLE ? this.rng.range(45, 100) : this.rng.range(18, 75)); f.ver++; } return; }
     if (t >= (f.lookAt || 0)) {
       f.lookAt = t + THINK; const B = BIRDS[f.kind], up = f.s === BIRD.CIRCLE; if (!up) {
-        const k = f.nervous > t ? 1.3 : 1; for (const p of this.sim.actors.values()) { if (!p.alive) continue; const dy = f.y - p.y, d = Math.hypot(p.x - f.x, p.z - f.z, dy * .8); if (d < B.fear * loudness(p) * k && !(p.kind === 'npc' && p.speed < .3)) { this.startle(f, p.x, p.z, t); return; } }
+        const k = (f.nervous > t ? 1.3 : 1) * this.keen(); for (const p of this.sim.actors.values()) { if (!p.alive) continue; const dy = f.y - p.y, d = Math.hypot(p.x - f.x, p.z - f.z, dy * .8); if (d < B.fear * loudness(p) * k && !(p.kind === 'npc' && p.speed < .3)) { this.startle(f, p.x, p.z, t); return; } }
         if (f.y - this.sim.world.heightAt(f.x, f.z) < 3 && f.s !== BIRD.SWIM) { const Z = this._deadNear(f.x, f.z, 7); if (Z) { this.startle(f, Z.x, Z.z, t, { dead: true }); return; } }
         if (f.tree !== undefined && this.sim.world.trees[f.tree]?.felled) { this.startle(f, f.x + .1, f.z, t, { dead: true }); return; }
       }
     }
     if (t < f.until) return; f.until = t + this.rng.range(18, 75); if (f.body && f.s === BIRD.CIRCLE) { const T = f.over; this._flyTo(f, { x: T.x + this.rng.range(-1, 1), z: T.z + this.rng.range(-1, 1), y: T.y, r: 2.2, s: BIRD.FEED }, t); return; }
-    f.body = 0; if (this.sim.dark && f.s === BIRD.PERCH) return; if (this.rng.chance(.6)) this._flyTo(f, this._landing(f, f.hx, f.hz), t);
+    f.body = 0; if ((this.sim.dark || (this.sim.weather.now.rain > .5 && f.kind !== 'duck')) && f.s === BIRD.PERCH) return; if (this.rng.chance(.6)) this._flyTo(f, this._landing(f, f.hx, f.hz), t);
   }
   /** by day a flock of crows finds each body, circles over it, and comes down when nobody is standing there */
   _crows(t) {

@@ -8,12 +8,13 @@ import { PLACE_LIFE, NEWCOMER, bearing } from '../../shared/placelife.js';
 import { SCENES, SPECIES, BIRDS, TRACE, BIRD } from '../../shared/wildlife.js';
 import { ITEMS } from '../../shared/items.js';
 import { ANIM } from '../../shared/protocol.js';
+import { DOUSE, pick } from '../../shared/weather.js';
 import { RNG, hash32 } from '../../shared/rng.js';
 import { hyp } from './util.js';
 import { WALK } from './npcmove.js';
 
 export const EMPTY_DAYS = 3, FIRE_H = 19, BED_H = 23, UP_H = 6;
-const GUNS = ['pistol', 'shotgun', 'rifle'], TALK_AGAIN = 600;
+const FORECAST = { fog: 'Fog coming in', rain: 'It will rain', storm: 'There will be a storm' }, GUNS = ['pistol', 'shotgun', 'rifle'], TALK_AGAIN = 600;
 
 export class PlaceLife {
   constructor(sim) {
@@ -51,7 +52,8 @@ export class PlaceLife {
     const s = this.sites.get(a.stay), sim = this.sim, t = sim.time, P = sim.people; if (!s) { a.stay = ''; return false; } const h = sim.hour, w = sim.world;
     if (a.failed) { a.failed = false; a.spot = null; a.waitUntil = t + 4; } if (a.waitUntil > t) return true;
     if (h >= BED_H || h < UP_H) { const bx = w.worldX(a.home), bz = w.worldZ(a.home); if (hyp(a.x, a.z, bx, bz) > 1.3 || Math.abs(a.y - w.nodeY(a.home, bx, bz)) > 1) { a.task = null; P.go(a, bx, bz, { node: a.home, near: .8 }); if (!P.arrived(a)) return true; } P.halt(a); a.task = 'sleep'; a.spot = null; return true; }
-    if (a.task === 'sleep') a.task = null; const fire = h >= FIRE_H ? this._fire(s) : null;
+    if (a.task === 'sleep') a.task = null; if (sim.weather.now.rain >= DOUSE) { const bx = w.worldX(a.home), bz = w.worldZ(a.home); a.spot = null; if (hyp(a.x, a.z, bx, bz) > 1.3) P.go(a, bx, bz, { node: a.home, near: .8, speed: WALK * 1.6 }); else { P.halt(a); sim.combat.anim(a, ANIM.SIT, .6); } return true; } // in out of the rain
+    const fire = h >= FIRE_H ? this._fire(s) : null;
     if (fire) { const c = sim.structs.pos(fire), k = a.id * 2.4, x = c.x + Math.sin(k) * 1.8, z = c.z + Math.cos(k) * 1.8; if (hyp(a.x, a.z, c.x, c.z) > 3) { P.go(a, x, z, { near: 1 }); return true; } P.halt(a); a.yaw = Math.atan2(c.x - a.x, c.z - a.z); sim.combat.anim(a, ANIM.SIT, .6); if (!fire.on) { fire.on = true; sim.structs.send(fire); } return true; }
     if (!a.spot) a.spot = this._work(s); if (!a.spot) return true; P.go(a, a.spot.x, a.spot.z, { near: 1.2, speed: WALK }); if (!P.arrived(a)) return true;
     a.doneAt ||= t + this.rng.range(25, 70); if (t > a.doneAt) { a.doneAt = 0; a.spot = null; a.waitUntil = t + this.rng.range(1, 5); return true; } if (Math.sin(t * .35 + a.id) > -.2) sim.combat.anim(a, ANIM.WORK, .6); return true;
@@ -83,6 +85,7 @@ export class PlaceLife {
     let G = null, gd = 350; for (const q of sim.wild.groups) if (q.kind === 'deer' && q.n) { const d = hyp(q.x, q.z, a.x, a.z); if (d < gd) { gd = d; G = q; } } if (G) l.push([gd + 60, `Deer ${say(G.x, G.z)}. Go slowly, they hear everything.`]);
     const F = sim.happen.feasts.find(q => hyp(q.x, q.z, a.x, a.z) < 400); if (F) l.push([0, `They got somebody ${say(F.x, F.z)}. They are still at it. Stay away from there.`]);
     let n = 0, zx = 0, zz = 0; sim.horde.queryRadius(a.x, a.z, 160, i => { if (sim.horde.state[i] !== ZS.WANDER) return; n++; zx += sim.horde.x[i]; zz += sim.horde.z[i]; }); if (n > 14) l.push([120, `A lot of them ${say(zx / n, zz / n)}. More than I could count.`]);
+    if (a.stay && !sim.weather.forced) { const b = Math.floor((sim.day * 24 + sim.hour) / 3), now = pick(sim.seed, b), next = pick(sim.seed, b + 1); if (next !== now && FORECAST[next]) l.push([200, `${FORECAST[next]} by ${((b + 1) * 3) % 12 || 12}.`]); } // people who live by it can tell
     return l.sort((q, c) => q[0] - c[0]).slice(0, 2).map(q => q[1]).join(' ');
   }
   serialize() { return { rng: this.rng.s, empty: this.empty, fires: this.fires }; }

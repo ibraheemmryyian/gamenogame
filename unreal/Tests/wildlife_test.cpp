@@ -3,6 +3,7 @@
 #include "Z1Wild.h"
 #include "Z1WildAir.h"
 #include "Z1WildModels.h"
+#include "Z1Sky.h"
 
 #include <algorithm>
 #include <cmath>
@@ -244,7 +245,13 @@ int main(int Argc, char** Argv)
 		if (Key == "tall") { S >> W; Key += " " + W; }
 		std::vector<std::string> V;
 		while (S >> W) V.push_back(W);
-		if (Key == "flight") Flights.push_back(V); else Js[Key] = V;
+		if (Key == "flight") Flights.push_back(V);
+		else if (Key == "weather")   // the server works the weather out by itself: it must be the one you see
+		{
+			const z1::sky::Conditions C = z1::sky::At(static_cast<uint32_t>(std::stoul(V[0])), std::stoi(V[1]), std::stod(V[2]));
+			OK(Near(C.Cloud, std::stod(V[3]), 1e-6) && Near(C.Fog, std::stod(V[4]), 1e-6) && Near(C.Rain, std::stod(V[5]), 1e-6) && Near(C.Wind, std::stod(V[6]), 1e-6) && Near(C.Wet, std::stod(V[7]), 1e-6));
+		}
+		else Js[Key] = V;
 	}
 	OK(Js.count("animals") == 1);
 	if (Failed) return 1;

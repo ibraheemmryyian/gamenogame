@@ -99,7 +99,7 @@ export class Happenings {
   }
   // --- a fire in the dark ----------------------------------------------------------------------------------
   _camp(ps, t) {
-    const sim = this.sim, r = this.rng, h = sim.hour, S = sim.structs; if (!(h >= 20 || h < 3) || [...this.parties.values()].some(P => P.camp)) return false; const p = r.pick(ps);
+    const sim = this.sim, r = this.rng, h = sim.hour, S = sim.structs; if (!(h >= 20 || h < 3) || sim.weather.now.rain > .3 || [...this.parties.values()].some(P => P.camp)) return false; const p = r.pick(ps);
     for (let k = 0; k < 40; k++) {
       const A = r.pick(sim.nav.pts), a = r.range(0, 6.283), d = r.range(12, 26), x = A.x + Math.sin(a) * d, z = A.z + Math.cos(a) * d, far = hyp(x, z, p.x, p.z);
       if (far < 90 || far > 300 || ps.some(q => hyp(q.x, q.z, x, z) < 85) || sim.society.inHaven(x, z, 60) || sim.wild._lived(x, z, 80) || !this.flat(x, z)) continue; let dead = 0; sim.horde.queryRadius(x, z, 45, () => dead++); if (dead > 3) continue;
@@ -108,7 +108,7 @@ export class Happenings {
     } return false;
   }
   _sit(a, P, lead) {
-    const sim = this.sim, t = sim.time, h = sim.hour, f = sim.structs.all.get(P.camp); if (!f || (h >= 5.5 && h < 19)) { this._douse(P); P.camp = 0; P.until = t + PARTY_LIFE; return true; } // first light, or somebody took the fire: on their way
+    const sim = this.sim, t = sim.time, h = sim.hour, f = sim.structs.all.get(P.camp); if (!f || !f.on || (h >= 5.5 && h < 19)) { this._douse(P); P.camp = 0; P.until = t + PARTY_LIFE; return true; } // first light, or the rain or somebody put the fire out: on their way
     const c = sim.structs.pos(f), k = P.ids.indexOf(a.id) * 2.6 + P.id; for (const p of sim.players.online()) { const d = hyp(p.x, p.z, a.x, a.z); if (d > 15 || a.met[p.id] || !sim.people.sees(a, p, 15)) continue; a.met[p.id] = t; if (a === lead) sim.people.say(a, p, a.dispo === 'wary' ? 'I can see you. Stay on that side of the fire.' : this.rng.pick(['There is room at the fire, if you put that away.', 'Sit down before something sees you standing.', 'We go at first light. You can stay until then.']), a.dispo === 'wary' ? 'warn' : 'talk'); }
     if (a.talkUntil > t) return true; if (hyp(a.x, a.z, c.x, c.z) > 2.8) { sim.people.go(a, c.x + Math.sin(k) * 1.7, c.z + Math.cos(k) * 1.7, { near: 1 }); return true; } sim.people.halt(a); a.yaw = Math.atan2(c.x - a.x, c.z - a.z); sim.combat.anim(a, ANIM.SIT, .6); return true;
   }

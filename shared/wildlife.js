@@ -31,9 +31,9 @@ export const BIRDS = {
   duck:     { n: [4, 8],   fear: 30, speed: 15, up: 12 },
 };
 /** how far each cry carries, in metres. `birds_up` is a whole flock taking off at once: the dead turn towards where it was. */
-export const CRY = { birds_up: 52, crow_call: 70, deer_alarm: 40, boar_grunt: 20, boar_charge: 34, dog_bark: 68, dog_growl: 14, dog_howl: 150, dog_yelp: 38, fox_call: 95, animal_die: 26, feeding: 15 };
+export const CRY = { birds_up: 52, crow_call: 70, deer_alarm: 40, boar_grunt: 20, boar_charge: 34, dog_bark: 68, dog_growl: 14, dog_howl: 150, dog_yelp: 38, fox_call: 95, animal_die: 26, feeding: 15, fire_hiss: 22 };
 /** these are heard by players only: the dead already know, or do not care */
-export const CRY_QUIET = ['feeding', 'dog_growl', 'boar_grunt', 'crow_call', 'fox_call', 'dog_howl'];
+export const CRY_QUIET = ['feeding', 'dog_growl', 'boar_grunt', 'crow_call', 'fox_call', 'dog_howl', 'fire_hiss'];
 
 /** Metres. The Unreal client's animals are plain shapes that look right from about here outwards, so for now none comes nearer
  *  to a person: boar warn and leave, dogs circle and bark but do not bite. 0 lets them charge and bite; set it when better animals are in. */
