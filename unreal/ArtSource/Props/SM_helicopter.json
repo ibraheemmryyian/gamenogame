@@ -1,0 +1,43 @@
+{
+ "M0_paint": {
+  "colour": "T_made_heli_paint_c.jpg",
+  "normal": "T_made_heli_paint_n.jpg",
+  "orm": "T_made_heli_paint_orm.jpg"
+ },
+ "M1_glass": {
+  "flat": [
+   0.0091,
+   0.016,
+   0.0194
+  ],
+  "metallic": 0.6,
+  "roughness": 0.08
+ },
+ "M2_dark": {
+  "flat": [
+   0.0194,
+   0.0212,
+   0.0194
+  ],
+  "metallic": 0.7,
+  "roughness": 0.45
+ },
+ "M3_mark": {
+  "flat": [
+   0.552,
+   0.5149,
+   0.3515
+  ],
+  "metallic": 0.0,
+  "roughness": 0.7
+ },
+ "M4_red": {
+  "flat": [
+   0.305,
+   0.013,
+   0.0091
+  ],
+  "metallic": 0.0,
+  "roughness": 0.5
+ }
+}

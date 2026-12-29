@@ -1,0 +1,13 @@
+{
+ "P0_M0_electric_stove": {
+  "colour": "T_electric_stove_electric_stove_c_1024.jpg",
+  "normal": "T_electric_stove_electric_stove_n_1024.jpg",
+  "orm": "T_electric_stove_electric_stove_orm_1024.jpg"
+ },
+ "P0_M1_electric_stove_glass": {
+  "colour": "T_electric_stove_electric_stove_glass_c_1024.png",
+  "masked": true,
+  "normal": "T_electric_stove_electric_stove_glass_n_1024.jpg",
+  "orm": "T_electric_stove_electric_stove_glass_orm_1024.jpg"
+ }
+}

@@ -15,6 +15,7 @@ export const BUILDABLES = Object.fromEntries([
   B('shelter', 'Log Shelter', 'cell', { log: 8 }, 700, { w: 3, d: 3, blocks: 0, spawn: 1, tier: 1 }),
   B('bed', 'Bedroll', 'cell', { cloth: 5 }, 60, { w: 1, d: 2, blocks: 0, spawn: 1, tier: 1 }),
   B('chest', 'Storage Crate', 'cell', { plank: 6, nails: 8 }, 220, { w: 1, d: 1, blocks: 1, store: 24, tier: 1 }),
+  B('lograck', 'Log Holder', 'cell', { log: 4 }, 320, { w: 3, d: 2, blocks: 1, logs: 12, tier: 1 }), // whole logs stacked between stakes: hammers and the mill draw from it
   B('workbench', 'Workbench', 'cell', { plank: 8, scrap: 4, nails: 16 }, 260, { w: 2, d: 1, blocks: 1, bench: 1, tier: 1 }),
   B('tower', 'Watchtower', 'cell', { log: 10, plank: 8, nails: 24 }, 900, { w: 3, d: 3, blocks: 1, deckY: 4, climb: 1, tier: 2 }),
   B('garden', 'Garden Plot', 'cell', { plank: 4, potato: 2 }, 120, { w: 2, d: 2, blocks: 0, grows: 'potato', tier: 1 }),

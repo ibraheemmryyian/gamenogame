@@ -30,6 +30,7 @@ struct Buildable
 	const char* convertsFrom;
 	const char* convertsTo;
 	int convertsN;
+	int logs; // whole logs a holder takes
 };
 
 const std::vector<Buildable>& Buildables();
