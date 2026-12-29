@@ -346,7 +346,8 @@ class Builder:
         """a texture the game can swap, looked up where `at` says"""
         n = self.node(unreal.MaterialExpressionTextureSampleParameter2D, -500)
         n.set_editor_property("parameter_name", name)
-        n.set_editor_property("texture", unreal.load_asset(path))
+        # with no texture at all the material would not compile
+        n.set_editor_property("texture", unreal.load_asset(path) or unreal.load_asset("/Engine/EngineResources/DefaultTexture"))
         self.join(at, n, "UVs")
         return n
 

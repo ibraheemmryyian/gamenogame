@@ -132,7 +132,7 @@ return float3(sin(T * 1.1 + phase) * push, cos(T * 0.9 + phase * 1.3) * push * 0
 """
 
 
-DETAIL = "1"  # the same, for the roughness and occlusion below
+DETAIL = "2"  # the same, for the roughness and occlusion below
 
 # The tree scans came with no roughness or occlusion maps, so both are worked out. Without them every trunk and
 # crown is lit evenly all over, which reads as flat.
@@ -146,7 +146,9 @@ LEAF_SHADE = "return lerp(0.4, 1.0, saturate(length(L.xy) / 220.0));"
 
 def detail(graph, sample, leaf):
     """roughness and occlusion for a tree's bark or leaves, from its colour photo and its own shape"""
-    local = graph.node(unreal.MaterialExpressionPreSkinnedPosition, -1400)
+    # the position within the tree exists only in the vertex shader, so it is carried to the pixels
+    local = graph.node(unreal.MaterialExpressionVertexInterpolator, -1100)
+    graph.join(graph.node(unreal.MaterialExpressionPreSkinnedPosition, -1400), local, "")
     colour = [("C", sample, "RGB")]
     graph.out(graph.code(LEAF_ROUGH if leaf else BARK_ROUGH, 1, colour), "MP_ROUGHNESS")
     if leaf:
