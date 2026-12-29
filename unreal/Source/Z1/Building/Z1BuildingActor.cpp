@@ -485,6 +485,18 @@ void AZ1BuildingActor::Redraw()
 			Box(Unbuilt, 0, 0, 0, Wide * 0.9, 0.05, Deep * 0.9);
 			if (Done > 0) Box(Timberwork, 0, 0.05, 0, Wide * 0.5, Done, Deep * 0.5);
 		}
+		else if (Id == "deadfall")
+		{
+			// two forked stakes and the log between them: up on its trigger, or down where it fell
+			for (const double End : {-0.9, 0.9}) Box(Timberwork, End, 0, -0.55, 0.14, 1.5, 0.14);
+			for (const double End : {-0.9, 0.9}) Box(Timberwork, End, 0, 0.55, 0.14, 0.5, 0.14);
+			if (S.on)
+			{
+				Box(Timberwork, 0, 1.35, -0.55, 2.1, 0.1, 0.1);
+				Box(Timberwork, 0, 1.45, -0.1, 2.0, 0.36, 0.36);
+			}
+			else Box(Timberwork, 0, 0.02, 0, 2.0, 0.36, 0.36);
+		}
 		else if (Id == "lograck")
 		{
 			// stakes at both ends, and the stack between them: four across, three high

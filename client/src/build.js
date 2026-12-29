@@ -155,7 +155,7 @@ export function buildNoise(def) {
 }
 export const CATEGORIES = [
   { id: 'walls', name: 'Walls', items: ['wall_log', 'wall_plank', 'wall_scrap', 'wall_metal', 'gate', 'barricade', 'fence_electric'] },
-  { id: 'defence', name: 'Traps and watch', items: ['spikes', 'tin_alarm', 'tower', 'floodlight'] },
+  { id: 'defence', name: 'Traps and watch', items: ['spikes', 'deadfall', 'tin_alarm', 'tower', 'floodlight'] },
   { id: 'living', name: 'Shelter', items: ['shelter', 'bed', 'campfire', 'chest', 'lograck', 'garden', 'rain'] },
   { id: 'works', name: 'Workshop', items: ['workbench', 'generator', 'sawmill', 'radio'] },
 ];

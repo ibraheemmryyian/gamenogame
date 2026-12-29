@@ -11,6 +11,7 @@ export const BUILDABLES = Object.fromEntries([
   B('gate', 'Log Gate', 'edge', { log: 4, scrap: 2, nails: 10 }, 800, { len: 2, h: 2.8, gate: 1, tier: 1 }),
   B('barricade', 'Board Up', 'open', { plank: 3, nails: 8 }, 380, { len: 1, tier: 1 }),
   B('spikes', 'Stake Line', 'cell', { log: 2 }, 260, { w: 2, d: 1, blocks: 0, hazard: 18, tier: 1 }),
+  B('deadfall', 'Deadfall Trap', 'cell', { log: 3 }, 200, { w: 2, d: 2, blocks: 0, trap: 260, tier: 1 }), // a log on a trigger stick: drops on whatever walks under, then has to be set again
   B('campfire', 'Campfire', 'cell', { log: 1 }, 80, { w: 1, d: 1, blocks: 1, light: 9, cook: 1, tier: 1 }),
   B('shelter', 'Log Shelter', 'cell', { log: 8 }, 700, { w: 3, d: 3, blocks: 0, spawn: 1, tier: 1 }),
   B('bed', 'Bedroll', 'cell', { cloth: 5 }, 60, { w: 1, d: 2, blocks: 0, spawn: 1, tier: 1 }),
