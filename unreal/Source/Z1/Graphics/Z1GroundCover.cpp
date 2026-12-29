@@ -11,8 +11,8 @@
 
 namespace
 {
-	const double Reach[] = {16.0, 24.0, 34.0, 55.0};   // metres, by quality
-	const double Density[] = {0.35, 0.55, 0.75, 1.0};
+	const double GroundReach[] = {16.0, 24.0, 34.0, 55.0};   // metres, by quality
+	const double GroundDensity[] = {0.35, 0.55, 0.75, 1.0};
 	const FLinearColor GrassTint(0.075f, 0.135f, 0.03f);
 }
 
@@ -31,7 +31,7 @@ void AZ1DressingModule::UpdateGround()
 	}
 
 	const FVector Viewer = Game->ViewerGamePos();
-	const double Range = Reach[Level], Tile = z1::scatter::TILE;
+	const double Range = GroundReach[Level], Tile = z1::scatter::TILE;
 	auto DistanceTo = [&Viewer, Tile](const FIntPoint& Where)
 	{
 		const double Cx = (Where.X + 0.5) * Tile, Cz = (Where.Y + 0.5) * Tile;
@@ -77,7 +77,7 @@ void AZ1DressingModule::BuildTile(const FIntPoint& Where)
 	UZ1GameSubsystem* Game = GameState();
 	const FZ1WorldData& Data = Game->Data();
 	const uint8* Ground = Data.Surface.Num() == z1::MAP_N * z1::MAP_N ? Data.Surface.GetData() : nullptr;
-	const std::vector<z1::scatter::Item> Items = z1::scatter::Grow(Game->Rules(), Ground, Where.X, Where.Y, Density[GroundLevel]);
+	const std::vector<z1::scatter::Item> Items = z1::scatter::Grow(Game->Rules(), Ground, Where.X, Where.Y, GroundDensity[GroundLevel]);
 	FTile& Tile = Tiles.Add(Where);
 
 	z1::scatter::Mesh Blades;
@@ -102,7 +102,7 @@ void AZ1DressingModule::BuildTile(const FIntPoint& Where)
 		// bushes and dead wood cast shadows
 		const bool bShadows = What == z1::scatter::Kind::Bush || What == z1::scatter::Kind::Deadfall;
 		UInstancedStaticMeshComponent* Component = NewInstances(CoverArt[Pair.Key / 16], Pair.Key % 16, bShadows);
-		Component->SetCullDistances(static_cast<int32>(Reach[GroundLevel] * 80.0), static_cast<int32>(Reach[GroundLevel] * 100.0));
+		Component->SetCullDistances(static_cast<int32>(GroundReach[GroundLevel] * 80.0), static_cast<int32>(GroundReach[GroundLevel] * 100.0));
 		Component->AddInstances(Pair.Value, false, true, false);
 		Tile.Packs.Add(Component);
 	}
