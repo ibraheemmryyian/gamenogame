@@ -449,7 +449,7 @@ def glb_info(path):
 
 
 def body_materials():
-    """our own two masters, so that the flags for skinned meshes are saved with them (-game cannot add them)"""
+    """our own masters, so that the flags for skinned meshes are saved with them (-game cannot add them)"""
     folder = ART + "/_Masters"
     white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
     flat = unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
@@ -457,10 +457,24 @@ def body_materials():
 
     dull = solid_picture("T_blank_rough", (255, 191, 0), "data")
 
-    def solid(g, material):
-        g.out(g.sample(white, colour, parameter="Color"), "MP_BASE_COLOR", "RGB")
-        g.out(g.sample(flat, normal_map, parameter="Normal"), "MP_NORMAL", "RGB")
-        g.out(g.sample(dull, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, parameter="Roughness"), "MP_ROUGHNESS", "G")
+    # skin, cloth and blood come from the graphics folder's shader file; without it bodies look as they did
+    try:
+        import z1_surface
+        flesh, extra = z1_surface.flesh, "-flesh%s" % z1_surface.FLESH
+    except (ImportError, AttributeError):
+        flesh, extra = None, ""
+
+    def body_of(skin):
+        def build(g, material):
+            picture = g.sample(white, colour, parameter="Color")
+            g.out(g.sample(flat, normal_map, parameter="Normal"), "MP_NORMAL", "RGB")
+            rough = g.sample(dull, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, parameter="Roughness")
+            if flesh:
+                flesh(g, material, picture, rough, skin)
+            else:
+                g.out(picture, "MP_BASE_COLOR", "RGB")
+                g.out(rough, "MP_ROUGHNESS", "G")
+        return build
 
     def cutout(g, material):
         material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
@@ -471,8 +485,9 @@ def body_materials():
         g.out(g.constant(0.75), "MP_ROUGHNESS")
 
     usage = ("MATUSAGE_SKELETAL_MESH",)
-    return (make_material(folder, "M_z1_body", solid, usage, MATERIAL_VERSION + "-rough"),
-            make_material(folder, "M_z1_cutout", cutout, usage))
+    return (make_material(folder, "M_z1_body", body_of(False), usage, MATERIAL_VERSION + "-rough" + extra),
+            make_material(folder, "M_z1_cutout", cutout, usage),
+            make_material(folder, "M_z1_skin", body_of(True), usage, MATERIAL_VERSION + extra))
 
 
 def dress(stem, folder, mesh, masters):
@@ -499,8 +514,14 @@ def dress(stem, folder, mesh, masters):
         else:
             instance = tools().create_asset(name, folder, unreal.MaterialInstanceConstant,
                                             unreal.MaterialInstanceConstantFactoryNew())
-        lib.set_material_instance_parent(instance, masters[1] if part == "opacity" else masters[0])
+        person = stem.startswith("survivor") or "zombie" in stem
+        master = masters[1] if part == "opacity" else (masters[2] if part == "head" and person else masters[0])
+        lib.set_material_instance_parent(instance, master)
         lib.set_material_instance_texture_parameter_value(instance, "Color", pictures[(part, "")])
+        # the dead are bloody and filthy, the living only travel-worn, animals neither
+        if part != "opacity":
+            lib.set_material_instance_scalar_parameter_value(instance, "Gore", 1.0 if "zombie" in stem else 0.0)
+            lib.set_material_instance_scalar_parameter_value(instance, "Grime", (1.0 if "zombie" in stem else 0.45) if person else 0.0)
         normal = pictures.get((part, "_n"))
         if normal and part != "opacity":
             if normal.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_NORMALMAP:

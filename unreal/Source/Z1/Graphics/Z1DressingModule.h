@@ -73,6 +73,7 @@ private:
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sea;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FlatMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GrassMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GrassLook;  // the grass, told where to sink away
 	UPROPERTY() TObjectPtr<UMaterialInterface> LeafMaterial;
 	UPROPERTY() TMap<FString, TObjectPtr<UMaterialInterface>> Looks;
 	UPROPERTY() TArray<TObjectPtr<UMeshComponent>> MapMeshes;
