@@ -215,7 +215,9 @@ void AZ1SkyModule::Tick(float DeltaSeconds)
 	}
 	UpdateRain(DeltaSeconds, Sky, Now.Night);
 	UpdateLiving(DeltaSeconds, Sky, Now);
-	if (CVarZ1AutoResolution.GetValueOnGameThread() != 0) Govern(DeltaSeconds);
+	// the resolution must stay put while the picture is being timed
+	if (CVarZ1AutoResolution.GetValueOnGameThread() != 0 && !Profile.Running()) Govern(DeltaSeconds);
+	UpdateProfile();
 }
 
 void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sky)
