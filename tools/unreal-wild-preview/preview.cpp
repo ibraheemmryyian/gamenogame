@@ -12,12 +12,23 @@
 
 using namespace z1::wild;
 
-struct Tri3 { V3 P[3], N[3]; float C[3][4]; };
+struct Tri3 { V3 P[3], N[3], L[3]; float C[3][4]; };
 static std::vector<Tri3> Scene_;
 static V3 Sub(V3 A, V3 B) { return {A.X - B.X, A.Y - B.Y, A.Z - B.Z}; }
 static double Dot(V3 A, V3 B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 static V3 Cross(V3 A, V3 B) { return {A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X}; }
 static V3 Unit(V3 A) { const double L = std::sqrt(Dot(A, A)); return L > 0 ? V3{A.X / L, A.Y / L, A.Z / L} : A; }
+
+// the material's own look (z1_wild.py), written out again in C++
+static double Fr(double A) { return A - std::floor(A); }
+static double H3(V3 P) { double X = Fr(P.X * 0.1031), Y = Fr(P.Y * 0.1031), Z = Fr(P.Z * 0.1031); const double D = X * (Z + 31.32) + Y * (Y + 31.32) + Z * (X + 31.32); X += D; Y += D; Z += D; return Fr((X + Y) * Z); }
+static double N3(V3 P)
+{
+	const V3 I{std::floor(P.X), std::floor(P.Y), std::floor(P.Z)}; V3 F{P.X - I.X, P.Y - I.Y, P.Z - I.Z}; F = {F.X * F.X * (3 - 2 * F.X), F.Y * F.Y * (3 - 2 * F.Y), F.Z * F.Z * (3 - 2 * F.Z)};
+	const auto At = [&](double X, double Y, double Z) { return H3({I.X + X, I.Y + Y, I.Z + Z}); }; const auto Mixed = [](double A, double B, double T) { return A + (B - A) * T; };
+	return Mixed(Mixed(Mixed(At(0, 0, 0), At(1, 0, 0), F.X), Mixed(At(0, 1, 0), At(1, 1, 0), F.X), F.Y), Mixed(Mixed(At(0, 0, 1), At(1, 0, 1), F.X), Mixed(At(0, 1, 1), At(1, 1, 1), F.X), F.Y), F.Z);
+}
+static double Hair(V3 P) { return 0.65 * N3({P.X * 0.55, P.Y * 3.1, P.Z * 3.1}) + 0.35 * N3({P.X * 1.3 + 13.7, P.Y * 7.3 + 13.7, P.Z * 7.3 + 13.7}); }
 
 static int Wrong = 0;
 static void Put(const Mesh& M, const Axes& At)
@@ -28,7 +39,7 @@ static void Put(const Mesh& M, const Axes& At)
 		for (int K = 0; K < 3; ++K)
 		{
 			const Vert& V = M.Verts[M.Tris[T * 3 + K]];
-			R.P[K] = At.At({V.X, V.Y, V.Z}); R.N[K] = Unit(At.Turn({V.Nx, V.Ny, V.Nz}));
+			R.P[K] = At.At({V.X, V.Y, V.Z}); R.N[K] = Unit(At.Turn({V.Nx, V.Ny, V.Nz})); R.L[K] = {V.X, V.Y, V.Z};
 			R.C[K][0] = V.R; R.C[K][1] = V.G; R.C[K][2] = V.B; R.C[K][3] = V.Rough;
 		}
 		if (Dot(Cross(Sub(R.P[1], R.P[0]), Sub(R.P[2], R.P[0])), R.N[0]) > 0) ++Wrong;   // Unreal shows the other side
@@ -64,7 +75,7 @@ int main(int Argc, char** Argv)
 		Beast_(Beast::Dog, 1.35, -0.9, 0, Doing::Threat, 0, 0, 0, Arg); Beast_(Beast::Dog, 2.7, -1.0, 20, Doing::Walk, 1.4, 0.2, 1, Arg); Beast_(Beast::Fox, -0.2, -1.1, 0, Doing::Walk, 1.2, 0.3, 0, Arg); Beast_(Beast::Rabbit, -1.25, -1.6, 15, Doing::Alert, 0, 0, 0, Arg); Beast_(Beast::Rat, -0.7, -2.1, 5, Doing::Walk, 0.6, 0.1, 0, Arg);
 		Eye = {-100, -1000, 210}; Look = {45, 0, 58}; Fov = 34;
 	}
-	else if (What == "one") { const Beast K = static_cast<Beast>(Arg); const double Z = FrameOf(K).Stand; Beast_(K, 0, 0, 0, Doing::Alert, 0, 0, 0, 0); Eye = {Z * 2.0, -Z * 4.2, Z * 1.7}; Look = {Z * 0.1, 0, Z * 0.85}; Fov = 34; }
+	else if (What == "one") { const Beast K = static_cast<Beast>(Arg); const double Z = FrameOf(K).Stand; Beast_(K, 0, 0, 0, Doing::Alert, 0, 0, 0, 0); Eye = {Z * 2.0, -Z * 4.2, Z * 1.7}; Look = {Z * 0.1, 0, Z * 0.85}; Fov = 34; if (Argc > 6) { const double M = std::atof(Argv[6]); Eye = {M * 55, -M * 80, Z * 0.4 + 90}; Look = {Z * 0.2, 0, Z * 0.9}; Fov = 60; } }
 	else if (What == "gaits")
 	{
 		const Beast K = static_cast<Beast>(Arg); const double Z = FrameOf(K).Stand / 80;
@@ -136,9 +147,16 @@ int main(int Argc, char** Argv)
 		Fill(P, Wd, Ht, [&](int X, int Y, double A, double B, double C)
 		{
 			const double Iz = A * P[0].Z + B * P[1].Z + C * P[2].Z, Z = 1 / Iz; float& D = Depth[Y * Wd + X]; if (Z >= D) return; D = float(Z);
-			const double Q[3] = {A * P[0].Z * Z, B * P[1].Z * Z, C * P[2].Z * Z}; V3 N{}, W3{}; double Col[4] = {0, 0, 0, 0};
-			for (int K = 0; K < 3; ++K) { N = {N.X + T.N[K].X * Q[K], N.Y + T.N[K].Y * Q[K], N.Z + T.N[K].Z * Q[K]}; W3 = {W3.X + T.P[K].X * Q[K], W3.Y + T.P[K].Y * Q[K], W3.Z + T.P[K].Z * Q[K]}; for (int J = 0; J < 4; ++J) Col[J] += T.C[K][J] * Q[K]; }
-			N = Unit(N); const V3 V = Unit(Sub(Eye, W3)), Hv = Unit({V.X + Sun.X, V.Y + Sun.Y, V.Z + Sun.Z}); const double L = Lit({W3.X + N.X * 1.5, W3.Y + N.Y * 1.5, W3.Z + N.Z * 1.5}) * std::max(0.0, Dot(N, Sun)), Sky = 0.30 + 0.28 * N.Z, Rough = std::clamp(Col[3], 0.05, 1.0);
+			const double Q[3] = {A * P[0].Z * Z, B * P[1].Z * Z, C * P[2].Z * Z}; V3 N{}, W3{}, L3{}; double Col[4] = {0, 0, 0, 0};
+			for (int K = 0; K < 3; ++K) { N = {N.X + T.N[K].X * Q[K], N.Y + T.N[K].Y * Q[K], N.Z + T.N[K].Z * Q[K]}; W3 = {W3.X + T.P[K].X * Q[K], W3.Y + T.P[K].Y * Q[K], W3.Z + T.P[K].Z * Q[K]}; L3 = {L3.X + T.L[K].X * Q[K], L3.Y + T.L[K].Y * Q[K], L3.Z + T.L[K].Z * Q[K]}; for (int J = 0; J < 4; ++J) Col[J] += T.C[K][J] * Q[K]; }
+			N = Unit(N);
+			{
+				const double Furry = std::clamp((Col[3] - 0.6) * 4, 0.0, 1.0) * (Col[3] < 1.5 ? 1 : 0), Close = std::clamp(1 - Z / 2600, 0.0, 1.0), G0 = Hair(L3), S0 = 0.22;
+				for (int J = 0; J < 3; ++J) Col[J] *= 1 + (G0 - 0.5) * 0.75 * Furry * Close;
+				V3 G{Hair({L3.X + S0, L3.Y, L3.Z}) - Hair({L3.X - S0, L3.Y, L3.Z}), Hair({L3.X, L3.Y + S0, L3.Z}) - Hair({L3.X, L3.Y - S0, L3.Z}), Hair({L3.X, L3.Y, L3.Z + S0}) - Hair({L3.X, L3.Y, L3.Z - S0})};
+				const double D = Dot(N, G); N = Unit({N.X - (G.X - N.X * D) * 0.35 * Furry * Close, N.Y - (G.Y - N.Y * D) * 0.35 * Furry * Close, N.Z - (G.Z - N.Z * D) * 0.35 * Furry * Close});
+			}
+			const V3 V = Unit(Sub(Eye, W3)), Hv = Unit({V.X + Sun.X, V.Y + Sun.Y, V.Z + Sun.Z}); const double L = Lit({W3.X + N.X * 1.5, W3.Y + N.Y * 1.5, W3.Z + N.Z * 1.5}) * std::max(0.0, Dot(N, Sun)), Sky = 0.30 + 0.28 * N.Z, Rough = std::clamp(Col[3], 0.05, 1.0);
 			const double Rim = std::pow(1 - std::max(0.0, Dot(N, V)), 4) * 0.5, Spec = L * std::pow(std::max(0.0, Dot(N, Hv)), 2 / (Rough * Rough * Rough * Rough) ) * (1 - Rough) * 2.0; const double E = 1.5 * L + Sky;
 			Pix[Y * Wd + X] = {Col[0] * (E * 1.06 + Rim) + Spec + 0.02 * Rim, Col[1] * (E + Rim) + Spec + 0.02 * Rim, Col[2] * (E * 0.98 + Rim) + Spec + 0.02 * Rim};
 		});
