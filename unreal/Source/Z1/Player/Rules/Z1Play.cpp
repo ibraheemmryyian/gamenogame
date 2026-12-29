@@ -337,21 +337,20 @@ namespace z1::player
 			// a shot stops a shell-by-shell reload
 			if (gun && hands.reloadT > 0 && FeelOfGun(hands.item).each > 0 && ammo > 0 && s.pressed) hands.reloadT = 0;
 		}
-		if (guard)
+		// the shove key, or the trigger with the guard up, shoves instead of swinging
+		const bool shoveKey = t - shoveAsked < TriggerKept;
+		if (weighted && !busy.active && (shoveKey || (guard && (in.pressed || t - pressedAt < TriggerKept))) && t >= shoveAt)
 		{
-			// with the guard up the trigger shoves instead of swinging
-			if ((in.pressed || t - pressedAt < TriggerKept) && t >= shoveAt)
-			{
-				const bool spent = stamina < ShoveCost * .5;
-				shoveAt = t + ShoveEvery * (spent ? 1.5 : 1); pressedAt = -9;
-				Send("melee", "\"yaw\":" + PlayNum(motor.yaw, 4) + ",\"shove\":true,\"v\":2");
-				stamina = std::max(0.0, stamina - ShoveCost);
-				animMelee = t + .35;
-				Note(Feedback::Shoved);
-				Swung(.4);
-			}
+			const bool spent = stamina < ShoveCost * .5;
+			shoveAt = t + ShoveEvery * (spent ? 1.5 : 1); shoveAsked = -9; pressedAt = -9;
+			Send("melee", "\"yaw\":" + PlayNum(motor.yaw, 4) + ",\"shove\":true,\"v\":2");
+			stamina = std::max(0.0, stamina - ShoveCost);
+			animMelee = t + .35;
+			Note(Feedback::Shoved);
+			Swung(.4);
 			s.fire = false; s.pressed = false;
 		}
+		if (guard) { s.fire = false; s.pressed = false; }
 		for (const HandEvent& e : hands.Update(dt, s))
 		{
 			const ItemDef* d = hands.Def();

@@ -607,6 +607,13 @@ static void RunHandling(const std::string& dir)
 		if (!p->guard || !said("\"block\":true")) Fail("the guard is not sent");
 		step(*p, .1, true, true);
 		if (!said("\"shove\":true")) Fail("the trigger does not shove with the guard up");
+		auto q = make("pistol", 15, "ammo_9mm");
+		step(*q, 1, false, false);
+		sent.clear();
+		q->Shove();
+		step(*q, .1, false, false);
+		Checks++;
+		if (!said("\"shove\":true")) Fail("the shove key does nothing with a gun in hand");
 	}
 	// aiming something to throw shows where it will first come down
 	{

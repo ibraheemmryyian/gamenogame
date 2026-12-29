@@ -1,0 +1,25 @@
+{
+ "M0_wood": {
+  "colour": "T_made_place_wood_c.jpg",
+  "normal": "T_made_place_wood_n.jpg",
+  "orm": "T_made_place_wood_orm.jpg"
+ },
+ "M1_apple_red": {
+  "flat": [
+   0.305,
+   0.016,
+   0.013
+  ],
+  "metallic": 0.0,
+  "roughness": 0.4
+ },
+ "M2_apple_green": {
+  "flat": [
+   0.2159,
+   0.2623,
+   0.0252
+  ],
+  "metallic": 0.0,
+  "roughness": 0.4
+ }
+}
