@@ -44,7 +44,7 @@ private:
 	struct FStory
 	{
 		int32 N = 0, Of = 0;                     // chapter, from 1; 0 until the server says
-		FString Title, Brief, Where;
+		FString Title, Brief, Where, Next;          // Next: what this player should do now
 		bool bDone = false, bCall = false, bWhere = false;
 		double HoldEnd = 0.0;                    // world seconds, 0 for none
 		z1::book::Place Place;
