@@ -31,7 +31,7 @@ export const dialog = {
     const { a, err } = this._talkable(p, id); if (err) return err; p.welcomeUntil = this.sim.time + 90; // invited in while talking
     if (choice === 'bye') { a.lock = 0; a.talkUntil = 0; return null; } const m = choice === undefined || choice === 'hello' ? this.menu(a, p) : this.choose(a, p, choice); if (typeof m === 'string') return m; if (m) this.sendDialog(a, p, m); if (choice === 'refuse' && m) a.talkUntil = 0; return null;
   },
-  op(a, p) { return a.op[p.id] || 0; },
+  op(a, p) { return a.op[p.id] ?? this.sim.ties.first(a, p); },
   greeting(a, p) {
     const S = this.sim.society, st = S.standing('haven', p.id), op = this.op(a, p); if (a.missing) return a.escort ? 'I can walk. Just not fast. Lead on.' : 'Who is that? I am hurt. Twisted my leg getting away from them. Did Priya send you?'; if (a.boss === p.id) return a.loyalty < 40 ? 'I am still here. Do not make me regret it.' : 'What do you need?'; if (a.boss) return 'I work with somebody else now.';
     if (a.faction === 'haven') {
@@ -40,7 +40,7 @@ export const dialog = {
       if (this.quests.antibiotics.state === 'done' && a.role === 'cook') return 'I owe you my life. That is not a thing I say lightly.'; const line = { leader: 'Haven stands because we stay quiet and look after each other. Do both and you are welcome.', guard: 'Keep your gun holstered inside the walls. One shot brings all of them.', doctor: 'If you are bleeding, sit. If you are bitten, tell me now, not later.', trader: 'Fair weight, fair price. For friends, better than fair.', farmer: 'Soil does not care that the world ended.', carpenter: 'Every hammer blow carries. Remember that when you build.', scavenger: 'You go out there too? Then you know.', cook: 'Soup is thin today.', tailor: 'Cloth, if you find any. I can always use cloth.', hunter: 'A bow does not wake the city. A rifle does.', mechanic: 'I could light this place up with a generator. Marta says no. Marta is right.' }[a.role] || 'Stay safe.';
       return st === 'trusted' ? `Good to see you, ${p.name}. ${line}` : line;
     }
-    if (op < -20) return 'Say what you want and go.'; if (a.lame) return HURT.ask; if (a.stay) return this.sim.places.talk(a); return { friendly: 'Not many people left who say hello first. What do you want?', wary: 'Hands where I can see them. Talk.', treacherous: 'Hey, friend. Travelling alone?' }[a.dispo] || 'What?';
+    if (a.lame) return HURT.ask; const tie = this.sim.ties.line(a, p); if (tie) return tie; if (op < -20) return 'Say what you want and go.'; if (a.why) return a.why; if (a.stay) { a.introduced = true; return this.sim.places.talk(a); } return { friendly: 'Not many people left who say hello first. What do you want?', wary: 'Hands where I can see them. Talk.', treacherous: 'Hey, friend. Travelling alone?' }[a.dispo] || 'What?';
   },
   menu(a, p) {
     const S = this.sim.society, choices = [], st = S.standing('haven', p.id), Q = this.quests; if (a.missing) { if (!a.escort) choices.push({ id: 'escort', text: 'Priya is worried. I will take you home.' }); return { text: this.greeting(a, p), choices: [...choices, BYE] }; }

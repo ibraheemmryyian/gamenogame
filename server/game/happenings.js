@@ -7,13 +7,14 @@
 //   camp       somebody stops for the night and lights a fire you can see from far off. Sit down or walk round it.
 //   hurt       a stranger who cannot get up. Tie the leg and they tell you what they have seen. Leave them and they die there.
 //              One in four can get up perfectly well: there is no blood on the ground behind those.
+//   quarrel    two people settle something with guns, near enough to hear (ties.js).
 //   rush       deer come past you flat out, and what they are running from comes after them.
 //   alarm      one of the dead walks into a parked car, and the car starts to scream.
 // None of these is announced: you see it, hear it or walk past it. Nothing here creates a zombie: they only call the ones
 // that are already near.
 import { HALF, N, ZS } from '../../shared/constants.js';
 import { SCENES, SCENE_KINDS, SEARCH_S, TRACE, BEAST } from '../../shared/wildlife.js';
-import { PLACE_LIFE, HURT } from '../../shared/placelife.js';
+import { HURT } from '../../shared/placelife.js';
 import { ITEMS } from '../../shared/items.js';
 import { zoneAt, roll } from '../../shared/loot.js';
 import { ANIM } from '../../shared/protocol.js';
@@ -23,7 +24,7 @@ import { hyp, log } from './util.js';
 import { WALK, JOG } from './npcmove.js';
 
 /** [first after someone is online, then every], seconds */
-export const PACE = { party: [[150, 260], [300, 540]], feast: [[200, 330], [330, 600]], ambush: [[60, 150], [90, 200]], camp: [[60, 200], [500, 900]], hurt: [[260, 480], [600, 1100]], rush: [[180, 380], [420, 800]], alarm: [[320, 600], [700, 1300]] };
+export const PACE = { party: [[150, 260], [300, 540]], feast: [[200, 330], [330, 600]], ambush: [[60, 150], [90, 200]], camp: [[60, 200], [500, 900]], hurt: [[260, 480], [600, 1100]], rush: [[180, 380], [420, 800]], alarm: [[320, 600], [700, 1300]], quarrel: [[400, 800], [900, 1600]] };
 const RETRY = 40, PARTY_LIFE = 1000, PARTY_GONE = 240, SCENES_PER_KM2 = 17, APART = 70, FEAST_CALL = 6, FEAST_S = 300, CAMP_SEEN = 420, BLUFF = .25, HURT_S = 600;
 
 export class Happenings {
@@ -53,10 +54,10 @@ export class Happenings {
   flat(x, z) { const w = this.sim.world, W = this.sim.wild; let lo = 1e9, hi = -1e9; for (const [a, b] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) { const n = w.groundCell(x + a, z + b); if (!W._open(n)) return false; const h = w.heightAt(x + a, z + b); lo = Math.min(lo, h); hi = Math.max(hi, h); } return hi - lo < 1.3; }
   /** read what there is to read; the first to look also finds what is left */
   search(p, T) {
-    const S = SCENES[T.k], own = T.at ? PLACE_LIFE[T.at].scene : S, sim = this.sim; sim.combat.anim(p, ANIM.USE, SEARCH_S); sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); sim.out.to(p.id, { t: 'wildwork', id: T.id, s: SEARCH_S });
+    const sim = this.sim, W = sim.stories.words(T); sim.combat.anim(p, ANIM.USE, SEARCH_S); sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); sim.out.to(p.id, { t: 'wildwork', id: T.id, s: SEARCH_S });
     p.busy = { until: sim.time + SEARCH_S, done: () => {
-      sim.out.to(p.id, { t: 'scene', id: T.id, title: own.name, text: own.notes[T.note] }); if (!T.left) return null; T.left = 0; T.ver++; this.searched.add(T.no); const r = this.rng, zone = zoneAt(T.x + HALF, T.z + HALF);
-      for (let k = r.int(...S.finds); k > 0; k--) { const f = roll(r, S.loot, zone); if (!f) continue; const left = Inv.add(p.inv, f.item, f.n, f.meta); if (left) sim.loot.drop(f.item, left, f.meta, p.x, p.y, p.z, p.node); sim.out.to(p.id, { t: 'toast', text: `Found ${f.n} ${ITEMS[f.item].name}`, tone: 'good' }); } p.invDirty = true; return null; } }; return null;
+      sim.out.to(p.id, { t: 'scene', id: T.id, title: W.title, text: W.text }); const had = T.left; sim.stories.searched(T); if (!had) return null; T.left = 0; T.ver++; this.searched.add(T.no); const r = this.rng, zone = zoneAt(T.x + HALF, T.z + HALF);
+      for (let k = W.table ? r.int(...W.n) : 0; k > 0; k--) { const f = roll(r, W.table, zone); if (!f) continue; const left = Inv.add(p.inv, f.item, f.n, f.meta); if (left) sim.loot.drop(f.item, left, f.meta, p.x, p.y, p.z, p.node); sim.out.to(p.id, { t: 'toast', text: `Found ${f.n} ${ITEMS[f.item].name}`, tone: 'good' }); } p.invDirty = true; return null; } }; return null;
   }
 
   // --- the director --------------------------------------------------------------------------------------
@@ -120,7 +121,7 @@ export class Happenings {
     for (let k = 0; k < 40; k++) {
       const A = r.pick(sim.nav.pts), a = r.range(0, 6.283), x = A.x + Math.sin(a) * r.range(5, 9), z = A.z + Math.cos(a) * r.range(5, 9), d = hyp(x, z, p.x, p.z); if (d < 80 || d > 260 || ps.some(q => hyp(q.x, q.z, x, z) < 75) || sim.society.inHaven(x, z, 60) || sim.wild._lived(x, z, 60) || !sim.wild._open(w.groundCell(x, z))) continue; let dead = 0; sim.horde.queryRadius(x, z, 35, () => dead++); if (dead > 2) continue;
       const who = sim.people.stranger(); if (!who) return false; const bluff = r.chance(BLUFF), n = sim.people.add({ name: who[0], role: 'survivor', sex: who[1], faction: 'survivors', dispo: bluff ? 'treacherous' : 'friendly', node: w.groundCell(x, z), items: bluff ? [['pistol', 1], ['ammo_9mm', 14], ['machete', 1], ['cloth', 2], ['soda', 1]] : [['knife', 1], ['water', 1], [r.pick(['painkillers', 'ammo_12g', 'antibiotics', 'electronics']), r.int(1, 2)], ['nails', 15]] });
-      n.lame = { until: t + HURT_S, bluff, smell: t + 150, call: 0 }; if (!bluff) { n.hp = 32; let X = n.x, Z = n.z, b = r.range(0, 6.283); for (let q = 0; q < 7; q++) { sim.wild.bleedOn(X, w.heightAt(X, Z), Z, q ? r.range(.35, .7) : 1.1); b += r.range(-.5, .5); const nx = X + Math.sin(b) * 2.6, nz = Z + Math.cos(b) * 2.6; if (!sim.wild._open(w.groundCell(nx, nz))) break; X = nx; Z = nz; } }
+      n.passing = t + HURT_S + 900; n.lame = { until: t + HURT_S, bluff, smell: t + 150, call: 0 }; if (!bluff) { n.hp = 32; let X = n.x, Z = n.z, b = r.range(0, 6.283); for (let q = 0; q < 7; q++) { sim.wild.bleedOn(X, w.heightAt(X, Z), Z, q ? r.range(.35, .7) : 1.1); b += r.range(-.5, .5); const nx = X + Math.sin(b) * 2.6, nz = Z + Math.cos(b) * 2.6; if (!sim.wild._open(w.groundCell(nx, nz))) break; X = nx; Z = nz; } }
       this.hurts.push(n.id); return true;
     } return false;
   }
@@ -128,7 +129,7 @@ export class Happenings {
   wait(a) {
     const sim = this.sim, t = sim.time, L = a.lame; sim.people.halt(a); sim.combat.anim(a, ANIM.SIT, .6); if (!L.bluff) a.hp = Math.min(a.hp, 32);
     for (const p of sim.players.online()) {
-      const d = hyp(p.x, p.z, a.x, a.z); if (!p.alive || d > 32 || !sim.people.sees({ ...a, yaw: Math.atan2(p.x - a.x, p.z - a.z) }, p, 32)) continue; if (d < 14) a.yaw = Math.atan2(p.x - a.x, p.z - a.z);
+      const d = hyp(p.x, p.z, a.x, a.z); if (!p.alive || d > 32 || !sim.people.sees({ ...a, yaw: Math.atan2(p.x - a.x, p.z - a.z) }, p, 32)) continue; if (d < 14) { a.yaw = Math.atan2(p.x - a.x, p.z - a.z); a.met[p.id] = t; }
       if (t > L.call) { L.call = t + 28; sim.people.say(a, p, this.rng.pick(HURT.call), 'talk'); } if (L.bluff && d < 3.2) { L.close = (L.close || 0) + 1; if (L.close > 8) this._turn(a, p); }
     }
   }
@@ -136,13 +137,13 @@ export class Happenings {
   /** a player kneels down to help */
   bind(a, p, with_) {
     const sim = this.sim; if (a.lame.bluff) { this._turn(a, p); return null; } const m = with_.find(q => Inv.count(p.inv, q)); if (!m || !Inv.take(p.inv, m, 1)) return { text: 'With what?' }; p.invDirty = true; sim.combat.anim(p, ANIM.USE, 1.5);
-    a.lame = null; a.hp = 75; a.op[p.id] = 45; a.met[p.id] = sim.time; const w = sim.places.word(a); return { text: `${this.rng.pick(HURT.thanks)}${w ? ` ${w}` : ''}` };
+    a.lame = null; a.hp = 75; a.op[p.id] = 45; a.met[p.id] = sim.time; sim.ties.helped(a, p); const w = sim.places.word(a); return { text: `${this.rng.pick(HURT.thanks)}${w ? ` ${w}` : ''}` };
   }
   _hurts(t) {
     const sim = this.sim; this.hurts = this.hurts.filter(id => sim.actors.get(id)?.lame); for (const id of this.hurts) {
       const a = sim.actors.get(id), L = a.lame; if (!L.bluff && t > L.smell && sim.horde.lure) { L.smell = t + 150; sim.horde.lure(a.x, a.z, { maxDist: 70, max: 2 }); } // blood carries
       if (t < L.until || sim.playersNear(a.x, a.z, L.bluff ? 60 : 12)) continue; if (L.bluff) { a.lame = null; continue; } // nobody came: off to try another road
-      sim.combat.kill(a, { kind: 'bleed' }); const c = [...sim.loot.corpses.values()].at(-1); if (c && hyp(c.x, c.z, a.x, a.z) < 1) this.feasts.push({ x: c.x, z: c.z, until: t + FEAST_S, next: t + 20, corpse: c.id });
+      sim.ties.left(a); sim.combat.kill(a, { kind: 'bleed' }); const c = [...sim.loot.corpses.values()].at(-1); if (c && hyp(c.x, c.z, a.x, a.z) < 1) this.feasts.push({ x: c.x, z: c.z, until: t + FEAST_S, next: t + 20, corpse: c.id });
     }
   }
 
@@ -156,6 +157,7 @@ export class Happenings {
       for (const a of kin) { a.scared = 'dead'; W._bolt(a, fx, fz, t, true); a.until = t + (d + 90) / a.S.run; } g.flee = t + 1.2; g.fx = fx; g.fz = fz; W.cry('deer_alarm', g.x, sim.world.heightAt(g.x, g.z) + 1, g.z); return true;
     } return false;
   }
+  _quarrel(ps, t) { return this.sim.ties.quarrel(ps, t); }
   _alarm(ps) {
     const sim = this.sim, h = sim.horde, l = []; for (const c of sim.world.cars) { if (!c.alarm || sim.loot.alarmDead(c.id) || ps.some(p => hyp(p.x, p.z, c.x, c.z) < 45) || !ps.some(p => hyp(p.x, p.z, c.x, c.z) < 180) || sim.wild._lived(c.x, c.z, 60)) continue; let n = 0; h.queryRadius(c.x, c.z, 14, i => { if (h.state[i] === ZS.WANDER) n++; }); if (n) l.push(c); }
     return l.length > 0 && sim.loot.alarm(this.rng.pick(l).id, 0);

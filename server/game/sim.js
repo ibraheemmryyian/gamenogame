@@ -5,7 +5,7 @@ import { N, HALF, DAY_SECONDS, START_HOUR, EDGE, NF, ZS } from '../../shared/con
 import { NOISE } from '../../shared/noise.js';
 import { RNG, hash32 } from '../../shared/rng.js';
 import { Nav } from './nav.js'; import { Players } from './players.js'; import { Combat } from './combat.js'; import { Loot } from './loot.js';
-import { Structs } from './structs.js'; import { Events } from './events.js'; import { TimberYard } from './timber.js'; import { People } from './people.js'; import { Society } from './society.js'; import { Story } from './story.js'; import { Wildlife } from './wildlife.js'; import { Happenings } from './happenings.js'; import { PlaceLife } from './placelife.js'; import { Weather } from './weather.js';
+import { Structs } from './structs.js'; import { Events } from './events.js'; import { TimberYard } from './timber.js'; import { People } from './people.js'; import { Society } from './society.js'; import { Story } from './story.js'; import { Wildlife } from './wildlife.js'; import { Happenings } from './happenings.js'; import { PlaceLife } from './placelife.js'; import { Weather } from './weather.js'; import { Stories } from './stories.js'; import { Ties } from './ties.js';
 import { log } from './util.js';
 
 export const SAVE_VERSION = 1;
@@ -20,13 +20,13 @@ export class Sim {
     this.ready = false;
     if (data) { for (const id of data.felled) this.world.fellTree(id); for (const [n, d, k, b] of data.edges) { this.world.setEdge(n, d, k); this.edgeDelta.set(this.ekey(n, d), [n, d, k, b]); } }
     this.structs = new Structs(this); this.timber = new TimberYard(this); this.nav = new Nav(this.world, (n, d, who) => this.structs.walkCost(n, d, who));
-    this.society = new Society(this); this.loot = new Loot(this); this.combat = new Combat(this); this.players = new Players(this); this.people = new People(this); this.events = new Events(this); this.story = new Story(this); this.wild = new Wildlife(this); this.happen = new Happenings(this); this.places = new PlaceLife(this); this.weather = new Weather(this);
+    this.society = new Society(this); this.loot = new Loot(this); this.combat = new Combat(this); this.players = new Players(this); this.people = new People(this); this.events = new Events(this); this.story = new Story(this); this.wild = new Wildlife(this); this.happen = new Happenings(this); this.places = new PlaceLife(this); this.weather = new Weather(this); this.stories = new Stories(this); this.ties = new Ties(this);
     if (data) this.structs.restore(data.structs); if (data?.timber) this.timber.restore(data.timber); // saves from before timber simply have none
     const opts = { seed, rng: new RNG(hash32(seed, 99)), on: (e, d) => this.onHorde(e, d) };
     this.horde = data ? Horde.restore(this.world, data.horde, opts) : new Horde(this.world, opts);
     this.horde.setStructProvider(this.timber.provider(this.structs.provider()));
     this.nav.now = () => this.time; this.nav.dangerAt = (x, z) => { let n = 0; this.horde.queryRadius(x, z, 32, i => { const s = this.horde.state[i]; if (s !== ZS.DORMANT && s !== ZS.DEAD) n++; }); return n; };
-    if (data) { this.society.restore(data.society); this.loot.restore(data.loot); this.players.restore(data.players); this.players.restoreCrews(data.crews); this.people.restore(data.people); if (data.events) this.events.restore(data.events); if (data.story) this.story.restore(data.story); if (data.wild) this.wild.restore(data.wild); if (data.happen) this.happen.restore(data.happen); if (data.places) this.places.restore(data.places); } else if (npcs) { this.people.populate(); this.places.populate(); }
+    if (data) { this.society.restore(data.society); this.loot.restore(data.loot); this.players.restore(data.players); this.players.restoreCrews(data.crews); this.people.restore(data.people); if (data.events) this.events.restore(data.events); if (data.story) this.story.restore(data.story); if (data.wild) this.wild.restore(data.wild); if (data.happen) this.happen.restore(data.happen); if (data.places) this.places.restore(data.places); if (data.stories) this.stories.restore(data.stories); if (data.ties) this.ties.restore(data.ties); } else if (npcs) { this.people.populate(); this.places.populate(); }
     this.ready = true;
   }
   get hour() { return (START_HOUR + this.time / DAY_SECONDS * 24) % 24; }
@@ -78,7 +78,7 @@ export class Sim {
   // --- loop ------------------------------------------------------------------------------------
   tick(dt) {
     this.time += dt; this.weather.tick(dt);
-    this.players.tick(dt); this.people.tick(dt); this.combat.tick(dt); this.loot.tick(dt); this.events.tick(dt); this.story.tick(dt); this.structs.tick(dt); this.timber.tick(dt); this.society.tick(dt); this.wild.tick(dt); this.happen.tick(dt); this.places.tick(dt);
+    this.players.tick(dt); this.people.tick(dt); this.combat.tick(dt); this.loot.tick(dt); this.events.tick(dt); this.story.tick(dt); this.structs.tick(dt); this.timber.tick(dt); this.society.tick(dt); this.wild.tick(dt); this.happen.tick(dt); this.places.tick(dt); this.stories.tick(dt); this.ties.tick(dt);
     const list = []; for (const a of this.actors.values()) if (a.alive) { a.visible = true; list.push(this.timber.actorView(a)); } this.wild.prey(list);
     if (this.horde.setNight) this.horde.setNight(this.dark ? 1 : 0); if (this.horde.setHaze) this.horde.setHaze(this.weather.sight); this.horde.tick(dt, this.time, list);
   }
@@ -90,6 +90,6 @@ export class Sim {
   serialize() {
     return { version: SAVE_VERSION, size: N, seed: this.seed, time: this.time, rng: this.rng.s, nextId: this.nextId, nextActor: this.nextActor,
       felled: this.world.trees.filter(t => t.felled).map(t => t.id), edges: [...this.edgeDelta.values()], structs: this.structs.serialize(), timber: this.timber.serialize(), horde: this.horde.serialize(),
-      society: this.society.serialize(), loot: this.loot.serialize(), players: this.players.serialize(), crews: this.players.serializeCrews(), people: this.people.serialize(), events: this.events.serialize(), story: this.story.serialize(), wild: this.wild.serialize(), happen: this.happen.serialize(), places: this.places.serialize() };
+      society: this.society.serialize(), loot: this.loot.serialize(), players: this.players.serialize(), crews: this.players.serializeCrews(), people: this.people.serialize(), events: this.events.serialize(), story: this.story.serialize(), wild: this.wild.serialize(), happen: this.happen.serialize(), places: this.places.serialize(), stories: this.stories.serialize(), ties: this.ties.serialize() };
   }
 }

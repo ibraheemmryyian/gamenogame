@@ -6,7 +6,7 @@ const sent = (sim, t, f = () => true) => sim.sent.filter(m => m.t === t && f(m))
 
 test('scenes: the same on every start, spread out, on open ground, all kinds of them', () => {
   const a = makeSim(), b = makeSim(), key = s => [s.k, s.x, s.z, s.note]; assert.deepEqual(a.happen.scenes.map(key), b.happen.scenes.map(key)); assert.ok(a.happen.scenes.length >= 30); for (const k of SCENE_KINDS) assert.ok(a.happen.scenes.some(s => s.k === k), k);
-  for (const s of a.happen.scenes) { assert.ok(a.wild._open(a.world.groundCell(s.x, s.z))); assert.ok(s.at || a.happen.scenes.every(q => q === s || q.at || Math.hypot(q.x - s.x, q.z - s.z) > 60)); assert.ok(SCENES[s.k].notes[s.note]); }
+  for (const s of a.happen.scenes) { assert.ok(a.wild._open(a.world.groundCell(s.x, s.z))); assert.ok(s.at || s.trail || a.happen.scenes.every(q => q === s || q.at || q.trail || Math.hypot(q.x - s.x, q.z - s.z) > 60)); assert.ok(SCENES[s.k].notes[s.note]); }
 });
 
 test('searching a scene reads it out, gives what is there once, and remembers it', () => {

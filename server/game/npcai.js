@@ -152,10 +152,10 @@ export const npcAi = {
 
   // --- people on the road
   roamThink(a) {
-    if (a.lame) return this.sim.happen.wait(a); if (a.party && this.sim.happen.walkWith(a)) return; // hurt by the road, or on the road with others (happenings.js)
+    if (a.lame) return this.sim.happen.wait(a); if (a.hunter && this.sim.ties.seek(a)) return; if (a.party && this.sim.happen.walkWith(a)) return; // hurt by the road, or on the road with others (happenings.js)
     const sim = this.sim, t = sim.time; if (a.tip && t > a.tip.at) { this.intel(a.tip.x, a.tip.z, a.tip.kind); a.tip = null; } // word of a loud base is worth something to the Dogs
     for (const p of sim.players.online()) {
-      const d = hyp(a.x, a.z, p.x, p.z); if (d > 16 || !this.sees(a, p, 16)) continue; const at = Math.abs(((Math.atan2(a.x - p.x, a.z - p.z) - p.yaw + 9.4248) % 6.2832) - 3.1416), op = a.op[p.id] || 0, seen = a.met[p.id];
+      const d = hyp(a.x, a.z, p.x, p.z); if (d > 16 || !this.sees(a, p, 16)) continue; const at = Math.abs(((Math.atan2(a.x - p.x, a.z - p.z) - p.yaw + 9.4248) % 6.2832) - 3.1416), op = this.op(a, p), seen = a.met[p.id];
       if (!seen || t - seen > 600) { a.met[p.id] = t; a.near0 = t; this.say(a, p, op < -20 ? 'You. Stay away from me.' : a.stay ? sim.places.hello(a) : a.dispo === 'wary' ? 'That is close enough.' : 'Easy. I am not looking for trouble.', op < -20 || a.dispo === 'wary' ? 'warn' : 'talk'); }
       if (p.aim && at < .15 && d < 12) { a.aimed = (a.aimed || 0) + 1; if (a.aimed === 4) this.say(a, p, 'Point that somewhere else!', 'bad'); if (a.aimed > 14 && a.dispo !== 'friendly') { a.angry[p.id] = t + 40; a.aimed = 0; } } else a.aimed = 0;
       if (a.dispo === 'treacherous' && op < 40 && d < 10 && t - (a.near0 || t) > 12 && (at > 2 || p.hp < 45) && ![...sim.players.online()].some(q => q !== p && hyp(q.x, q.z, a.x, a.z) < 30)) { a.angry[p.id] = t + 60; return; }
