@@ -1,7 +1,7 @@
 // How sound gets through buildings (shared/acoustics.js) and what that does to hearing.
 import { parse } from '../server/game/validate.js';
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { World } from '../shared/world.js'; import { EDGE, HALF, DX, DZ } from '../shared/constants.js';
+import { World } from '../shared/world.js'; import { EDGE, HALF, DX, DZ, NF } from '../shared/constants.js';
 import { weatherAt, weatherHearing } from '../shared/weather.js'; import { soundAt, BOOMING } from '../shared/acoustics.js'; import { NOISE } from '../shared/noise.js';
 import { makeSim, spawn } from '../server/game/testkit.mjs'; import { Horde } from '../server/sim/horde.js';
 
@@ -94,4 +94,19 @@ test('the hearing view notes what each zombie near you heard and what came of it
 });
 test('only the server\'s own computer may ask for the hearing view', () => {
   assert.equal(parse(JSON.stringify({ t: 'hearing', on: 1 })).msg.on, 1); assert.ok(parse(JSON.stringify({ t: 'hearing' })).err);
+});
+
+test('noise climbs a stairwell better than it goes through a floor', () => {
+  const w = new World(1337); let found = null;
+  for (const B of w.buildings) {
+    for (let z = 1; z < B.d - 1 && !found; z++) for (let x = 1; x < B.w - 1 && !found; x++) {
+      const up = w.bnode(B, 1, x, z); if (B.floors < 2 || !(w.flags[up] & NF.HOLE)) continue;
+      const under = w.bnode(B, 0, x, z); for (let fx = 1; fx < B.w - 1 && !found; fx++) { const solid = w.bnode(B, 0, fx, z); if (Math.abs(fx - x) >= 4 && !(w.flags[w.bnode(B, 1, fx, z)] & NF.HOLE)) found = { B, under, up, solid, above: w.bnode(B, 1, fx, z) }; }
+    }
+    if (found) break;
+  }
+  assert.ok(found, 'a building with stairs');
+  const hear = (from, to) => soundAt(w, w.worldX(from), found.B.baseY + 1.2, w.worldZ(from), from, 27, 60, 'chop')(w.worldX(to), found.B.baseY + 3.2 + 1.2, w.worldZ(to), to);
+  const stairs = hear(found.under, found.up), slab = hear(found.solid, found.above);
+  assert.ok(stairs && stairs.T > 0.85, `${stairs?.T}`); assert.ok(!slab || slab.T < stairs.T, `${slab?.T} against ${stairs.T}`);
 });
