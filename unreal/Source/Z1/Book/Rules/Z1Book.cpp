@@ -249,6 +249,11 @@ bool AtPlace(const Place& P, double X, double Y, double Z)
 	return std::fabs(X - P.X) <= P.W / 2 && std::fabs(Z - P.Z) <= P.D / 2 && std::fabs(Y - P.Y) < 1.8;
 }
 
+bool InReach(const Place& P, double X, double Y, double Z)
+{
+	return std::hypot(X - P.X, Z - P.Z) <= 2.8 && std::fabs(Y - P.Y) < 1.8;
+}
+
 std::string Countdown(double Seconds)
 {
 	const int S = static_cast<int>(std::ceil(std::max(0.0, Seconds)));
