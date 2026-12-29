@@ -32,7 +32,9 @@ export class Net {
   /** Everything said to one client within a tick (or while handling one message) leaves in a single socket write: a swarm makes hundreds of small frames. */
   _write(c, data) { const s = c.ws._socket; if (s && !this.held.includes(s)) { if (!this.held.length) process.nextTick(this.flush); s.cork(); this.held.push(s); } c.ws.send(data); }
   _open(ws, req) {
-    const c = { ws, ip: String(req.socket.remoteAddress || ''), p: null, n: ++this.stats.joined, bad: 0, lim: new Limiter(() => performance.now() / 1000), snaps: this.stats.joined % FULL_EVERY, last: '' }; this.all.add(c); log('net', `client ${c.n} connected from ${req.socket.remoteAddress}`);
+    // on this machine and not through a tunnel or proxy: may ask to see what the dead hear
+    const local = /^(::1|127\.|::ffff:127\.)/.test(String(req.socket.remoteAddress || '')) && !req.headers?.['x-forwarded-for'] && !req.headers?.['cf-connecting-ip'];
+    const c = { ws, ip: String(req.socket.remoteAddress || ''), local, hearing: false, p: null, n: ++this.stats.joined, bad: 0, lim: new Limiter(() => performance.now() / 1000), snaps: this.stats.joined % FULL_EVERY, last: '' }; this.all.add(c); log('net', `client ${c.n} connected from ${req.socket.remoteAddress}`);
     ws.on('message', (raw, bin) => { try { this._message(c, raw, bin); } catch (e) { this.stats.errors++; warn('net', `error handling message from client ${c.n}: ${errText(e)}`); } });
     ws.on('error', e => warn('net', `client ${c.n}: ${e.message}`)); ws.on('close', () => { this.all.delete(c); if (c.p && this.conns.get(c.p.id) === c) { this.conns.delete(c.p.id); this.sim.players.leave(c.p); this.out.all({ t: 'chat', from: '', text: `${c.p.name} left` }); } log('net', `client ${c.n} disconnected`); });
   }
@@ -43,13 +45,14 @@ export class Net {
     if (bin) return this._reject(c, 'unexpected binary frame'); const { msg, err } = parse(raw); if (err) return this._reject(c, err);
     if (!c.lim.ok(msg.t)) { this.stats.limited++; c.limited = (c.limited || 0) + 1; if (c.limited === 1 || c.limited % 200 === 0) warn('net', `client ${c.n} exceeds the rate for ${msg.t} (${c.limited} dropped)`); return; }
     if (msg.t === 'join') return this._join(c, msg); if (!c.p) return this._reject(c, `${msg.t} before join`); const p = c.p, S = this.sim;
+    if (msg.t === 'hearing') { c.hearing = !!msg.on && (c.local || !!this.dev); if (msg.on && !c.hearing) this.out.to(p.id, { t: 'toast', text: 'The hearing view works only on the server\'s own computer', tone: 'warn' }); return; }
     if (!p.alive && msg.t !== 'respawn' && msg.t !== 'chat') return; const e = this._do(S, p, msg); if (e) this.out.to(p.id, { t: 'toast', text: e, tone: 'warn' });
   }
   /** returns a text for the player when the request was refused */
   _do(S, p, m) {
     const wood = S.timber.handle(p, m); if (wood !== undefined) return wood;
     switch (m.t) {
-      case 'state': S.players.state(p, m); return null; case 'fire': return S.combat.fire(p, m); case 'melee': return m.shove ? S.combat.shove(p, m.yaw) : S.combat.melee(p, m.yaw, m.pitch || 0, 1, m.v >= 2); case 'reload': return S.combat.reload(p, m.v >= 2); case 'throw': return S.combat.throwItem(p, m);
+      case 'state': S.players.state(p, m); return null; case 'fire': return S.combat.fire(p, m); case 'melee': return m.shove ? S.combat.shove(p, m.yaw) : S.combat.melee(p, m.yaw, m.pitch || 0, 1, m.v >= 2, m.at); case 'reload': return S.combat.reload(p, m.v >= 2); case 'throw': return S.combat.throwItem(p, m);
       case 'equip': return S.players.equip(p, m.slot); case 'use': return S.players.use(p, m.i); case 'move': return S.players.move(p, m); case 'drop': return S.players.drop(p, m.i, m.n); case 'craft': return S.players.craft(p, m.id); case 'attach': return S.players.attach(p, m.i);
       case 'store': return S.loot.store(p, m); case 'build': return S.structs.place(p, m); case 'hammer': return S.structs.hammer(p, m.id); case 'demolish': return S.structs.demolish(p, m.id);
       case 'dialog': return m.npc < 0 ? S.story.answer(p, m.npc, m.choice) : S.people.talk(p, m.npc, m.choice); case 'trade': return S.people.trade(p, m.npc, m.give, m.take); case 'order': return S.people.order(p, m.npc, m.job); case 'respawn': return S.players.respawn(p, m.at); case 'chat': return S.players.chat(p, m.text);
@@ -79,9 +82,16 @@ export class Net {
     if ((this.accA += dt * 15) >= 1) { this.accA -= 1; this._actors(); } this.ticks++; for (const c of this.conns.values()) if ((this.ticks + c.n) % SNAP_TICKS === 0) this._zombies(c); // half the clients each tick
     if ((this.accS += dt) >= 1 && this.conns.size && this.sim.horde.swarmCells) { this.accS = 0; this._swarm(); }
     if ((this.accY += dt * 5) >= 1) { this.accY -= 1; for (const c of this.conns.values()) { if (!c.p.alive) continue; const s = JSON.stringify({ t: 'you', ...this.sim.players.you(c.p) }); if (s !== c.last) { c.last = s; this._send(c, s); } } }
+    if ((this.accH = (this.accH || 0) + dt) >= 0.5) { this.accH = 0; this._heard(); }
     if ((this.accT += dt) >= 10) { // keep last: the flush below belongs inside the timed tick
       this.accT = 0; this.out.all({ t: 'time', hour: +this.sim.hour.toFixed(3), day: this.sim.day, time: this.sim.time }); }
     this.flush();
+  }
+  /** the hearing view, twice a second, to those who asked: the nearest notes of what the dead around them heard */
+  _heard() {
+    const h = this.sim.horde; if (!h.setWatch) return; const who = [...this.conns.values()].filter(c => c.hearing);
+    if (who.length) { const list = h.takeNotes(); for (const c of who) { const p = c.p, near = list.map(q => [hyp(q.z[0], q.z[2], p.x, p.z), q]).filter(e => e[0] < 60).sort((a, b) => a[0] - b[0]).slice(0, 40).map(e => e[1]); if (near.length && !this._busy(c)) this._send(c, JSON.stringify({ t: 'heard', list: near })); } }
+    h.setWatch(who.map(c => ({ x: c.p.x, z: c.p.z })));
   }
   _busy(c) { if (c.ws.bufferedAmount <= SOFT) return false; this.stats.skipped++; return true; }
   _zombies(c) {

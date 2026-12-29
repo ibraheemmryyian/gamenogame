@@ -13,6 +13,15 @@ export const BLOCK = { cost: 6, per: .35, keep: .3, facing: .25, regen: .4 };
 export const SHOVE = { stamina: 14, rate: .9, reach: 1.9, cone: .9, dmg: 3, knock: 2, stagger: .8 };
 export const WEARY = 30;
 
+/** Messages arrive bunched on a bad line. An Unreal client's next shot or swing may run this far ahead of its turn: the
+ *  turns themselves still move on by the weapon's own time, so nobody fires faster over any stretch longer than this. */
+export const SLACK = .35;
+export const MAX_REWIND = .45;
+/** too soon? `next` is the turn, `unreal` widens the allowance from `tolerance` to SLACK */
+export const early = (next, now, unreal, tolerance) => now < (next || 0) - (unreal ? SLACK : tolerance);
+/** how far back to look for the bodies: what the client says it was drawing, within reason; else the usual guess */
+export const rewind = (sim, at, usual) => typeof at === 'number' ? Math.min(MAX_REWIND, Math.max(0, sim.time - at)) : usual;
+
 const COST = { wall_log: null, wall_metal: null, wall_scrap: null, wall_plank: 1.5, gate: null, barricade: 1 };
 
 /** what stands where this ray stopped: the price of going through it, or null if nothing goes through */
@@ -63,9 +72,9 @@ export function weary(stamina) {
 /** push away whatever is close in front: hardly hurts, buys room */
 export function shove(combat, a, yaw) {
   const sim = combat.sim, h = sim.horde, now = sim.clock();
-  if (now < (a.nextSwing || 0) - .03 || a.busy) return null;
+  if (early(a.nextSwing, now, true, 0) || a.busy) return null;
   const spent = a.stamina < SHOVE.stamina * .5;
-  a.nextSwing = now + SHOVE.rate * (spent ? 1.5 : 1); a.stamina = Math.max(0, a.stamina - SHOVE.stamina); a.yaw = yaw;
+  a.nextSwing = Math.max(now, a.nextSwing || 0) + SHOVE.rate * (spent ? 1.5 : 1); a.stamina = Math.max(0, a.stamina - SHOVE.stamina); a.yaw = yaw;
   combat.anim(a, ANIM.MELEE, .35); sim.out.near(a.x, a.z, 90, { t: 'swing', id: a.id, shove: true });
   const near = (x, y, z) => { const d = Math.hypot(x - a.x, z - a.z), dir = Math.atan2(x - a.x, z - a.z); return Math.abs(y - a.y) < 1.6 && d < SHOVE.reach && (d < .6 || Math.abs(Math.atan2(Math.sin(dir - yaw), Math.cos(dir - yaw))) < SHOVE.cone) && sim.sees(a.x, a.y + 1.3, a.z, x, y + 1.1, z) ? dir : null; };
   const list = [];

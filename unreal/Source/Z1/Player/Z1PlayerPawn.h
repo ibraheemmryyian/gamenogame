@@ -54,6 +54,8 @@ public:
 
 	/** filled by AZ1PlayerActors: the people and zombies a shot or a blow can land on, in game space */
 	TFunction<void(std::vector<z1::player::Target>&)> BodiesProvider;
+	/** also from AZ1PlayerActors: the server time of the bodies it is drawing, 0 before the first snapshot */
+	TFunction<double()> ViewTimeProvider;
 
 	UPROPERTY(EditAnywhere, Category = "Z1") float Fov = 70.f; // vertical, as on the web
 	UPROPERTY(EditAnywhere, Category = "Z1") float Sensitivity = 1.f;
@@ -163,7 +165,7 @@ private:
 	void OnShoulder();
 	void OnReload();
 	void OnShove();
-	static bool Held(const APlayerController& PC, const TCHAR* Action);
+	static bool ActionHeld(const APlayerController& PC, const TCHAR* Action);
 	void OnFireMode();
 	void OnLight();
 	void OnEmptyHands();

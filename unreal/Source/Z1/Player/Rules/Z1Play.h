@@ -70,6 +70,8 @@ namespace z1::player
 		std::function<bool()> hammerBlow;
 		/** true while carrying or placing logs: the hands are not free */
 		bool handsBusy = false;
+		/** server time of the bodies on screen, so a shot or a blow is judged against what you saw; 0 = not known */
+		double viewTime = 0;
 		double extraSlow = 0;
 
 		// --- state
@@ -138,6 +140,7 @@ namespace z1::player
 		int burst = 0;                   // shots into this burst, for the recoil pattern
 		void Settle(double dt, bool aimingGun);
 		void TraceThrow();
+		std::string SeenAt() const;
 		void Act(double dt, const PlayInput& in, const std::vector<Target>& bodies);
 		void Swung(double dur);
 		void Send(const char* type, const std::string& fields);

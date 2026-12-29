@@ -291,6 +291,38 @@ def save_texture(picture, size, path, kind):
         picture.convert("RGB").save(path, quality=88)
 
 
+# scans that stood out beside everything else, as too clean or too dark: name of the scan ->
+# (brightness, the colour of its dust, how much dust on average, how much dirt darkens it)
+TONES = {
+    "covered_car": (2.3, (128, 118, 98), 0.34, 0.25),          # a black cover reads as a hole in the street
+    "electric_stove": (0.92, (132, 112, 80), 0.3, 0.45),        # showroom white
+    "modular_factory_facade": (0.95, (112, 100, 80), 0.24, 0.4),
+}
+
+
+def toned(stem, tag, picture):
+    """a colour picture brought into line with the rest; the see-through parts (glass) are left alone"""
+    tone = TONES.get(stem)
+    if not tone or "glass" in tag:
+        return picture
+    import numpy as np
+    bright, dust, amount, dirt = tone
+    rgb = np.asarray(picture.convert("RGB"), np.float32)
+    rng = np.random.default_rng(sum(map(ord, stem + tag)))
+
+    def blotches(cells):
+        small = Image.fromarray((rng.random((cells, cells)) * 255).astype(np.uint8), "L")
+        return np.asarray(small.resize(picture.size, Image.BICUBIC), np.float32) / 255
+
+    cover = np.clip((blotches(7) * 0.6 + blotches(29) * 0.4 - 0.5) * 2.4 + 1.0, 0, 2)[..., None] * amount
+    grime = 1.0 - dirt * np.clip((blotches(13) * 0.65 + blotches(90) * 0.35 - 0.42) * 2.2, 0, 1)[..., None]
+    out = np.clip(rgb * bright, 0, 255) * (1 - cover) + np.array(dust, np.float32) * cover
+    result = Image.fromarray(np.clip(out * grime, 0, 255).astype(np.uint8), "RGB")
+    if "A" in picture.mode:
+        result.putalpha(picture.getchannel("A"))
+    return result
+
+
 def surfaces(obj, spec, out_dir, work):
     """writes each material's textures to _Textures/ (shared between models of one source) and
     says which belongs where; the import script makes the Unreal materials from this"""
@@ -321,6 +353,8 @@ def surfaces(obj, spec, out_dir, work):
                     if see_through:
                         picture = picture.convert("RGB")
                         picture.putalpha(mask.resize(picture.size))
+                if kind == "c":
+                    picture = toned(stem, tag, picture)
                 name = "T_%s_%s_%s_%d.%s" % (stem, tag, kind, spec["tex"], "png" if see_through else "jpg")
                 save_texture(picture, spec["tex"], os.path.join(out_dir, "_Textures", name), kind)
                 entry[{"c": "colour", "n": "normal", "orm": "orm"}[kind]] = name

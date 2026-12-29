@@ -409,6 +409,7 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 		if (AZ1PlayerPawn* Pawn = Cast<AZ1PlayerPawn>(State->LocalPlayer.Get()))
 		{
 			Pawn->BodiesProvider = [this](std::vector<z1::player::Target>& Out) { CollectBodies(Out); };
+			Pawn->ViewTimeProvider = [this]() { return bHaveOffset ? GetWorld()->GetTimeSeconds() + Offset - Z1RenderDelay : 0.0; };
 			bProviderSet = true;
 		}
 	}

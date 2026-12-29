@@ -50,8 +50,8 @@ def coat(back, flank, belly, limb, dark, mark):
 
 # linear colours, as in the code-made animals
 ANIMALS = {
-    "stag": (DEER, coat((0.135, 0.070, 0.034), (0.225, 0.122, 0.058), (0.44, 0.36, 0.26), (0.195, 0.112, 0.060), (0.018, 0.015, 0.013), (0.66, 0.61, 0.52)), 6500),
-    "doe": (DEER, coat((0.105, 0.072, 0.046), (0.165, 0.118, 0.078), (0.36, 0.32, 0.26), (0.15, 0.105, 0.068), (0.018, 0.015, 0.013), (0.62, 0.58, 0.5)), 6000),
+    "stag": (DEER, coat((0.135, 0.070, 0.034), (0.225, 0.122, 0.058), (0.44, 0.36, 0.26), (0.150, 0.086, 0.047), (0.018, 0.015, 0.013), (0.66, 0.61, 0.52)), 8000),
+    "doe": (DEER, coat((0.105, 0.072, 0.046), (0.165, 0.118, 0.078), (0.36, 0.32, 0.26), (0.118, 0.084, 0.056), (0.018, 0.015, 0.013), (0.62, 0.58, 0.5)), 7500),
     "boar": (BOAR, coat((0.030, 0.023, 0.018), (0.058, 0.043, 0.032), (0.075, 0.058, 0.045), (0.024, 0.019, 0.016), (0.045, 0.030, 0.027), (0.105, 0.080, 0.058)), 5500),
     "rabbit": (RABBIT, coat((0.150, 0.110, 0.072), (0.205, 0.160, 0.110), (0.52, 0.48, 0.42), (0.19, 0.145, 0.095), (0.030, 0.022, 0.018), (0.74, 0.71, 0.66)), 3000),
     "fox": (FOX, coat((0.250, 0.082, 0.024), (0.360, 0.130, 0.036), (0.60, 0.56, 0.50), (0.022, 0.017, 0.015), (0.014, 0.012, 0.011), (0.68, 0.65, 0.60)), 4500),
@@ -99,9 +99,13 @@ def anatomy(p):
     body.mass("chest", V(chest), at(chest[0] + chest[1] * 0.45, 0, chest[2] + 1), chest[1], chest[1] * 0.72, flat)
     body.mass("hips", V(middle), V(rump), middle[1], rump[1], flat)
     body.mass("chest", V(withers), at(withers[0] - 6 * withers[1] / 9, 0, withers[2] - 1), withers[1], withers[1] * 0.8, flat)
-    body.mass("neck", V(neck_low), V(neck_high), neck_low[1], neck_high[1], 0.74)
-    body.mass("neck", at(chest[0] + chest[1] * 0.4, 0, chest[2]), V(neck_low), chest[1] * 0.7, neck_low[1], 0.7)
+    body.mass("neck", V(neck_low), V(neck_high), neck_low[1] * 1.14, neck_high[1] * 1.18, 0.74)
+    body.mass("neck", at(chest[0] + chest[1] * 0.4, 0, chest[2]), V(neck_low), chest[1] * 0.7, neck_low[1] * 1.12, 0.7)
+    body.mass("neck", at(chest[0] + chest[1] * 0.55, 0, chest[2] - chest[1] * 0.2), V(neck_low).lerp(V(neck_high), 0.6),
+              chest[1] * 0.42, neck_high[1] * 0.85, 0.66)                                                              # throat
     body.mass("head", V(neck_high), V(skull), neck_high[1], skull[1], 0.82)
+    body.mass("chest", at(chest[0] + chest[1] * 0.25, 0, chest[2] - chest[1] * 0.3), at(middle[0] + 4 * middle[1] / 15, 0, middle[2] - middle[1] * 0.18),
+              chest[1] * 0.72, middle[1] * 0.82, flat)                                             # the deep brisket, tucking up to the belly
     muzzle = at(skull[0] + (nose[0] - skull[0]) * 0.55, 0, skull[2] + (nose[2] - skull[2]) * 0.55 - 1.0 * skull[1] / 7)
     body.mass("head", V(skull), muzzle, skull[1], (skull[1] + nose[1]) * 0.44, 0.78)
     body.mass("head", muzzle, V(nose), (skull[1] + nose[1]) * 0.44, nose[1], 0.85)
@@ -130,8 +134,11 @@ def anatomy(p):
         body.bone("fore_foot." + mark, "fore_low." + mark, ankle, toe)
         body.mass("chest", at(shoulder[0], y * 0.55, chest[2] + chest[1] * 0.1), top, p["fore_top"] * 1.25, p["fore_top"], 0.75)
         body.mass("fore_up." + mark, top, elbow, p["fore_top"], p["fore_knee"] * 1.15, 0.85)
-        body.mass("fore_low." + mark, elbow, ankle, p["fore_knee"], p["cannon"])
+        body.mass("fore_low." + mark, elbow, ankle, p["fore_knee"] * 1.08, p["cannon"] * 1.12)
         body.mass("fore_foot." + mark, ankle, toe, p["cannon"] * 1.1, foot)
+        body.mass("fore_up." + mark, top, top.lerp(elbow, 0.6), p["fore_top"] * 1.1, p["fore_knee"] * 1.3, 0.8)      # forearm muscle
+        body.mass("fore_low." + mark, elbow, elbow.lerp(ankle, 0.06), p["fore_knee"] * 1.18, p["fore_knee"])           # knee
+        body.mass("fore_low." + mark, ankle.lerp(elbow, 0.06), ankle, p["cannon"] * 1.15, p["cannon"] * 1.5)          # fetlock
 
         y = hip[1] * sign
         top = at(hip[0], y, hip[2])
@@ -146,8 +153,13 @@ def anatomy(p):
         body.mass("hips", at(rump[0], y * 0.45, rump[2]), top, rump[1] * 0.72, p["hind_top"], 0.8)
         body.mass("hind_up." + mark, top, stifle, p["hind_top"], p["hind_hock"] * 1.9, 0.75)
         body.mass("hind_mid." + mark, stifle, heel, p["hind_hock"] * 1.8, p["hind_hock"], 0.8)
-        body.mass("hind_low." + mark, heel, ankle, p["hind_hock"], p["cannon"])
+        body.mass("hind_low." + mark, heel, ankle, p["hind_hock"] * 1.08, p["cannon"] * 1.12)
         body.mass("hind_foot." + mark, ankle, toe, p["cannon"] * 1.1, foot)
+        body.mass("hind_up." + mark, at(rump[0] - rump[1] * 0.15, y * 0.8, rump[2] - rump[1] * 0.25), top.lerp(stifle, 0.75),
+                  p["hind_top"] * 0.85, p["hind_hock"] * 2.1, 0.7)                                                     # thigh
+        body.mass("hind_low." + mark, heel + Vector((0, p["cannon"] * 0.009, 0.0)), heel.lerp(ankle, 0.18),
+                  p["cannon"] * 1.55, p["cannon"])                                                                     # the point of the hock
+        body.mass("hind_low." + mark, ankle.lerp(heel, 0.06), ankle, p["cannon"] * 1.1, p["cannon"] * 1.4)
         if p["ear"] > p["tail"] * 2:  # a rabbit: a big round haunch and long hind feet flat on the ground
             body.mass("hips", at(rump[0] * 0.8, y * 0.55, rump[2] - 1), at(hip[0], y * 0.8, hip[2] - 2.5), rump[1] * 0.82, p["hind_top"] * 0.8, 0.8)
             body.mass("hind_foot." + mark, at(hock[0], y, p["cannon"]), toe, p["cannon"] * 1.2, foot)
@@ -207,7 +219,7 @@ def moulded(body, budget):
     thing = make_object("hide", bm)
     voxel = max(min(p["cannon"] * 0.6, p["cell"] * 0.55), 0.22) / 100.0
     apply(thing, "REMESH", mode="VOXEL", voxel_size=voxel)
-    apply(thing, "SMOOTH", factor=0.6, iterations=8)
+    apply(thing, "SMOOTH", factor=0.55, iterations=5)
     thing.data.calc_loop_triangles()
     now = len(thing.data.loop_triangles)
     if now > budget:
@@ -265,8 +277,15 @@ def paint_fur(word, p, look, pos, normal, size, stem):
     skull, nose, neck_high = p["skull"], p["nose"], p["neck_high"]
     head = smooth(neck_high[0] - skull[1], neck_high[0] + 1, x) * smooth(skull[2] - skull[1] * 3, skull[2] - skull[1] * 1.8, z)
     along = (x - skull[0]) / max(0.1, nose[0] - skull[0])
-    throat = smooth(-0.1, -0.8, nz) * smooth(p["neck_low"][0] - 4, p["neck_low"][0] + 4, x)
+    throat = smooth(-0.1, -0.8, nz) * smooth(p["neck_low"][0] - 4, p["neck_low"][0] + 4, x) * smooth(p["knee"][2] * 1.6, p["knee"][2] * 1.9, z)
     out = mix(out, look["belly"], throat * 0.85)
+    back = np.array(look["back"])
+    out = mix(out, back * 0.55, 0.8 * smooth(0.8, 0.99, nz) * smooth(half * 0.45, half * 0.1, np.abs(side)) * (1 - head))  # dorsal line
+    out = mix(out, back * 0.6, 0.75 * head * smooth(0.35, 0.95, nz) * smooth(0.85, 0.6, along))                             # forehead
+    r = skull[1]
+    eye = (skull[0] + (nose[0] - skull[0]) * 0.26, r * 0.70, skull[2] + (nose[2] - skull[2]) * 0.26 + r * 0.30)
+    near = np.sqrt((x - eye[0]) ** 2 + (np.abs(side) - eye[1]) ** 2 + (z - eye[2]) ** 2) / r
+    out = mix(out, look["belly"], 0.38 * smooth(0.52, 0.38, near) * smooth(0.18, 0.26, near))                               # ring round the eye
     if word in ("stag", "doe"):
         out = mix(out, look["mark"], smooth(-46, -52, x) * smooth(72, 80, z))                 # the white behind
         out = mix(out, look["mark"], 0.8 * head * smooth(0.68, 0.8, along) * smooth(1.0, 0.9, along))
@@ -290,17 +309,19 @@ def paint_fur(word, p, look, pos, normal, size, stem):
     out = mix(out, look["dark"], feet * (x > p["rump"][0] - p["rump"][1] * 1.3))              # hooves and paws, not tails
 
     # hair: short strokes lying back along the body, clumps, and the odd pale guard hair
-    lie = points * np.array((0.22, 1.0, 1.0), np.float32)
+    lie = points * np.array((0.13, 1.0, 1.0), np.float32)
     strand = noise(lie, 2.6 * scale, seed)
     fine = noise(lie, 6.5 * scale, seed + 3)
     clump = fbm(points, 0.14 * scale, seed + 7)
     shade = 0.62 + 0.5 * strand + 0.3 * fine + 0.45 * (clump - 0.5)
+    shade *= 0.74 + 0.26 * smooth(-0.9, 0.3, nz)                                       # what faces the ground sits in its own shade
+    shade *= 1.0 - 0.18 * smooth(0.55, 0.9, fbm(points, 0.3 * scale, seed + 11)) * (1 - head)   # patchy, shed coat
     out = out * shade[:, None] + 0.025 * smooth(0.78, 0.95, fine)[:, None] * out.mean(1, keepdims=True)
     colour = (srgb(out).reshape(size, size, 3) * 255).astype(np.uint8)
     Image.fromarray(colour, "RGB").save(stem + ".jpg", quality=90)
     height = (strand * 0.7 + fine * 0.3).reshape(size, size)
-    dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * 1.6
-    dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * 1.6
+    dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * 0.9
+    dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * 0.9
     n = np.dstack((-dx, dy, np.ones_like(dx)))  # glTF: green up
     n /= np.linalg.norm(n, axis=2, keepdims=True)
     Image.fromarray(((n + 1) * 127.5).astype(np.uint8), "RGB").save(stem + "_n.jpg", quality=90)
@@ -345,7 +366,7 @@ def plain(word, part, colour, rough=0.9):
                     gloss=stem + "_r.png" if rough < 0.5 else None)
 
 
-def cone(name, base, tip, wide, thick, mat):
+def cone(name, base, tip, wide, thick, mat, inside):
     """an ear: a leaf-shaped cup"""
     bm = bmesh.new()
     axis = tip - base
@@ -369,8 +390,15 @@ def cone(name, base, tip, wide, thick, mat):
             bm.faces.new((one[k], one[(k + 1) % 10], two[(k + 1) % 10], two[k]))
     bm.faces.new(rings[0][::-1])
     bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    for face in bm.faces:
+        along = (face.calc_center_median() - base).dot(axis) / axis.length_squared
+        if face.normal.dot(front) > 0.55 and 0.12 < along < 0.86:
+            face.material_index = 1
     thing = make_object(name, bm)
     thing.data.materials.append(mat)
+    thing.data.materials.append(inside)
     return thing
 
 
@@ -401,6 +429,7 @@ def extras(word, p, look):
     skull, nose = p["skull"], p["nose"]
     r = skull[1]
     ear_mat = plain(word, "ear", tuple(c * 0.85 for c in look["back"]))
+    inner_mat = plain(word, "inner", tuple(0.55 * b + 0.45 * pink for b, pink in zip(look["back"], (0.42, 0.24, 0.20))))
     eye_mat = plain(word, "eye", (0.006, 0.004, 0.003), 0.08)
     big = {"rabbit": 0.24, "rat": 0.2, "boar": 0.1}.get(word, 0.16)
     for sign in (1, -1):
@@ -415,19 +444,21 @@ def extras(word, p, look):
         out = p["ear_out"]
         lean = -0.9 if word == "rabbit" else -0.35
         way = Vector((sign * out * 0.75, -lean * 0.6, 1.0 - out * 0.35)).normalized()
-        made.append(cone("ear", base, base + way * (p["ear"] / 100.0), p["ear_wide"] / 100.0, p["ear_wide"] * (0.34 if word == "rabbit" else 0.12) / 100.0, ear_mat))
+        made.append(cone("ear", base, base + way * (p["ear"] / 100.0), p["ear_wide"] / 100.0, p["ear_wide"] * (0.34 if word == "rabbit" else 0.22) / 100.0, ear_mat, inner_mat))
     if word == "stag":
         horn = plain(word, "antler", (0.16, 0.11, 0.065), 0.65)
         for sign in (1, -1):
             beam = [at(skull[0] - 1, sign * 4, skull[2] + 6), at(skull[0] - 7, sign * 10, skull[2] + 19),
                     at(skull[0] - 10, sign * 19, skull[2] + 30), at(skull[0] - 6, sign * 25, skull[2] + 41),
                     at(skull[0] + 1, sign * 24, skull[2] + 50)]
-            made.append(stick("antler", beam, [0.018, 0.016, 0.013, 0.010, 0.004], horn))
-            for start, end, thick in ((1, (skull[0] + 8, sign * 11, skull[2] + 24), 0.009),
-                                      (2, (skull[0] - 1, sign * 20, skull[2] + 43), 0.008),
-                                      (3, (skull[0] - 13, sign * 31, skull[2] + 50), 0.007)):
+            made.append(stick("antler", beam, [0.027, 0.022, 0.018, 0.013, 0.005], horn))
+            made.append(stick("burr", [beam[0], beam[0].lerp(beam[1], 0.12)], [0.034, 0.029], horn))
+            for start, end, thick in ((0, (skull[0] + 13, sign * 9, skull[2] + 16), 0.014),
+                                      (1, (skull[0] + 8, sign * 11, skull[2] + 26), 0.014),
+                                      (2, (skull[0] - 1, sign * 20, skull[2] + 45), 0.012),
+                                      (3, (skull[0] - 13, sign * 31, skull[2] + 50), 0.010)):
                 made.append(stick("tine", [beam[start], beam[start].lerp(at(*end), 0.55) + Vector((0, 0, 0.015)), at(*end)],
-                                  [thick, thick * 0.75, 0.002], horn, 6))
+                                  [thick, thick * 0.75, 0.003], horn, 8))
     if word == "boar":
         tusk = plain(word, "tusk", (0.55, 0.50, 0.38), 0.35)
         for sign in (1, -1):
@@ -515,8 +546,10 @@ def clips(p):
 
     def idle(t):
         wave = math.sin(math.tau * t)
-        return {"neck": 0.04 * wave, "head": 0.07 * math.sin(math.tau * 2 * t + 1), "tail": 0.16 * math.sin(math.tau * 3 * t),
-                "chest": 0.008 * math.sin(math.tau * 2 * t)}, Vector((0, 0, bob * 0.15 * wave)), 0.0
+        return {"neck": 0.27 + 0.06 * wave, "head": -0.17 + 0.07 * math.sin(math.tau * 2 * t + 1), "tail": 0.16 * math.sin(math.tau * 3 * t),
+                "chest": 0.008 * math.sin(math.tau * 2 * t),
+                "hind_up.R": 0.09, "hind_mid.R": -0.05, "hind_low.R": -0.04, "hind_up.L": -0.07, "hind_foot.L": 0.07,
+                "fore_up.L": -0.08, "fore_foot.L": 0.08, "fore_up.R": 0.03, "fore_foot.R": -0.03}, Vector((0, 0, bob * 0.15 * wave - bob * 0.12)), 0.0
 
     out["idle"] = (3.0, True, idle)
     out["walk"] = (1.1, True, lambda t: gait(p, t, p["walk"], 0.66, (0.25, 0.75, 0.0, 0.5), 0.55, 0.55, bob * 0.5, 0.012))
