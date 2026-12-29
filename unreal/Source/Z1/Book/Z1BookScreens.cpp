@@ -1,6 +1,7 @@
 // The field book: pack and crafting (or whatever was opened), journal, map and road. Words as in
 // client/src/ui/book.js.
 #include "Book/Z1BookModule.h"
+#include "Book/Z1PackCell.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Core/Z1PlayerPawnBase.h"
 #include "Events/Z1EventsModule.h"
@@ -10,10 +11,14 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "TextureResource.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -49,72 +54,104 @@ TSharedRef<SWidget> AZ1BookModule::BuildBook()
 
 // ---- the pack
 
-TSharedRef<SWidget> AZ1BookModule::BuildSlots(const z1::book::Inventory& Inv, int32 From, int32 To, bool bBox)
+FZ1CellLook AZ1BookModule::LookOf(const z1::book::Slot& S) const
+{
+	FZ1CellLook Look;
+	Look.bEmpty = S.Empty();
+	if (Look.bEmpty) return Look;
+	const z1::book::ItemDef* D = Catalog.Item(S.Id);
+	Look.Name = Str(D ? D->Name : S.Id);
+	Look.Icon = z1::hud::Icon(S.Id, D ? D->Kind : std::string());
+	if (S.Mag >= 0 && D && D->Mag > 0) Look.Corner = FString::Printf(TEXT("%d/%d"), S.Mag, D->Mag);
+	else if (S.N > 1) Look.Corner = FString::Printf(TEXT("x%d"), S.N);
+	// only weapons and tools wear
+	if (D && (D->Dmg > 0 || D->Wear > 0)) Look.Condition = static_cast<float>(S.Cond / 100.0);
+	return Look;
+}
+
+TSharedRef<SWidget> AZ1BookModule::PackCell(const FZ1CellLook& Look, bool bBox, int32 Index)
 {
 	TWeakObjectPtr<AZ1BookModule> Self(this);
+	TSharedRef<SZ1Cell> Square = SNew(SZ1Cell).Look(Look);
+	Square->bBox = bBox;
+	Square->Index = Index;
+	Square->IsPicked = [Self, bBox, Index]() { return Self.IsValid() && Self->bPicked && Self->bSelBox == bBox && Self->Sel == Index; };
+	Square->OnPick = [Self, bBox, Index]() { if (Self.IsValid()) Self->ClickSlot(bBox, Index); };
+	Square->OnMain = [Self, bBox, Index]() { if (Self.IsValid()) Self->MainAction(bBox, Index); };
+	Square->OnAcross = [Self, bBox, Index]() { if (Self.IsValid()) Self->Across(bBox, Index); };
+	Square->OnHover = [Self, bBox, Index](bool bOn)
+	{
+		if (!Self.IsValid()) return;
+		if (bOn) { Self->Hover = Index; Self->bHoverBox = bBox; }
+		else if (Self->Hover == Index && Self->bHoverBox == bBox) Self->Hover = -1;
+		Self->ShowAbout();
+	};
+	Square->OnDropped = [Self, bBox, Index](const FZ1CellDrag& Drag) { if (Self.IsValid()) Self->DropOn(Drag.bBox, Drag.Index, bBox, Index); };
+	return Square;
+}
+
+TSharedRef<SWidget> AZ1BookModule::BuildSlots(const z1::book::Inventory& Inv, int32 From, int32 To, bool bBox)
+{
 	const int32 Held = HeldSlot();
+	const int32 Across6 = bBox ? 4 : 6;
 	TSharedRef<SVerticalBox> Grid = SNew(SVerticalBox);
 	TSharedPtr<SHorizontalBox> Line;
 	for (int32 I = From; I < To && I < static_cast<int32>(Inv.size()); ++I)
 	{
-		if ((I - From) % 6 == 0) Grid->AddSlot().AutoHeight().Padding(0, 2)[ SAssignNew(Line, SHorizontalBox) ];
-		const Slot& S = Inv[I];
-		FString Words = TEXT(" ");
-		if (!S.Empty())
-		{
-			const z1::book::ItemDef* D = Catalog.Item(S.Id);
-			Words = Str(D ? D->Name : S.Id);
-			if (S.N > 1) Words += FString::Printf(TEXT(" x%d"), S.N);
-			if (S.Mag > 0) Words += FString::Printf(TEXT(" [%d]"), S.Mag);
-			if (S.Cond < 25) Words += S.Cond <= 0 ? TEXT(" (broken)") : TEXT(" (worn)");
-		}
-		const bool bSelected = bSelBox == bBox && Sel == I;
-		const FLinearColor Back = bSelected ? Tape() : (!bBox && I == Held ? Chalk() : (S.Empty() ? Dim() * 0.25f : Dim() * 0.8f));
-		Line->AddSlot().AutoWidth().Padding(0, 0, 4, 0)
-		[
-			SNew(SBox).WidthOverride(86).HeightOverride(48)
-			[
-				SNew(SButton).ButtonColorAndOpacity(FSlateColor(Back)).ContentPadding(FMargin(3, 2))
-				.OnClicked_Lambda([Self, bBox, I]() { if (Self.IsValid()) Self->ClickSlot(bBox, I); return FReply::Handled(); })
-				[ Label(Words, 8, Night(1.f), true) ]
-			]
-		];
+		if ((I - From) % Across6 == 0) Grid->AddSlot().AutoHeight().Padding(0, 2)[ SAssignNew(Line, SHorizontalBox) ];
+		FZ1CellLook Look = LookOf(Inv[I]);
+		Look.bHeld = !bBox && I == Held;
+		if (!bBox && I < 6) Look.Key = I + 1;
+		Line->AddSlot().AutoWidth().Padding(0, 0, 4, 0)[ PackCell(Look, bBox, I) ];
 	}
 	return Grid;
+}
+
+void AZ1BookModule::ShowAbout()
+{
+	if (!AboutBox.IsValid()) return;
+	AboutBox->SetContent(BuildAbout());
+	// a button in there may have had the keyboard when it was replaced
+	if (Panel.IsValid()) FSlateApplication::Get().SetKeyboardFocus(Panel);
 }
 
 TSharedRef<SWidget> AZ1BookModule::BuildAbout()
 {
 	TSharedRef<SVerticalBox> Box2 = SNew(SVerticalBox);
 	const z1::book::Inventory Inv = Inventory();
-	const z1::book::Inventory& From = bSelBox ? Box.Store : Inv;
+	// what you clicked stays; with nothing clicked, whatever the mouse is over
+	const bool bShowBox = bPicked ? bSelBox : bHoverBox;
+	const int32 Show = bPicked ? Sel : Hover;
+	const z1::book::Inventory& From = bShowBox ? Box.Store : Inv;
 	if (MoveFrom >= 0)
 	{
-		Row(*Box2, Label(TEXT("Click the slot to move it to."), 12, Tape()));
+		Row(*Box2, Label(TEXT("Click the square to move it to."), 12, Tape()));
 		return Box2;
 	}
-	if (Sel < 0 || Sel >= static_cast<int32>(From.size()) || From[Sel].Empty())
+	if (Show < 0 || Show >= static_cast<int32>(From.size()) || From[Show].Empty())
 	{
-		Row(*Box2, Label(TEXT("Click something to see what it is and what you can do with it."), 12, Dim()));
+		Row(*Box2, Label(TEXT("Right click: use it, or move it to the open box. Shift click: belt and pack, or box."), 11, Dim()));
+		Row(*Box2, Label(TEXT("Drag to move. Over a square: 1 to 6 puts it on the belt, R uses it, X drops it."), 11, Dim()));
 		return Box2;
 	}
 	TWeakObjectPtr<AZ1BookModule> Self(this);
-	const Slot& S = From[Sel];
+	const Slot& S = From[Show];
 	const z1::book::ItemDef* D = Catalog.Item(S.Id);
 	Row(*Box2, Label(Str(D ? D->Name : S.Id) + (S.N > 1 ? FString::Printf(TEXT(" x%d"), S.N) : FString()), 16, Chalk(), true));
 	FString Facts;
 	for (const z1::book::Fact& F : z1::book::Facts(Catalog, S, Known)) Facts += FString::Printf(TEXT("%s%s %s"), Facts.IsEmpty() ? TEXT("") : TEXT("   "), *Str(F.Name), *Str(F.Value));
 	Row(*Box2, Label(Facts, 11, Dim()));
+	if (!bPicked) return Box2;   // buttons only for a clicked one: they must not change under the mouse
 
 	std::vector<std::string> Acts;
-	if (bSelBox) Acts = {"take"};
+	if (bShowBox) Acts = {"take"};
 	else
 	{
 		if (bHasBox) Acts.push_back("store");
-		for (const std::string& A : z1::book::Actions(Catalog, Inv, Sel, HeldSlot())) Acts.push_back(A);
+		for (const std::string& A : z1::book::Actions(Catalog, Inv, Show, HeldSlot())) Acts.push_back(A);
 		Acts.push_back("move");
-		if (Sel == HeldSlot() && S.Sup) Acts.push_back("unsup");
-		if (Sel == HeldSlot() && S.Ext) Acts.push_back("unext");
+		if (Show == HeldSlot() && S.Sup) Acts.push_back("unsup");
+		if (Show == HeldSlot() && S.Ext) Acts.push_back("unext");
 	}
 	TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
 	for (const std::string& A : Acts)
@@ -135,41 +172,15 @@ TSharedRef<SWidget> AZ1BookModule::BuildStorage()
 	TWeakObjectPtr<AZ1BookModule> Self(this);
 	TSharedRef<SVerticalBox> Col = SNew(SVerticalBox);
 	Row(*Col, Label(Box.Name, 18, Chalk(), true));
-	TSharedRef<SScrollBox> Scroll = SNew(SScrollBox);
-	// the box has its own width: four across
-	TSharedRef<SVerticalBox> Grid = SNew(SVerticalBox);
-	TSharedPtr<SHorizontalBox> Line;
 	bool bAny = false;
-	for (int32 I = 0; I < static_cast<int32>(Box.Store.size()); ++I)
-	{
-		if (I % 4 == 0) Grid->AddSlot().AutoHeight().Padding(0, 2)[ SAssignNew(Line, SHorizontalBox) ];
-		const Slot& S = Box.Store[I];
-		const z1::book::ItemDef* D = Catalog.Item(S.Id);
-		bAny = bAny || !S.Empty();
-		const FString Words = S.Empty() ? FString(TEXT(" ")) : Str(D ? D->Name : S.Id) + (S.N > 1 ? FString::Printf(TEXT(" x%d"), S.N) : FString());
-		Line->AddSlot().AutoWidth().Padding(0, 0, 4, 0)
-		[
-			SNew(SBox).WidthOverride(86).HeightOverride(48)
-			[
-				SNew(SButton).ButtonColorAndOpacity(FSlateColor(bSelBox && Sel == I ? Tape() : Dim() * (S.Empty() ? 0.25f : 0.8f))).ContentPadding(FMargin(3, 2))
-				.OnClicked_Lambda([Self, I]() { if (Self.IsValid()) Self->ClickSlot(true, I); return FReply::Handled(); })
-				[ Label(Words, 8, Night(1.f), true) ]
-			]
-		];
-	}
-	Scroll->AddSlot()[ Grid ];
+	for (const Slot& S : Box.Store) bAny = bAny || !S.Empty();
+	TSharedRef<SScrollBox> Scroll = SNew(SScrollBox);
+	Scroll->AddSlot()[ BuildSlots(Box.Store, 0, static_cast<int32>(Box.Store.size()), true) ];
 	Col->AddSlot().FillHeight(1.f)[ Scroll ];
 	if (!bAny) Row(*Col, Label(Box.bCorpse ? TEXT("Nothing left on the body.") : TEXT("Empty. Put things here to store them."), 12, Dim()));
 	Row(*Col, SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth()
-		[ Button(TEXT("Take everything"), [Self]()
-		{
-			if (!Self.IsValid()) return;
-			for (int32 I = 0; I < static_cast<int32>(Self->Box.Store.size()); ++I)
-			{
-				if (!Self->Box.Store[I].Empty()) Self->Transfer(true, I, Self->Box.Store[I].N);
-			}
-		}, 12, Plate(bAny), bAny) ]);
+		[ Button(TEXT("Take everything (T)"), [Self]() { if (Self.IsValid()) Self->TakeAll(); }, 12, Plate(bAny), bAny) ]);
 	return Col;
 }
 
@@ -182,44 +193,66 @@ TSharedRef<SWidget> AZ1BookModule::BuildCraft()
 	const int32 Level = z1::book::LevelOf(Catalog, Skill == Skills.end() ? 0.0 : Skill->second);
 	TSharedRef<SVerticalBox> Col = SNew(SVerticalBox);
 	Row(*Col, Label(TEXT("Make"), 18, Chalk(), true));
-	Row(*Col, Label(FString(bBench ? TEXT("At a workbench") : TEXT("By hand")) + (Level ? FString::Printf(TEXT(", crafting %d"), Level) : FString()), 11, Dim()));
+	Row(*Col, SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+		[ Label(FString(bBench ? TEXT("At a workbench") : TEXT("By hand")) + (Level ? FString::Printf(TEXT(", crafting %d"), Level) : FString()), 11, Dim()) ]
+		+ SHorizontalBox::Slot().AutoWidth()
+		[ Button(bOnlyMakeable ? TEXT("Show all") : TEXT("Only what I can make"), [Self]() { if (Self.IsValid()) { Self->bOnlyMakeable = !Self->bOnlyMakeable; Self->bDirty = true; } }, 10, Plate(bOnlyMakeable)) ]);
 	TSharedRef<SScrollBox> Scroll = SNew(SScrollBox);
+	int32 Shown = 0;
 	for (const int I : z1::book::SortedRecipes(Catalog, Inv, bBench, Known))
 	{
 		const z1::book::Recipe& R = Catalog.Recipes[I];
 		const z1::book::RecipeState State = z1::book::State(R, Inv, bBench, Known);
+		if (bOnlyMakeable && !State.Ok) continue;
+		++Shown;
 		auto NameOf = [this](const std::string& Id) { const z1::book::ItemDef* D = Catalog.Item(Id); return Str(D ? D->Name : Id); };
-		FString Needs;
+		// each thing it takes, red for what you are short of
+		TSharedRef<SWrapBox> Needs = SNew(SWrapBox).UseAllottedSize(true);
 		for (const z1::book::Have& H : State.Needs)
 		{
-			Needs += FString::Printf(TEXT("%s%d %s"), Needs.IsEmpty() ? TEXT("") : TEXT(", "), H.N, *NameOf(H.Id));
-			if (!H.Ok) Needs += FString::Printf(TEXT(" (have %d)"), H.Count);
+			const FString Words = H.Ok ? FString::Printf(TEXT("%d %s"), H.N, *NameOf(H.Id)) : FString::Printf(TEXT("%s %d/%d"), *NameOf(H.Id), H.Count, H.N);
+			const TSharedRef<STextBlock> Ingredient = Label(Words, 10, H.Ok ? Dim() : Red());
+			Ingredient->SetAutoWrapText(false);
+			Needs->AddSlot().Padding(0, 0, 8, 0)[ Ingredient ];
 		}
-		Needs += FString::Printf(TEXT(".  %s s"), *Str(z1::book::Number(R.Time)));
-		if (State.Locked) Needs += TEXT(".  Needs its schematic");
-		else if (State.NeedsBench) Needs += TEXT(".  Needs a workbench");
+		FString Note = FString::Printf(TEXT("%s s"), *Str(z1::book::Number(R.Time)));
+		if (State.Locked) Note += TEXT(", needs its schematic");
+		else if (State.NeedsBench) Note += TEXT(", needs a workbench");
+
 		const std::string Id = R.Id;
-		Scroll->AddSlot().Padding(0, 3)
+		auto Make = [Self, Id]()
+		{
+			if (!Self.IsValid()) return;
+			const TSharedRef<FJsonObject> Ask = MakeShared<FJsonObject>();
+			Ask->SetStringField(TEXT("id"), Str(Id));
+			Self->Send(TEXT("craft"), Ask);
+			Self->Sound(TEXT("bandage"));
+			Self->Close();    // walking off stops it, so give the feet back
+		};
+		const z1::book::ItemDef* Out = Catalog.Item(R.Out);
+		FZ1CellLook Look;
+		Look.Icon = z1::hud::Icon(R.Out, Out ? Out->Kind : std::string());
+		Look.bDim = !State.Ok;
+		if (R.OutN > 1) Look.Corner = FString::Printf(TEXT("x%d"), R.OutN);
+		TSharedRef<SZ1Cell> Picture = SNew(SZ1Cell).Look(Look).Size(FVector2D(46, 42));
+		if (State.Ok) Picture->OnMain = Make;
+		Scroll->AddSlot().Padding(0, 2)
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[ Picture ]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[ Label(NameOf(R.Out) + (R.OutN > 1 ? FString::Printf(TEXT(" x%d"), R.OutN) : FString()), 12, State.Ok ? Chalk() : Dim(), true) ]
-				+ SVerticalBox::Slot().AutoHeight()[ Label(Needs, 10, State.Ok ? Dim() : Red()) ]
+				+ SVerticalBox::Slot().AutoHeight()[ Label(NameOf(R.Out), 12, State.Ok ? Chalk() : Dim(), true) ]
+				+ SVerticalBox::Slot().AutoHeight()[ Needs ]
+				+ SVerticalBox::Slot().AutoHeight()[ Label(Note, 9, Dim()) ]
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6, 0, 12, 0)
-			[ Button(TEXT("Make"), [Self, Id]()
-			{
-				if (!Self.IsValid()) return;
-				const TSharedRef<FJsonObject> Ask = MakeShared<FJsonObject>();
-				Ask->SetStringField(TEXT("id"), Str(Id));
-				Self->Send(TEXT("craft"), Ask);
-				Self->Sound(TEXT("bandage"));
-				Self->Close();    // walking off stops it, so give the feet back
-			}, 11, Plate(State.Ok), State.Ok) ]
+			[ Button(TEXT("Make"), Make, 11, Plate(State.Ok), State.Ok) ]
 		];
 	}
+	if (!Shown) Scroll->AddSlot()[ Label(TEXT("Nothing you carry makes anything yet."), 12, Dim()) ];
 	Col->AddSlot().FillHeight(1.f)[ Scroll ];
 	return Col;
 }
@@ -228,37 +261,128 @@ TSharedRef<SWidget> AZ1BookModule::BuildPack()
 {
 	const z1::book::Inventory Inv = Inventory();
 	const double Weight = z1::book::WeightOf(Catalog, Inv);
+	const float Full = static_cast<float>(Weight / FMath::Max(1.0, Catalog.MaxWeight));
 	TSharedRef<SVerticalBox> Left = SNew(SVerticalBox);
-	Row(*Left, Label(TEXT("Pack"), 18, Chalk(), true));
-	Row(*Left, Label(FString::Printf(TEXT("%.1f of %s kg"), Weight, *Str(z1::book::Number(Catalog.MaxWeight))), 12, Weight > Catalog.MaxWeight ? Red() : Dim()));
+	Row(*Left, SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Label(TEXT("Pack"), 18, Chalk(), true) ]
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(14, 0, 10, 0)
+		[
+			// the weight as a bar
+			SNew(SBox).HeightOverride(6)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(Full, 0.001f, 1.f))
+				[ SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Full > 1.f ? Red() : Tape()) ]
+				+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(1.f - Full, 0.001f, 1.f))
+				[ SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Dim() * 0.25f) ]
+			]
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+		[ Label(FString::Printf(TEXT("%.1f of %s kg"), Weight, *Str(z1::book::Number(Catalog.MaxWeight))), 12, Full > 1.f ? Red() : Dim()) ]);
 	Row(*Left, BuildSlots(Inv, 6, static_cast<int32>(Inv.size()), false));
-	Row(*Left, Label(TEXT("On your belt, keys 1 to 6"), 12, Tape(), true), 6);
+	Row(*Left, Label(TEXT("Belt"), 12, Tape(), true), 4);
 	Row(*Left, BuildSlots(Inv, 0, 6, false));
-	Row(*Left, BuildAbout(), 8);
+	Row(*Left, SAssignNew(AboutBox, SBox)[ BuildAbout() ], 8);
 	TSharedRef<SScrollBox> Scroll = SNew(SScrollBox);
 	Scroll->AddSlot()[ Left ];
 	return SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).WidthOverride(560)[ Scroll ] ]
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(16, 0, 0, 0)[ bHasBox ? BuildStorage() : BuildCraft() ];
+		+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).WidthOverride(568)[ Scroll ] ]
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(12, 0, 0, 0)[ bHasBox ? BuildStorage() : BuildCraft() ];
 }
 
 void AZ1BookModule::ClickSlot(bool bBox, int32 Index)
 {
+	const z1::book::Inventory Inv = Inventory();
+	const z1::book::Inventory& From = bBox ? Box.Store : Inv;
 	if (MoveFrom >= 0 && !bBox)
 	{
-		const z1::book::Inventory Inv = Inventory();
 		if (MoveFrom < static_cast<int32>(Inv.size())) MoveStack(MoveFrom, Index, Inv[MoveFrom].N);
 		MoveFrom = -1;
-		Sel = Index;
-		bSelBox = false;
+		bPicked = false;
 	}
 	else
 	{
 		MoveFrom = -1;
 		Sel = Index;
 		bSelBox = bBox;
+		bPicked = Index >= 0 && Index < static_cast<int32>(From.size()) && !From[Index].Empty();
 	}
-	bDirty = true;
+	ShowAbout();
+}
+
+// right click or double click: take it or put it away with a box open, else the first thing it can do
+void AZ1BookModule::MainAction(bool bBox, int32 Index)
+{
+	const z1::book::Inventory Inv = Inventory();
+	const z1::book::Inventory& From = bBox ? Box.Store : Inv;
+	if (Index < 0 || Index >= static_cast<int32>(From.size()) || From[Index].Empty()) return;
+	Sel = Index;
+	bSelBox = bBox;
+	MoveFrom = -1;
+	if (bBox) { Act("take"); return; }
+	if (bHasBox) { Act("store"); return; }
+	const std::vector<std::string> Acts = z1::book::Actions(Catalog, Inv, Index, HeldSlot());
+	if (!Acts.empty()) Act(Acts.front());
+}
+
+// shift click: across to the other side
+void AZ1BookModule::Across(bool bBox, int32 Index)
+{
+	const z1::book::Inventory Inv = Inventory();
+	if (bBox || bHasBox) { MainAction(bBox, Index); return; }
+	if (Index < 0 || Index >= static_cast<int32>(Inv.size()) || Inv[Index].Empty()) return;
+	const bool bOnBelt = Index < 6;
+	const int32 First = bOnBelt ? 6 : 0, Last = bOnBelt ? static_cast<int32>(Inv.size()) : 6;
+	for (int32 K = First; K < Last; ++K) if (Inv[K].Empty()) { MoveStack(Index, K, Inv[Index].N); return; }
+}
+
+void AZ1BookModule::DropOn(bool bFromBox, int32 From, bool bToBox, int32 To)
+{
+	const z1::book::Inventory Inv = Inventory();
+	const z1::book::Inventory& Source = bFromBox ? Box.Store : Inv;
+	if (From < 0 || From >= static_cast<int32>(Source.size()) || Source[From].Empty()) return;
+	// the server picks the square when something crosses between pack and box
+	if (bFromBox != bToBox) Transfer(bFromBox, From, Source[From].N);
+	else if (!bFromBox && From != To) MoveStack(From, To, Source[From].N);
+	bPicked = false;
+}
+
+void AZ1BookModule::TakeAll()
+{
+	for (int32 I = 0; I < static_cast<int32>(Box.Store.size()); ++I)
+	{
+		if (!Box.Store[I].Empty()) Transfer(true, I, Box.Store[I].N);
+	}
+}
+
+// keys on the pack page act on the square under the mouse, else the one clicked
+bool AZ1BookModule::PackKey(const FKey& Key)
+{
+	if (bHasBox && Key == EKeys::T) { TakeAll(); return true; }
+	const bool bBox = Hover >= 0 ? bHoverBox : bSelBox;
+	const int32 At = Hover >= 0 ? Hover : (bPicked ? Sel : -1);
+	const z1::book::Inventory Inv = Inventory();
+	const z1::book::Inventory& From = bBox ? Box.Store : Inv;
+	if (At < 0 || At >= static_cast<int32>(From.size()) || From[At].Empty()) return false;
+	if (Key == EKeys::R) { MainAction(bBox, At); return true; }
+	if (bBox) return false;
+	if (Key == EKeys::X || Key == EKeys::Delete)
+	{
+		Sel = At;
+		bSelBox = false;
+		Act("drop");
+		bPicked = false;
+		return true;
+	}
+	const FKey Digits[6] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six};
+	for (int32 I = 0; I < 6; ++I)
+	{
+		if (Key != Digits[I]) continue;
+		if (I != At) MoveStack(At, I, From[At].N);
+		bPicked = false;
+		return true;
+	}
+	return false;
 }
 
 void AZ1BookModule::MoveStack(int32 From, int32 To, int32 N)

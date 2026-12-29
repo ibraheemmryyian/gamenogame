@@ -106,6 +106,7 @@ void AZ1DressingModule::InitModule(UZ1GameSubsystem& Game)
 	BuildSea();
 
 	Game.OnTreeFelled.AddUObject(this, &AZ1DressingModule::HandleTree);
+	Game.OnTreeHeld.AddUObject(this, &AZ1DressingModule::HandleHeld);
 	Game.OnWorldReset.AddUObject(this, &AZ1DressingModule::HandleReset);
 }
 
@@ -299,7 +300,8 @@ UInstancedStaticMeshComponent* AZ1DressingModule::NewInstances(const FZ1Variants
 	// trees and rocks stop being drawn far off, where the haze has all but taken them; never on Epic
 	static const int32 Furthest[] = {35000, 60000, 90000, 0};  // cm, by quality
 	const int32 End = Furthest[FMath::Clamp(Z1Graphics::Quality(), 0, 3)];
-	if (End > 0) Component->SetCullDistances(End * 9 / 10, End);
+	// the leaf materials thin the crowns away between the two
+	if (End > 0) Component->SetCullDistances(End * 7 / 10, End);
 	if (Art.First) Component->SetMaterial(0, Art.First);
 	if (Art.Second) Component->SetMaterial(1, Art.Second);
 	return Component;
@@ -352,6 +354,21 @@ void AZ1DressingModule::HandleTree(int32 TreeId)
 			Gone.SetScale3D(FVector::ZeroVector);
 			Part.Component->UpdateInstanceTransform(Part.Index, Gone, true, true, true);
 		}
+	}
+}
+
+// a tree being cut is drawn by the player folder, which leans and shakes it
+void AZ1DressingModule::HandleHeld(int32 TreeId, bool bHeld)
+{
+	const UZ1GameSubsystem* Game = GameState();
+	const TArray<FTreePart>* Parts = TreeParts.Find(TreeId);
+	if (!Game || !Parts) return;
+	const bool bGone = bHeld || (TreeId >= 0 && TreeId < static_cast<int32>(Game->Rules().Trees.size()) && Game->Rules().Trees[TreeId].Felled);
+	for (const FTreePart& Part : *Parts)
+	{
+		FTransform Transform = Part.Transform;
+		if (bGone) Transform.SetScale3D(FVector::ZeroVector);
+		Part.Component->UpdateInstanceTransform(Part.Index, Transform, true, true, true);
 	}
 }
 

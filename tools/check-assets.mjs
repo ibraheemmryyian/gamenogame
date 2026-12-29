@@ -4,13 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shapeOf, shapeLoss } from './lib/geo.mjs';
+import { PROPS } from '../shared/places.js';
+// the outer places' own things exist only in the Unreal game; '_' only blocks
+const OUTER = new Set(['_', ...Object.values(PROPS).flat().map(p => p[0])]);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = path.join(ROOT, 'client', 'public', 'assets'), read = f => fs.readFileSync(path.join(ROOT, f), 'utf8'), bad = [];
 const P = JSON.parse(fs.readFileSync(path.join(OUT, 'props.json'), 'utf8')), H = JSON.parse(fs.readFileSync(path.join(OUT, 'humans.json'), 'utf8')), want = new Map(); let layers = 0; const need = (n, by) => want.set(n, by);
 const { ITEMS } = await import('../shared/items.js'), { BUILDABLES } = await import('../shared/buildables.js'), { generateWorld } = await import('../shared/worldgen.js');
 for (const [k, v] of Object.entries(ITEMS)) if (v.model) need(v.model, 'item ' + k);
 for (const [k, v] of Object.entries(BUILDABLES)) if (v.model) need(v.model, 'buildable ' + k);
 for (const m of read('shared/building.js').match(/const FURN = \{[\s\S]*?\n\};/)[0].matchAll(/\['(\w+)',/g)) need(m[1], 'furniture');
-const W = generateWorld(1); for (const p of W.props) need(p.model, 'street'); for (const t of W.trees) need('tree_' + t.kind, 'tree'); for (const c of W.cars) need(c.model || 'car_' + c.kind, 'car'); need('rock', 'rocks');
+const W = generateWorld(1); for (const p of W.props) if (!OUTER.has(p.model)) need(p.model, 'street'); for (const t of W.trees) need('tree_' + t.kind, 'tree'); for (const c of W.cars) need(c.model || 'car_' + c.kind, 'car'); need('rock', 'rocks');
 // literal names in the renderer
 for (const f of fs.readdirSync(path.join(ROOT, 'client', 'src', 'render'))) if (f.endsWith('.js')) for (const m of read('client/src/render/' + f).matchAll(/(?:\.prop|hasProp)\(\s*'(\w+)'/g)) need(m[1], f);
 for (const [n, by] of want) if (!P.props[n]) bad.push(`missing model ${n} (${by})`);

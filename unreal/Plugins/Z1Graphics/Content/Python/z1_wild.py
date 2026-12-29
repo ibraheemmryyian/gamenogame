@@ -41,8 +41,8 @@ float rim = pow(1.0 - saturate(dot(e, N)), 3.0) * furry;
 c = lerp(c, c * 1.7 + 0.012, rim * 0.6);
 // rain soaks in from above
 float soak = Wet * saturate(0.55 + 0.45 * N.z) * furry;
-c *= lerp(1.0, 0.6, soak);
-float rough = lerp(saturate(T2.y), saturate(T2.y) * 0.55, soak);
+c = min(c, Z1_ALBEDO_MAX) * lerp(1.0, Z1_WET_DARKEN, soak);
+float rough = lerp(saturate(T2.y), saturate(T2.y) * Z1_WET_GLOSS, soak);
 return float4(max(c, 0.0), clamp(rough, 0.05, 1.0));
 """
 

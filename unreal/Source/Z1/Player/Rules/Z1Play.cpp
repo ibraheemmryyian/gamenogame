@@ -32,6 +32,8 @@ namespace z1::player
 		constexpr double ShoveEvery = .9, ShoveCost = 14; // as SHOVE in server/game/unrealfeel.js
 	}
 
+	std::string Play::SeenAt() const { return weighted && viewTime > 0 ? ",\"at\":" + PlayNum(viewTime, 3) : std::string(); }
+
 	void Play::Send(const char* type, const std::string& fields)
 	{
 		out.push_back({ type, std::string("{\"t\":\"") + type + "\"" + (fields.empty() ? "" : "," + fields) + "}" });
@@ -253,6 +255,8 @@ namespace z1::player
 		}
 		if (play) Act(dt, in, bodies);
 		if (weighted) Settle(dt, play && gun && motor.aim);
+		arc.clear();
+		if (weighted && play && in.aim && d && d->Is("throw") && !handsBusy) TraceThrow();
 		seenPitch = motor.pitch;
 
 		if ((sendT += dt) >= .05)
@@ -285,6 +289,29 @@ namespace z1::player
 		swayYaw = sy; swayPitch = sp;
 	}
 
+	// the server's own flight (_proj in server/game/combat.js): 15 m/s along the look, 2.5 up, stepped 20 times a second
+	void Play::TraceThrow()
+	{
+		const AimResult a = AimPoint(*world, cam, {}, 60);
+		Vec3 p = { motor.body.x, cam.eye.y, motor.body.z };
+		const Vec3 dir = DirTo(p, a.p);
+		Vec3 v = { dir.x * 15, dir.y * 15 + 2.5, dir.z * 15 };
+		arc.push_back(p);
+		for (int i = 0; i < 60; i++)
+		{
+			v.y -= 9.81 * .05;
+			const Vec3 next = { p.x + v.x * .05, p.y + v.y * .05, p.z + v.z * .05 };
+			const double f = world->Raycast(p, next);
+			if (f < .999)
+			{
+				arc.push_back({ p.x + (next.x - p.x) * f, p.y + (next.y - p.y) * f, p.z + (next.z - p.z) * f });
+				break;
+			}
+			p = next;
+			arc.push_back(p);
+		}
+	}
+
 	void Play::Act(double dt, const PlayInput& in, const std::vector<Target>& bodies)
 	{
 		if (handsBusy) { HandInput idle; idle.stamina = 0; hands.Update(dt, idle); return; }
@@ -312,21 +339,20 @@ namespace z1::player
 			// a shot stops a shell-by-shell reload
 			if (gun && hands.reloadT > 0 && FeelOfGun(hands.item).each > 0 && ammo > 0 && s.pressed) hands.reloadT = 0;
 		}
-		if (guard)
+		// the shove key, or the trigger with the guard up, shoves instead of swinging
+		const bool shoveKey = t - shoveAsked < TriggerKept;
+		if (weighted && !busy.active && (shoveKey || (guard && (in.pressed || t - pressedAt < TriggerKept))) && t >= shoveAt)
 		{
-			// with the guard up the trigger shoves instead of swinging
-			if ((in.pressed || t - pressedAt < TriggerKept) && t >= shoveAt)
-			{
-				const bool spent = stamina < ShoveCost * .5;
-				shoveAt = t + ShoveEvery * (spent ? 1.5 : 1); pressedAt = -9;
-				Send("melee", "\"yaw\":" + PlayNum(motor.yaw, 4) + ",\"shove\":true,\"v\":2");
-				stamina = std::max(0.0, stamina - ShoveCost);
-				animMelee = t + .35;
-				Note(Feedback::Shoved);
-				Swung(.4);
-			}
+			const bool spent = stamina < ShoveCost * .5;
+			shoveAt = t + ShoveEvery * (spent ? 1.5 : 1); shoveAsked = -9; pressedAt = -9;
+			Send("melee", "\"yaw\":" + PlayNum(motor.yaw, 4) + ",\"shove\":true,\"v\":2");
+			stamina = std::max(0.0, stamina - ShoveCost);
+			animMelee = t + .35;
+			Note(Feedback::Shoved);
+			Swung(.4);
 			s.fire = false; s.pressed = false;
 		}
+		if (guard) { s.fire = false; s.pressed = false; }
 		for (const HandEvent& e : hands.Update(dt, s))
 		{
 			const ItemDef* d = hands.Def();
@@ -351,7 +377,7 @@ namespace z1::player
 				const AimResult a = AimPoint(*world, cam, bodies, d->range);
 				const Vec3 o = { motor.body.x, cam.eye.y, motor.body.z }, dir = DirTo(o, a.p);
 				const long long seed = static_cast<long long>(std::floor((random ? random() : std::rand() / (RAND_MAX + 1.0)) * 1e9));
-				Send("fire", "\"o\":" + PlayVec(o, 3) + ",\"d\":" + PlayVec(dir, 5) + ",\"seed\":" + std::to_string(seed) + (weighted ? ",\"v\":2" : ""));
+				Send("fire", "\"o\":" + PlayVec(o, 3) + ",\"d\":" + PlayVec(dir, 5) + ",\"seed\":" + std::to_string(seed) + (weighted ? ",\"v\":2" : "") + SeenAt());
 				const double since = t - shotAt;
 				ammo--; shotAt = t; animFire = t + .13;
 				const double stance = (motor.aim ? .8 : 1.15) * (motor.crouch ? .8 : 1);
@@ -384,7 +410,7 @@ namespace z1::player
 				else if (!(e.chop && chopTree && chopTree()))
 				{
 					const Vec3 feet = { motor.body.x, motor.body.y, motor.body.z };
-					Send("melee", "\"yaw\":" + PlayNum(MeleeYaw(*world, cam, bodies, e.reach, feet, motor.yaw), 4) + ",\"pitch\":" + PlayNum(motor.pitch, 4) + (weighted ? ",\"v\":2" : ""));
+					Send("melee", "\"yaw\":" + PlayNum(MeleeYaw(*world, cam, bodies, e.reach, feet, motor.yaw), 4) + ",\"pitch\":" + PlayNum(motor.pitch, 4) + (weighted ? ",\"v\":2" : "") + SeenAt());
 				}
 				animMelee = t + std::min(.7, e.rate);
 				Swung(e.rate);

@@ -51,6 +51,10 @@ private:
 		uint8 LastAnim = 0;
 		double ToldAt = -9;                          // when a timber message last said what they did
 		double ReloadFor = 0;                        // seconds into the reload they are doing
+		double UseFor = 0;                           // seconds they have been busy with their hands
+		// somebody on a watchtower ladder: the server moves them in one jump, this is the way there
+		double ClimbAt = 0, ClimbFor = 0;
+		FVector ClimbFrom = FVector::ZeroVector, ClimbTo = FVector::ZeroVector;
 	};
 
 	UPROPERTY() TMap<int32, FZ1PersonView> People;
@@ -59,6 +63,8 @@ private:
 	TMap<int32, z1::ZombieRec> Zombies;
 	TMap<int32, FMotion> Motions;
 	TSet<int32> Loaded;                             // who has timber on their shoulder, by actor id
+	TMap<int32, int32> Haulers;                  // sled to whoever is pulling it
+	TMap<int32, int32> Helpers;                  // carrier to whoever has the other end of their log
 	double Offset = 0;                              // server time minus ours
 	bool bHaveOffset = false;
 	bool bProviderSet = false;

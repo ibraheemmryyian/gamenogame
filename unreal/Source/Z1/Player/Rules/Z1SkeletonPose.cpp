@@ -203,7 +203,7 @@ namespace z1::player
 	{
 		const double w = in.gesture ? Clamp(in.weight, 0, 1) : 0;
 		ArmWeights arms;
-		arms.right = in.carrying ? 1 : w;
+		arms.right = in.carrying ? 1 : in.keepRight ? 0 : w;
 		arms.left = in.gestureLeft || in.leftOnTool ? w : 0;
 		if (in.reload >= 0 && (in.kind == PoseKind::Long || in.kind == PoseKind::Short)) arms.left = std::max(arms.left, ReloadReach(in.reload));
 		return arms;

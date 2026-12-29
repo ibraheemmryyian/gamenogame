@@ -10,9 +10,11 @@
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
+#include "DrawDebugHelpers.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
@@ -24,6 +26,9 @@
 
 namespace
 {
+	TAutoConsoleVariable<int32> CVarZ1Hearing(TEXT("z1.Hearing"), 0,
+		TEXT("1 draws what each zombie near you heard and what came of it (only on the server's own computer)"), ECVF_Default);
+
 	double Z1Num(const FJsonObject& From, const TCHAR* Key, double Fallback = 0)
 	{
 		double V = Fallback;
@@ -276,7 +281,44 @@ void AZ1AudioModule::Slow()
 	Environment.Tension = z1::audio::Tension(z1::audio::SummarizeHorde(Environment.Zombies, Ears),
 		Environment.Agitation, Now - ShotAt < 6, Environment.Hp);
 	Environment.City = z1::audio::CityAt(Ears.X, Ears.Z);
-	if (Game->IsWorldLoaded()) Environment.Rain = static_cast<float>(z1::sky::At(Game->Rules().Seed, Game->Day, Game->Hour).Rain);
+	if (Game->IsWorldLoaded())
+	{
+		// the room round you, measured again five times a second
+		const z1::World& Map = Game->Rules();
+		const z1::audio::RoomShape Around = z1::audio::MeasureRoom(Map, {Ears.X, Ears.Y, Ears.Z, Map.NodeAt(Ears.X, Ears.Z, Ears.Y - 1.5)});
+		Mixer.SetRoom({Around.Indoors, static_cast<float>(Around.Rt60), static_cast<float>(Around.Delay), static_cast<float>(Around.Damp)});
+	}
+	if (Game->IsWorldLoaded())
+	{
+		const z1::sky::Conditions Weather = z1::sky::At(Game->Rules().Seed, Game->Day, Game->Hour);
+		Environment.Rain = static_cast<float>(Weather.Rain);
+		Environment.Wind = static_cast<float>(Weather.Wind);
+	}
+}
+
+// a line from each zombie to what it heard, coloured by what came of it, with the numbers that decided it
+void AZ1AudioModule::DrawHeard(const FJsonObject& Message)
+{
+	UWorld* World = GetWorld();
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (!World || CVarZ1Hearing.GetValueOnGameThread() == 0 || !Message.TryGetArrayField(TEXT("list"), List)) return;
+	for (const TSharedPtr<FJsonValue>& V : *List)
+	{
+		if (!V.IsValid() || V->Type != EJson::Object) continue;
+		const FJsonObject& Note = *V->AsObject();
+		z1::audio::Vec3 From, At;
+		FString Kind, Came;
+		if (!Z1Triple(Note, TEXT("s"), From) || !Z1Triple(Note, TEXT("z"), At) || !Note.TryGetStringField(TEXT("k"), Kind) || !Note.TryGetStringField(TEXT("out"), Came)) continue;
+		const FColor Colour = Came == TEXT("woke") ? FColor::Red : Came == TEXT("faint") ? FColor(110, 120, 150) : Came == TEXT("walled") ? FColor::Black
+			: Came == TEXT("hushed") ? FColor::Purple : Came == TEXT("busy") ? FColor::Orange : FColor::Yellow;
+		const FVector Ear = Z1Coords::ToUE(At.X, At.Y + 1.6f, At.Z), Source = Z1Coords::ToUE(From.X, From.Y, From.Z);
+		DrawDebugLine(World, Ear, Source, Colour, false, 0.55f, 0, 1.5f);
+		DrawDebugSphere(World, Source, 25.f, 8, Colour, false, 0.55f);
+		const double Path = Z1Num(Note, TEXT("len"), -1);
+		const FString Text = Path < 0 ? FString::Printf(TEXT("%s %.0f m: walls swallowed it"), *Kind, Z1Num(Note, TEXT("r")))
+			: FString::Printf(TEXT("%s %.0f m: path %.1f, %.0f%% got through, hears to %.1f: %s"), *Kind, Z1Num(Note, TEXT("r")), Path, 100 * Z1Num(Note, TEXT("T")), Z1Num(Note, TEXT("er")), *Came);
+		DrawDebugString(World, Ear + FVector(0, 0, 40), Text, nullptr, Colour, 0.55f, true);
+	}
 }
 
 void AZ1AudioModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message)
@@ -288,6 +330,7 @@ void AZ1AudioModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonOb
 	const bool bMine = static_cast<int32>(Z1Num(M, TEXT("id"), -2)) == Game->MyId;
 	if (Type == TEXT("welcome"))
 	{
+		HearingAsked = 0;    // a new connection: the server has forgotten
 		Mixer.Silence();
 		Environment.Zombies.clear();
 		Environment.Far.clear();
@@ -337,6 +380,7 @@ void AZ1AudioModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonOb
 		Dead.Forget(static_cast<int32>(Id));
 		return;
 	}
+	if (Type == TEXT("heard")) { DrawHeard(M); return; }
 	if (Type != TEXT("sound")) return;
 	z1::audio::ServerSound S;
 	FString Kind;
@@ -595,6 +639,14 @@ void AZ1AudioModule::Tick(float DeltaSeconds)
 		if (GetWorld()->GetTimeSeconds() < Later[I].first) { ++I; continue; }
 		Mixer.Sound(Later[I].second);
 		Later.erase(Later.begin() + I);
+	}
+
+	const int32 Watch = CVarZ1Hearing.GetValueOnGameThread() != 0 ? 1 : 0;
+	if (Watch != HearingAsked && Game->IsWorldLoaded())
+	{
+		TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
+		Body->SetNumberField(TEXT("on"), Watch);
+		if (Game->Send(TEXT("hearing"), Body)) HearingAsked = Watch;
 	}
 
 	double Value = 0;

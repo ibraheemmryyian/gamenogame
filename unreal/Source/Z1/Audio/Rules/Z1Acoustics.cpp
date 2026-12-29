@@ -217,6 +217,37 @@ namespace acoustics
 		return Worst;
 	}
 
+	// what fences and player-built walls let through along a straight run out of doors; the run is from a source at Sy
+	// to the ears of someone whose feet are at Ly. Stopped false: nothing stands in it
+	struct Walled { bool Stopped = false; Bands T; };
+	Walled WallsBetween(const World& W, double Sx, double Sy, double Sz, double Lx, double Ly, double Lz)
+	{
+		constexpr double WallTop = 2.6;    // past the second wall the sound goes over
+		constexpr int32_t WallsCount = 2;
+		Walled Out;
+		const double X0 = Sx + MAP_HALF, Z0 = Sz + MAP_HALF, Dx = Lx - Sx, Dz = Lz - Sz;
+		const int32_t Ex = static_cast<int32_t>(std::floor(Lx + MAP_HALF)), Ez = static_cast<int32_t>(std::floor(Lz + MAP_HALF));
+		int32_t Gx = static_cast<int32_t>(std::floor(X0)), Gz = static_cast<int32_t>(std::floor(Z0)), Count = 0;
+		if (Gx < 0 || Gz < 0 || Gx >= MAP_N || Gz >= MAP_N || Ex < 0 || Ez < 0 || Ex >= MAP_N || Ez >= MAP_N) return Out;
+		double Tx = Dx > 0 ? (Gx + 1 - X0) / Dx : Dx < 0 ? (X0 - Gx) / -Dx : 1e300;
+		double Tz = Dz > 0 ? (Gz + 1 - Z0) / Dz : Dz < 0 ? (Z0 - Gz) / -Dz : 1e300;
+		for (int32_t Left = std::abs(Ex - Gx) + std::abs(Ez - Gz); Left > 0 && Count < WallsCount; --Left)
+		{
+			const bool AlongX = Gz == Ez || (Gx != Ex && Tx < Tz);
+			const double At = AlongX ? Tx : Tz;
+			const int32_t D = AlongX ? (Dx > 0 ? 1 : 3) : (Dz > 0 ? 2 : 0);
+			const uint8_t Kind = W.Edges[(Gz * MAP_N + Gx) * 4 + D];
+			if (AlongX) { Gx += DIR_X[D]; Tx += 1 / std::fabs(Dx); }
+			else { Gz += DIR_Z[D]; Tz += 1 / std::fabs(Dz); }
+			if (Kind != Edge::STRUCT && Kind != Edge::FENCE) continue;
+			if (Sy + (Ly + 1.5 - Sy) * At > W.HeightAt(Sx + Dx * At, Sz + Dz * At) + WallTop) continue;
+			Out.T = Times(Out.T, Of(Kind));
+			Out.Stopped = true;
+			++Count;
+		}
+		return Out;
+	}
+
 	int32_t CellOf(const World& W, int32_t B, int32_t N)
 	{
 		const Building& Bd = W.Buildings[B];
@@ -259,9 +290,15 @@ Heard Trace(const World& W, const SoundPoint& Source, double R, double Reach, co
 	if (Sb < 0 && B < 0)
 	{
 		const Around A = Direct < Reach ? Shadow(W, Reach, Source.X, Source.Y, Source.Z, Listener.X, Listener.Y, Listener.Z) : Around();
-		if (A.Extra < 0) return Give(Direct, Bands{});
+		const Walled Fence = !Boom && Direct < Reach ? WallsBetween(W, Source.X, Source.Y, Source.Z, Listener.X, Listener.Y, Listener.Z) : Walled();
+		if (A.Extra < 0)
+		{
+			Out.Shaped = Fence.Stopped;
+			return Give(Direct, Fence.T);
+		}
 		Bands T{Bend(A.Extra, 0), Bend(A.Extra, 1), Bend(A.Extra, 2)};
 		if (Boom) T = {std::max(T.Lo, BoomShadow), std::max(T.Mid, BoomShadow * 0.8), std::max(T.Hi, BoomShadow * 0.6)};
+		T = Times(T, Fence.T);
 		Out.Shaped = true;
 		Out.FromX = A.X; Out.FromZ = A.Z;   // it comes round that corner
 		return Give(Direct + A.Extra, T);
@@ -309,7 +346,60 @@ Heard Trace(const World& W, const SoundPoint& Source, double R, double Reach, co
 	}
 	if (!Via || !(Best > 0)) return Out;
 	if (W.Raycast(Listener.X, Listener.Y, Listener.Z, Source.X, Source.Y, Source.Z) < 0.98) { Out.FromX = Via->X; Out.FromY = Via->Y; Out.FromZ = Via->Z; }
-	return Give(Len, Via->T);
+	const Walled Fence = Len < Reach ? WallsBetween(W, Via->X, Via->Y, Via->Z, Listener.X, Listener.Y, Listener.Z) : Walled();
+	return Give(Len, Times(Via->T, Fence.T));
+}
+
+namespace acoustics
+{
+	// share of a sound that one touch of the surfaces takes, by what the building is
+	double Soak(const std::string& Type)
+	{
+		if (Type == "hospital" || Type == "police" || Type == "barracks") return 0.07;                      // tile and concrete
+		if (Type == "warehouse" || Type == "barn") return 0.1;                                             // big, bare, metal and boards
+		if (Type == "store" || Type == "hardware" || Type == "gas") return 0.18;                            // shelves
+		if (Type == "office" || Type == "tower" || Type == "highrise") return 0.2;
+		return 0.32;                                                                                       // homes: cloth and furniture
+	}
+}
+
+RoomShape MeasureRoom(const World& W, const SoundPoint& Ears)
+{
+	RoomShape Out;
+	const int32_t B = W.BOf[Ears.Node];
+	if (B < 0) return Out;
+	const Building& Bd = W.Buildings[B];
+	constexpr int32_t Ways = 12;
+	constexpr double Far = 30, Turn = 6.283185307179586;
+	const double West = Bd.Cx - MAP_HALF, North = Bd.Cz - MAP_HALF, East = West + Bd.W, South = North + Bd.D;
+	double Sum = 0, Out_ = 0;
+	for (int32_t I = 0; I < Ways; ++I)
+	{
+		const double Dx = std::cos(Turn * (I + 0.5) / Ways), Dz = std::sin(Turn * (I + 0.5) / Ways);
+		// how far this way the outer wall is
+		const double ToX = Dx > 1e-9 ? (East - Ears.X) / Dx : Dx < -1e-9 ? (West - Ears.X) / Dx : Far;
+		const double ToZ = Dz > 1e-9 ? (South - Ears.Z) / Dz : Dz < -1e-9 ? (North - Ears.Z) / Dz : Far;
+		const double Edge = std::max(0.0, std::min(ToX, ToZ)), Reach = std::min(Far, Edge + 1.0);
+		const double Hit = Reach * W.Raycast(Ears.X, Ears.Y, Ears.Z, Ears.X + Dx * Reach, Ears.Y, Ears.Z + Dz * Reach);
+		if (Hit > Edge + 0.5) Out_ += 1;    // nothing stopped it before it was out of doors
+		Sum += std::max(0.5, std::min(Hit, Edge));
+	}
+	const double Radius = Sum / Ways, Floor = Turn / 2 * Radius * Radius, Walls = Turn * Radius * FLOOR_H, Soaks = acoustics::Soak(Bd.Type);
+	Out.Indoors = true;
+	Out.Open = Out_ / Ways;
+	Out.Volume = Floor * FLOOR_H;
+	Out.Surface = 2 * Floor + Walls;
+	Out.Absorb = (2 * Floor * Soaks + Walls * (Soaks * (1 - Out.Open) + Out.Open)) / Out.Surface;
+	Out.Rt60 = 0.161 * Out.Volume / (Out.Surface * Out.Absorb);
+	Out.Delay = 4 * Out.Volume / Out.Surface / 343.0;
+	Out.Damp = 7000 - 12000 * std::min(0.4, Out.Absorb);
+	return Out;
+}
+
+double Cover(double Rain, double Wind, bool Indoors)
+{
+	const double Share = 1 - 0.38 * Rain - 0.12 * std::max(0.0, Wind - 0.4);
+	return Indoors ? (1 + Share) / 2 : Share;
 }
 
 std::vector<Echo> Echoes(const World& W, const SoundPoint& Source, const SoundPoint& Listener, int32_t Max)

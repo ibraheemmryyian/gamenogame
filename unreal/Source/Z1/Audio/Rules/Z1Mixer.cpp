@@ -109,12 +109,21 @@ void Mixer::Listener(const Vec3& Pos, const std::string& InRoom)
 	Indoor = !InRoom.empty();
 }
 
+// rain and wind cover far sounds. The same share as the dead lose (Z1Acoustics.h Cover), kept here so that the mixer
+// needs no world to run. A noise the server has already cut (Carried) is not cut twice
+float Mixer::HearingReach(float Radius) const
+{
+	float Share = 1.f - 0.38f * Rain - 0.12f * std::max(0.f, Wind - 0.4f);
+	if (Indoor) Share = (1.f + Share) / 2.f;
+	return (Radius * 1.35f + 6) * (Carried ? 1.f : Share);
+}
+
 Path Mixer::PathTo(const Vec3& Pos, float Radius, const std::string& Name) const
 {
 	Path P;
 	P.Distance = detail::Dist(Pos, Ears);
 	P.From = Pos;
-	const float Reach = Radius * 1.35f + 6;
+	const float Reach = HearingReach(Radius);
 	const Travelled Way = Route && P.Distance > 1.2f && P.Distance < Reach ? Route(Pos, Ears, Radius, Reach, detail::NoiseOf(Name)) : Travelled();
 	if (Way.Shaped)
 	{
@@ -124,9 +133,11 @@ Path Mixer::PathTo(const Vec3& Pos, float Radius, const std::string& Name) const
 	}
 	P.Gain = std::pow(std::clamp(1.f - P.Distance / Reach, 0.f, 1.f), 1.6f) * std::pow(1.f / (1.f + P.Distance / 60.f), 0.35f);
 	P.Tier = P.Distance < 60 ? ETier::Near : (P.Distance < 180 ? ETier::Far : ETier::Distant);
+	// the air itself takes the high notes over a long way
+	if (P.Distance > 40) P.LowPass = std::max(500.f, 16000.f * std::exp(-P.Distance / 140.f));
 	if (Way.Shaped)
 	{
-		if (Way.Clear < 0.98f) P.LowPass = 500.f + 15000.f * Way.Clear * Way.Clear;   // the high notes did not make it
+		if (Way.Clear < 0.98f && (P.LowPass == 0 || P.LowPass > 500.f + 15000.f * Way.Clear * Way.Clear)) P.LowPass = 500.f + 15000.f * Way.Clear * Way.Clear;   // the high notes did not make it
 		P.Gain *= std::pow(Way.Through, 1.5f);
 		P.Blocked = Way.Through < 0.9f;
 		if (Way.Through < 0.45f) P.Tier = ETier::Blocked;
@@ -159,6 +170,7 @@ void Mixer::Play(const std::string& Name, const Vec3& At, float Radius, float Ga
 	C.Delay = Delay + (Travel && P.Distance > 12 ? P.Distance / detail::SpeedOfSound : 0.f);
 	C.Bus = Bus; C.Tier = P.Tier; C.Weight = G + Priority; C.LowPass = P.LowPass;
 	Cues.push_back(C);
+	if (!P.Blocked && P.Distance < 25) Reverberate(C);
 }
 
 void Mixer::Own(const std::string& Name, float Gain, EBus Bus, float Delay, float Pan, float Rate)
@@ -169,6 +181,30 @@ void Mixer::Own(const std::string& Name, float Gain, EBus Bus, float Delay, floa
 	C.Rate = Rate * Rand(0.96f, 1.04f);
 	C.Weight = 4;   // your own body and interface are never the voice to drop
 	Cues.push_back(C);
+	Reverberate(C);
+}
+
+// indoors a sharp sound comes back off the walls: a few copies, each later, quieter and duller, gone when the room's
+// reverberation time is up (60 dB down)
+void Mixer::Reverberate(const Cue& Dry)
+{
+	if (!Walls.Indoors || Walls.Rt60 < 0.15f || Dry.Gain < 0.08f || Now - Rang < 0.07) return;
+	const std::string& K = Dry.Name;
+	const bool Sharp = detail::IsGun(K) || detail::In(K, {"explosion", "glass", "door", "door_bash", "chop", "hammer", "tree_fall", "tin_alarm", "body_fall", "crate_pry", "place", "ricochet", "z_scream"})
+		|| K.rfind("step_", 0) == 0 || K.rfind("impact_", 0) == 0;
+	if (!Sharp) return;
+	Rang = Now;
+	const float First = std::clamp(Walls.Delay * 1.5f, 0.03f, 0.12f);
+	for (const float Late : {First, First * 2.3f, First * 3.9f, std::max(First * 6.f, Walls.Rt60 * 0.3f)})
+	{
+		const float G = Dry.Gain * 0.45f * std::pow(10.f, -3.f * Late / Walls.Rt60);
+		if (G < 0.012f) continue;
+		Cue C = Dry;
+		C.Gain = G; C.Delay = Dry.Delay + Late; C.Rate = Dry.Rate * Rand(0.985f, 1.015f); C.Pan = Rand(-0.6f, 0.6f);
+		C.LowPass = Dry.LowPass > 0 ? std::min(Dry.LowPass, Walls.Damp) : Walls.Damp;
+		C.Weight = G * 0.5f;   // the first to go when every voice is busy
+		Cues.push_back(C);
+	}
 }
 
 void Mixer::DuckTo(float Depth, float Release) { Duck = Depth; DuckRelease = Release; DuckHold = Now + 0.12; }
@@ -185,6 +221,25 @@ void Mixer::Reflect(const std::string& Name, const Vec3& From, float Gain, float
 		C.Name = Name; C.Positional = true; C.At = E.At; C.Gain = G; C.Rate = Rand(0.95f, 1.05f);
 		C.Delay = Delay + E.Length / detail::SpeedOfSound;
 		C.Bus = EBus::Sfx; C.Tier = ETier::Far; C.LowPass = 2500; C.Weight = G;
+		Cues.push_back(C);
+	}
+}
+
+// far off, a shot or a blast is not a crack: it arrives late, dull and then rolls on for a second off the land and the city
+void Mixer::Roll(const Vec3& From, float Radius, float Gain)
+{
+	const Path P = PathTo(From, Radius, "explosion");
+	const float D = detail::Dist(From, Ears);
+	if (D < 90 || (HasSound && !HasSound("tail_big"))) return;
+	const float Far = std::clamp((D - 90.f) / 160.f, 0.f, 1.f), G = P.Gain * Gain;
+	if (G < 0.008f) return;
+	const float Lag[2] = {0.3f, 0.8f}, Level[2] = {0.6f, 0.35f}, Cut[2] = {1100.f, 600.f};
+	for (int I = 0; I < 2; ++I)
+	{
+		Cue C;
+		C.Name = "tail_big"; C.Positional = true; C.At = P.From; C.Gain = G * Level[I] * (0.4f + 0.6f * Far);
+		C.Rate = Rand(0.72f, 0.84f) - 0.06f * I; C.Delay = P.Distance / detail::SpeedOfSound + Lag[I] * (0.6f + Far);
+		C.Bus = EBus::Sfx; C.Tier = ETier::Distant; C.LowPass = P.LowPass > 0 ? std::min(P.LowPass, Cut[I]) : Cut[I]; C.Weight = C.Gain;
 		Cues.push_back(C);
 	}
 }
@@ -225,6 +280,9 @@ void Mixer::Sound(const ServerSound& M)
 {
 	const std::string& K = M.Kind;
 	if (M.Mine && detail::IsPredicted(K)) return;
+	// the server's radius comes already cut by rain and wind (server/game/sim.js noise), except for the calls of the dead
+	struct Guard { bool& Flag; ~Guard() { Flag = false; } } const Restore{Carried};
+	Carried = K != "moan" && K != "scream";
 	if (detail::In(K, {"sneak", "walk", "wade", "run"})) return;
 	const float R = M.Radius;
 	const std::string Spot = K + ":" + std::to_string(std::lround(M.At.X)) + ":" + std::to_string(std::lround(M.At.Z));
@@ -243,9 +301,10 @@ void Mixer::Sound(const ServerSound& M)
 	{
 		const float Near = std::clamp(1.f - D / 220.f, 0.12f, 1.f);
 		Play(K, M.At, R, 1.2f * Near, EBus::Sfx, 1);
-		if (K.find("suppressed") == std::string::npos && K != "bow") Reflect(K, M.At, Near, 0);
 		if (K.find("suppressed") == std::string::npos && K != "bow")
 		{
+			Reflect(K, M.At, Near, 0);
+			Roll(M.At, R, 0.85f);
 			Play(K == "pistol" ? "tail_small" : "tail_big", M.At, R * 1.3f, 0.55f + 0.5f * std::clamp(D / 150.f, 0.f, 1.f), EBus::Sfx, 1, 0.04f);
 			if (D < 60) DuckTo(0.55f, 0.4f);
 		}
@@ -255,6 +314,7 @@ void Mixer::Sound(const ServerSound& M)
 	{
 		Play("explosion", M.At, R, 1.5f, EBus::Sfx, 2);
 		Reflect("explosion", M.At, std::clamp(1.f - D / 420.f, 0.2f, 1.f), 0);
+		Roll(M.At, R, 1.f);
 		if (D < 90) DuckTo(0.15f, 1.6f);
 		if (D < 14) Ring(1.f - D / 14.f);
 		return;
@@ -318,6 +378,8 @@ void Mixer::Update(double Dt, const Environment& Env)
 {
 	Now += Dt;
 	const float D = static_cast<float>(Dt);
+	Rain = std::clamp(Env.Rain, 0.f, 1.f);
+	Wind = std::clamp(Env.Wind, 0.f, 1.f);
 	for (auto It = LoopMap.begin(); It != LoopMap.end();)
 	{
 		Loop& L = It->second;

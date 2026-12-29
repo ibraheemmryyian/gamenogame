@@ -44,6 +44,8 @@ struct HordeInstance
 	EZClip Clip = EZClip::Idle;
 	float ClipFraction = 0;
 	uint8_t State = Zs::DORMANT;   // the server's state; far-crowd bodies keep the default
+	uint8_t Type = Zt::WALKER;
+	uint8_t Flags = 0;             // the record's flags: Zm says which arms are gone
 };
 
 struct LungeEvent { int32_t Id; float X, Y, Z; };
@@ -60,7 +62,9 @@ struct HordeConfig
 	float ShadowDistance = 45.f;
 	int MaxCorpses = 60;
 	int CrowdBudget = 6000;     // far-horde bodies drawn at most
-	std::vector<float> VariantScales = {1.0171f, 0.9486f, 0.9943f, 0.9429f, 0.9886f, 1.0057f, 0.9314f, 1.04f, 1.0457f, 1.0343f};
+	// one per zombie look (ArtSource/Characters), so that every look walks the streets
+		std::vector<float> VariantScales = {1.0171f, 0.9486f, 0.9943f, 0.9429f, 0.9886f, 1.0057f, 0.9314f, 1.04f, 1.0457f, 1.0343f,
+			0.9971f, 0.9571f, 1.0229f, 0.9657f, 1.0114f, 1.0286f, 0.9543f, 0.9371f, 0.9829f, 1.04f, 1.0f, 0.9714f};
 };
 
 class HordeSim

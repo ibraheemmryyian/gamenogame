@@ -28,7 +28,7 @@ namespace
 		}
 	};
 
-	void OnWalls(const Plan& P, Placer& Pl)
+	void OnWalls(const Plan& P, const std::vector<Claim>& Claims, Placer& Pl)
 	{
 		const Style& L = P.Look;
 		const double T = L.Stand;
@@ -42,6 +42,7 @@ namespace
 			auto Solid = [&](int32_t Floor, double A, double C)
 			{
 				for (int32_t S = static_cast<int32_t>(std::floor(A)); S < C; ++S) if (P.Kind(Side, Floor, S) != Edge::WALL) return false;
+				if (Floor == 0) for (const Claim& Q : Claims) if (Q.Building == P.Id && Q.Side == Side && Q.A < C && Q.C > A) return false;
 				return A >= 0 && C <= N;
 			};
 
@@ -77,7 +78,7 @@ namespace
 				}
 			}
 
-			if (bFront && P.Floors > 1 && L.How != Facade::Curtain && P.Type != "police" && P.Type != "hospital" && P.Type != "tower" && P.Type != "house" && D.Chance(0.6))
+			if (bFront && P.Floors > 1 && L.How != Facade::Curtain && P.Type != "police" && P.Type != "hospital" && P.Type != "tower" && P.Type != "house" && !L.bGallery && D.Chance(0.6))
 			{
 				Pl.Put(Part::BladeSign, D.Int(0, 4), 1.0, P.Type == "apartment" ? 3.7 : 3.9, T);
 			}
@@ -134,7 +135,7 @@ namespace
 
 	void OnRoof(const Plan& P, Placer& Pl)
 	{
-		if (P.Look.Pitch > 0.0) return;
+		if (P.Look.Pitch > 0.0 || P.Site == "airfield" || (P.Site == "station" && P.Type == "police")) return;
 		Pl.F = Frame{0, 0, static_cast<double>(P.D), 1, 0, 0, -1};  // S along game x, O along game z from the south edge inwards
 		Pl.Yaw = 0;
 		const double Y = P.Deck(), W = P.W, D2 = P.D, Rim = 0.6 + (P.Look.Mansard > 0.0 ? MansardIn : 0.0);
@@ -187,38 +188,68 @@ namespace
 	}
 }
 
-void DressBuilding(const Plan& P, std::vector<Placed>& Out)
+/** what marks a place from a long way off, up on its roofs where it is in nobody's way */
+static void Landmarks(const Plan& P, Placer& Pl)
 {
-	Placer Pl{P, Out, Frame{}, 0};
-	OnWalls(P, Pl);
-	OnRoof(P, Pl);
+	Pl.F = Frame{0, 0, static_cast<double>(P.D), 1, 0, 0, -1};
+	Pl.Yaw = 0;
+	const double Y = P.Top(), W = P.W, D2 = P.D, Ridge = 0.1 * std::min(W, D2);  // how high a shed's roof stands in its middle
+	const double Along = W >= D2 ? 90.0 : 0.0;
+	if (P.Site == "airfield")
+	{
+		if (P.Type == "police") Pl.Put(Part::TowerCab, 0, W * 0.5, P.Deck(), D2 * 0.5);
+		if (P.Type == "warehouse" && P.SiteRank % 3 == 0) Pl.Put(Part::Windsock, 0, 2.0, Y + Ridge + 0.3, D2 * 0.5, 40);
+	}
+	else if (P.Site == "ironworks" && P.Type == "warehouse" && P.SiteRank != 3 && P.SiteRank != 4) Pl.Put(Part::Stack, 0, W * (P.SiteRank == 1 ? 0.7 : 0.25), Y + 0.8, D2 * 0.5, 0, 1, 1, P.SiteRank == 0 ? 1.15 : 0.85);
+	else if (P.Site == "quarry" && P.Type == "warehouse") Pl.Put(Part::Hopper, 0, W >= D2 ? W * 0.68 : W * 0.5, Y + Ridge, W >= D2 ? D2 * 0.5 : D2 * 0.35, Along);
+	else if (P.Site == "station" && P.Type == "police")
+	{
+		Pl.Put(Part::Mast, 0, W * 0.72, P.Deck(), D2 * 0.35, 0, 1, 1, 1.3);
+		Pl.Put(Part::Dish, 0, W * 0.3, P.Deck(), D2 * 0.35, -60, 2.6, 2.6, 2.6);
+		Pl.Put(Part::Dish, 0, W * 0.5, P.Deck(), D2 * 0.7, 20, 2.0, 2.0, 2.0);
+	}
 }
 
-void DoorLeaves(const Plan& P, const World& Map, std::vector<Placed>& Out)
+void DressFences(const World& Map, std::vector<Placed>& Out)
 {
-	const Building& B = Map.Buildings[P.Id];
-	Placer Pl{P, Out, Frame{}, 0};
-	const Part What = P.Type == "warehouse" || P.Type == "barn" || P.Type == "barracks" ? Part::DoorSteel : P.Type == "apartment" || P.Type == "house" || P.Type == "cabin" ? Part::DoorPanel : Part::DoorShop;
-	for (int32_t Side = 0; Side < 4; ++Side)
+	// a fence is as its owners built it: the nearest building tells whose it is
+	std::vector<const Building*> Owners;
+	for (const Building& B : Map.Buildings) if (B.Site != "city" && B.Site != "suburb" && B.Site != "cabin") Owners.push_back(&B);
+	for (int32_t Node = 0; Node < MAP_N * MAP_N; ++Node)
 	{
-		Pl.Use(Side);
-		const int32_t N = P.Len(Side);
-		for (int32_t F = 0; F < P.Floors; ++F) for (int32_t S = 0; S < N; ++S)
+		if (Map.BOf[Node] >= 0) continue;
+		// every edge is stored on both sides, so sides 0 (-z) and 3 (-x) of each cell see each fence once
+		for (const int32_t Dir : {0, 3})
 		{
-			if (!IsDoor(P.Kind(Side, F, S))) continue;
-			int32_t X, Z;
-			P.Cell(Side, S, X, Z);
-			const uint8_t Now = Map.EdgeKind(Map.BNode(B, F, X, Z), Side);
-			if (Now != Edge::DOOR && Now != Edge::DOOR_OPEN) continue;
-			// the second leaf of a pair hangs on the other jamb
-			const bool bRight = S > 0 && IsDoor(P.Kind(Side, F, S - 1));
-			const double Swing = Now == Edge::DOOR_OPEN ? 98.0 + Hash(P.Seed, static_cast<uint32_t>(S)) % 25 : 0.0;
-			const Part Kind = What == Part::DoorShop && Side != P.Face ? Part::DoorSteel : What;
-			const int32_t Look = static_cast<int32_t>(P.Seed >> 6) % Info(Kind).Variants;
-			// opens inwards: the pavement side stays clear
-			Pl.Put(Kind, Look, bRight ? S + 0.93 : S + 0.07, F * FLOOR_H + 0.005, P.Look.How == Facade::Curtain ? -0.03 : P.Look.Glass, bRight ? 180.0 + Swing : -Swing);
+			if (Map.EdgeKind(Node, Dir) != Edge::FENCE) continue;
+			const double X = Map.WorldX(Node) + DIR_X[Dir] * 0.5, Z = Map.WorldZ(Node) + DIR_Z[Dir] * 0.5;
+			const Building* Whose = nullptr;
+			double Best = 1e18;
+			for (const Building* B : Owners)
+			{
+				const double Dx = B->Cx + B->W * 0.5 - MAP_HALF - X, Dz = B->Cz + B->D * 0.5 - MAP_HALF - Z, Away = Dx * Dx + Dz * Dz;
+				if (Away < Best) { Best = Away; Whose = B; }
+			}
+			if (!Whose) continue;
+			const Part What = Whose->Site == "haven" ? Part::FenceLog : Whose->Site == "raiders" ? Part::FenceScrap : Part::FenceConcrete;
+			const uint32_t H = Hash(static_cast<uint32_t>(Node), static_cast<uint32_t>(Dir), 87);
+			// a slab's post comes every third metre
+			const int32_t Along = Dir == 0 ? Node % MAP_N : Node / MAP_N;
+			const int32_t Variant = What == Part::FenceConcrete ? (Along % 3 == 0 ? 0 : H % 9 == 0 ? 2 : 1) : static_cast<int32_t>(H % static_cast<uint32_t>(Info(What).Variants));
+			// its face looks away from the owners
+			const double In = Dir == 0 ? Whose->Cz + Whose->D * 0.5 - MAP_HALF - Z : Whose->Cx + Whose->W * 0.5 - MAP_HALF - X;
+			const double Way = In > 0 ? -1.0 : 1.0;
+			Out.push_back({What, static_cast<uint8_t>(Variant), X, Map.HeightAt(X, Z), Z, Dir == 0 ? Facing(0, Way) : Facing(Way, 0)});
 		}
 	}
+}
+
+void DressBuilding(const Plan& P, const std::vector<Claim>& Claims, std::vector<Placed>& Out)
+{
+	Placer Pl{P, Out, Frame{}, 0};
+	Landmarks(P, Pl);
+	OnWalls(P, Claims, Pl);
+	OnRoof(P, Pl);
 }
 
 Area FirstBlock() { return {{CityX0, CityZ0 + CityBlock + CityStreet}, {CityX0 + CityBlock + 2 * CityStreet, CityZ0 + 2 * CityBlock + 3 * CityStreet}}; }

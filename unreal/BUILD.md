@@ -41,7 +41,7 @@ start /wait "" "%UE%\Engine\Binaries\Win64\UnrealEditor.exe" "%CD%\unreal\Z1.upr
 start /wait "" "%UE%\Engine\Binaries\Win64\UnrealEditor.exe" "%CD%\unreal\Z1.uproject" -game -z1bench -z1shots -ExecCmds="z1.Hour 14,z1.Weather clear" -windowed -resx=2560 -resy=1440 -log
 ```
 
-The `node` line writes the sounds (about 240 files, not kept in git). Without it, sounds are missing. The last line takes the pictures (`unreal\Saved\Screenshots\`), writes the frame rates (`unreal\Saved\z1-benchmark-<date>.txt`) and closes. To play instead, drop `-z1bench -z1shots -ExecCmds=...`.
+The `node` line writes the sounds (about 240 files, not kept in git). Without it, sounds are missing. The last line takes the pictures (`unreal\Saved\Screenshots\`), writes the frame rates (`unreal\Saved\z1-benchmark-<date>.txt`), then spends about four minutes timing what each part of the picture costs and closes. **Send `unreal\Saved\z1-results.txt`**: it holds both. To play instead, drop `-z1bench -z1shots -ExecCmds=...`.
 
 The art step downloads surface pictures from ambientCG.com. If a download fails, `unreal\Saved\z1-art-import.txt` says `FAILED` for that surface and the rest goes on: run the same line again once you are online.
 
@@ -76,6 +76,7 @@ There are now about 33,000 trees, each 3,000 to 4,500 triangles close up. Try th
 |---|---|
 | `z1.Exposure 1` | twice as bright (`-1` half) |
 | `z1.AutoResolution 0` | never lowers the picture's resolution when frames run slow |
+| `z1.Profile` | stand still for a minute: times each part of the picture into `unreal\Saved\z1-frame-times.txt` |
 | `z1.Hour 14`, `z1.Weather rain` | time of day and weather, for looks only |
 | `z1.Quality low` | `low`, `medium`, `high` or `epic` |
 | `z1.WildDemo 1` | one of each animal and a flock in front of you |

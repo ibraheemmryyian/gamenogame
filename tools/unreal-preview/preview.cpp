@@ -4,6 +4,7 @@
 // usage: see run.sh
 #include "hlsl.h"
 #include "shaders.inc"
+#include "Z1CityBreak.h"
 #include "Z1CityKit.h"
 #include "Z1CityInside.h"
 #include "Z1Models.h"
@@ -34,7 +35,8 @@ static World Map;
 static void AddMesh(const Mesh& M, const Placed* At, Mat Kind)
 {
 	const double Cy = At ? std::cos(At->Yaw / 57.29577951308232) : 1, Sy = At ? std::sin(At->Yaw / 57.29577951308232) : 0;
-	auto Turn = [&](float X, float Y, float Z) { return mk3(float(X * Cy - Y * Sy), float(X * Sy + Y * Cy), Z); };
+	const double Cr = At ? std::cos(At->Roll / 57.29577951308232) : 1, Sr = At ? std::sin(At->Roll / 57.29577951308232) : 0, Cp = At ? std::cos(At->Pitch / 57.29577951308232) : 1, Sp = At ? std::sin(At->Pitch / 57.29577951308232) : 0;
+	auto Turn = [&](double X0, double Y0, double Z0) { const double Y = Y0 * Cr + Z0 * Sr, Z1 = Z0 * Cr - Y0 * Sr, X = X0 * Cp - Z1 * Sp; const float Z = float(X0 * Sp + Z1 * Cp); return mk3(float(X * Cy - Y * Sy), float(X * Sy + Y * Cy), Z); };
 	for (int32_t T = 0; T < M.Triangles(); ++T)
 	{
 		TriRec R;
@@ -329,7 +331,7 @@ int main(int argc, char** argv)
 	}
 	const auto Hb = Bin("height.bin"), Nav = Bin("nav.bin"); Surface = Bin("surface.bin");
 	Map.Height.assign(reinterpret_cast<const float*>(Hb.data()), reinterpret_cast<const float*>(Hb.data() + Hb.size()));
-	{ std::ifstream F(Dir + "/city-buildings.txt"); Building B; while (F >> B.Id >> B.Type >> B.Cx >> B.Cz >> B.W >> B.D >> B.Floors >> B.Face >> B.Seed >> B.BaseY >> B.NodeBase) Map.Buildings.push_back(B); }
+	{ std::ifstream F(Dir + "/city-buildings.txt"); Building B; while (F >> B.Id >> B.Type >> B.Cx >> B.Cz >> B.W >> B.D >> B.Floors >> B.Face >> B.Seed >> B.BaseY >> B.NodeBase >> B.Site) Map.Buildings.push_back(B); }
 	Map.NodeCount = int32_t(Nav.size() / 9);
 	Map.LoadNav(Nav.data(), Nav.size());
 
@@ -343,6 +345,25 @@ int main(int argc, char** argv)
 			if (M == "street_lamp") P.What = Part::Lamp;
 			Props.push_back(P);
 		}
+	}
+	std::vector<Shard> Air;
+	std::vector<Leaf> Doors = HangDoors(Map, Plans);
+	if (const char* Break = std::getenv("Z1_BREAK"))  // "x z radius seconds": windows and doors round there give, that long ago
+	{
+		double Bx = 0, Bz = 0, Br = 0, Ago = 0; std::sscanf(Break, "%lf %lf %lf %lf", &Bx, &Bz, &Br, &Ago);
+		for (Leaf& L : Doors) if (std::hypot(L.X - Bx, L.Z - Bz) < Br) { Map.SetEdge(L.Node, L.Dir, Edge::DOOR_OPEN); L.bOpen = L.bBroken = true; Splinter(Air, L, 5u); for (double T = 0; T < Ago; T += 0.01) Swing(L, 0.01); }
+		for (const Plan& P : Plans) for (int32_t Side = 0; Side < 4; ++Side) for (int32_t Fl = 0; Fl < P.Floors; ++Fl) for (int32_t S = 0; S < P.Len(Side); ++S)
+		{
+			if (!IsWindow(P.Kind(Side, Fl, S)) || Hash(P.Seed, uint32_t(S), uint32_t(Side * 40 + Fl)) % 3 == 0) continue;
+			const Frame F = P.Side(Side); const V3 V = F.At(S + 0.5, Fl * FLOOR_H, 0);
+			const double X = P.X0 + V.X, Z = P.Z0 + V.Z;
+			if (std::hypot(X - Bx, Z - Bz) > Br) continue;
+			int32_t Cx, Cz; P.Cell(Side, S, Cx, Cz);
+			Map.SetEdge(Map.BNode(Map.Buildings[P.Id], Fl, Cx, Cz), Side, Edge::WINDOW_BROKEN);
+			Burst(Air, {X, P.BaseY + V.Y, Z}, F.Ox, F.Oz, P.BaseY + Fl * FLOOR_H, Map.HeightAt(X + F.Ox, Z + F.Oz), 1, uint32_t(S * 31 + Side));
+			Spilled(P, Map, Side, Fl, S, Put);
+		}
+		std::vector<Shard> Kept; for (Shard& S : Air) { bool bHere = true; for (double T = 0; T < Ago && bHere; T += 0.01) bHere = Fly(S, 0.01); if (bHere) Kept.push_back(S); } Air.swap(Kept);
 	}
 	const auto T0 = std::chrono::steady_clock::now();
 	const Mesh PaneMesh = Pane();
@@ -370,6 +391,13 @@ int main(int argc, char** argv)
 		for (int K = From; K < From + Count && K < int(Part::Count); ++K) for (int V = 0; V < Info(Part(K)).Variants; ++V, ++N)
 			Put.push_back({Part(K), uint8_t(V), Lx + (N / 8) * 2.6, Map.HeightAt(Lx, Lz) + (Part(K) == Part::CeilingLamp ? 2.0 : 0.05), Lz + (N % 8) * 1.9, 180});
 	}
+	std::vector<Claim> Claims;
+	{
+		std::vector<Car> Cars; std::ifstream F(Dir + "/city-cars.txt"); std::string M; Car C{0, 0, 0, 0, 0};
+		while (F >> M >> C.X >> C.Y >> C.Z >> C.Rot) { Cars.push_back(C); ++C.Id; }
+		if (!Gallery) TellStories(Map, WholeCity(), Surface.data(), Plans, Cars, Props, Put, Claims);
+		if (std::getenv("Z1_LIST")) for (const Placed& P : Put) std::printf("%s %d %.1f %.1f %.1f %.0f %d\n", Info(P.What).Slot, P.Variant, P.X, P.Y, P.Z, P.Yaw, P.Building);
+	}
 	for (const Plan& P : Plans)
 	{
 		const double D = std::max(0.0, std::hypot(P.X0 + P.W * 0.5 - Ex, P.Z0 + P.D * 0.5 - Ez) - 14);
@@ -384,15 +412,20 @@ int main(int argc, char** argv)
 			for (int32_t Fl = 0; Fl < P.Floors; ++Fl) for (int32_t C = 0; C < P.Len(Side); ++C)
 			{
 				if (!IsWindow(P.Kind(Side, Fl, C))) continue;
+				int32_t Cx, Cz; P.Cell(Side, C, Cx, Cz);
+				const uint8_t Now = Map.EdgeKind(Map.BNode(Map.Buildings[P.Id], Fl, Cx, Cz), Side);
+				if (Now == Edge::WINDOW_BROKEN && D < 60) { const V3 W1 = F.At(C + 0.5, Fl * FLOOR_H, P.Look.Glass); Placed G{Part::Count, 0, P.X0 + W1.X, P.BaseY + W1.Y, P.Z0 + W1.Z, std::atan2(F.Oz, F.Ox) * 57.29577951308232}; if ((C * 7 + Fl * 3 + Side) % 5 >= 2) G.Sy = -1; AddMesh(Shards(0), &G, MCity); }
 				if (D < 24 && std::fabs(P.BaseY + (Fl + 0.5) * FLOOR_H - Ey) < 4.9) continue;  // clear panes there
 				const V3 V = F.At(C + 0.5, Fl * FLOOR_H, P.Look.Glass);
 				const Placed G{Part::Count, 0, P.X0 + V.X, P.BaseY + V.Y, P.Z0 + V.Z, std::atan2(F.Oz, F.Ox) * 57.29577951308232};
-				AddMesh(PaneMesh, &G, P.Kind(Side, Fl, C) == Edge::WINDOW_BROKEN ? MBroken : MGlass);
+				AddMesh(PaneMesh, &G, Now == Edge::WINDOW_BROKEN ? MBroken : MGlass);
 			}
 		}
-		DressBuilding(P, Put);
-		DoorLeaves(P, Map, Put);
+		DressBuilding(P, Claims, Put);
 	}
+	for (const Leaf& L : Doors) if (!Gallery) Put.push_back(Pose(L));
+	for (const Shard& S : Air) { const Placed Q{Part::Count, 0, S.P.X, S.P.Y, S.P.Z, S.Yaw, S.Size, S.Size, S.Size, -1, S.Pitch, S.Roll}; AddMesh(ShardMesh(S.bWood), &Q, MCity); }
+	if (!Gallery) DressFences(Map, Put);
 	DressStreets(Map, WholeCity(), Surface.data(), Plans, Props, Put);
 	std::map<int32_t, Mesh> Kit;
 	for (const Placed& P : Put)

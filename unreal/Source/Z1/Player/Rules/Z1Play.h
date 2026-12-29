@@ -70,6 +70,8 @@ namespace z1::player
 		std::function<bool()> hammerBlow;
 		/** true while carrying or placing logs: the hands are not free */
 		bool handsBusy = false;
+		/** server time of the bodies on screen, so a shot or a blow is judged against what you saw; 0 = not known */
+		double viewTime = 0;
 		double extraSlow = 0;
 
 		// --- state
@@ -95,6 +97,8 @@ namespace z1::player
 		void SwapShoulder() { if (!dead) motor.shoulder *= -1; }
 		void ToggleLight();
 		void ToggleFireMode();
+		/** the shove key: push away what is close, whatever is in your hands (weighted only) */
+		void Shove() { if (!dead && weighted) shoveAsked = t; }
 		void EmptyHands() { if (!dead && slot >= 0) Equip(slot); }
 		void Equip(int i);
 		void Wheel(int v);
@@ -110,6 +114,8 @@ namespace z1::player
 		void OnBlocked(double dmg, double dx, double dz);
 		/** true while a hand weapon or bare hands are held up to parry (weighted only) */
 		bool guard = false;
+		/** while aiming something to throw: the path it would fly, from the hand to the first thing it meets (weighted only) */
+		std::vector<Vec3> arc;
 		void OnDead();
 		/** welcome or spawned: put the player where the server says */
 		void OnSpawn(const YouMsg& m, double x, double y, double z, bool hasYaw, double yaw);
@@ -130,9 +136,11 @@ namespace z1::player
 		double climbed = 0;              // aim lifted by recoil that will settle back
 		double seenPitch = 0;            // to notice the player pulling down on their own
 		double swayAmount = 0, swayYaw = 0, swayPitch = 0;
-		double shoveAt = -9;
+		double shoveAt = -9, shoveAsked = -9;
 		int burst = 0;                   // shots into this burst, for the recoil pattern
 		void Settle(double dt, bool aimingGun);
+		void TraceThrow();
+		std::string SeenAt() const;
 		void Act(double dt, const PlayInput& in, const std::vector<Target>& bodies);
 		void Swung(double dur);
 		void Send(const char* type, const std::string& fields);

@@ -2,12 +2,14 @@
 import { HALF, ZS } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
 import { BUILDABLES } from '../../shared/buildables.js';
+import { HURT } from '../../shared/placelife.js';
 import * as Inv from './inv.js';
 import { hyp, clamp } from './util.js';
 import { VALUE } from './society.js';
 
 const BYE = { id: 'bye', text: 'Leave' }, JOBS = { guard: 'Watch the place', follow: 'Come with me', chop: 'Cut wood', build: 'Build and repair', forage: 'Look for supplies', rest: 'Take it easy' };
-const FOOD = ['beans', 'jerky', 'potato', 'apple', 'soda', 'water'];
+const BIND = ['bandage', 'poultice', 'cloth'];
+const FOOD = ['beans', 'cooked_meat', 'jerky', 'potato', 'apple', 'soda', 'water'];
 const JOB_TEXT = {
   antibiotics: 'Walt cut his hand a week ago and the fever will not break. Two bottles of antibiotics would do it. The hospital has them, and so do a thousand of the dead. He does not have long.',
   clear: 'There is a house in the west suburb we could use, but it is not empty. Go in quietly and clear every last one. I will know when it is done.',
@@ -29,7 +31,7 @@ export const dialog = {
     const { a, err } = this._talkable(p, id); if (err) return err; p.welcomeUntil = this.sim.time + 90; // invited in while talking
     if (choice === 'bye') { a.lock = 0; a.talkUntil = 0; return null; } const m = choice === undefined || choice === 'hello' ? this.menu(a, p) : this.choose(a, p, choice); if (typeof m === 'string') return m; if (m) this.sendDialog(a, p, m); if (choice === 'refuse' && m) a.talkUntil = 0; return null;
   },
-  op(a, p) { return a.op[p.id] || 0; },
+  op(a, p) { return a.op[p.id] ?? this.sim.ties.first(a, p); },
   greeting(a, p) {
     const S = this.sim.society, st = S.standing('haven', p.id), op = this.op(a, p); if (a.missing) return a.escort ? 'I can walk. Just not fast. Lead on.' : 'Who is that? I am hurt. Twisted my leg getting away from them. Did Priya send you?'; if (a.boss === p.id) return a.loyalty < 40 ? 'I am still here. Do not make me regret it.' : 'What do you need?'; if (a.boss) return 'I work with somebody else now.';
     if (a.faction === 'haven') {
@@ -39,10 +41,11 @@ export const dialog = {
       if (this.quests.antibiotics.state === 'done' && a.role === 'cook') return 'I owe you my life. That is not a thing I say lightly.'; const line = { leader: 'Haven stands because we stay quiet and look after each other. Do both and you are welcome.', guard: 'Keep your gun holstered inside the walls. One shot brings all of them.', doctor: 'If you are bleeding, sit. If you are bitten, tell me now, not later.', trader: 'Fair weight, fair price. For friends, better than fair.', farmer: 'Soil does not care that the world ended.', carpenter: 'Every hammer blow carries. Remember that when you build.', scavenger: 'You go out there too? Then you know.', cook: 'Soup is thin today.', tailor: 'Cloth, if you find any. I can always use cloth.', hunter: 'A bow does not wake the city. A rifle does.', mechanic: 'I could light this place up with a generator. Marta says no. Marta is right.' }[a.role] || a.line || 'Stay safe.';
       return st === 'trusted' ? `Good to see you, ${p.name}. ${line}` : line;
     }
-    if (op < -20) return 'Say what you want and go.'; return { friendly: 'Not many people left who say hello first. What do you want?', wary: 'Hands where I can see them. Talk.', treacherous: 'Hey, friend. Travelling alone?' }[a.dispo] || 'What?';
+    if (a.lame) return HURT.ask; const tie = this.sim.ties.line(a, p); if (tie) return tie; if (op < -20) return 'Say what you want and go.'; if (a.why) return a.why; if (a.stay) { a.introduced = true; return this.sim.places.talk(a); } return { friendly: 'Not many people left who say hello first. What do you want?', wary: 'Hands where I can see them. Talk.', treacherous: 'Hey, friend. Travelling alone?' }[a.dispo] || 'What?';
   },
   menu(a, p) {
     const S = this.sim.society, choices = [], st = S.standing('haven', p.id), Q = this.quests; if (a.missing) { if (!a.escort) choices.push({ id: 'escort', text: 'Priya is worried. I will take you home.' }); return { text: this.greeting(a, p), choices: [...choices, BYE] }; }
+    if (a.lame) return { text: this.greeting(a, p), choices: [{ id: 'bind', text: 'Let me see to that leg', locked: !BIND.some(f => Inv.count(p.inv, f)) || undefined }, BYE] };
     if (a.boss === p.id) { for (const [k, text] of Object.entries(JOBS)) choices.push({ id: 'job:' + k, text: (a.job === k ? '(now) ' : '') + text }); choices.push({ id: 'food', text: 'Share some food', locked: !FOOD.some(f => Inv.count(p.inv, f)) || undefined }, { id: 'stay', text: `How are you holding up? (loyalty ${Math.round(a.loyalty)})` }, { id: 'dismiss', text: 'We should part ways' }, BYE); return { text: this.greeting(a, p), choices }; }
     if (a.boss || (a.faction === 'haven' && st === 'banished') || this.op(a, p) < -30) return { text: this.greeting(a, p), choices: [BYE] }; if ((a.role === 'guard' || a.role === 'leader') && st === 'wanted') return this.arrestMenu(a, p); if (this.trades(a)) choices.push({ id: 'trade', text: 'Show me what you have' }); choices.push(...this.sim.story.choices(a, p));
     const q = a.faction === 'haven' && GIVER[a.role]; if (q && !(q === 'missing' && a.name !== 'Priya Nair')) { const s = Q[q]; if (s.state === 'open' || (q === 'logs' && s.state === 'done')) choices.push({ id: 'quest', text: 'Is there anything I can do?' }); else if (s.state === 'taken') choices.push({ id: 'turnin', text: { antibiotics: 'I have the antibiotics', clear: 'About that house', missing: 'About Tomas', logs: 'I brought the logs' }[q] }); }
@@ -62,12 +65,14 @@ export const dialog = {
       case 'standing': { const v = Math.round(S.get('haven', p.id)); return back({ stranger: 'We do not know you well. Work changes that.', known: 'People speak well of you.', trusted: 'You are one of us in all but name.', wanted: 'You owe us. Settle it.', banished: 'You should not be here.', kill: '...' }[S.standing('haven', p.id)] + ` (${v})`); }
       case 'news': return back(this.news(a, p));
       case 'food': { const f = FOOD.find(k => Inv.count(p.inv, k)); if (!f || !Inv.take(p.inv, f, 1)) return back('With what?'); p.invDirty = true; Inv.add(a.inv, f, 1, undefined, Infinity); a.op[p.id] = clamp(this.op(a, p) + 10, -100, 100); if (a.boss) a.loyalty = clamp(a.loyalty + 8, 0, 100); return back('Thank you. I mean it.'); }
+      case 'bind': return this.sim.happen.bind(a, p, BIND);
       case 'recruit': { const e = this.recruit(a, p); return e ? back(e) : back('All right. I am with you. Do not make me sorry.'); }
       case 'stay': return back(a.loyalty > 70 ? 'Better than I have been in a long time.' : a.loyalty > 40 ? 'I eat, I sleep. That is something.' : 'Hungry. Tired. Thinking about the road.'); case 'dismiss': this.quit(a, false); a.op[p.id] = 0; return { text: 'Good luck, then.', choices: [BYE] };
     } return 'You cannot say that now';
   },
   news(a) {
     const D = this.dogs, bits = []; const loud = this.sim.structs.loudSources().filter(s => typeof s.s.owner === 'number'); if (loud.length) bits.push('Somebody is running machines out there. You can hear it for miles, and so can they.'); if (a.faction === 'haven') { const g = Object.values(D.grudge).reduce((m, n) => m + n, 0); if (g) bits.push('The Quarry Dogs are looking for whoever killed their people.'); if (this.quests.clear.state === 'done') bits.push('The west house is ours now. Sleeping four.'); if (this.quests.antibiotics.state === 'failed') bits.push('Walt died of the fever.'); }
+    if (a.faction === 'survivors' && !a.boss) { const w = this.sim.places.word(a); if (w) return w; }
     const last = this.dead.filter(d => d.faction === 'survivors').slice(-1)[0]; if (last) bits.push(`They found ${last.name} dead.`); bits.push('The hospital is packed to the roof. Break one window and they pour out of all of them.'); return bits.slice(0, 2).join(' ');
   },
   _clearTarget() { const w = this.sim.world; let best = null, bd = Infinity; for (const b of w.buildings) if (b.site === 'suburb') { const n = this._deadIn(b); if (!n || n > 30) continue; const d = hyp(b.x, b.z, 250, 960) + n * 4; if (d < bd) { bd = d; best = b; } } return best; },

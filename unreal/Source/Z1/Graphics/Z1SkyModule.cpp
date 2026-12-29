@@ -23,6 +23,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "UObject/ConstructorHelpers.h"
+#include "UObject/UnrealType.h"
 
 namespace
 {
@@ -59,6 +60,12 @@ AZ1SkyModule::AZ1SkyModule()
 
 	Atmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Atmosphere"));
 	Atmosphere->SetupAttachment(RootComponent);
+	// distance reads by the blue the air adds to it. The map is only 2 km, so lay it on thicker than on Earth.
+	// (The engine spells the property this way; set by name, so a corrected spelling does not stop the build.)
+	if (FFloatProperty* Depth = FindFProperty<FFloatProperty>(USkyAtmosphereComponent::StaticClass(), TEXT("AerialPespectiveViewDistanceScale")))
+	{
+		Depth->SetPropertyValue_InContainer(Atmosphere.Get(), 2.5f);
+	}
 
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
 	SkyLight->SetupAttachment(RootComponent);
@@ -69,6 +76,9 @@ AZ1SkyModule::AZ1SkyModule()
 	Fog->SetupAttachment(RootComponent);
 	Fog->FogDensity = 0.006f;
 	Fog->FogHeightFalloff = 0.1f;
+	// nothing within reach is hazed, and the far hills keep their outline
+	Fog->StartDistance = 3000.0f;  // cm
+	Fog->FogMaxOpacity = 0.92f;
 
 	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> CloudMaterial(
 		TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
@@ -83,9 +93,9 @@ void AZ1SkyModule::InitModule(UZ1GameSubsystem& Game)
 	Post->SetupAttachment(RootComponent);
 	Post->RegisterComponent();
 
-	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/V4/MPC_Z1_Weather")))
+	if (FPackageName::DoesPackageExist(TEXT("/Z1Graphics/Materials/V5/MPC_Z1_Weather")))
 	{
-		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/V4/MPC_Z1_Weather.MPC_Z1_Weather"));
+		WeatherValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Z1Graphics/Materials/V5/MPC_Z1_Weather.MPC_Z1_Weather"));
 	}
 
 	// the engine's cloud material: our own blacked out the view
@@ -125,6 +135,8 @@ void AZ1SkyModule::ApplyQuality(int32 NewLevel)
 	SetScalability(TEXT("r.VolumetricCloud"), L >= 1 ? 1 : 0);
 
 	if (Fog) Fog->SetVolumetricFog(L >= 1);
+	// a coarser grid for the fog in the air costs less and looks the same in haze this thin
+	SetScalability(TEXT("r.VolumetricFog.GridPixelSize"), L >= 3 ? 8 : 16);
 
 	// Virtual shadow maps redraw every one of the forest's trees into their pages: too dear below Epic. The older
 	// cascades only reach as far as these distances, beyond which the haze covers for missing shadows.
@@ -215,7 +227,9 @@ void AZ1SkyModule::Tick(float DeltaSeconds)
 	}
 	UpdateRain(DeltaSeconds, Sky, Now.Night);
 	UpdateLiving(DeltaSeconds, Sky, Now);
-	if (CVarZ1AutoResolution.GetValueOnGameThread() != 0) Govern(DeltaSeconds);
+	// the resolution must stay put while the picture is being timed
+	if (CVarZ1AutoResolution.GetValueOnGameThread() != 0 && !Profile.Running()) Govern(DeltaSeconds);
+	UpdateProfile();
 }
 
 void AZ1SkyModule::Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sky)

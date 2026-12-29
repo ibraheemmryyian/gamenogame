@@ -34,12 +34,28 @@ namespace z1::player
 		return std::min(t, w.Raycast(a, b));
 	}
 
+	Vec3 ClimbPath(const Vec3& from, const Vec3& to, double k)
+	{
+		k = Clamp(k, 0, 1);
+		auto ease = [](double a) { a = Clamp(a, 0, 1); return a * a * (3 - 2 * a); };
+		const bool up = to.y > from.y;
+		const double high = ease(up ? k / .82 : (k - .18) / .82), across = ease(up ? (k - .7) / .3 : k / .3);
+		return { Lerp(from.x, to.x, across), Lerp(from.y, to.y, high), Lerp(from.z, to.z, across) };
+	}
+
+	double ClimbSeconds(double rise)
+	{
+		return .4 + std::abs(rise) * .27;
+	}
+
 	void Motor::Place(double px, double py, double pz, bool hard)
 	{
 		const double rx = body.x + off.x, ry = body.y + off.y, rz = body.z + off.z;
 		body.x = px; body.y = py; body.z = pz;
 		body.node = world->NodeAt(px, pz, py);
 		vault.active = false; body.vaulting = false; vy = 0;
+		const int wasDeck = deck.id;
+		climb.active = false;
 		deck = Deck();
 		if (!world->DeckAt(px, py, pz, deck)) deck = Deck();
 		const double d = std::sqrt((rx - px) * (rx - px) + (rz - pz) * (rz - pz) + (ry - py) * (ry - py));
@@ -52,6 +68,14 @@ namespace z1::player
 			else grounded = false;
 		}
 		else grounded = true;
+		// a jump of a storey or so onto or off a deck is somebody on a watchtower ladder
+		const double rise = body.y - ry, across = std::hypot(px - rx, pz - rz);
+		if ((wasDeck || deck.id) && std::abs(rise) > 2 && std::abs(rise) < 9 && across < 6)
+		{
+			climb.active = true; climb.t = 0; climb.seconds = ClimbSeconds(rise); climb.from = { rx, ry, rz };
+			off = { rx - body.x, ry - body.y, rz - body.z };
+			vx = vz = 0;
+		}
 	}
 
 	bool Motor::Rescue()
@@ -101,6 +125,13 @@ namespace z1::player
 	void Motor::Step(double dt, const MoveCmd& cmd)
 	{
 		dt = std::min(dt, 0.1);
+		if (climb.active) // both hands are busy: nothing moves until the top or the ground
+		{
+			climb.t += dt;
+			vx = vz = vy = 0; speed = 0; moveState = Mv::IDLE; grounded = true; aim = false;
+			if (climb.t >= climb.seconds) { climb.active = false; off = Vec3(); }
+			return;
+		}
 		const double mag = std::hypot(cmd.mx, cmd.mz);
 		const Vec2 f = Forward(yaw), r = RightOf(yaw);
 		if (cmd.stamina <= 2) tired = true;
@@ -205,7 +236,7 @@ namespace z1::player
 
 	void Motor::Jump()
 	{
-		if (!grounded || vault.active) return;
+		if (!grounded || vault.active || climb.active) return;
 		int d = 0, kind = 0;
 		if (WindowAhead(d, kind) && kind == Edge::WINDOW_BROKEN)
 		{
@@ -248,7 +279,12 @@ namespace z1::player
 	{
 		dt = std::min(dt, .1);
 		const double k = std::exp(-dt * 9);
-		off.x *= k; off.y *= k; off.z *= k;
+		if (climb.active)
+		{
+			const Vec3 at = ClimbPath(climb.from, { body.x, body.y, body.z }, climb.t / climb.seconds);
+			off = { at.x - body.x, at.y - body.y, at.z - body.z };
+		}
+		else { off.x *= k; off.y *= k; off.z *= k; }
 		stepY *= std::exp(-dt * 14); dip *= std::exp(-dt * 7); shake *= std::exp(-dt * 4);
 		eye += ((crouch ? MotorEyeCrouch : MotorEye) - eye) * Ease(10, dt);
 		aimT += ((aim && opts.canAim ? 1 : 0) - aimT) * Ease(aimRate, dt);

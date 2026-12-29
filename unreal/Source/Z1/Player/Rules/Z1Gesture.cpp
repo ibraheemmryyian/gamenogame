@@ -279,6 +279,136 @@ namespace z1::player
 				};
 				g.seconds = .6; g.impact = .45; g.kick = .06; g.hideItem = true; g.useLeft = false;
 			}
+			// a door, a lever: the free hand out flat and lean into it
+			{
+				GestureDef& g = set(GestureKind::Push);
+				const GestureShape ready{ { .20, -.24, -.42 }, { 0, 0, 0 }, { -.16, -.14, -.40 }, { .27, .95, .05 }, { -.20, 1.20, .30 }, { -.35, 0, 0 } };
+				const GestureShape out{ { .20, -.24, -.42 }, { 0, 0, 0 }, { -.08, -.08, -.66 }, { .27, .95, .05 }, { -.12, 1.25, .66 }, { -.35, 0, 0 } };
+				g.keys = {
+					At(.30, E::Smooth, ready, { .05, .08, 0, 0, 0, 0, 0, 0 }),
+					At(.52, E::In, out, { .16, .22, .01, -.8, -.4, .3, .01, 0 }),
+					At(.66, E::Linear, out, { .16, .22, .01, -.6, -.3, .2, .01, 0 }),
+				};
+				g.seconds = .55; g.impact = .52; g.kick = .15; g.keepRight = true;
+			}
+			// pulling something down: jam the claw in, strain, then it gives
+			{
+				GestureDef& g = set(GestureKind::Pry);
+				const GestureShape jam{ { .06, -.20, -.52 }, { .1, .4, .4 }, { -.10, -.20, -.46 }, { .10, 1.05, .50 }, { -.08, 1.05, .48 }, { .1, .5, 0 } };
+				const GestureShape heave{ { .22, -.12, -.36 }, { .9, -.2, .2 }, { .02, -.14, -.40 }, { .28, 1.25, .20 }, { .04, 1.20, .36 }, { 1.2, -.2, 0 } };
+				g.keys = {
+					At(.24, E::Smooth, jam, { .28, -.20, .10, -4.0, -1.0, .8, .04, 0 }),
+					At(.48, E::Linear, jam, { .34, -.26, .13, -5.0, -1.4, 1.2, .05, 0 }),
+					At(.66, E::Out, heave, { -.10, .35, .02, 3.5, 2.5, -2.0, -.01, 0 }),
+					At(.76, E::Linear, heave, { -.08, .30, .02, 2.5, 2.0, -1.5, -.01, 0 }),
+				};
+				g.sounds = { { .30, "swing_mid" } };
+				g.seconds = .9; g.impact = .60; g.hitStop = .05; g.kick = .9; g.leftOnTool = true; g.tool = "hammer";
+			}
+			// butchering: on your haunches, the knife drawn back and along while the other hand holds
+			{
+				GestureDef& g = set(GestureKind::Butcher);
+				const GestureShape back{ { .12, -.26, -.46 }, { -.5, .7, .3 }, { -.10, -.30, -.46 }, { .17, .52, .44 }, { -.12, .42, .52 }, { -.5, .8, 0 } };
+				const GestureShape drawn{ { .02, -.30, -.52 }, { -.65, .35, .3 }, { -.10, -.30, -.46 }, { .04, .40, .58 }, { -.12, .42, .52 }, { -.65, .4, 0 } };
+				const GestureBody a{ .54, .08, .42, -15.0, .5, -.4, .30, 0 };
+				const GestureBody b{ .60, -.10, .43, -16.0, -.5, .4, .32, 0 };
+				g.keys = { At(.0, E::Smooth, back, a), At(.5, E::Smooth, drawn, b), At(1.0, E::Smooth, back, a) };
+				g.seconds = .8; g.impact = .5; g.kick = .08; g.loop = true; g.tool = "knife";
+			}
+			// binding a wound: the right hand goes round and round the left forearm
+			{
+				GestureDef& g = set(GestureKind::Wrap);
+				const GestureShape one{ { .02, -.16, -.40 }, { 0, .9, 0 }, { -.08, -.18, -.40 }, { .07, 1.22, .30 }, { -.08, 1.12, .34 }, { 0, .9, 0 } };
+				const GestureShape two{ { -.06, -.09, -.37 }, { .2, 1.0, .2 }, { -.08, -.18, -.40 }, { -.06, 1.28, .36 }, { -.08, 1.12, .34 }, { .2, 1.0, 0 } };
+				const GestureShape three{ { -.13, -.19, -.40 }, { -.2, .8, -.2 }, { -.08, -.18, -.40 }, { -.15, 1.10, .36 }, { -.08, 1.12, .34 }, { -.2, .8, 0 } };
+				const GestureBody head{ .20, 0, 0, -7.0, 0, 0, .02, 0 };
+				g.keys = { At(.0, E::Smooth, one, head), At(.33, E::Linear, two, head), At(.66, E::Linear, three, head), At(1.0, E::Linear, one, head) };
+				g.sounds = { { .2, "loot" } };
+				g.seconds = .9; g.loop = true;
+			}
+			// lobbing something: arm right back, then over the top
+			{
+				GestureDef& g = set(GestureKind::Lob);
+				const GestureShape wind{ { .34, -.02, -.22 }, { 1.1, -.3, 0 }, { -.20, -.16, -.50 }, { .36, 1.70, -.18 }, { -.20, 1.36, .40 }, { 1.2, 0, 0 } };
+				const GestureShape over{ { .06, -.08, -.70 }, { -.2, .1, 0 }, { -.28, -.36, -.34 }, { .12, 1.52, .64 }, { -.30, 1.02, .12 }, { -.2, 0, 0 } };
+				const GestureShape after{ { -.04, -.34, -.50 }, { -.9, .2, 0 }, { -.28, -.36, -.34 }, { -.08, .98, .46 }, { -.30, 1.00, .08 }, { -.9, 0, 0 } };
+				g.keys = {
+					At(.28, E::Smooth, wind, { -.12, .45, 0, 2.0, 2.0, -1.5, -.01, 0 }),
+					At(.52, E::In, over, { .22, -.35, .03, -2.0, -2.0, 1.5, .03, 0 }),
+					At(.70, E::Out, after, { .30, -.45, .05, -3.0, -2.5, 1.8, .04, 0 }),
+				};
+				g.seconds = .72; g.impact = .50; g.kick = .35; // the throw is already heard
+			}
+			// fitting a part to a gun: both hands close in, a twist, a click
+			{
+				GestureDef& g = set(GestureKind::Fit);
+				const GestureShape line{ { .08, -.16, -.40 }, { .1, .9, 0 }, { -.07, -.16, -.40 }, { .11, 1.14, .36 }, { -.11, 1.14, .36 }, { 0, .9, 0 } };
+				const GestureShape twist{ { .04, -.16, -.40 }, { .1, .9, .9 }, { -.04, -.16, -.40 }, { .05, 1.14, .36 }, { -.06, 1.14, .36 }, { 0, .9, .9 } };
+				const GestureBody head{ .24, 0, .02, -9.0, 0, 0, .03, 0 };
+				g.keys = { At(.20, E::Smooth, line, head), At(.45, E::In, twist, head), At(.62, E::Smooth, line, head), At(.82, E::In, twist, head) };
+				g.sounds = { { .45, "light" }, { .82, "light" } };
+				g.seconds = 1.1; g.impact = .82; g.kick = .12;
+			}
+			// shaping wood on a block, for as long as the recipe takes
+			{
+				GestureDef& g = set(GestureKind::Hew);
+				const GestureShape up{ { .27, -.04, -.30 }, { 1.6, -.5, .75 }, { .06, -.14, -.34 }, { .28, 1.38, .04 }, { .10, 1.30, .14 }, { 1.7, -.7, .8 } };
+				const GestureShape down{ { .02, -.24, -.50 }, { .05, .35, .85 }, { -.13, -.30, -.42 }, { .02, .66, .52 }, { -.15, .68, .46 }, { -.5, .4, .9 } };
+				const GestureBody high{ .12, .25, .16, -4.0, .8, -.6, .06, 0 };
+				const GestureBody low{ .48, -.18, .28, -9.0, -.8, .8, .13, 0 };
+				g.keys = {
+					At(.0, E::Smooth, up, high), At(.34, E::Smooth, up, high), At(.55, E::In, down, low),
+					At(.70, E::Linear, down, low), At(1.0, E::Smooth, up, high),
+				};
+				g.sounds = { { .34, "swing_mid" } };
+				g.seconds = 1.1; g.impact = .55; g.kick = .6; g.loop = true; g.leftOnTool = true; g.tool = "axe";
+			}
+			// working metal: kneeling over it, the hammer up and down, the other hand holding
+			{
+				GestureDef& g = set(GestureKind::Forge);
+				const GestureShape up{ { .19, -.09, -.36 }, { 1.5, .15, -.2 }, { -.11, -.22, -.48 }, { .24, 1.16, .28 }, { -.16, .84, .46 }, { 1.6, 0, 0 } };
+				const GestureShape hit{ { .09, -.22, -.52 }, { .02, .25, -.2 }, { -.11, -.22, -.48 }, { .08, .84, .52 }, { -.16, .84, .46 }, { -.05, .2, 0 } };
+				const GestureBody over{ .34, 0, .28, -10.0, 0, 0, .12, 0 };
+				const GestureBody into{ .42, -.08, .30, -11.0, -.4, .4, .14, 0 };
+				g.keys = {
+					At(.0, E::Smooth, up, over), At(.18, E::Smooth, up, over), At(.48, E::In, hit, into),
+					At(.62, E::Linear, hit, into), At(1.0, E::Smooth, up, over),
+				};
+				g.seconds = .75; g.impact = .48; g.kick = .35; g.loop = true; g.tool = "hammer";
+			}
+			// over a sill: both hands plant on it, push down and back, and let go on the far side
+			{
+				GestureDef& g = set(GestureKind::Vault);
+				const GestureShape plant{ { .24, -.30, -.46 }, { -.2, .2, 1.25 }, { -.24, -.30, -.46 }, { .26, 1.02, .50 }, { -.26, 1.02, .50 }, { -.2, 0, 1.45 } };
+				const GestureShape push{ { .31, -.42, -.26 }, { -.55, .3, 1.25 }, { -.31, -.42, -.26 }, { .34, .82, .06 }, { -.34, .82, .06 }, { -.5, 0, 1.45 } };
+				g.keys = {
+					At(.22, E::Out, plant, { .38, 0, .05, -8.0, 0, 3.5, .01, 0 }),
+					At(.52, E::Smooth, push, { .48, .14, .12, -4.0, 0, 6.5, .03, 0 }),
+					At(.74, E::Smooth, push, { .20, .08, .04, 2.5, 0, 2.0, 0, 0 }),
+				};
+				g.seconds = .9; g.hideItem = true;
+			}
+			// hand over hand, rungs or a leaning log
+			{
+				GestureDef& g = set(GestureKind::Climb);
+				const GestureShape right{ { .20, .02, -.42 }, { 1.55, .1, 1.45 }, { -.20, -.25, -.40 }, { .20, 1.96, .32 }, { -.20, 1.34, .34 }, { 1.5, 0, 1.45 } };
+				const GestureShape left{ { .20, -.25, -.40 }, { 1.0, .1, 1.45 }, { -.20, .02, -.42 }, { .20, 1.34, .34 }, { -.20, 1.96, .32 }, { .9, 0, 1.45 } };
+				const GestureBody onRight{ .14, -.16, .03, 4.0, -.8, 1.4, .01, 0 };
+				const GestureBody onLeft{ .14, .16, .03, 4.0, .8, -1.4, .01, 0 };
+				g.keys = { At(.0, E::Smooth, right, onRight), At(.5, E::Smooth, left, onLeft), At(1.0, E::Smooth, right, onRight) };
+				g.sounds = { { .24, "place" }, { .74, "place" } };
+				g.seconds = .9; g.loop = true; g.hideItem = true;
+			}
+			// a sled's rope in both fists behind the hips, leaning into it
+			{
+				GestureDef& g = set(GestureKind::Haul);
+				const GestureShape pull{ { .36, -.36, -.26 }, { -.9, .2, 1.35 }, { -.36, -.36, -.26 }, { .26, .86, -.24 }, { -.26, .86, -.24 }, { -1.3, 0, 1.45 } };
+				const GestureShape heave{ { .36, -.38, -.23 }, { -.95, .2, 1.35 }, { -.36, -.38, -.23 }, { .26, .82, -.30 }, { -.26, .82, -.30 }, { -1.35, 0, 1.45 } };
+				const GestureBody easy{ .34, 0, .06, -3.0, 0, 0, .03, 0 };
+				const GestureBody hard{ .44, 0, .09, -5.0, 0, 0, .05, 0 };
+				g.keys = { At(.0, E::Smooth, pull, easy), At(.5, E::Smooth, heave, hard), At(1.0, E::Smooth, pull, easy) };
+				g.seconds = 1.2; g.loop = true; g.hideItem = true;
+			}
 			return all;
 		}
 
@@ -326,7 +456,7 @@ namespace z1::player
 		cross = fromWeight > 0 ? 0 : 1;
 		kind = inKind;
 		total = seconds > 0 && !g.loop ? seconds : g.seconds;
-		elapsed = 0; fade = 1; stopping = false; struck = false; nextSound = 0;
+		elapsed = 0; fade = 1; stopping = false; struck = false; nextSound = 0; took = 0; since = 0;
 	}
 
 	void GesturePlayer::Stop()
@@ -336,7 +466,7 @@ namespace z1::player
 
 	void GesturePlayer::Clear()
 	{
-		kind = GestureKind::None; elapsed = 0; fade = 1; stopping = false; cross = 1;
+		kind = GestureKind::None; elapsed = 0; fade = 1; stopping = false; cross = 1; took = 0; since = 0;
 		shakeP = shakeR = shakeVP = shakeVR = 0;
 	}
 
@@ -377,7 +507,59 @@ namespace z1::player
 	GesturePose GesturePlayer::Pose() const
 	{
 		if (!Active()) return GesturePose();
-		return cross < 1 ? MixPose(from, OwnPose(), Smooth01(cross)) : OwnPose();
+		GesturePose pose = cross < 1 ? MixPose(from, OwnPose(), Smooth01(cross)) : OwnPose();
+		Took(pose);
+		return pose;
+	}
+
+	void GesturePlayer::Strike(double glance)
+	{
+		if (!Active()) return;
+		took = glance > GLANCE ? 2 : 1;
+		since = 0;
+		if (took == 2) Shake(.3); // the handle jumps
+	}
+
+	// what the wood did to the swing, on top of its keys
+	void GesturePlayer::Took(GesturePose& p) const
+	{
+		if (took == 0) return;
+		if (took == 1)
+		{
+			// stuck: two or three tugs, working the edge loose
+			const double k = since < .05 || since > .32 ? 0 : std::sin((since - .05) / .27 * Pi);
+			const double tug = std::sin(since * 48) * k;
+			p.grip.z += .035 * k; p.grip.y += .012 * tug;
+			p.rot.z += .09 * tug;
+			p.handR.z -= .04 * k; p.tool.z += .09 * tug;
+			p.twist += .035 * tug;
+			return;
+		}
+		// skidding: the edge runs off across the thing and drags the hands after it
+		const double k = since < .08 ? Smooth01(since / .08) : 1 - Smooth01((since - .08) / .32);
+		p.grip.x -= .14 * k; p.grip.y -= .06 * k;
+		p.rot.y += .45 * k; p.rot.z += .5 * k;
+		p.handR.x -= .18 * k; p.handR.y -= .08 * k; p.tool.y += .4 * k;
+		p.twist -= .12 * k;
+		p.camRoll -= 1.6 * k;
+	}
+
+	double GlanceOf(const Vec3& eye, const Vec3& look, const Vec3& a, const Vec3& b, double radius)
+	{
+		if (radius <= 0) return 0;
+		// the nearest the line of sight comes to the thing, within an arm and a long tool
+		double best = 1e9;
+		const Vec3 along{ b.x - a.x, b.y - a.y, b.z - a.z };
+		const double len2 = along.x * along.x + along.y * along.y + along.z * along.z;
+		for (int i = 0; i <= 80; i++)
+		{
+			const double t = i * .05;
+			const Vec3 at{ eye.x + look.x * t, eye.y + look.y * t, eye.z + look.z * t };
+			const double s = len2 > 0 ? Clamp(((at.x - a.x) * along.x + (at.y - a.y) * along.y + (at.z - a.z) * along.z) / len2, 0, 1) : 0;
+			const double dx = at.x - (a.x + along.x * s), dy = at.y - (a.y + along.y * s), dz = at.z - (a.z + along.z * s);
+			best = std::min(best, std::sqrt(dx * dx + dy * dy + dz * dz));
+		}
+		return best / radius;
 	}
 
 	GesturePose GesturePlayer::OwnPose() const
@@ -422,6 +604,7 @@ namespace z1::player
 			shakeVR -= (shakeR * 360 + shakeVR * 20) * h; shakeR += shakeVR * h;
 		}
 		if (!Active()) return;
+		if (took != 0) since += dt;
 		const GestureDef& g = Def();
 		const double len = AnimLength(), before = elapsed;
 		elapsed += dt;

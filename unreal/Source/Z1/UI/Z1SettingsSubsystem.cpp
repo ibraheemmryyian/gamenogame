@@ -89,6 +89,10 @@ void UZ1SettingsSubsystem::ApplyKeys() const
 		{"view", TEXT("View"), nullptr, 0.f}, {"pack", TEXT("Pack"), nullptr, 0.f}, {"build", TEXT("Build"), nullptr, 0.f},
 		{"map", TEXT("Map"), nullptr, 0.f}, {"journal", TEXT("Journal"), nullptr, 0.f}, {"drop", TEXT("Drop"), nullptr, 0.f},
 		{"chat", TEXT("Chat"), nullptr, 0.f}, {"demolish", TEXT("Demolish"), nullptr, 0.f},
+		{"shove", TEXT("Shove"), nullptr, 0.f}, {"mark", TEXT("Mark"), nullptr, 0.f},
+		{"fire", TEXT("Fire"), nullptr, 0.f}, {"aim", TEXT("Aim"), nullptr, 0.f},
+		{"slot1", TEXT("Slot1"), nullptr, 0.f}, {"slot2", TEXT("Slot2"), nullptr, 0.f}, {"slot3", TEXT("Slot3"), nullptr, 0.f},
+		{"slot4", TEXT("Slot4"), nullptr, 0.f}, {"slot5", TEXT("Slot5"), nullptr, 0.f}, {"slot6", TEXT("Slot6"), nullptr, 0.f},
 	};
 	UInputSettings* Input = UInputSettings::GetInputSettings();
 	if (!Input) return;

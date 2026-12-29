@@ -21,7 +21,9 @@ To join another server or set a name, add to the command line (Editor Preference
 
 ## Work animations
 
-Felling, splitting, cutting, sharpening, hammering, shouldering, laying, dropping, throwing, taking back, crafting, searching, picking up, reloading and melee are procedural, so they play on the placeholder shapes with no art. On imported survivors the gesture is laid over the walk or idle clip bone by bone (`Player/Z1SurvivorPose`, `z1.PoseSkeleton 0` turns it off; a body whose bones do not check out, or a pose that comes out broken, plays its clip alone and says so once in the log). **Not yet compiled or seen in the editor.**
+Felling, splitting, cutting, sharpening, hammering, shouldering, laying, dropping, throwing, taking back, crafting (wood is hewn, metal hammered), searching, picking up, reloading, melee, pushing doors, pulling things down, butchering, bandaging, lobbing and fitting parts are procedural, so they play on the placeholder shapes with no art. On imported survivors the gesture is laid over the walk or idle clip bone by bone (`Player/Z1SurvivorPose`, `z1.PoseSkeleton 0` turns it off; a body whose bones do not check out, or a pose that comes out broken, plays its clip alone and says so once in the log). **Not yet compiled or seen in the editor.**
+
+A standing tree shows the cut, creaks and leans, and falls the way it was cut (the server sends how much is left; `Player/Rules/Z1Fell`). An axe or blade that lands near the edge skids off; square on, it sticks and is tugged free (damage is the same either way). Windows are vaulted hands first, watchtowers climbed hand over hand, a sled is hauled with the rope behind you. Two players can carry one log: walk up to someone with a log on their shoulder and press E to take the far end, E again or G to let go. The log stays theirs, weighs half as much, and drops to them alone if you part by more than a few metres.
 
 - Poses, timing, impact moment, sounds and camera feel: one block per action in `Source/Z1/Player/Rules/Z1Gesture.cpp`. `Z1Rig.cpp` turns hand targets into the jointed third person body.
 - What starts them: `Game.OnSent` (every message this client sends), and for other people the snapshot's animation byte, `swing` and `timber` messages.
@@ -39,6 +41,11 @@ After each pull, in this order. Nothing needs a click.
 3. **Read** `unreal/Saved/z1-art-import.txt`. Its last line starts `Z1 ART IMPORT:` and counts what was imported and what failed.
 4. **Play or take pictures** (`-game` works straight after step 2; no second editor start). For zombies with no horde nearby add `-hordedemo=40`.
 
+Expect the first import to take 20 to 40 minutes and about 3 GB of disk (imported assets and the editor's cache of built
+pictures and shaders); a later one redoes only what changed and should take a few minutes, mostly the editor opening.
+These are estimates: the report's `TIME` line says what it really took. Pictures are held to sizes a built-in graphics
+chip can share (`Source/Z1/Graphics/BUDGET.md`); add `-z1fulltextures` to the line for full size.
+
 In an open editor, step 2 is **Tools > Execute Python Script** with Play stopped. Without the import the game draws the placeholder shapes. If people face the wrong way, set `z1.ArtYaw` (default -90) in the console.
 
 Surface textures go to `/Game/Z1/Art/_Textures/T_<asset>_2K_JPG_{Color,NormalDX,Roughness,AmbientOcclusion}` (2048 px, DirectX normals; occlusion only where the set has one). Which asset goes on which wall and ground slot is the table in the script; `Plugins/Z1Graphics/Content/Python/z1_surface.py` shades them.
@@ -47,7 +54,11 @@ What is real art and what is still a stand-in: [ART-AUDIT.md](ART-AUDIT.md). Dow
 
 ## Buildings, inside and out
 
-The console variable `z1.City` is read when Play starts: `0` the old plain boxes, `1` only the first finished block (buildings 4 to 7) among plain ones, `2` (default) every building on the map. Looks go by a building's type and how many of its type come before it, never by its place, so the map can grow: six kinds of apartment house, four kinds of shopfront, three of office, and houses, cabins, barns, barracks, warehouses, fuel stations and towers. The log line `z1 city: ...` says how many pieces were made and whether the materials were found. They are made, like the other graphics materials, a few seconds after the editor opens; `import_art.py` then adds photo brick, concrete, plaster and metal under the same paint and dirt. After changing shader text in `z1_city.py`, raise `REVISION` there and in `City/Z1CityModule.cpp`.
+The console variable `z1.City` is read when Play starts: `0` the old plain boxes, `1` only the first finished block (buildings 4 to 7) among plain ones, `2` (default) every building on the map. Looks go by a building's type and how many of its type come before it, never by its place, so the map can grow: six kinds of apartment house, four kinds of shopfront, three of office, and houses, cabins, barns, barracks, warehouses, fuel stations and towers. Places outside town change that by `Building::Site` (`Settle` in `City/Rules/Z1CityPlan.cpp`): the airfield's hangars and control tower, the ironworks' mill, the motel, the landing, the quarry, Kestrel Station, Millbrook, and the older farms and camps. Fences are drawn here too, by whose they are. The log line `z1 city: ...` says how many pieces were made and whether the materials were found. They are made, like the other graphics materials, a few seconds after the editor opens; `import_art.py` then adds photo brick, concrete, plaster and metal under the same paint and dirt. After changing shader text in `z1_city.py`, raise `REVISION` there and in `City/Z1CityModule.cpp`.
+
+`City/Rules/Z1CityStory.cpp` puts scenes on walls, round cars and in the street: camps, looted shops, barricades, crashes, the covered dead. Every building and car gets at most a few, chosen from what it is, and `city_test.cpp` checks that none blocks a walkable cell. `City/Rules/Z1CityLives.cpp` does the same indoors: each flat has one of ten households, a house is all one.
+
+`City/Rules/Z1CityBreak.cpp` moves the outside doors (they swing on `edge`, shake on the `door_bash` sound, and fall or hang when an `edge` says `why: door`) and bursts panes on `why: glass`. Glass on the ground follows from the broken edge itself, so it is there after rejoining. A broken door is not: the server's welcome does not say which open doors are broken, so after rejoining it stands open instead.
 
 Rooms are drawn whatever `z1.City` says: `City/Rules/Z1CityRooms.cpp` repeats `shared/building.js` draw for draw, so every desk and bed stands where the server blocks the way (the log says how many: `z1 city: N pieces of furniture placed`). Change both together; `unreal/Tests/city_test.cpp` compares them. Storeys are built as the viewer comes within 26 m, one a frame, and put away later.
 

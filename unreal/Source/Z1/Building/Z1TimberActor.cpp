@@ -219,8 +219,10 @@ void AZ1TimberActor::HandleReset()
 	Loose.clear();
 	Mine.clear();
 	Others.clear();
+	Helpers.clear();
 	Marks.clear();
 	Braced.clear();
+	Strained.clear();
 	Sleds.Reset();
 	OwnSledId = 0;
 	Moving.clear();
@@ -379,6 +381,7 @@ void AZ1TimberActor::Apply(const TSharedPtr<FJsonObject>& M)
 			if (const z1::Piece* P = Timber->Find(Id)) Was.push_back(*P);
 			Timber->Remove(Id);
 			Braced.erase(Id);
+			Strained.erase(Id);
 			Moving.erase(Id);
 			Shaking.erase(Id);
 		}
@@ -513,6 +516,24 @@ void AZ1TimberActor::Apply(const TSharedPtr<FJsonObject>& M)
 		for (const TSharedPtr<FJsonValue>& V : *List) Marks.push_back(ReadPiece(V->AsObject()));
 	}
 	const TSharedPtr<FJsonObject>* Carry = nullptr;
+	if (M->TryGetArrayField(TEXT("stress"), List))
+	{
+		std::unordered_map<int, int> Weights;
+		for (const TSharedPtr<FJsonValue>& V : *List)
+		{
+			const TArray<TSharedPtr<FJsonValue>>& Pair = V->AsArray();
+			if (Pair.Num() != 2) continue;
+			const int Id = static_cast<int>(Pair[0]->AsNumber()), Percent = static_cast<int>(Pair[1]->AsNumber());
+			Weights[Id] = Percent;
+			// the first groan of a piece is the warning: hear it and see dust come off it
+			const z1::Piece* P = Strained.count(Id) ? nullptr : Timber->Find(Id);
+			if (!P) continue;
+			const z1::Vec3 Mid = z1::Mix(P->a, P->b, 0.5);
+			Bits.Chips(Mid, 4);
+			Sound(TEXT("door"), Mid);
+		}
+		Strained = std::move(Weights);
+	}
 	if (M->TryGetArrayField(TEXT("sgone"), List))
 	{
 		for (const TSharedPtr<FJsonValue>& V : *List) Sleds.Remove(static_cast<int32>(V->AsNumber()));
@@ -566,6 +587,17 @@ void AZ1TimberActor::Apply(const TSharedPtr<FJsonObject>& M)
 			}
 			else if (Load.empty()) Others.erase(Who);
 			else Others[Who] = Load;
+		}
+	}
+	const TSharedPtr<FJsonObject>* Help = nullptr;
+	if (M->TryGetObjectField(TEXT("help"), Help))
+	{
+		for (const auto& Pair : (*Help)->Values)
+		{
+			const int32 Carrier = FCString::Atoi(*FString(*Pair.Key)), Helper = static_cast<int32>(Pair.Value->AsNumber());
+			if (Helper) Helpers[Carrier] = Helper;
+			else Helpers.erase(Carrier);
+			if (Helper && (Helper == State->MyId || Carrier == State->MyId)) OwnSound(TEXT("place"));
 		}
 	}
 	if (M->TryGetArrayField(TEXT("hp"), List))
@@ -683,6 +715,34 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 	constexpr double Arm = 3.0;
 	if (SledTarget(A, Out)) return true;
 	const bool bBusy = IsCarrying();
+	// a hand with somebody's log comes before anything on the ground
+	{
+		const int32 Helping = HelpingWith(State->MyId);
+		int32 Offer = Helping;
+		if (!Offer && !bBusy && !IsDragging())
+		{
+			double Closest = 2.6;
+			for (const auto& Pair : Others)
+			{
+				const FPerson* P = People.Find(Pair.first);
+				if (!P || Pair.second.empty() || Pair.second.back().k != z1::Wood::Log || Helpers.count(Pair.first)) continue;
+				const double Dx = P->At.X - A.Feet.X, Dz = P->At.Z - A.Feet.Z, Far = FMath::Sqrt(Dx * Dx + Dz * Dz);
+				if (Far < Closest && FMath::Abs(P->At.Y - A.Feet.Y) < 1.2 && (Far < 0.8 || (Dx * A.Dir.X + Dz * A.Dir.Z) / Far > 0.6)) { Closest = Far; Offer = Pair.first; }
+			}
+		}
+		if (Offer)
+		{
+			const FPerson* P = People.Find(Offer);
+			Out.Key = FString::Printf(TEXT("lift:%d"), Offer);
+			Out.Point = P ? P->At + FVector(0, 1.5, 0) : FVector(A.Feet.X, A.Feet.Y + 1.5, A.Feet.Z);
+			Out.Score = 0.4;
+			Out.bSight = false;
+			Out.Text = Helping ? TEXT("Let go of your end") : TEXT("Take the other end of the log");
+			TWeakObjectPtr<UZ1GameSubsystem> Hands = State;
+			Out.Act = [Hands, Offer]() { if (Hands.IsValid()) Hands->Send(TEXT("tlift"), WithId(Offer)); };
+			return true;
+		}
+	}
 	const z1::Vec3 O = RayStart(A), Dir = Z1Build::ToRules(A.Dir);
 	const z1::Vec3 Low{A.Feet.X, A.Feet.Y + 0.7, A.Feet.Z}, High{A.Feet.X, A.Feet.Y + 1.6, A.Feet.Z};
 
@@ -795,7 +855,10 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 		return true;
 	}
 	TargetPiece = Id;
-	if (Kind == z1::Wood::Door)
+	const TSharedPtr<FJsonObject> Item = State->LocalPlayer.IsValid() ? State->Item(State->LocalPlayer->GetHeldItem()) : nullptr;
+	// with a hammer out, a door that wants mending or iron offers that; otherwise it opens and shuts
+	const bool bSmithing = Item.IsValid() && JFlag(Item, TEXT("build")) && (!Braced.count(Id) || P->hp < FullOf(*P) * 0.97);
+	if (Kind == z1::Wood::Door && !bSmithing)
 	{
 		Out.Text = P->open ? TEXT("Close the door") : TEXT("Open the door");
 		Out.Act = [Say]() { Say(TEXT("tdoor")); };
@@ -803,8 +866,9 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 	}
 	const double Full = FullOf(*P);
 	const bool bHurt = P->hp < Full * 0.97;
-	const FString Hurt = bHurt ? FString::Printf(TEXT(" (%d%% intact)"), FMath::Max(1, FMath::RoundToInt32(P->hp / Full * 100))) : FString();
-	const TSharedPtr<FJsonObject> Item = State->LocalPlayer.IsValid() ? State->Item(State->LocalPlayer->GetHeldItem()) : nullptr;
+	FString Hurt = bHurt ? FString::Printf(TEXT(" (%d%% intact)"), FMath::Max(1, FMath::RoundToInt32(P->hp / Full * 100))) : FString();
+	const auto Load = Strained.find(Id);
+	if (Load != Strained.end()) Hurt += Load->second > 100 ? TEXT(". Giving way under the weight") : TEXT(". Groaning under the weight");
 	if (bHurt && Item.IsValid() && JFlag(Item, TEXT("build")))
 	{
 		Out.Text = FString::Printf(TEXT("Peg the %s tight again (swing the hammer)%s"), *Name, *Hurt);
@@ -933,7 +997,8 @@ void AZ1TimberActor::DrawCarried()
 		const FVector At = Z1Coords::ToGame(Frame.TransformPosition(FVector(Reach, 0, Above)));
 		return z1::Vec3{At.X, At.Y, At.Z};
 	};
-	for (int32 I = 0; I < static_cast<int32>(Mine.size()); I++)
+	const int32 OnMine = static_cast<int32>(Mine.size()) - (Helpers.count(State->MyId) ? 1 : 0); // the shared one is drawn with its far end
+	for (int32 I = 0; I < OnMine; I++)
 	{
 		const z1::Carried& Q = Mine[I];
 		const double Half = Q.q * z1::timber::QL / 2 * 100.0, Up = I * (Q.k == z1::Wood::Log ? 33.0 : 7.0);
@@ -947,6 +1012,42 @@ void AZ1TimberActor::DrawCarried()
 			if (!Q.sp) AddEnd(CarriedEnds, Front, Along);
 		}
 	}
+}
+
+int32 AZ1TimberActor::HelpingWith(const int32 Id) const
+{
+	for (const auto& Pair : Helpers)
+		if (Pair.second == Id) return Pair.first;
+	return 0;
+}
+
+void AZ1TimberActor::DrawShared(const int32 Carrier, const int32 Helper)
+{
+	UZ1GameSubsystem* State = GameState();
+	if (!State) return;
+	const auto Theirs = Others.find(Carrier);
+	const std::vector<z1::Carried>* Stack = Carrier == State->MyId ? &Mine : Theirs != Others.end() ? &Theirs->second : nullptr;
+	std::optional<z1::Vec3> Front = HandOf(Carrier), Back = HandOf(Helper);
+	if (!Stack || Stack->empty() || !Front || !Back) return;
+	const z1::Carried Q = Stack->back();
+	Front->y += (Stack->size() - 1) * 0.33; // on top of whatever else is on that shoulder
+	double Dx = Back->x - Front->x, Dy = Back->y - Front->y, Dz = Back->z - Front->z;
+	if (Dx * Dx + Dz * Dz < 1.0)
+	{
+		// shoulder to shoulder: it lies the way the carrier faces
+		const FPerson* P = People.Find(Carrier);
+		const double Yaw = Carrier == State->MyId && State->LocalPlayer.IsValid() ? State->LocalPlayer->GetGameYaw() : P ? P->Yaw : 0.0;
+		Dx = -FMath::Sin(Yaw);
+		Dz = -FMath::Cos(Yaw);
+		Dy = 0;
+	}
+	const double Long = FMath::Sqrt(Dx * Dx + Dy * Dy + Dz * Dz), Half = Q.q * z1::timber::QL / 2;
+	const z1::Vec3 Mid{(Front->x + Back->x) / 2, (Front->y + Back->y) / 2, (Front->z + Back->z) / 2};
+	const z1::Vec3 Way{Dx / Long, Dy / Long, Dz / Long};
+	const z1::Vec3 A{Mid.x - Way.x * Half, Mid.y - Way.y * Half, Mid.z - Way.z * Half}, B{Mid.x + Way.x * Half, Mid.y + Way.y * Half, Mid.z + Way.z * Half};
+	TheirLoads->AddInstance(Span(A, B, 0.3, 0.3));
+	AddEnd(TheirEnds, A, z1::Scale(Way, -1));
+	if (!Q.sp) AddEnd(TheirEnds, B, Way);
 }
 
 void AZ1TimberActor::DrawWood(const int32 Id, const z1::Vec3& Offset, const bool bLoose)
@@ -1145,8 +1246,12 @@ void AZ1TimberActor::StepEffects(const float DeltaSeconds)
 		P.At = FMath::Lerp(P.At, P.To, Ease);
 		P.Yaw += FMath::FindDeltaAngleRadians(P.Yaw, P.ToYaw) * Ease;
 		const auto It = Others.find(Pair.Key);
-		if (It != Others.end()) AddLoad(TheirLoads, TheirEnds, P.At, P.Yaw, It->second);
+		if (It == Others.end()) continue;
+		std::vector<z1::Carried> Alone = It->second;
+		if (Helpers.count(Pair.Key) && !Alone.empty()) Alone.pop_back(); // that one is between two shoulders
+		AddLoad(TheirLoads, TheirEnds, P.At, P.Yaw, Alone);
 	}
+	for (const auto& Pair : Helpers) DrawShared(Pair.first, Pair.second);
 }
 
 void AZ1TimberActor::Tick(float DeltaSeconds)
@@ -1156,12 +1261,21 @@ void AZ1TimberActor::Tick(float DeltaSeconds)
 	if (!bKeysBound) BindKeys();
 	UZ1GameSubsystem* State = GameState();
 	// the camera stands back from a log on the shoulder
-	const double Weight = Mine.empty() ? 0.0 : Mine.front().k == z1::Wood::Log ? 0.95 : 0.5;
+	const double Weight = State && HelpingWith(State->MyId) ? 0.6 : Mine.empty() ? 0.0 : Mine.front().k == z1::Wood::Log ? 0.95 : 0.5;
 	ShoulderLoad += (Weight - ShoulderLoad) * (1 - FMath::Exp(-DeltaSeconds * 5));
 	if (State && State->LocalPlayer.IsValid())
 	{
 		AddTickPrerequisiteActor(State->LocalPlayer.Get()); // the load is drawn where the shoulder is this frame
 		double Slow = z1::Load(Mine).slow;
+		bool bArmsFull = IsCarrying();
+		if (bArmsFull && Helpers.count(State->MyId)) Slow = z1::Load(Mine, z1::Mass(Mine.back().k, Mine.back().q) / 2.0).slow;
+		const auto Theirs = Others.find(HelpingWith(State->MyId));
+		if (Theirs != Others.end() && !Theirs->second.empty())
+		{
+			const z1::Carried Top = Theirs->second.back();
+			Slow = z1::Load({Top}, z1::Mass(Top.k, Top.q) / 2.0).slow;
+			bArmsFull = true;
+		}
 		if (const int32* Id = MySled())
 		{
 			// the same drag the server allows for (server/game/timber.js sledDrag)
@@ -1169,7 +1283,8 @@ void AZ1TimberActor::Tick(float DeltaSeconds)
 			for (const z1::Carried& C : Sleds[*Id].Load) Heavy += C.k == z1::Wood::Log ? C.q * 4 : C.q;
 			Slow = FMath::RoundToDouble((0.2 + 0.25 * Heavy / 128.0) * 100) / 100;
 		}
-		State->LocalPlayer->SetCarried(Slow, IsCarrying() || IsDragging(), ShoulderLoad);
+		State->LocalPlayer->SetCarried(Slow, bArmsFull || IsDragging(), ShoulderLoad);
+		State->LocalPlayer->SetDragging(IsDragging());
 	}
 	DrawCarried();
 	DrawSleds(DeltaSeconds);

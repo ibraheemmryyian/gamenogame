@@ -54,6 +54,7 @@ private:
 	UMaterialInterface* LeafLook(const FLinearColor& Tint);
 	UInstancedStaticMeshComponent* NewInstances(const FZ1Variants& Art, int32 Variant, bool bShadows);
 	void HandleTree(int32 TreeId);
+	void HandleHeld(int32 TreeId, bool bHeld);
 	void HandleReset();
 	UInstancedStaticMeshComponent* NewInstances(UStaticMesh* Mesh, bool bShadows);
 
@@ -73,6 +74,7 @@ private:
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sea;
 	UPROPERTY() TObjectPtr<UMaterialInterface> FlatMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GrassMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GrassLook;  // the grass, told where to sink away
 	UPROPERTY() TObjectPtr<UMaterialInterface> LeafMaterial;
 	UPROPERTY() TMap<FString, TObjectPtr<UMaterialInterface>> Looks;
 	UPROPERTY() TArray<TObjectPtr<UMeshComponent>> MapMeshes;

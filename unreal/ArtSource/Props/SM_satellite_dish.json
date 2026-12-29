@@ -1,0 +1,12 @@
+{
+ "M0_dish_white": {
+  "colour": "T_made_place_dish_white_c.jpg",
+  "normal": "T_made_place_dish_white_n.jpg",
+  "orm": "T_made_place_dish_white_orm.jpg"
+ },
+ "M1_steel": {
+  "colour": "T_made_place_steel_c.jpg",
+  "normal": "T_made_place_steel_n.jpg",
+  "orm": "T_made_place_steel_orm.jpg"
+ }
+}

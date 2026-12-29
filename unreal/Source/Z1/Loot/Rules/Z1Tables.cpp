@@ -59,6 +59,8 @@ const std::vector<ItemDef>& Items()
 		{"bat_nailed", "Nailed Bat", ItemKind::Melee, 1.2, 1, "baseball_bat", nullptr, nullptr, 0, 0, 0, 46, 0, 0, 0, 0, 0, 0.8, 2.1, 0.72, 10, 1.2, false, false, false, true, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, {}},
 		{"sheet_metal", "Sheet Metal", ItemKind::Material, 2.5, 10, "scrap", nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, false, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, {}},
 		{"schematic", "Schematic", ItemKind::Note, 0.05, 1, "cloth", nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, false, false, false, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, {}},
+		{"raw_meat", "Raw Meat", ItemKind::Food, 0.3, 10, "food_pack", nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, false, false, false, 10, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, {}},
+		{"cooked_meat", "Cooked Meat", ItemKind::Food, 0.25, 10, "food_pack", nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, false, false, false, 38, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, false, {}},
 	};
 	return table;
 }

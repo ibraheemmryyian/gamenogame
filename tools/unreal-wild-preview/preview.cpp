@@ -105,6 +105,11 @@ int main(int Argc, char** Argv)
 		for (int I = 0; I < B.Count; ++I) PutBird(B.Kind, PoseBird(F.All[9], I, 0.4 + Arg * 0.3, [](double, double) { return 0.0; }), 0);
 		Eye = {300, -1500, 200}; Look = {300, 0, 350}; Fov = 55;
 	}
+	else if (What == "prints")   // hooves, paws and boots, from standing height
+	{
+		for (int K = 0; K < static_cast<int>(Print::Count); ++K) for (int I = 0; I < 3; ++I) { Axes At{}; At.O = {I * 160.0 - 160, K * 70.0 - 70, 0}; Put(PrintShape(static_cast<Print>(K)), At); }
+		Eye = {-230, -190, 170}; Look = {0, 0, 0}; Fov = 50;
+	}
 	else if (What.rfind("scene", 0) == 0)
 	{
 		Put(SceneShape(static_cast<Scene>(Arg)), Axes{});

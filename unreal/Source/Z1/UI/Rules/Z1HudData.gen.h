@@ -58,6 +58,8 @@ inline constexpr ItemRow Items[] = {
 	{"bat_nailed", "Nailed Bat", "melee", "", 1.2f, 1, 46.f, 0.72f, 2.1f},
 	{"sheet_metal", "Sheet Metal", "material", "", 2.5f, 10, 0.f, 0.f, 0.f},
 	{"schematic", "Schematic", "note", "", 0.05f, 1, 0.f, 0.f, 0.f},
+	{"raw_meat", "Raw Meat", "food", "", 0.3f, 10, 0.f, 0.f, 0.f},
+	{"cooked_meat", "Cooked Meat", "food", "", 0.25f, 10, 0.f, 0.f, 0.f},
 };
 inline constexpr NoiseRow Noise[] = {
 	{"sneak", 0.f},
@@ -144,6 +146,16 @@ inline constexpr KeyRow Keys[] = {
 	{"drop", "KeyG", "Put down what is on your shoulder, hold to throw it"},
 	{"chat", "Enter", "Talk to other players"},
 	{"demolish", "Delete", "Tear down what you are looking at"},
+	{"shove", "KeyH", "Shove (or fire with the guard up)"},
+	{"mark", "KeyZ", "Mark wood to cut"},
+	{"fire", "", "Fire or strike, beside the left mouse button"},
+	{"aim", "", "Aim or guard, beside the right mouse button"},
+	{"slot1", "Digit1", "Belt place 1"},
+	{"slot2", "Digit2", "Belt place 2"},
+	{"slot3", "Digit3", "Belt place 3"},
+	{"slot4", "Digit4", "Belt place 4"},
+	{"slot5", "Digit5", "Belt place 5"},
+	{"slot6", "Digit6", "Belt place 6"},
 };
 inline constexpr TextRow MouseHelp[] = {
 	{"Left mouse", "Fire, strike, eat, throw, hammer, place"},

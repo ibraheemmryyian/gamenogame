@@ -74,7 +74,7 @@ void AZ1LootActor::InitModule(UZ1GameSubsystem& Game)
 	const FLinearColor Tiers[4] = {FLinearColor(0.35f, 0.33f, 0.28f), FLinearColor(0.15f, 0.4f, 0.2f), FLinearColor(0.1f, 0.25f, 0.6f), FLinearColor(0.75f, 0.5f, 0.05f)};
 	for (const FLinearColor& C : Tiers) Finds.Add(Z1Art::Instances(this, Z1Shapes::SoftBox(), C, false, false));
 	Corpses = Z1Art::Instances(this, Z1Shapes::Lying(), FLinearColor(0.09f, 0.05f, 0.045f));
-	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, CorpseArt);
+	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 8, CorpseArt);
 	Glint = NewObject<UPointLightComponent>(this);
 	Glint->SetMobility(EComponentMobility::Movable);
 	Glint->SetupAttachment(GetRootComponent());

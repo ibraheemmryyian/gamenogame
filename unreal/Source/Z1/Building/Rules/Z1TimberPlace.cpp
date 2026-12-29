@@ -415,7 +415,7 @@ std::optional<Plan> Timber::ProposeBuilt(const Look& look)
 				const Vec3 perp = Sub(gapV, Scale(S->dir, Dot(gapV, S->dir))), v = Norm(perp);
 				const double span = Hypot(perp);
 				const bool bridged = std::fabs(v.y) < 0.16 && span < len - 0.06 && span > len * 0.28;
-				if (bridged && !S->flat && !T0->flat && S->earth.type != Earth::None && T0->earth.type != Earth::None && std::fabs(S->dir.y) < 0.85 && std::fabs(std::sin(turn)) < 0.7)
+				if (bridged && !S->flat && !T0->flat && S->earth.type != Earth::None && T0->earth.type != Earth::None && std::fabs(S->dir.y) < 0.9 && std::fabs(std::sin(turn)) < 0.7)
 				{ // two logs leaned up side by side from the ground: steps across them. Turned a quarter, a board lies along the slope instead
 					const bool upward = S->a.y <= S->b.y;
 					const Vec3 low = upward ? S->a : S->b, dir = upward ? S->dir : Scale(S->dir, -1), level = Norm(Vec3{v.x, 0, v.z});
@@ -480,7 +480,9 @@ std::optional<Plan> Timber::ProposeBuilt(const Look& look)
 			const double rise = top.y + R + rp - gy(top.x + sx * g * 1.5, top.z + sz * g * 1.5, 0);
 			if (rise < 0.75 || rise > len * 0.95) continue;
 			const double run = std::sqrt(std::max(0.01, len * len - rise * rise));
-			const Vec3 b{top.x - sx * g * 0.12, top.y + R + rp, top.z - sz * g * 0.12};
+			// a steep one rests against the near shoulder: run past the top and it would go through what it leans on
+			const double rest = rise > run * 0.9 ? 0.08 : -0.12;
+			const Vec3 b{top.x + sx * g * rest, top.y + R + rp, top.z + sz * g * rest};
 			Vec3 q{b.x + sx * g * run, 0, b.z + sz * g * run};
 			q.y = gy(q.x, q.z, rp * 0.4);
 			const Vec3 a = fix(b, q), v = Norm(Sub(b, a));

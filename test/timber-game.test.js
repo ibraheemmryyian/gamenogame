@@ -83,3 +83,21 @@ test('a plan can be rubbed out by its owner, not by a stranger, and survives a s
   const saved = JSON.parse(JSON.stringify(sim.timber.serialize())); assert.equal(saved.plans.length, 1); assert.match(sim.timber.handle(e, { t: 'tunplan', id }), /not your plan/); ok(sim.timber.handle(a, { t: 'tunplan', id })); assert.equal(sim.timber.plans.size, 0); sim.timber.restore(saved); assert.equal(sim.timber.plans.size, 1);
   assert.ok(parse(JSON.stringify({ t: 'tunplan', id: 'x' })).err); assert.ok(parse(JSON.stringify({ t: 'tplan', p: L(0, 0, 0, 1, 1, 1) })).msg);
 });
+
+test('a tree goes over the way you cut it: every blow leans it, and watchers are told how far gone it is', () => {
+  const sim = makeSim(), p = spawn(sim, 'Ann'), t = sim.world.trees.find(q => q.kind === 'pine' && Math.abs(q.x) < 600 && Math.abs(q.z) < 600 && q.s > .9), heard = [], near = sim.out.near.bind(sim.out); sim.out.near = (x, z, r, m, e) => { if (m.t === 'treehit') heard.push(m); return near(x, z, r, m, e); };
+  const blow = (dx, dz) => { teleport(sim, p, t.x + dx, t.z + dz); p.x = t.x + dx; p.z = t.z + dz; sim.loot.chop(p, t.id, 60); };
+  blow(0, -1.2); assert.ok(Math.abs(heard[0].dir) < .01, 'chopped from the south it leans north'); assert.equal(heard[0].by, p.id); assert.ok(heard[0].left < 1 && heard[0].left > .6);
+  blow(-1.2, 0); assert.ok(heard[1].dir > .7 && heard[1].dir < .87, 'a blow from the west swings it north east: ' + JSON.stringify(heard)); assert.ok(heard[1].left < heard[0].left);
+});
+
+test('two to a log: somebody takes the far end, both go slower than walking free, and the wood stays on one shoulder', () => {
+  const sim = makeSim(), a = spawn(sim, 'Ann'), b = spawn(sim, 'Bo'); teleport(sim, a, F.wx, F.wz); teleport(sim, b, F.wx + 1.5, F.wz); a.carry = [{ k: 'log', q: 4 }];
+  const alone = sim.players.maxSpeed(a), free = sim.players.maxSpeed(b), wood = sim.timber.wood();
+  ok(sim.timber.handle(b, { t: 'tlift', id: a.id })); assert.ok(sim.players.maxSpeed(a) > alone, 'lighter for the carrier'); assert.ok(sim.players.maxSpeed(b) < free, 'the helper feels it'); assert.equal(sim.timber.wood(), wood); assert.deepEqual(sim.timber.snapshot().help, { [a.id]: b.id });
+  assert.equal(sim.timber.handle(b, { t: 'melee', yaw: 0 }), null, 'arms full'); step(sim, .2); assert.equal(sim.timber.helping.size, 1);
+  teleport(sim, b, F.wx + 6, F.wz); step(sim, .2); assert.equal(sim.timber.helping.size, 0, 'walked apart'); assert.equal(sim.players.maxSpeed(a), alone);
+  teleport(sim, b, F.wx + 1.5, F.wz); ok(sim.timber.handle(b, { t: 'tlift', id: a.id })); ok(sim.timber.handle(a, { t: 'tdrop' })); step(sim, .2); assert.equal(sim.timber.helping.size, 0, 'put down'); assert.equal(sim.players.maxSpeed(b), free);
+  assert.match(sim.timber.handle(b, { t: 'tlift', id: a.id }), /no log/); assert.match(sim.timber.handle(b, { t: 'tlift', id: b.id }), /Nobody/);
+  assert.equal(parse(JSON.stringify({ t: 'tlift', id: a.id })).msg.id, a.id);
+});

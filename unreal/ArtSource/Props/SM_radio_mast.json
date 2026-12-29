@@ -1,0 +1,30 @@
+{
+ "M0_mast_red": {
+  "colour": "T_made_place_mast_red_c.jpg",
+  "normal": "T_made_place_mast_red_n.jpg",
+  "orm": "T_made_place_mast_red_orm.jpg"
+ },
+ "M1_mast_white": {
+  "colour": "T_made_place_mast_white_c.jpg",
+  "normal": "T_made_place_mast_white_n.jpg",
+  "orm": "T_made_place_mast_white_orm.jpg"
+ },
+ "M2_dish": {
+  "flat": [
+   0.5149,
+   0.5029,
+   0.4452
+  ],
+  "metallic": 0.3,
+  "roughness": 0.5
+ },
+ "M3_base": {
+  "flat": [
+   0.1384,
+   0.1274,
+   0.107
+  ],
+  "metallic": 0.0,
+  "roughness": 0.95
+ }
+}

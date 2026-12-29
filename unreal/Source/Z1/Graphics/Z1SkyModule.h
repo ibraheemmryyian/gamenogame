@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Core/Z1ModuleActor.h"
 #include "Rules/Z1Budget.h"
+#include "Rules/Z1Profile.h"
 #include "Rules/Z1Sky.h"
 #include "Z1SkyModule.generated.h"
 
@@ -29,6 +30,9 @@ public:
 	virtual int32 GetModuleOrder() const override { return 15; }
 	virtual void InitModule(UZ1GameSubsystem& Game) override;
 	virtual void Tick(float DeltaSeconds) override;
+	/** z1.Profile (Z1Profiler.cpp): time each part of the picture from where the player stands */
+	void StartProfile(const FString& File = FString());
+	bool IsProfiling() const { return Profile.Running(); }
 
 private:
 	void Apply(const z1::sky::Look& Now, const z1::sky::Conditions& Sky);
@@ -42,6 +46,13 @@ private:
 	void PlaceRoomLights(int32 Count, int32 Shadows, float Dusk);
 	void PlaceLandmarks(const FVector& Eye, int32 Count);
 	void Govern(float DeltaSeconds);
+	// Z1Profiler.cpp
+	void UpdateProfile();
+	void RunCommands(const std::vector<std::string>& Commands);
+	z1::profile::Run Profile;
+	FString ProfileFile;
+	int32 SyncBefore = 0;
+	float CapBefore = 0.0f;
 
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
 	UPROPERTY() TObjectPtr<USkyAtmosphereComponent> Atmosphere;

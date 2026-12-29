@@ -463,5 +463,6 @@ void FurnishStorey(const World& Map, const Building& B, const Layout& L, int32_t
 			}
 		}
 	}
+	LiveIn(Map, B, L, Floor, Out);
 }
 }

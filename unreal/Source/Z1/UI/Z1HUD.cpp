@@ -192,6 +192,13 @@ void AZ1HUD::Pull()
 	PromptText = bOffer ? Offer.Text : FString();
 	PromptHold = bOffer ? Offer.Progress : -1.f;
 
+	// trapped upstairs with something after you: say which window lets you out
+	WindowHint = 0;
+	if (NearAwake > 0 && Game->LocalPlayer.IsValid() && Game->IsWorldLoaded())
+	{
+		const FVector Feet = Game->LocalPlayer->GetGamePos();
+		WindowHint = z1::hud::UpstairsWindow(Game->Rules(), Feet.X, Feet.Y, Feet.Z, Game->LocalPlayer->GetGameYaw());
+	}
 	AwakeNear = NearAwake;
 	AwakeFar = FarAwake + SwarmAwake;
 }
@@ -857,4 +864,10 @@ void AZ1HUD::DrawCentre(float W, float H, float U)
 		Text(Words, Cx, Y, U * 1.28f, Chalk(), 0.5f);
 		if (PromptHold > 0) Rect(Cx - U * 5.5f, Y + U * 1.9f, U * 11 * FMath::Min(1.f, PromptHold), 4, Tape());
 	}
+	else if (WindowHint == 2)
+	{
+		Text(TEXT("Jump to climb out"), Cx, Y, U * 1.28f, Chalk(), 0.5f);
+		Text(TEXT("Crouch first to hang and drop: less hurt, less noise"), Cx, Y + U * 1.9f, U, Dim(), 0.5f);
+	}
+	else if (WindowHint == 1) Text(TEXT("Break the glass to get out this way"), Cx, Y, U * 1.28f, Chalk(), 0.5f);
 }
