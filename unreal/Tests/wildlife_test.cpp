@@ -183,6 +183,11 @@ static void TheAir(const std::map<std::string, std::vector<std::string>>& Js)
 	OK(Air::Rate("owl", Night) > 0 && Air::Rate("owl", Wood) < 0.002);
 	OK(Air::Rate("shutter", Street) > 0 && Air::Rate("can_roll", Street) > 0 && Air::Rate("shutter", Night) < 1e-9);
 	Place Wet = Wood; Wet.Rain = 0.9; Wet.Wet = 1; OK(Air::Rate("songbird", Wet) < 1e-6 && Fireflies(Wet) <= 0 && Butterflies(Wet) <= 0);
+	for (const auto& [Kind, Name] : std::vector<std::pair<const char*, const char*>>{{"works", "chain_clang"}, {"village", "wind_chime"}, {"airfield", "halyard"}, {"station", "halyard"}, {"quarry", "stone_fall"}, {"landing", "boat_knock"}, {"orchard", "apple_drop"}})
+	{
+		Place There = Wood; There.Wind = 0.4; OK(Air::Rate(Name, There) < 1e-9);
+		There.Site = Kind; OK(Air::Rate(Name, There) > 0.01 && Air::Rate(Name, There) < 0.3);
+	}
 	Place Afraid = Wood; Afraid.Danger = 1; OK(Air::Rate("songbird", Afraid) < 1e-9);
 	Place Shore = Night; Shore.Water = 0.4; OK(Air::Rate("frog", Shore) > 0.1 && Air::Rate("frog", Night) < 1e-9);
 	Place In = Night; In.Indoors = true; In.Wet = 1; OK(Air::Rate("cricket", In) <= 0 && Air::Rate("drip", In) > 0.1);

@@ -622,6 +622,9 @@ void AZ1WildModule::LookAround(const FVector& Me)
 	Place.Rain = Sky.Rain; Place.Wind = Sky.Wind; Place.Fog = Sky.Fog; Place.Wet = Sky.Wet;
 	const int32 Node = Map.NodeAt(Me.X, Me.Z, Me.Y);
 	Place.Indoors = Node >= 0 && Node < static_cast<int32>(Map.BOf.size()) && Map.BOf[Node] >= 0;
+	Place.Site.clear();
+	for (const FZ1Site& Around : Game->Data().Sites)
+		if (FMath::Square(Around.Pos.X - Me.X) + FMath::Square(Around.Pos.Z - Me.Z) < FMath::Square(Around.Radius + 10)) Place.Site = TCHAR_TO_UTF8(*Around.Kind);
 	int32 Water = 0, Paved = 0, Built = 0, All = 0;
 	for (int32 I = 0; I < 40; ++I)   // a spiral of points out to 40 m
 	{

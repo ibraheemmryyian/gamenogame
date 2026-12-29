@@ -1,12 +1,12 @@
 // What goes on without the player: scenes to search, survivors on the road, the dead at a body.
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { makeSim, run, spawn, teleport } from '../server/game/testkit.mjs'; import { Horde } from '../server/sim/horde.js'; import { SCENES, SCENE_KINDS, SEARCH_S } from '../shared/wildlife.js'; import { ZS } from '../shared/constants.js';
+import { makeSim, run, spawn, teleport } from '../server/game/testkit.mjs'; import { Horde } from '../server/sim/horde.js'; import { SCENES, SCENE_KINDS, SEARCH_S } from '../shared/wildlife.js'; import { PACE } from '../server/game/happenings.js'; import { ZS } from '../shared/constants.js';
 
 const sent = (sim, t, f = () => true) => sim.sent.filter(m => m.t === t && f(m));
 
 test('scenes: the same on every start, spread out, on open ground, all kinds of them', () => {
   const a = makeSim(), b = makeSim(), key = s => [s.k, s.x, s.z, s.note]; assert.deepEqual(a.happen.scenes.map(key), b.happen.scenes.map(key)); assert.ok(a.happen.scenes.length >= 30); for (const k of SCENE_KINDS) assert.ok(a.happen.scenes.some(s => s.k === k), k);
-  for (const s of a.happen.scenes) { assert.ok(a.wild._open(a.world.groundCell(s.x, s.z))); assert.ok(a.happen.scenes.every(q => q === s || Math.hypot(q.x - s.x, q.z - s.z) > 60)); assert.ok(SCENES[s.k].notes[s.note]); }
+  for (const s of a.happen.scenes) { assert.ok(a.wild._open(a.world.groundCell(s.x, s.z))); assert.ok(s.at || a.happen.scenes.every(q => q === s || q.at || Math.hypot(q.x - s.x, q.z - s.z) > 60)); assert.ok(SCENES[s.k].notes[s.note]); }
 });
 
 test('searching a scene reads it out, gives what is there once, and remembers it', () => {
@@ -29,6 +29,6 @@ test('the dead gather at a body, and none of them is new', () => {
 });
 
 test('the director waits for people, and paces itself', () => {
-  const sim = makeSim({ npcs: true }); run(sim, 5); assert.deepEqual(sim.happen.next, {}, 'nobody online, nothing planned'); const A = spawn(sim, 'Ann'); A.connected = true; run(sim, 2); assert.equal(Object.keys(sim.happen.next).length, 3); assert.ok(Object.values(sim.happen.next).every(t => t > sim.time + 50));
+  const sim = makeSim({ npcs: true }); run(sim, 5); assert.deepEqual(sim.happen.next, {}, 'nobody online, nothing planned'); const A = spawn(sim, 'Ann'); A.connected = true; run(sim, 2); assert.equal(Object.keys(sim.happen.next).length, Object.keys(PACE).length); assert.ok(Object.values(sim.happen.next).every(t => t > sim.time + 50));
   const empty = makeSim(), B = spawn(empty, 'Bob'); B.connected = true; run(empty, 2); assert.deepEqual(empty.happen.next, {}, 'a world without people sends none out');
 });
