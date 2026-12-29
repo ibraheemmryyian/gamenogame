@@ -61,3 +61,14 @@ test('a machine that keeps running stops being news', () => {
   const woke = forget => { const h = new Horde(w, { seed: 2, place }), s = new Set(); for (let t = 0; t < 12; t++) { if (forget) h.droneT.fill(-99); h.noise(0, h.y[0] + 1, 0, 34, { kind: 'generator', node: w.groundCell(0, 0) }); for (let k = 0; k < 70; k++) { h.tick(0.05, t * 3.5 + k / 20, []); for (let j = 0; j < h.actN; j++) if (h.mode[h.act[j]]) s.add(h.act[j]); } } return s.size; };
   const fresh = woke(true), used = woke(false); console.log(`generator: ${fresh} woke if every time were the first, ${used} with habituation`); assert.ok(used > 0 && used < fresh * 0.95, `${used} of ${fresh}`);
 });
+
+test('walls you build muffle a noise in the open; a shot goes over them', () => {
+  const w = new World(1337), c = w.groundCell(-700, -33), x = w.worldX(c), z = w.worldZ(c), y = w.heightAt(x, z);
+  const hear = (r, kind) => soundAt(w, x, y + 1, z, c, r, r, kind)(x + 12, w.heightAt(x + 12, z), z, w.groundCell(x + 12, z));
+  const open = hear(45, 'chop').T;
+  w.setEdge(w.groundCell(x + 3, z), 1, EDGE.STRUCT); const one = hear(45, 'chop').T;
+  w.setEdge(w.groundCell(x + 6, z), 1, EDGE.STRUCT); const two = hear(45, 'chop').T;
+  w.setEdge(w.groundCell(x + 8, z), 1, EDGE.STRUCT); const three = hear(45, 'chop').T;
+  assert.ok(open > 0.999 && one < 0.6 && two < one && three === two, `${open} ${one} ${two} ${three}`);
+  assert.ok(hear(150, 'pistol').T > 0.999);
+});

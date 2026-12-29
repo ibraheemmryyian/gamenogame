@@ -29,6 +29,9 @@ int main(int argc, char** argv)
 	const auto Nav = ReadBin("nav.bin");
 	W.NodeCount = static_cast<int32_t>(Nav.size() / 9);
 	if (!W.LoadNav(Nav.data(), Nav.size())) { std::printf("acoustics: no world\n"); return 1; }
+	// the player-built walls the fixtures raised
+	int Walls = 0;
+	{ std::ifstream In(Dir + "/walls.txt"); int32_t N, D; while (In >> N >> D) { W.SetEdge(N, D, Edge::STRUCT); ++Walls; } }
 
 	int Cases = 0, Bad = 0, Unheard = 0, Muffled = 0;
 	std::ifstream F(Dir + "/sound.txt");
@@ -54,6 +57,6 @@ int main(int argc, char** argv)
 		const audio::SoundPoint A{X, Y, Z - 2, W.NodeAt(X, Z - 2, Y - 1)}, C{X, Y, Z + 2, W.NodeAt(X, Z + 2, Y - 1)};
 		for (const audio::Echo& E : audio::Echoes(W, A, C)) { if (E.Length < 4 + 17 || E.Length > 200) ++Bad; ++Echoed; }
 	}
-	std::printf("acoustics: %d cases (%d unheard, %d muffled, %d round a building), %d echoes off towers, %d failed\n", Cases, Unheard, Muffled, Shadowed, Echoed, Bad);
-	return Bad || Cases < 1000 || Shadowed < 20 || Echoed < 3 ? 1 : 0;
+	std::printf("acoustics: %d cases (%d unheard, %d muffled, %d round a building), %d echoes off towers, %d walls, %d failed\n", Cases, Unheard, Muffled, Shadowed, Echoed, Walls, Bad);
+	return Bad || Cases < 1300 || Shadowed < 20 || Echoed < 3 || Walls < 1000 ? 1 : 0;
 }
