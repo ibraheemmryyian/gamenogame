@@ -120,6 +120,8 @@ namespace z1::player
 		double animFire = 0, animMelee = 0, animUse = 0, animWork = 0;
 		long long seq = 0;
 		bool jamTold = false;
+		// only with `weighted`: a click that comes a moment early is kept, and shooting from a sprint raises the gun first
+		double pressedAt = -9, raiseAt = -9, readyUntil = -9;
 		void Act(double dt, const PlayInput& in, const std::vector<Target>& bodies);
 		void Swung(double dur);
 		void Send(const char* type, const std::string& fields);

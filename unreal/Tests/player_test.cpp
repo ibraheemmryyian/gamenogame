@@ -460,6 +460,70 @@ static void RunFeel(const std::string& dir)
 	std::printf("player feel: start %.2f against %.2f m/s after a sixth of a second, top %.2f against %.2f\n", firstHeavy, first, topHeavy, top);
 }
 
+// with weight on: an early click is not lost, and the trigger works from a sprint
+static void RunTrigger(const std::string& dir)
+{
+	World map;
+	if (!LoadMap(map, dir)) { Fail("the map did not load"); return; }
+	RulesWorld world(map);
+	const double x = -466, z = 192, y = world.NodeY(world.NodeAt(x, z, -1e9), x, z), dt = 1.0 / 60;
+	const std::vector<Target> none;
+	const auto make = [&](bool weighted, const char* item)
+	{
+		auto p = std::make_unique<Play>(&world);
+		p->weighted = weighted; p->random = [] { return .5; };
+		p->motor.Place(x, y, z);
+		YouMsg m;
+		m.hasInv = true; m.inv.assign(8, Slot()); m.inv[0].id = item; m.inv[0].count = 1; m.inv[0].meta.mag = 15;
+		m.hasSlot = true; m.slot = 0; m.hasAmmo = true; m.ammo = 15; m.hasStamina = true; m.stamina = 100;
+		p->OnYou(m, true);
+		return p;
+	};
+	// run `seconds`; click on the first frame, hold the button if asked; returns the time of each shot or swing
+	const auto run = [&](Play& p, double seconds, bool click, bool hold, bool sprint)
+	{
+		std::vector<double> at;
+		for (int i = 0; i < static_cast<int>(seconds / dt + .5); i++)
+		{
+			PlayInput in;
+			in.mz = sprint ? 1 : 0; in.sprint = sprint; in.pressed = click && i == 0; in.fire = hold || in.pressed;
+			p.Frame(dt, in, none);
+			for (const Feedback& f : p.feedback) if (f.kind == Feedback::Shot || f.kind == Feedback::Swung) at.push_back(i * dt);
+			p.feedback.clear(); p.out.clear();
+		}
+		return at;
+	};
+
+	for (const bool weighted : { false, true })
+	{
+		// a semi-automatic clicked again just before it is ready
+		auto p = make(weighted, "pistol");
+		run(*p, .5, false, false, false);
+		size_t shots = run(*p, .1, true, false, false).size();
+		shots += run(*p, .5, true, false, false).size();
+		Checks++;
+		if (shots != (weighted ? 2u : 1u)) Fail(weighted ? "an early click was lost" : "the web client's trigger changed");
+
+		// the trigger pulled at a full sprint
+		auto q = make(weighted, "pistol");
+		run(*q, 1.0, false, false, true);
+		const auto first = run(*q, .6, true, false, true);
+		Checks++;
+		if (weighted && !(first.size() == 1 && first[0] > .05 && first[0] < .2)) Fail("a click at a sprint did not raise the gun and fire");
+		if (!weighted && !first.empty()) Fail("the web client's sprint trigger changed");
+
+		// a second swing asked for before the first is over
+		auto m = make(weighted, "knife");
+		run(*m, .5, false, false, false);
+		const ItemDef* knife = FindItem("knife");
+		size_t swings = run(*m, knife->rate - .1, true, false, false).size();
+		swings += run(*m, .6, true, false, false).size();
+		Checks++;
+		if (swings != (weighted ? 2u : 1u)) Fail(weighted ? "the next swing was not queued" : "the web client's swing changed");
+	}
+	std::printf("player trigger: early clicks, sprint fire and queued swings checked\n");
+}
+
 int main(int argc, char** argv)
 {
 	if (argc < 2) { std::fprintf(stderr, "usage: %s <fixtures dir>\n", argv[0]); return 2; }
@@ -484,6 +548,7 @@ int main(int argc, char** argv)
 	if (i != Trace.size() || i == 0) Fail("the scenario traces differ in length");
 
 	RunMap(dir);
+	RunTrigger(dir);
 	RunEffects(dir);
 	RunRescue(dir);
 	RunFeel(dir);

@@ -25,6 +25,12 @@ namespace z1::player
 		std::string PlayItemName(const char* id) { const ItemDef* d = FindItem(id); return d ? d->name : "ammunition"; }
 	}
 
+	namespace
+	{
+		constexpr double TriggerKept = .2;  // seconds an early click waits for the weapon to be ready
+		constexpr double GunRaise = .12;    // seconds from a sprint to the first shot
+	}
+
 	void Play::Send(const char* type, const std::string& fields)
 	{
 		out.push_back({ type, std::string("{\"t\":\"") + type + "\"" + (fields.empty() ? "" : "," + fields) + "}" });
@@ -50,6 +56,7 @@ namespace z1::player
 		if (dead) return;
 		if (i == slot) i = -1;
 		slot = i; slotAt = t;
+		pressedAt = -9; // a click meant for the last item must not fire this one
 		hands.Equip(i, inv);
 		const bool has = i >= 0 && i < static_cast<int>(inv.size()) && !inv[i].id.empty();
 		ammo = has ? inv[i].meta.mag : 0;
@@ -189,6 +196,17 @@ namespace z1::player
 		cmd.stamina = dead ? 0 : stamina;
 		cmd.slow = std::min(.85, over + extraSlow + (busy.active ? .55 : 0));
 		cmd.weighted = weighted;
+		if (weighted && play)
+		{
+			if (in.pressed) pressedAt = t;
+			// pulling the trigger at a run slows to a walk and brings the gun up, where the web client just does nothing
+			if (gun && !handsBusy && ammo > 0 && hands.reloadT == 0 && (in.fire || t - pressedAt < TriggerKept))
+			{
+				if (motor.moveState == Mv::RUN && !motor.aim && t >= readyUntil) raiseAt = t + GunRaise;
+				readyUntil = t + .3;
+			}
+			if (t < readyUntil) cmd.sprint = false;
+		}
 		motor.Step(dt, cmd);
 		motor.Rescue();
 		for (const MotorEvent& e : motor.events)
@@ -240,9 +258,23 @@ namespace z1::player
 		s.fire = in.fire && !busy.active; s.pressed = in.pressed && !busy.active;
 		s.ammo = ammo; s.reserve = reserve; s.stamina = stamina;
 		s.moving = motor.speed > 1; s.aim = motor.aim; s.run = motor.moveState == Mv::RUN && !motor.aim;
+		if (weighted)
+		{
+			const ItemDef* held = hands.Def();
+			const bool gun = held && held->Is("weapon");
+			// guns and blows only: a second grenade or another nail must be asked for
+			const bool strikes = !held || !(held->Is("throw") || held->Is("food") || held->Is("drink") || held->Is("med") || held->build);
+			if (strikes && !busy.active && t - pressedAt < TriggerKept)
+			{
+				s.pressed = true;
+				if (!gun) s.fire = true;
+			}
+			if (gun && t < raiseAt) { s.pressed = false; s.fire = false; }
+		}
 		for (const HandEvent& e : hands.Update(dt, s))
 		{
 			const ItemDef* d = hands.Def();
+			if (e.k == HandAction::Shot || e.k == HandAction::Melee || e.k == HandAction::Jam || e.k == HandAction::Dry || e.k == HandAction::Reload) pressedAt = -9;
 			switch (e.k)
 			{
 			case HandAction::Reload: Reload(); break;
