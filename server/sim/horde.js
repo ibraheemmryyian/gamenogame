@@ -17,7 +17,7 @@ import { swarm } from './swarm.js';
 
 export const MODE = { CALM: 0, TURN: 1, SEEK: 2, SEARCH: 3 };
 export const PH = { NONE: 0, FALL: 1, GETUP: 2, STAGGER: 3 };
-export const SLOTS = 24, FIELD_R = 128, NEAR_R = 44, HP = [100, 80, 60];
+export const SLOTS = 24, FIELD_R = 128, NEAR_R = 44, HP = [100, 80, 60, 260, 70]; // by ZT: walker, runner, crawler, brute, screamer
 const POPS_PER_TICK = 24000, POPS_SLICE = 4000, FIELD_MS = 6, RING = 512, NOISES = 1024;
 
 export class Horde {
@@ -32,7 +32,7 @@ export class Horde {
     const n = this.count = pop.node.length, F = () => new Float32Array(n), I = () => new Int32Array(n), B = () => new Uint8Array(n); this.alive = n;
     // --- public, index = zombie id
     this.x = F(); this.y = F(); this.z = F(); this.yaw = F(); this.vx = F(); this.vz = F(); this.vy = F(); this.hp = F(); this.speed = F();
-    this.state = B(); this.type = Uint8Array.from(pop.type); this.flags = B(); this.node = Int32Array.from(pop.node); this.target = I().fill(-1); // actor id
+    this.state = B(); this.type = Uint8Array.from(pop.type); this.flags = B(); this.maim = B(); this.legHurt = F(); this.armHurt = F(); this.node = Int32Array.from(pop.node); this.target = I().fill(-1); // actor id
     // --- private
     this.mode = B(); this.hop = B(); this.ph = B(); this.phT = F(); this.heat = F(); this.until = F(); this.wakeT = F(); this.moanT = F(); this.moanCd = F();
     this.slot = new Int8Array(n).fill(-1); this.slotGen = new Uint16Array(n); this.spread = F(); this.gx = F(); this.gz = F(); this.hasGoal = B(); this.goalT = F();
@@ -203,7 +203,7 @@ export class Horde {
     const n = this.count, R = 16, b = new ArrayBuffer(n * R), v = new DataView(b);
     for (let i = 0, o = 0; i < n; i++, o += R) {
       v.setInt16(o, Math.round(this.x[i] * 32), true); v.setInt16(o + 2, Math.round(this.y[i] * 32), true); v.setInt16(o + 4, Math.round(this.z[i] * 32), true); v.setInt32(o + 6, this.node[i], true);
-      v.setUint8(o + 10, this.type[i] | (this.state[i] === ZS.DEAD ? 128 : 0)); v.setUint8(o + 11, Math.max(0, Math.min(255, Math.ceil(this.hp[i])))); v.setInt16(o + 12, this.herd[i], true); v.setInt16(o + 14, Math.round(this.yaw[i] * 1000), true);
+      v.setUint8(o + 10, this.type[i] | this.maim[i] | (this.state[i] === ZS.DEAD ? 128 : 0)); v.setUint8(o + 11, Math.max(0, Math.min(255, Math.ceil(this.hp[i])))); v.setInt16(o + 12, this.herd[i], true); v.setInt16(o + 14, Math.round(this.yaw[i] * 1000), true);
     }
     return { v: 1, n, z: Buffer.from(b).toString('base64'), herds: this.herds.map(h => [Math.round(h.x), Math.round(h.z), Math.round(h.hx), Math.round(h.hz)]), doors: [...this.doorHp] };
   }
@@ -212,14 +212,14 @@ export class Horde {
     if (!data || data.v !== 1) throw new Error('horde save: unknown version ' + (data && data.v));
     const n = data.n, raw = Buffer.from(data.z, 'base64'); if (raw.length !== n * 16) throw new Error('horde save: truncated');
     const v = new DataView(raw.buffer, raw.byteOffset, raw.length), node = new Int32Array(n), type = new Uint8Array(n), herd = new Int16Array(n), pos = [];
-    for (let i = 0, o = 0; i < n; i++, o += 16) { node[i] = v.getInt32(o + 6, true); type[i] = v.getUint8(o + 10) & 127; herd[i] = v.getInt16(o + 12, true); pos.push({ x: v.getInt16(o, true) / 32, z: v.getInt16(o + 4, true) / 32 }); }
+    for (let i = 0, o = 0; i < n; i++, o += 16) { node[i] = v.getInt32(o + 6, true); type[i] = v.getUint8(o + 10) & 15; herd[i] = v.getInt16(o + 12, true); pos.push({ x: v.getInt16(o, true) / 32, z: v.getInt16(o + 4, true) / 32 }); }
     const H = new Horde(world, { ...opts, _pop: { node, type, herd, pos, herds: data.herds.map(h => ({ x: h[0], z: h[1], hx: h[2], hz: h[3], t: 0 })) } });
     // a loaded world may already carry player structures: compare with a pristine one to tell them from trees and cars
     H.nav.natural = Nav.blockedBy(new World(world.seed));
     for (let i = 0, o = 0; i < n; i++, o += 16) {
       // keep quantised positions inside their cell
       const cx = H.nav.cx(node[i]) - HALF, cz = H.nav.cz(node[i]) - HALF; H.x[i] = Math.min(cx + 0.999, Math.max(cx, H.x[i])); H.z[i] = Math.min(cz + 0.999, Math.max(cz, H.z[i])); H.sp.put(i, node[i], H.x[i], H.z[i]);
-      H.y[i] = H.nav.groundY(node[i], H.x[i], H.z[i]); H.hp[i] = v.getUint8(o + 11); H.yaw[i] = v.getInt16(o + 14, true) / 1000;
+      H.y[i] = H.nav.groundY(node[i], H.x[i], H.z[i]); H.hp[i] = v.getUint8(o + 11); H.yaw[i] = v.getInt16(o + 14, true) / 1000; H.maim[i] = H.flags[i] = v.getUint8(o + 10) & 48;
       if (v.getUint8(o + 10) & 128) { H.y[i] = v.getInt16(o + 2, true) / 32; H._bury(i); }
     }
     for (const [k, hp] of data.doors || []) H.doorHp.set(k, hp);
