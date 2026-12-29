@@ -2,6 +2,7 @@
 import { N, HALF, GROWN, NF, ZT } from '../../shared/constants.js';
 import { BTYPES } from '../../shared/building.js';
 import { N2 } from './nav.js';
+import { hash32 } from '../../shared/rng.js';
 
 export const POP = { total: 6500, street: 700, highway: 260, military: 150, strays: 230 };
 export const PLAYER_START = { x: 60 + GROWN, z: 735 + GROWN }; // cells: the west road
@@ -78,5 +79,7 @@ export function populate(world, nav, rng, target = POP.total) {
     }
   };
   for (const p of plan) { const v = p.city ? p.want * scale + carry : p.want, k = Math.max(0, Math.round(v)); if (p.city) carry = v - k; fill(p.b, k, p.b.type === 'hospital' ? 0.32 : p.city ? 0.21 : 0.12); }
+  // a few walkers are brutes or screamers. Picked by place in the list, not by rng, so everyone else is where they always were
+  for (let i = 0; i < type.length; i++) if (type[i] === ZT.WALKER) { const h = hash32(i, 41) % 100; if (h < 4) type[i] = ZT.BRUTE; else if (h < 7) type[i] = ZT.SCREAMER; }
   return { node: Int32Array.from(node), type: Uint8Array.from(type), herd: Int16Array.from(herd), herds };
 }

@@ -44,6 +44,8 @@ struct HordeInstance
 	EZClip Clip = EZClip::Idle;
 	float ClipFraction = 0;
 	uint8_t State = Zs::DORMANT;   // the server's state; far-crowd bodies keep the default
+	uint8_t Type = Zt::WALKER;
+	uint8_t Flags = 0;             // the record's flags: Zm says which arms are gone
 };
 
 struct LungeEvent { int32_t Id; float X, Y, Z; };

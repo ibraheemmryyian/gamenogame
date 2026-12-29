@@ -6,6 +6,7 @@
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
@@ -14,12 +15,56 @@ namespace
 	constexpr int32 SeaQuads = 128;
 	constexpr double SeaHalf = 12000.0;  // cm: the grid reaches 120 m each way
 	constexpr double SeaStill = 8000.0;  // waves fade out from here to the edge
+
+	/** how deep the water is over each point of the terrain: 128 level with it, up for deeper, 32 steps a metre */
+	UTexture2D* ShorePicture(const z1::World& Rules)
+	{
+		UTexture2D* Picture = UTexture2D::CreateTransient(z1::TN, z1::TN, PF_B8G8R8A8);
+		if (!Picture) return nullptr;
+		Picture->SRGB = false;
+		Picture->AddressX = TA_Clamp;
+		Picture->AddressY = TA_Clamp;
+		FTexture2DMipMap& Mip = Picture->GetPlatformData()->Mips[0];
+		FColor* Pixels = static_cast<FColor*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+		for (int32 J = 0; J < z1::TN; ++J)
+		{
+			for (int32 I = 0; I < z1::TN; ++I)
+			{
+				const double Height = Rules.HeightAt(I * z1::TGRID - z1::MAP_HALF, J * z1::TGRID - z1::MAP_HALF);
+				const uint8 Depth = static_cast<uint8>(FMath::Clamp(0.5 - (Height - z1::WATER_Y) / 8.0, 0.0, 1.0) * 255.0);
+				Pixels[J * z1::TN + I] = FColor(Depth, Depth, Depth, 255);
+			}
+		}
+		Mip.BulkData.Unlock();
+		Picture->UpdateResource();
+		return Picture;
+	}
+
+	void GiveShore(UMaterialInstanceDynamic* Look, UTexture2D* Picture)
+	{
+		if (!Look || !Picture) return;
+		Look->SetTextureParameterValue(TEXT("Shore"), Picture);
+		// UE centimetres to the picture's own 0..1
+		Look->SetScalarParameterValue(TEXT("ShoreScale"), static_cast<float>(0.01 / (z1::TGRID * z1::TN)));
+		Look->SetScalarParameterValue(TEXT("ShoreShift"), static_cast<float>((static_cast<double>(z1::MAP_HALF) / z1::TGRID + 0.5) / z1::TN));
+	}
 }
 
 void AZ1DressingModule::BuildSea()
 {
 	UMaterialInterface* Master = Z1Graphics::Generated(TEXT("M_Z1_Water"));
-	if (!Master || !Map || Z1Graphics::Quality() < 1) return;
+	UZ1GameSubsystem* Game = GameState();
+	if (!Master || !Map || !Game) return;
+
+	// shallows and surf at the water's edge: one texture look-up, so every picture level gets it
+	UTexture2D* Shore = ShorePicture(Game->Rules());
+	TInlineComponentArray<UStaticMeshComponent*> Found(Map.Get());
+	for (UStaticMeshComponent* Component : Found)
+	{
+		if (Component && Component->GetStaticMesh() == Z1Art::Plane()) GiveShore(Component->CreateDynamicMaterialInstance(0), Shore);
+	}
+	// Low keeps the flat water
+	if (Z1Graphics::Quality() < 1) return;
 
 	// fine under the viewer, coarse far out
 	auto Spread = [](int32 I)
@@ -61,10 +106,10 @@ void AZ1DressingModule::BuildSea()
 	Sea->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, Colors, TArray<FProcMeshTangent>(), false);
 	UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Master, this);
 	Look->SetScalarParameterValue(TEXT("Waves"), 1.0f);
+	GiveShore(Look, Shore);
 	Sea->SetMaterial(0, Look);
 
 	// the flat plane stays for the far water, sunk below the deepest trough
-	TInlineComponentArray<UStaticMeshComponent*> Found(Map.Get());
 	for (UStaticMeshComponent* Component : Found)
 	{
 		if (Component && Component->GetStaticMesh() == Z1Art::Plane()) Component->AddWorldOffset(FVector(0.0, 0.0, -25.0));
