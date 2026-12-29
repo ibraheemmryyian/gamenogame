@@ -80,9 +80,9 @@ void UZ1HeldItemComponent::SetItem(const FString& Id)
 	if (UStaticMesh* Model = Z1Models3D::Item(Id))
 	{
 		Add(Model, FVector::ZeroVector, FRotator::ZeroRotator, FVector::OneVector, FLinearColor::Black);
-		const FBox Box = Model->GetBoundingBox();
-		Tip = FMath::Max(Tip, Box.Max.X / 100.0);
-		Top = FMath::Max(Top, Box.Max.Z / 100.0);
+		const FBox Bounds = Model->GetBoundingBox();
+		Tip = FMath::Max(Tip, Bounds.Max.X / 100.0);
+		Top = FMath::Max(Top, Bounds.Max.Z / 100.0);
 		return;
 	}
 	if (Id == TEXT("pistol")) { Box(0.045, 0.03, 0.11, -0.01, -0.03, Z1Dark); Box(0.2, 0.032, 0.04, 0.07, 0.035, Z1Metal); }
