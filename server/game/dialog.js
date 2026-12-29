@@ -9,7 +9,7 @@ import { VALUE } from './society.js';
 
 const BYE = { id: 'bye', text: 'Leave' }, JOBS = { guard: 'Watch the place', follow: 'Come with me', chop: 'Cut wood', build: 'Build and repair', forage: 'Look for supplies', rest: 'Take it easy' };
 const BIND = ['bandage', 'poultice', 'cloth'];
-const FOOD = ['beans', 'jerky', 'potato', 'apple', 'soda', 'water'];
+const FOOD = ['beans', 'cooked_meat', 'jerky', 'potato', 'apple', 'soda', 'water'];
 const JOB_TEXT = {
   antibiotics: 'Walt cut his hand a week ago and the fever will not break. Two bottles of antibiotics would do it. The hospital has them, and so do a thousand of the dead. He does not have long.',
   clear: 'There is a house in the west suburb we could use, but it is not empty. Go in quietly and clear every last one. I will know when it is done.',

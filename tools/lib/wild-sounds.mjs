@@ -52,6 +52,7 @@ export const WILD = {
   feeding: many(4, r => { const o = mk(1.9); for (let i = 0; i < 7; i++) { const at = r() * 1.5; add(o, shape(band(white(.16 + .1 * r(), r), t => 700 + 1500 * t * r() + 300, 3), t => Math.sin(Math.PI * t) * (.5 + .5 * Math.sin(t * 60))), at, .5 + .5 * r()); if (r() < .4) add(o, hit(.05, 2600, 2, r, .008), at + .05, .6); } add(o, shape(throat(1.5, t => 74 + 18 * Math.sin(t * 5), [[380, 3, 1.2], [900, 4, .5]], r, { breath: .5, rough: .8 }), swell(.2, .3)), .2, .22); return done(o, .75); }),
 
   fire_hiss: many(3, r => { const o = mk(2.6); add(o, shape(band(white(2.5, r), t => 5200 - 2600 * t, .8), t => Math.min(1, t * 14) * (1 - t) ** 1.8 * (.7 + .3 * Math.sin(t * 50 + 4 * r()))), 0, 1); for (let i = 0; i < 14; i++) add(o, hit(.06, 900 + 2200 * r(), 5, r, .008), r() ** 2 * 2.2, .8 * r()); return done(o, .5); }),
+  sizzle: many(3, r => { const o = mk(3); for (let i = 0; i < 170; i++) add(o, hit(.03, 2600 + 4200 * r(), 2.5, r, .004), r() * 2.85, .2 + .8 * r() ** 3); add(o, shape(band(white(2.9, r), 6200, .9), t => Math.min(1, t * 8) * (1 - t) * (.6 + .4 * Math.sin(t * 34 + 3 * r()))), 0, .3); return done(o, .4); }),
 
   // --- your own hands, and feet that are not yours
   butcher: many(1, r => { const o = mk(3.8); for (let i = 0; i < 9; i++) { const at = .1 + i * .4 + r() * .08; add(o, shape(band(white(.28, r), t => 1500 + 1400 * t, 2.2), t => Math.sin(Math.PI * t) ** 1.5), at, .55 + .3 * r()); add(o, shape(band(white(.12, r), 480, 2), t => Math.sin(Math.PI * t)), at + .2, .8); } return done(o, .6); }),

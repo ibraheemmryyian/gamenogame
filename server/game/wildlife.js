@@ -8,15 +8,16 @@
 // A wounded animal leaves a trail of blood, and the dead hunt it. A dead one can be butchered with a blade, or feeds them.
 // Wire and numbers: shared/wildlife.js.
 import { HALF, N, NF, ZS } from '../../shared/constants.js';
-import { ANIMALS, SPECIES, BIRDS, BEAST, BIRD, CRY, CRY_QUIET, TRACE, BUTCHER_S, WILD_REACH, BLADES, SHY, flightAt } from '../../shared/wildlife.js';
+import { ANIMALS, SPECIES, BIRDS, BEAST, BIRD, CRY, CRY_QUIET, TRACE, TRACKS, BUTCHER_S, WILD_REACH, BLADES, SHY, flightAt } from '../../shared/wildlife.js';
 import { ITEMS } from '../../shared/items.js';
 import { ANIM } from '../../shared/protocol.js';
+import { soft } from '../../shared/weather.js';
 import { RNG, hash32 } from '../../shared/rng.js';
 import * as Inv from './inv.js';
 import { hyp, angDiff, clamp } from './util.js';
 
 const TILE = 128, WAKE = 250, SLEEP = 310, FLOCK_WAKE = 440, FLOCK_SLEEP = 500, THINK = .25, SEND = .2, REGROW = 1800, KIN_CLEAR = 95;
-const BODY_S = 1500, BLOOD_S = 700, BLOOD_EVERY = 6, MAX_TRACES = 260, TRACE_SEE = 240, BLOOD_SEE = 60, FLOCK_SEE = 470;
+const BODY_S = 1500, BLOOD_S = 700, BLOOD_EVERY = 6, MAX_TRACES = 260, MAX_TRACKS = 180, TRACK_SEE = 48, TRAIL_M = 75, TRACE_SEE = 240, BLOOD_SEE = 60, FLOCK_SEE = 470;
 export const PREY0 = 1_000_000; // ids the horde knows wounded animals by: far above any person's
 const LOUD = new Set(['pistol', 'rifle', 'shotgun', 'explosion', 'pistol_suppressed', 'rifle_suppressed', 'tree_fall', 'car_alarm', 'siren', 'helicopter', 'glass', 'door_bash', 'chop', 'hammer', 'scream', 'noisemaker', 'sawmill', 'tin_alarm']);
 /** how noticeable a person is: running, walking, standing, creeping */
@@ -39,7 +40,7 @@ export class Wildlife {
   constructor(sim) {
     this.sim = sim; this.rng = new RNG(hash32(sim.seed, 7117)); // its own dice, so animals never shift anyone else's
     this.groups = []; this.flocks = []; this.beasts = new Map(); this.traces = new Map(); this.known = new Map();
-    this.shy = SHY; this.nextId = 1; this.acc = 0; this.wakeT = 0; this.crowT = 0; this.sendT = 0; this.stats = { startled: 0, barks: 0, killed: 0 };
+    this.shy = SHY; this.smells = []; this.prints = []; this.nextId = 1; this.acc = 0; this.wakeT = 0; this.crowT = 0; this.sendT = 0; this.stats = { startled: 0, barks: 0, killed: 0 };
     this._index(); this._settle();
   }
 
@@ -107,7 +108,7 @@ export class Wildlife {
   }
   _kin(g) { const l = []; for (const a of this.beasts.values()) if (a.g === g) l.push(a); return l; }
   _rouse(g, t) {
-    g.awake = true; g.flee = 0; g.mood = 0; const S = SPECIES[g.kind], w = this.sim.world;
+    g.awake = true; g.flee = 0; g.mood = 0; this._trail(g); const S = SPECIES[g.kind], w = this.sim.world;
     for (let k = 0; k < g.n; k++) {
       const n = this._spot(g.x, g.z, 7); if (n < 0) continue; const id = this.nextId++, x = w.worldX(n), z = w.worldZ(n);
       this.beasts.set(id, { id, g, kind: g.kind, k: ANIMALS.indexOf(g.kind), S, x, z, y: w.nodeY(n, x, z), node: n, yaw: this.rng.range(-3, 3), hp: S.hp, st: BEAST.GRAZE, speed: 0, want: 0, until: t + this.rng.range(1, 9), thinkAt: t + this.rng.range(0, THINK), bleed: 0, alive: true, stuck: 0, nip: 0, lead: k === 0, size: this.rng.range(.88, 1.08) });
@@ -184,7 +185,7 @@ export class Wildlife {
     const k = a.want > a.speed ? 14 : 18; a.speed += clamp(a.want - a.speed, -k * dt, k * dt); if (a.speed < .05) { a.speed = 0; return; }
     const w = this.sim.world, turn = angDiff(a.dir ?? a.yaw, a.yaw), rate = (a.st === BEAST.RUN || a.st === BEAST.BITE ? 6 : 3) * dt; a.yaw += clamp(turn, -rate, rate); const go = a.speed * dt * (Math.abs(turn) > 1.2 ? .5 : 1), ox = a.x, oz = a.z, on = a.node;
     w.move(a, Math.sin(a.yaw) * go, Math.cos(a.yaw) * go, a.S.r); if (!this._open(a.node) && this._open(on)) { a.x = ox; a.z = oz; a.node = on; } // not into houses, not into the lake
-    a.y = w.nodeY(a.node, a.x, a.z); if (hyp(a.x, a.z, ox, oz) < go * .3) { if (++a.stuck > 4) { a.stuck = 0; a.dir = a.yaw + (this.rng.chance(.5) ? 1 : -1) * this.rng.range(1, 2.4); a.turnAt = t + .5; } } else a.stuck = 0;
+    a.y = w.nodeY(a.node, a.x, a.z); if (TRACKS.every[a.kind]) this.step(a, a.kind); if (hyp(a.x, a.z, ox, oz) < go * .3) { if (++a.stuck > 4) { a.stuck = 0; a.dir = a.yaw + (this.rng.chance(.5) ? 1 : -1) * this.rng.range(1, 2.4); a.turnAt = t + .5; } } else a.stuck = 0;
   }
 
   // --- being shot, bitten, butchered --------------------------------------------------------------------
@@ -215,7 +216,7 @@ export class Wildlife {
     return list;
   }
   interact(p, id) {
-    const T = this.traces.get(id); if (!T || T.kind === TRACE.BLOOD) return 'Nothing there'; if (hyp(T.x, T.z, p.x, p.z) > WILD_REACH || Math.abs(T.y - p.y) > 2) return 'Too far away'; if (p.busy) return null;
+    const T = this.traces.get(id); if (!T || T.kind === TRACE.BLOOD || T.kind === TRACE.TRACK) return 'Nothing there'; if (hyp(T.x, T.z, p.x, p.z) > WILD_REACH || Math.abs(T.y - p.y) > 2) return 'Too far away'; if (p.busy) return null;
     if (T.kind === TRACE.SCENE) return this.sim.happen.search(p, T); if (!T.left) return 'Nothing left on it'; if (!BLADES.some(b => Inv.count(p.inv, b))) return 'You need a knife for that';
     this.sim.combat.anim(p, ANIM.WORK, BUTCHER_S); this.sim.noise(p.x, p.y, p.z, 'loot', { by: p.id, node: p.node }); this.sim.out.to(p.id, { t: 'wildwork', id, s: BUTCHER_S });
     p.busy = { until: this.sim.time + BUTCHER_S, done: () => {
@@ -223,15 +224,34 @@ export class Wildlife {
       for (const [item, n] of got) { const left = Inv.add(p.inv, item, n); if (left) this.sim.loot.drop(item, left, null, p.x, p.y, p.z, p.node); this.sim.out.to(p.id, { t: 'toast', text: `${n} ${ITEMS[item].name}`, tone: 'good' }); } p.invDirty = true; this.bleedOn(T.x, T.y, T.z, 1.4); return null; } }; return null;
   }
 
+  /** somebody cooked by a fire: it can be smelt, by dogs, foxes and now and then by the dead */
+  cooked(p) {
+    const t = this.sim.time; this.cry('sizzle', p.x, p.y + .3, p.z); this.smells = this.smells.filter(q => q.until > t && hyp(q.x, q.z, p.x, p.z) > 8); this.smells.push({ x: p.x, z: p.z, until: t + 150 });
+    if (this.sim.horde.lure && t > (this.smeltAt || 0)) { this.smeltAt = t + 40; this.sim.horde.lure(p.x, p.z, { maxDist: 60, max: 1 }); }
+  }
+
   // --- traces on the ground -----------------------------------------------------------------------------
   mark(kind, x, y, z, more = {}, life = 0) { const T = { id: this.nextId++, kind, x, y, z, yaw: 0, ver: 1, until: life ? this.sim.time + life : 0, ...more }; this.traces.set(T.id, T); return T; }
+  /** prints: where the ground is bare or grown over, not on a road, and in dry weather only on dirt */
+  _print(kind, x, z, yaw, life = 1) {
+    const w = this.sim.world, n = w.groundCell(x, z), s = w.surface[n]; if (!this._open(n) || s === 1 || s === 2 || s === 4) return null; const wet = soft(this.sim.weather.now); if (!wet && s !== 3 && kind === 'boot') return null;
+    const l = this.prints; while (l.length >= MAX_TRACKS) this.traces.delete(l.shift()); const T = this.mark(TRACE.TRACK, x, w.heightAt(x, z), z, { k: kind, yaw }, (wet ? TRACKS.wet : TRACKS.dry) * life); l.push(T.id); return T;
+  }
+  /** somebody or something has moved: leave a print every few metres */
+  step(a, kind) { if (hyp(a.x, a.z, a.trackX ?? 1e9, a.trackZ ?? 1e9) < TRACKS.every[kind]) return; const x = a.trackX ?? a.x - Math.sin(a.yaw), z = a.trackZ ?? a.z - Math.cos(a.yaw); a.trackX = a.x; a.trackZ = a.z; this._print(kind, a.x, a.z, hyp(x, z, a.x, a.z) < 12 ? Math.atan2(a.x - x, a.z - z) : a.yaw); }
+  /** where a herd came from before anyone was near enough to see: a trail that leads to it, oldest at the far end */
+  _trail(g) {
+    if (!TRACKS.every[g.kind]) return; const r = this.rng, e = TRACKS.every[g.kind], n = Math.floor(TRAIL_M / e); let x = g.x, z = g.z, a = r.range(0, 6.283); for (let k = 0; k < n; k++) { a += r.range(-.3, .3); const X = x + Math.sin(a) * e, Z = z + Math.cos(a) * e; this._print(g.kind, X, Z, Math.atan2(x - X, z - Z), 1 - .6 * k / n); x = X; z = Z; }
+  }
   bleedOn(x, y, z, size) { let n = 0, old = null; for (const T of this.traces.values()) if (T.kind === TRACE.BLOOD) { n++; old ||= T; } if (n >= MAX_TRACES) this.traces.delete(old.id); return this.mark(TRACE.BLOOD, x, y, z, { size, yaw: this.rng.range(0, 6.28) }, BLOOD_S); }
   _rot(t) {
-    for (const T of this.traces.values()) if (T.until && t > T.until) this.traces.delete(T.id);
+    for (const T of this.traces.values()) if (T.until && t > T.until) this.traces.delete(T.id); if (this.prints.length && !this.traces.has(this.prints[0])) this.prints = this.prints.filter(id => this.traces.has(id));
+    for (const p of this.sim.actors.values()) if (p.alive && p.speed > .3 && this.sim.world.bOf[p.node] < 0 && (p.kind === 'player' || p.party || p.lame)) this.step(p, 'boot'); // so do your boots, for whoever comes after
     for (const p of this.sim.players.online()) if (p.bleed > 0 && p.alive && this.sim.world.bOf[p.node] < 0 && hyp(p.x, p.z, p.bledX ?? 1e9, p.bledZ ?? 1e9) > BLOOD_EVERY) { p.bledX = p.x; p.bledZ = p.z; this.bleedOn(p.x, p.y, p.z, .4 + .15 * p.bleed); } // you leave a trail too
     const h = this.sim.horde; for (const T of this.traces.values()) if (T.kind === TRACE.CARCASS && T.left && t > (T.fed || 0)) { T.fed = t + 6; let n = 0; h.queryRadius(T.x, T.z, 3, i => { if (h.state[i] !== ZS.DEAD && h.state[i] !== ZS.DORMANT) n++; }); if (n) { this.cry('feeding', T.x, T.y + .3, T.z); T.left = Math.max(0, T.left - 1); if (!T.left) T.ver++; } }
   }
-  _meal(a, r) { let b = null, bd = r; for (const T of this.traces.values()) { if (T.kind !== TRACE.CARCASS || !T.left) continue; const d = hyp(T.x, T.z, a.x, a.z); if (d < bd) { bd = d; b = T; } } return b; }
+  _meal(a, r) { let b = null, bd = r; for (const T of this.traces.values()) { if (T.kind !== TRACE.CARCASS || !T.left) continue; const d = hyp(T.x, T.z, a.x, a.z); if (d < bd) { bd = d; b = T; } }
+    if (!b && this.smells.length && (a.kind === 'dog' || a.kind === 'fox')) for (const q of this.smells) { const d = hyp(q.x, q.z, a.x, a.z); if (q.until > this.sim.time && d < r * 1.6 && d > 14) return q; } return b; } // meat on a fire: they come as near as they dare
 
   // --- birds --------------------------------------------------------------------------------------------
   /** a place for this flock to be, near x,z: {x,y,z,r,s} */
@@ -286,11 +306,11 @@ export class Wildlife {
     for (const q of this.beasts.values()) { const d = hyp(q.x, q.z, p.x, p.z); if (d < q.S.see) a.push(q.id, q.k, Math.round(q.x * 10), Math.round(q.z * 10), Math.round(angDiff(q.yaw, 0) * 100), q.st, Math.round(q.speed * 10)); }
     if (a.length || K.had) { K.had = a.length > 0; out.to(p.id, { t: 'fauna', a }); }
     for (const f of this.flocks) { const ver = K.flocks.get(f.id); if (!f.awake) { if (ver !== undefined) { K.flocks.delete(f.id); out.to(p.id, { t: 'flockGone', id: f.id }); } continue; } const c = this.at(f, t), d = hyp(c.x, c.z, p.x, p.z); if (d > FLOCK_SEE + (ver === undefined ? 0 : 30)) { if (ver !== undefined) { K.flocks.delete(f.id); out.to(p.id, { t: 'flockGone', id: f.id }); } } else if (ver !== f.ver) { K.flocks.set(f.id, f.ver); out.to(p.id, { t: 'flock', ...this.flockView(f, t) }); } }
-    for (const T of this.traces.values()) { const d = hyp(T.x, T.z, p.x, p.z), ver = K.traces.get(T.id), see = T.kind === TRACE.BLOOD ? BLOOD_SEE : TRACE_SEE; if (d < see && ver !== T.ver) { K.traces.set(T.id, T.ver); out.to(p.id, { t: 'trace', ...this.traceView(T) }); } else if (ver !== undefined && d > see + 25) { K.traces.delete(T.id); out.to(p.id, { t: 'traceGone', id: T.id }); } }
+    for (const T of this.traces.values()) { const d = hyp(T.x, T.z, p.x, p.z), ver = K.traces.get(T.id), see = T.kind === TRACE.BLOOD ? BLOOD_SEE : T.kind === TRACE.TRACK ? TRACK_SEE : TRACE_SEE; if (d < see && ver !== T.ver) { K.traces.set(T.id, T.ver); out.to(p.id, { t: 'trace', ...this.traceView(T) }); } else if (ver !== undefined && d > see + 25) { K.traces.delete(T.id); out.to(p.id, { t: 'traceGone', id: T.id }); } }
     for (const id of K.traces.keys()) if (!this.traces.has(id)) { K.traces.delete(id); out.to(p.id, { t: 'traceGone', id }); }
   }
   flockView(f, t) { const r1 = v => +v.toFixed(1), v = { id: f.id, kind: f.kind, n: f.n, s: f.s, x: r1(f.x), y: r1(f.y), z: r1(f.z), r: r1(f.r) }; if (f.line) v.line = 1; if (f.s === BIRD.FLY) Object.assign(v, { x0: r1(f.x0), y0: r1(f.y0), z0: r1(f.z0), dur: +f.dur.toFixed(2), at: +(t - f.t0).toFixed(2), up: f.up, to: f.next.s }); return v; }
-  traceView(T) { const v = { id: T.id, kind: T.kind, x: +T.x.toFixed(2), y: +T.y.toFixed(2), z: +T.z.toFixed(2), yaw: +T.yaw.toFixed(2) }; if (T.k) v.k = T.k; if (T.size) v.size = +T.size.toFixed(2); if (T.kind !== TRACE.BLOOD) v.left = T.left ? 1 : 0; return v; }
+  traceView(T) { const v = { id: T.id, kind: T.kind, x: +T.x.toFixed(2), y: +T.y.toFixed(2), z: +T.z.toFixed(2), yaw: +T.yaw.toFixed(2) }; if (T.k) v.k = T.k; if (T.size) v.size = +T.size.toFixed(2); if (T.kind !== TRACE.BLOOD && T.kind !== TRACE.TRACK) v.left = T.left ? 1 : 0; return v; }
 
   // --- saving: how many are left in each home, and the bodies ---------------------------------------------------
   serialize() { return { rng: this.rng.s, homes: this.groups.length, groups: this.groups.filter(g => g.n < g.cap).map(g => [g.id, g.n, Math.round(g.grow)]), bodies: [...this.traces.values()].filter(T => T.kind === TRACE.CARCASS).map(T => [T.k, +T.x.toFixed(2), +T.y.toFixed(2), +T.z.toFixed(2), +T.yaw.toFixed(2), T.left, T.hide, Math.round(T.until)]) }; }

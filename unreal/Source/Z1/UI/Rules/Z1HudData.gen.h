@@ -58,6 +58,8 @@ inline constexpr ItemRow Items[] = {
 	{"bat_nailed", "Nailed Bat", "melee", "", 1.2f, 1, 46.f, 0.72f, 2.1f},
 	{"sheet_metal", "Sheet Metal", "material", "", 2.5f, 10, 0.f, 0.f, 0.f},
 	{"schematic", "Schematic", "note", "", 0.05f, 1, 0.f, 0.f, 0.f},
+	{"raw_meat", "Raw Meat", "food", "", 0.3f, 10, 0.f, 0.f, 0.f},
+	{"cooked_meat", "Cooked Meat", "food", "", 0.25f, 10, 0.f, 0.f, 0.f},
 };
 inline constexpr NoiseRow Noise[] = {
 	{"sneak", 0.f},

@@ -58,6 +58,7 @@ static void Shapes(const std::map<std::string, std::vector<std::string>>& Js)
 	for (int32_t K = 0; K < 6; ++K) Sound(SceneShape(static_cast<Scene>(K)), 14000);
 	for (int32_t K = 0; K < 3; ++K) Sound(MoteShape(static_cast<Mote>(K)), 200);
 	for (int32_t K = 0; K < 2; ++K) Sound(BloodShape(K), 400);
+	for (int32_t K = 0; K < static_cast<int32_t>(Print::Count); ++K) Sound(PrintShape(static_cast<Print>(K)), 200);
 	// as tall as the server's bullets think they are (the head may stand above that)
 	for (int32_t K = 0; K < 6; ++K)
 	{
