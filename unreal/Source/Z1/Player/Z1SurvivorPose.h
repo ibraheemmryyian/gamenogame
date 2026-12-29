@@ -21,6 +21,8 @@ struct FZ1PosedBody
 	FName HandBone, ForeBone;
 	z1::player::SkeletonMap Map;
 	z1::player::SkeletonAxes Axes;
+	bool bUsable = false;     // the rest pose makes sense: otherwise only the clips play
+	bool bComplained = false;
 };
 
 namespace Z1SurvivorPose

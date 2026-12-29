@@ -7,7 +7,7 @@ namespace z1::wild
 {
 namespace
 {
-	constexpr double TWO_PI = 6.283185307179586;
+	constexpr double TURN = 6.283185307179586;
 	double In(double A, double B, double X) { const double T = std::clamp((X - A) / (B - A), 0.0, 1.0); return T * T * (3 - 2 * T); }
 	/** 1 between From and To of the clock, easing over an hour; To may be past midnight */
 	double Hours(double Hour, double From, double To, double Ease = 1.0)
@@ -97,7 +97,7 @@ void Air::Listen(const Place& P, const std::vector<std::pair<double, double>>& C
 		It->second = std::min(It->second, Now + 5 / R);
 		if (Now < It->second) continue;
 		It->second = Now - std::log(1 - Roll() * 0.999) / R;
-		const double A = TWO_PI * Roll(), D = Reach(Name) * (0.35 + 0.65 * std::sqrt(Roll())), X = P.X + std::cos(A) * D, Z = P.Z + std::sin(A) * D;
+		const double A = TURN * Roll(), D = Reach(Name) * (0.35 + 0.65 * std::sqrt(Roll())), X = P.X + std::cos(A) * D, Z = P.Z + std::sin(A) * D;
 		if (Sits(Name))
 		{
 			int32_t Same = 0;

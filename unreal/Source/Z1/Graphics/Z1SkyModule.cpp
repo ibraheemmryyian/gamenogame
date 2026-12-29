@@ -39,9 +39,10 @@ namespace
 	constexpr double RainTop = 900.0;
 	constexpr double RainSpeed = 1100.0; // cm a second
 
-	void SetScalability(const TCHAR* Name, int32 Value)
+	// By is the priority: a game setting loses to anything DefaultEngine.ini sets, without a word on screen
+	void SetScalability(const TCHAR* Name, int32 Value, EConsoleVariableFlags By = ECVF_SetByGameSetting)
 	{
-		if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name)) Variable->Set(Value, ECVF_SetByGameSetting);
+		if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name)) Variable->Set(Value, By);
 	}
 }
 
@@ -124,8 +125,19 @@ void AZ1SkyModule::ApplyQuality(int32 NewLevel)
 	SetScalability(TEXT("r.VolumetricCloud"), L >= 1 ? 1 : 0);
 
 	if (Fog) Fog->SetVolumetricFog(L >= 1);
+
+	// Virtual shadow maps redraw every one of the forest's trees into their pages: too dear below Epic. The older
+	// cascades only reach as far as these distances, beyond which the haze covers for missing shadows.
+	SetScalability(TEXT("r.Shadow.Virtual.Enable"), L >= 3 ? 1 : 0, ECVF_SetByCode);  // the ini turns it on
+	if (Sun)
+	{
+		static const float ShadowReach[] = {4000.0f, 7000.0f, 11000.0f, 20000.0f};  // cm
+		static const int32 Cascades[] = {2, 2, 3, 4};
+		Sun->SetDynamicShadowDistanceMovableLight(ShadowReach[L]);
+		Sun->SetDynamicShadowCascades(Cascades[L]);
+	}
 	// samples along each ray through the clouds, the main thing they cost
-	if (Clouds) Clouds->SetViewSampleCountScale(L >= 3 ? 1.0f : (L == 2 ? 0.55f : 0.35f));
+	if (Clouds) Clouds->SetViewSampleCountScale(L >= 3 ? 1.0f : (L == 2 ? 0.45f : 0.3f));
 
 	// rain: fixed pool, sized by quality
 	static const int32 Count[] = {400, 900, 1600, 2400};

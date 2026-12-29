@@ -34,6 +34,11 @@ struct Traits
 };
 Traits TraitsOf(int32_t Id);
 
+// Ground covered by one whole loop of a walk, limp or run as Tools/art/build_characters.py bakes it, measured
+// off the planted foot, so feet don't skate. Seconds tells the two walk recordings apart: the long one holds
+// two strides. Fallback for anything else, or a missing clip.
+float LoopMetres(const char* Clip, float Seconds, float Fallback);
+
 class MotionSim
 {
 public:

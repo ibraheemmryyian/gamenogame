@@ -20,6 +20,7 @@ struct FZ1BuildingView
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Doors;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Frames;  // around the windows
 	bool bDetail = false;  // interiors built
+	int32 Storey = 0;      // round this one: a tower has far more rooms than anyone can see into
 };
 
 UCLASS()

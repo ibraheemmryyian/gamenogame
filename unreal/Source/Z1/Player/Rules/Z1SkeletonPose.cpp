@@ -45,7 +45,7 @@ namespace z1::player
 		}
 
 		/** turns a bone (and so everything below it) about its own joint, by a turn given in mesh space */
-		void Swing(const SkeletonMap& map, std::vector<BoneT>& local, std::vector<BoneT>& mesh, int bone, const Quat& turn)
+		void SkSwing(const SkeletonMap& map, std::vector<BoneT>& local, std::vector<BoneT>& mesh, int bone, const Quat& turn)
 		{
 			const int p = map.parent[bone];
 			const Quat above = p >= 0 ? mesh[p].q : Quat{};
@@ -54,15 +54,15 @@ namespace z1::player
 		}
 
 		/** two bones reach for `target`, the middle joint towards `pole` */
-		void Reach(const SkeletonMap& map, std::vector<BoneT>& local, std::vector<BoneT>& mesh, int root, int mid, int tip, const Vec3& target, const Vec3& pole)
+		void SkReach(const SkeletonMap& map, std::vector<BoneT>& local, std::vector<BoneT>& mesh, int root, int mid, int tip, const Vec3& target, const Vec3& pole)
 		{
 			const Vec3 s = mesh[root].t;
 			const double a = SkLength(SkSub(mesh[mid].t, s)), b = SkLength(SkSub(mesh[tip].t, mesh[mid].t));
 			if (a < 1e-6 || b < 1e-6) return;
 			Vec3 end;
 			const Vec3 joint = TwoBone(s, target, a, b, pole, end);
-			Swing(map, local, mesh, root, Between(SkSub(mesh[mid].t, s), SkSub(joint, s)));
-			Swing(map, local, mesh, mid, Between(SkSub(mesh[tip].t, mesh[mid].t), SkSub(end, mesh[mid].t)));
+			SkSwing(map, local, mesh, root, Between(SkSub(mesh[mid].t, s), SkSub(joint, s)));
+			SkSwing(map, local, mesh, mid, Between(SkSub(mesh[tip].t, mesh[mid].t), SkSub(end, mesh[mid].t)));
 		}
 	}
 
@@ -101,6 +101,17 @@ namespace z1::player
 		const int count = static_cast<int>(parent.size());
 		for (int i = 0; i < count; i++) if (parent[i] >= i) return false;
 		for (int b : bone) if (b < 0 || b >= count) return false;
+		auto below = [this](Limb child, Limb above)
+		{
+			for (int i = parent[At(child)]; i >= 0; i = parent[i]) if (i == At(above)) return true;
+			return false;
+		};
+		const Limb chains[][2] = { { Limb::Spine1, Limb::Pelvis }, { Limb::Spine2, Limb::Spine1 },
+			{ Limb::UpperR, Limb::Spine2 }, { Limb::ForeR, Limb::UpperR }, { Limb::HandR, Limb::ForeR },
+			{ Limb::UpperL, Limb::Spine2 }, { Limb::ForeL, Limb::UpperL }, { Limb::HandL, Limb::ForeL },
+			{ Limb::ThighR, Limb::Pelvis }, { Limb::CalfR, Limb::ThighR }, { Limb::FootR, Limb::CalfR },
+			{ Limb::ThighL, Limb::Pelvis }, { Limb::CalfL, Limb::ThighL }, { Limb::FootL, Limb::CalfL } };
+		for (const auto& c : chains) if (!below(c[0], c[1])) return false;
 		return true;
 	}
 
@@ -114,12 +125,16 @@ namespace z1::player
 		for (int i = 0; i < static_cast<int>(names.size()) && i < static_cast<int>(parents.size()); i++)
 		{
 			const std::string plain = SkPlain(names[i]);
+			auto ends = [&plain](const std::string& end)
+			{
+				if (plain.size() < end.size() || plain.compare(plain.size() - end.size(), end.size(), end) != 0) return false;
+				return plain.size() == end.size() || plain[plain.size() - end.size() - 1] == ' ';
+			};
+			if (map.toeR < 0 && ends("r toe0")) map.toeR = i;
+			if (map.toeL < 0 && ends("l toe0")) map.toeL = i;
 			for (int l = 0; l < static_cast<int>(Limb::Count); l++)
 			{
-				const std::string end = Ends[l];
-				if (map.bone[l] >= 0 || plain.size() < end.size() || plain.compare(plain.size() - end.size(), end.size(), end) != 0) continue;
-				const size_t before = plain.size() - end.size();
-				if (before == 0 || plain[before - 1] == ' ') map.bone[l] = i;
+				if (map.bone[l] < 0 && ends(Ends[l])) map.bone[l] = i;
 			}
 		}
 		return map;
@@ -149,7 +164,39 @@ namespace z1::player
 		across.z = 0;
 		axes.right = SkUnit(across, axes.right);
 		axes.forward = SkUnit(SkCross(axes.right, axes.up), axes.forward);
+		// a mirrored import swaps the names over: believe the toes about which way is ahead
+		if (map.toeR >= 0 && map.toeL >= 0)
+		{
+			const Vec3 toes = SkAdd(SkSub(mesh[map.toeR].t, mesh[map.At(Limb::FootR)].t), SkSub(mesh[map.toeL].t, mesh[map.At(Limb::FootL)].t));
+			if (SkDot(toes, axes.forward) < 0) axes.forward = SkScale(axes.forward, -1);
+		}
 		return axes;
+	}
+
+	bool Plausible(const SkeletonMap& map, const std::vector<BoneT>& reference)
+	{
+		if (!map.Valid() || reference.size() != map.parent.size()) return false;
+		for (const BoneT& b : reference) if (!(b.s > 1e-6) || !std::isfinite(b.s)) return false;
+		const std::vector<BoneT> mesh = ComponentSpace(map, reference);
+		auto At = [&mesh, &map](Limb l) { return mesh[map.At(l)].t; };
+		auto Span = [&At](Limb a, Limb b) { return SkLength(SkSub(At(b), At(a))); };
+		const double height = At(Limb::UpperR).z - At(Limb::FootR).z;
+		if (!(height > 0) || !std::isfinite(height)) return false;
+		for (const Limb foot : { Limb::FootR, Limb::FootL })
+			if (!(At(foot).z < At(Limb::Pelvis).z - height * .3)) return false;          // standing, feet down
+		if (!(At(Limb::UpperR).z > At(Limb::Pelvis).z + height * .15)) return false;      // shoulders up
+		Vec3 across = SkSub(At(Limb::UpperR), At(Limb::UpperL));
+		across.z = 0;
+		if (!(SkLength(across) > height * .1)) return false;
+		const Limb bones[][2] = { { Limb::UpperR, Limb::ForeR }, { Limb::ForeR, Limb::HandR }, { Limb::UpperL, Limb::ForeL },
+			{ Limb::ForeL, Limb::HandL }, { Limb::ThighR, Limb::CalfR }, { Limb::CalfR, Limb::FootR },
+			{ Limb::ThighL, Limb::CalfL }, { Limb::CalfL, Limb::FootL } };
+		for (const auto& b : bones)
+		{
+			const double length = Span(b[0], b[1]);
+			if (!(length > height * .08 && length < height * .6)) return false;
+		}
+		return true;
 	}
 
 	ArmWeights ArmsOf(const RigInput& in)
@@ -162,10 +209,11 @@ namespace z1::player
 		return arms;
 	}
 
-	void PoseSkeleton(const SkeletonMap& map, const SkeletonAxes& axes, const Rig& base, const Rig& act,
-		const ArmWeights& arms, std::vector<BoneT>& local)
+	bool PoseSkeleton(const SkeletonMap& map, const SkeletonAxes& axes, const Rig& base, const Rig& act,
+		const ArmWeights& arms, std::vector<BoneT>& posed)
 	{
-		if (!map.Valid() || local.size() != map.parent.size()) return;
+		if (!map.Valid() || posed.size() != map.parent.size()) return false;
+		std::vector<BoneT> local = posed;
 		// the rig's x right, y up, z forward, in the mesh's space
 		auto M = [&axes](const Vec3& v) { return SkAdd(SkScale(axes.right, v.x), SkAdd(SkScale(axes.up, v.y), SkScale(axes.forward, v.z))); };
 		std::vector<BoneT> mesh = ComponentSpace(map, local);
@@ -174,7 +222,11 @@ namespace z1::player
 
 		// hips: sink or shift them as far as the gesture does, feet staying where the clip put them
 		const double legs = (Span(Limb::ThighR, Limb::CalfR) + Span(Limb::CalfR, Limb::FootR)) / (Thigh + Shin);
-		const Vec3 shift = SkScale(M(SkSub(act.pelvis, base.pelvis)), legs);
+		Vec3 shift = SkScale(M(SkSub(act.pelvis, base.pelvis)), legs);
+		// never further than a deep crouch, whatever the rig asks
+		const double most = legs * (Thigh + Shin) * .5;
+		if (SkLength(shift) > most) shift = SkScale(shift, most / SkLength(shift));
+		const Vec3 stoodR = At(Limb::FootR), stoodL = At(Limb::FootL);
 		if (SkLength(shift) > legs * 1e-4)
 		{
 			const Vec3 footR = At(Limb::FootR), footL = At(Limb::FootL);
@@ -183,8 +235,8 @@ namespace z1::player
 			const double scale = p >= 0 ? mesh[p].s : 1;
 			local[pelvis].t = SkAdd(local[pelvis].t, SkScale(Turn(Conj(above), shift), scale != 0 ? 1 / scale : 1));
 			mesh = ComponentSpace(map, local);
-			Reach(map, local, mesh, map.At(Limb::ThighR), map.At(Limb::CalfR), map.At(Limb::FootR), footR, axes.forward);
-			Reach(map, local, mesh, map.At(Limb::ThighL), map.At(Limb::CalfL), map.At(Limb::FootL), footL, axes.forward);
+			SkReach(map, local, mesh, map.At(Limb::ThighR), map.At(Limb::CalfR), map.At(Limb::FootR), footR, axes.forward);
+			SkReach(map, local, mesh, map.At(Limb::ThighL), map.At(Limb::CalfL), map.At(Limb::FootL), footL, axes.forward);
 		}
 
 		// trunk: the bend first, then the turn of the shoulders about the bent trunk, shared between two joints
@@ -195,8 +247,8 @@ namespace z1::player
 		b = SkSub(b, SkScale(up1, SkDot(b, up1)));
 		const Quat twist = SkAxisAngle(up1, std::atan2(SkDot(SkCross(a, b), up1), SkDot(a, b)));
 		const Quat half = SkHalf(Mul(twist, bend));
-		Swing(map, local, mesh, map.At(Limb::Spine1), half);
-		Swing(map, local, mesh, map.At(Limb::Spine2), half);
+		SkSwing(map, local, mesh, map.At(Limb::Spine1), half);
+		SkSwing(map, local, mesh, map.At(Limb::Spine2), half);
 
 		// arms: from wherever the clip has them towards the rig's hands, measured from the shoulder
 		auto Arm = [&](Limb upper, Limb fore, Limb hand, const Vec3& shoulder, const Vec3& elbow, const Vec3& wrist, double w)
@@ -209,9 +261,17 @@ namespace z1::player
 			const Vec3 goal = SkAdd(At(hand), SkScale(SkSub(target, At(hand)), w));
 			const Vec3 had = SkSub(At(fore), s), want = SkScale(M(SkSub(elbow, shoulder)), k);
 			const Vec3 pole = SkAdd(had, SkScale(SkSub(want, had), w));
-			Reach(map, local, mesh, map.At(upper), map.At(fore), map.At(hand), goal, pole);
+			SkReach(map, local, mesh, map.At(upper), map.At(fore), map.At(hand), goal, pole);
 		};
 		Arm(Limb::UpperR, Limb::ForeR, Limb::HandR, act.shoulderR, act.elbowR, act.handR, arms.right);
 		Arm(Limb::UpperL, Limb::ForeL, Limb::HandL, act.shoulderL, act.elbowL, act.handL, arms.left);
+
+		// anything that came out wrong is not shown
+		for (const BoneT& bone : mesh)
+			if (!std::isfinite(bone.t.x + bone.t.y + bone.t.z + bone.q.x + bone.q.y + bone.q.z + bone.q.w)) return false;
+		const double drift = legs * (Thigh + Shin) * .25;
+		if (SkLength(SkSub(At(Limb::FootR), stoodR)) > drift || SkLength(SkSub(At(Limb::FootL), stoodL)) > drift) return false;
+		posed = local;
+		return true;
 	}
 }
