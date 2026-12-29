@@ -3,6 +3,7 @@
 #include "Graphics/Z1SkyModule.h"
 #include "Graphics/Z1Graphics.h"
 #include "Rules/Z1Budget.h"
+#include "Rules/Z1Landmark.h"
 #include "Core/Z1Art.h"
 #include "Core/Z1Coords.h"
 #include "Core/Z1GameSubsystem.h"
@@ -60,6 +61,36 @@ void AZ1SkyModule::BuildLiving(UZ1GameSubsystem& Game)
 		LampStutters.Add(Roll < 6u ? 1 : 0);
 	}
 
+	// each place on the map has its own colour of light after dark, so it can be told apart from far down a road
+	for (const FZ1Site& Site : Game.Data().Sites)
+	{
+		z1::places::Light Mark;
+		if (!z1::places::LightFor(TCHAR_TO_UTF8(*Site.Kind), Mark)) continue;
+		const double Ground = Game.Rules().HeightAt(Site.Pos.X, Site.Pos.Z);
+		LandmarkSpots.Add(Z1Coords::ToUE(FVector(Site.Pos.X, Ground + Mark.Height, Site.Pos.Z)));
+		LandmarkKinds.Add(Site.Kind);
+	}
+
+	// the sky after dark. Only with its own material: without it these would be grey boxes hanging in the air.
+	if (UMaterialInterface* StarLook = Z1Graphics::Generated(TEXT("M_Z1_Star")))
+	{
+		Stars = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor::White, false, false);
+		Stars->SetMaterial(0, StarLook);
+		Stars->SetVisibility(false);
+		FRandomStream Random(29);
+		constexpr double Far = 400000.0;  // cm: beyond anything on the map
+		const int32 Count = Z1Graphics::Quality() < 1 ? 250 : 800;
+		for (int32 I = 0; I < Count; ++I)
+		{
+			const double Up = Random.FRandRange(0.06f, 1.0f), Round = Random.FRandRange(0.0f, 6.2831853f);
+			const double Flat = FMath::Sqrt(1.0 - Up * Up);
+			// a few bright ones among many faint: the engine cube is 100 cm
+			const float Size = 2.5f + 7.0f * FMath::Pow(Random.FRand(), 4.0f);
+			const FVector At(Far * Flat * FMath::Cos(Round), Far * Flat * FMath::Sin(Round), Far * Up);
+			Stars->AddInstance(FTransform(FRotator(45.0, 0.0, 45.0), At, FVector(Size)));
+		}
+	}
+
 	Litter = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.11f, 0.075f, 0.025f), false, false);
 	if (UMaterialInterface* Shadow = Z1Graphics::Generated(TEXT("M_Z1_CloudShadow")))
 	{
@@ -88,6 +119,14 @@ void AZ1SkyModule::UpdateLiving(float DeltaSeconds, const z1::sky::Conditions& S
 			bShadowed = bWant;
 			Sun->SetLightFunctionMaterial(bWant ? CloudShadow.Get() : nullptr);
 		}
+	}
+
+	// --- stars go where the eye goes, so they are never any nearer
+	if (Stars)
+	{
+		const bool bOut = Now.Night > 0.6 && Sky.Cloud < 0.62;
+		Stars->SetVisibility(bOut);
+		if (bOut) Stars->SetWorldLocation(Eye);
 	}
 
 	// --- leaves and grit, carried by the wind in dry weather
@@ -132,7 +171,8 @@ void AZ1SkyModule::UpdateLiving(float DeltaSeconds, const z1::sky::Conditions& S
 	{
 		SinceLights = 0.0f;
 		PlaceStreetLights(Eye, Dusk > 0.0f ? Extras.StreetLights : 0);
-		PlaceRoomLights(Extras.RoomLights, Dusk);
+		PlaceRoomLights(Extras.RoomLights, Extras.RoomShadows, Dusk);
+		PlaceLandmarks(Eye, Dusk > 0.0f ? Extras.Landmarks : 0);
 	}
 	for (int32 I = 0; I < LitLamps.Num() && I < StreetLights.Num(); ++I)
 	{
@@ -143,6 +183,12 @@ void AZ1SkyModule::UpdateLiving(float DeltaSeconds, const z1::sky::Conditions& S
 			if (FMath::Sin(T) * FMath::Sin(T * 2.7) > 0.55) Power *= 0.15f;
 		}
 		StreetLights[I]->SetIntensity(Power);
+	}
+	for (int32 I = 0; I < LitLandmarks.Num() && I < LandmarkLights.Num(); ++I)
+	{
+		z1::places::Light Mark;
+		if (!z1::places::LightFor(TCHAR_TO_UTF8(*LandmarkKinds[LitLandmarks[I]]), Mark)) continue;
+		LandmarkLights[I]->SetIntensity(static_cast<float>(Mark.Candela * z1::places::Beat(Mark.Move, LiveSeconds + LitLandmarks[I])) * Dusk);
 	}
 }
 
@@ -159,7 +205,12 @@ void AZ1SkyModule::PlaceStreetLights(const FVector& Eye, int32 Count)
 
 	LitLamps.Reset();
 	for (int32 I = 0; I < Near.Num() && I < Count; ++I) LitLamps.Add(Near[I].Value);
-	while (StreetLights.Num() < LitLamps.Num()) StreetLights.Add(NewLamp(this, FLinearColor(1.0f, 0.62f, 0.28f), 1800.0f));
+	while (StreetLights.Num() < LitLamps.Num())
+	{
+		UPointLightComponent* Added = NewLamp(this, FLinearColor(1.0f, 0.62f, 0.28f), 1800.0f);
+		Added->SetVolumetricScatteringIntensity(2.5f);
+		StreetLights.Add(Added);
+	}
 	for (int32 I = 0; I < StreetLights.Num(); ++I)
 	{
 		const bool bOn = I < LitLamps.Num();
@@ -168,7 +219,37 @@ void AZ1SkyModule::PlaceStreetLights(const FVector& Eye, int32 Count)
 	}
 }
 
-void AZ1SkyModule::PlaceRoomLights(int32 Count, float Dusk)
+void AZ1SkyModule::PlaceLandmarks(const FVector& Eye, int32 Count)
+{
+	constexpr double SeenFrom = 250.0;  // metres
+	TArray<TPair<double, int32>> Near;
+	for (int32 I = 0; Count > 0 && I < LandmarkSpots.Num(); ++I)
+	{
+		const double Away = FVector::DistSquared(LandmarkSpots[I], Eye);
+		if (Away < FMath::Square(SeenFrom * Z1Coords::CM)) Near.Add(TPair<double, int32>(Away, I));
+	}
+	Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+
+	LitLandmarks.Reset();
+	for (int32 I = 0; I < Near.Num() && I < Count; ++I) LitLandmarks.Add(Near[I].Value);
+	while (LandmarkLights.Num() < LitLandmarks.Num())
+	{
+		UPointLightComponent* Added = NewLamp(this, FLinearColor::White, 4000.0f);
+		Added->SetVolumetricScatteringIntensity(2.0f);
+		LandmarkLights.Add(Added);
+	}
+	for (int32 I = 0; I < LandmarkLights.Num(); ++I)
+	{
+		const bool bOn = I < LitLandmarks.Num();
+		LandmarkLights[I]->SetVisibility(bOn);
+		z1::places::Light Mark;
+		if (!bOn || !z1::places::LightFor(TCHAR_TO_UTF8(*LandmarkKinds[LitLandmarks[I]]), Mark)) continue;
+		LandmarkLights[I]->SetLightColor(FLinearColor(static_cast<float>(Mark.Color[0]), static_cast<float>(Mark.Color[1]), static_cast<float>(Mark.Color[2])));
+		LandmarkLights[I]->SetWorldLocation(LandmarkSpots[LitLandmarks[I]]);
+	}
+}
+
+void AZ1SkyModule::PlaceRoomLights(int32 Count, int32 Shadows, float Dusk)
 {
 	UZ1GameSubsystem* Game = GameState();
 	const z1::World& Rules = Game->Rules();
@@ -185,11 +266,13 @@ void AZ1SkyModule::PlaceRoomLights(int32 Count, float Dusk)
 			const int32 Floor = FMath::Clamp(FMath::FloorToInt32(Height / z1::FLOOR_H), 0, B.Floors - 1);
 			const int32 Across = FMath::Max(1, FMath::RoundToInt32(B.W / 6.0)), Along = FMath::Max(1, FMath::RoundToInt32(B.D / 6.0));
 			const double Y = B.BaseY + Floor * z1::FLOOR_H + 2.6;
+			// towards the windows, so light falls across a room from one side and does not fill it evenly
+			const auto Lean = [](int32 At, int32 Of) { return At == 0 ? 0.2 : (At == Of - 1 ? 0.8 : 0.5); };
 			for (int32 I = 0; I < Across; ++I)
 			{
 				for (int32 J = 0; J < Along; ++J)
 				{
-					Spots.Add(FVector(B.Cx - z1::MAP_HALF + B.W * (I + 0.5) / Across, Y, B.Cz - z1::MAP_HALF + B.D * (J + 0.5) / Along));
+					Spots.Add(FVector(B.Cx - z1::MAP_HALF + B.W * (I + Lean(I, Across)) / Across, Y, B.Cz - z1::MAP_HALF + B.D * (J + (Along > 1 ? Lean(J, Along) : 0.5)) / Along));
 				}
 			}
 			Spots.Sort([&Viewer](const FVector& P, const FVector& Q) { return FVector::DistSquared(P, Viewer) < FVector::DistSquared(Q, Viewer); });
@@ -197,16 +280,23 @@ void AZ1SkyModule::PlaceRoomLights(int32 Count, float Dusk)
 	}
 
 	const int32 Lit = FMath::Min(Count, Spots.Num());
-	while (RoomLights.Num() < Lit) RoomLights.Add(NewLamp(this, FLinearColor::White, 750.0f));
+	while (RoomLights.Num() < Lit)
+	{
+		UPointLightComponent* Added = NewLamp(this, FLinearColor::White, 750.0f);
+		Added->SetSourceRadius(30.0f);
+		RoomLights.Add(Added);
+	}
 	for (int32 I = 0; I < RoomLights.Num(); ++I)
 	{
 		const bool bOn = I < Lit;
 		RoomLights[I]->SetVisibility(bOn);
 		if (!bOn) continue;
 		RoomLights[I]->SetWorldLocation(Z1Coords::ToUE(Spots[I]));
+		// shadows are what give a room its shape; dear, so only the nearest and not on Low or Medium
+		RoomLights[I]->SetCastShadows(I < Shadows);
 		// daylight spilling in from the windows by day; a weak amber glow after dark
 		RoomLights[I]->SetLightColor(FMath::Lerp(FLinearColor(0.85f, 0.9f, 1.0f), FLinearColor(1.0f, 0.55f, 0.22f), Dusk));
-		RoomLights[I]->SetIntensity(FMath::Lerp(18.0f, 7.0f, Dusk));
+		RoomLights[I]->SetIntensity(FMath::Lerp(24.0f, 9.0f, Dusk));
 	}
 }
 

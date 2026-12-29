@@ -9,6 +9,8 @@ struct Extras
 	int StreetLights;  // lamps lit at once, nearest first; none of them cast shadows
 	int RoomLights;    // fill lights in the storey you stand in
 	int Litter;        // leaves and dust blowing about
+	int RoomShadows;   // how many of the room lights, nearest first, cast shadows
+	int Landmarks;     // lights that mark the places on the map, nearest first
 };
 /** Level: 0 low, 1 medium, 2 high, 3 epic */
 Extras For(int Level);

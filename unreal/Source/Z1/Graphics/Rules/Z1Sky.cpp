@@ -82,12 +82,17 @@ Conditions At(uint32_t Seed, int Day, double Hour)
 	const double Total = static_cast<double>(Day) * 24.0 + Hour;
 	const int64_t Block = static_cast<int64_t>(std::floor(Total / BLOCK_HOURS));
 	const double Into = Total - static_cast<double>(Block) * BLOCK_HOURS;
-	const Conditions Now = Preset(Pick(Seed, Block));
-	if (Into >= CHANGE_HOURS) return Now;
+	Conditions Now = Preset(Pick(Seed, Block));
 	const Conditions Before = Preset(Pick(Seed, Block - 1));
-	const double T = Smooth(0.0, CHANGE_HOURS, Into);
-	return {Lerp(Before.Cloud, Now.Cloud, T), Lerp(Before.Fog, Now.Fog, T), Lerp(Before.Rain, Now.Rain, T),
-		Lerp(Before.Wind, Now.Wind, T), Lerp(Before.Wet, Now.Wet, T)};
+	if (Into < CHANGE_HOURS)
+	{
+		const double T = Smooth(0.0, CHANGE_HOURS, Into);
+		Now = {Lerp(Before.Cloud, Now.Cloud, T), Lerp(Before.Fog, Now.Fog, T), Lerp(Before.Rain, Now.Rain, T),
+			Lerp(Before.Wind, Now.Wind, T), Lerp(Before.Wet, Now.Wet, T)};
+	}
+	// the ground takes its time to dry after rain. Kept under 0.7: above that the materials draw drops landing.
+	if (Before.Rain > 0.1) Now.Wet = std::fmax(Now.Wet, 0.65 * (1.0 - Into / BLOCK_HOURS));
+	return Now;
 }
 
 double SunElevation(double Hour)
@@ -145,11 +150,15 @@ Look Compose(double Hour, const Conditions& C)
 	// fog thickens at night, around dawn and with the weather
 	const double Dawn = std::exp(-std::pow((Hour - 6.2) / 1.4, 2.0));
 	L.FogDensity = 0.008 + 0.075 * C.Fog * C.Fog + 0.014 * Dawn + 0.002 * L.Night + 0.012 * C.Rain;
-	L.FogFalloff = Lerp(0.08, 0.035, C.Fog);
+	// at dawn it lies low, in the hollows and over the water
+	L.FogFalloff = Lerp(Lerp(0.08, 0.035, C.Fog), 0.16, Dawn * (1.0 - C.Fog));
 	// the sky atmosphere already tints the fog; this adds the grey of cloud and mist
 	const double Haze = Clamp01(0.25 * Grey + 0.75 * C.Fog) * Lerp(0.02, 0.45, Day);
 	// clear air has its own blue haze, so near and far read apart; warm when the sun is low
-	const double ByDay[3] = {0.13, 0.17, 0.24}, ByNight[3] = {0.008, 0.015, 0.032}, Low[3] = {0.26, 0.17, 0.13};
+	const double ByDay[3] = {0.13, 0.17, 0.24}, ByNight[3] = {0.008, 0.015, 0.032};
+	// a morning is rose and grey, an evening amber, so the two are not taken for each other
+	const double Morning[3] = {0.23, 0.18, 0.22}, Evening[3] = {0.29, 0.17, 0.09};
+	const double* Low = Hour < 12.0 ? Morning : Evening;
 	const double Weathered[3] = {0.90, 0.96, 1.05};
 	for (int I = 0; I < 3; ++I)
 	{

@@ -36,7 +36,7 @@ export class Scenery {
       // the shade lies in the same tilted plane as the wheels, a touch above the ground
       const [sx, , sz] = m.size || [1.8, 1.5, 4.6], X = sx * 1.22, Z = sz * 1.08, [ax, ay, az, ux, uy, uz, fx, fy, fz] = P.basis, gy = P.ground + .012; O.add('car_shade', 0, 0, 0, 0, 1, 1, null, [ax * X, ay * X, az * X, 0, ux, uy, uz, 0, fx * Z, fy * Z, fz * Z, 0, c.x, gy, c.z, 1]);
     }
-    for (const p of w.props) O.add(p.model, p.x, p.y + off(p.x, p.z), p.z, p.rot, p.s, 1);
+    for (const p of w.props) if (p.model !== '_') O.add(p.model, p.x, p.y + off(p.x, p.z), p.z, p.rot, p.s, 1);
     this._fences(R);
   }
   _fences(R) {

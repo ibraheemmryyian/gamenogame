@@ -449,7 +449,7 @@ def glb_info(path):
 
 
 def body_materials():
-    """our own two masters, so that the flags for skinned meshes are saved with them (-game cannot add them)"""
+    """our own masters, so that the flags for skinned meshes are saved with them (-game cannot add them)"""
     folder = ART + "/_Masters"
     white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
     flat = unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
@@ -457,10 +457,24 @@ def body_materials():
 
     dull = solid_picture("T_blank_rough", (255, 191, 0), "data")
 
-    def solid(g, material):
-        g.out(g.sample(white, colour, parameter="Color"), "MP_BASE_COLOR", "RGB")
-        g.out(g.sample(flat, normal_map, parameter="Normal"), "MP_NORMAL", "RGB")
-        g.out(g.sample(dull, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, parameter="Roughness"), "MP_ROUGHNESS", "G")
+    # skin, cloth and blood come from the graphics folder's shader file; without it bodies look as they did
+    try:
+        import z1_surface
+        flesh, extra = z1_surface.flesh, "-flesh%s" % z1_surface.FLESH
+    except (ImportError, AttributeError):
+        flesh, extra = None, ""
+
+    def body_of(skin):
+        def build(g, material):
+            picture = g.sample(white, colour, parameter="Color")
+            g.out(g.sample(flat, normal_map, parameter="Normal"), "MP_NORMAL", "RGB")
+            rough = g.sample(dull, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, parameter="Roughness")
+            if flesh:
+                flesh(g, material, picture, rough, skin)
+            else:
+                g.out(picture, "MP_BASE_COLOR", "RGB")
+                g.out(rough, "MP_ROUGHNESS", "G")
+        return build
 
     def cutout(g, material):
         material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
@@ -471,8 +485,9 @@ def body_materials():
         g.out(g.constant(0.75), "MP_ROUGHNESS")
 
     usage = ("MATUSAGE_SKELETAL_MESH",)
-    return (make_material(folder, "M_z1_body", solid, usage, MATERIAL_VERSION + "-rough"),
-            make_material(folder, "M_z1_cutout", cutout, usage))
+    return (make_material(folder, "M_z1_body", body_of(False), usage, MATERIAL_VERSION + "-rough" + extra),
+            make_material(folder, "M_z1_cutout", cutout, usage),
+            make_material(folder, "M_z1_skin", body_of(True), usage, MATERIAL_VERSION + extra))
 
 
 def dress(stem, folder, mesh, masters):
@@ -499,8 +514,14 @@ def dress(stem, folder, mesh, masters):
         else:
             instance = tools().create_asset(name, folder, unreal.MaterialInstanceConstant,
                                             unreal.MaterialInstanceConstantFactoryNew())
-        lib.set_material_instance_parent(instance, masters[1] if part == "opacity" else masters[0])
+        person = stem.startswith("survivor") or "zombie" in stem
+        master = masters[1] if part == "opacity" else (masters[2] if part == "head" and person else masters[0])
+        lib.set_material_instance_parent(instance, master)
         lib.set_material_instance_texture_parameter_value(instance, "Color", pictures[(part, "")])
+        # the dead are bloody and filthy, the living only travel-worn, animals neither
+        if part != "opacity":
+            lib.set_material_instance_scalar_parameter_value(instance, "Gore", 1.0 if "zombie" in stem else 0.0)
+            lib.set_material_instance_scalar_parameter_value(instance, "Grime", (1.0 if "zombie" in stem else 0.45) if person else 0.0)
         normal = pictures.get((part, "_n"))
         if normal and part != "opacity":
             if normal.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_NORMALMAP:
@@ -548,7 +569,8 @@ def body_levels(slot, mesh):
 
 
 def characters():
-    files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb")))
+    files = sorted(glob.glob(os.path.join(SOURCE, "Characters", "SK_*.glb"))) + \
+        sorted(glob.glob(os.path.join(SOURCE, "Animals", "SK_*.glb")))
     if not files:
         note("FAILED", "characters", "nothing in ArtSource/Characters; pull the branch")
         return
@@ -560,7 +582,10 @@ def characters():
         masters = None
     for path in files:
         slot = os.path.splitext(os.path.basename(path))[0]
-        folder = "%s/%s/%s" % (ART, "Zombies" if "zombie" in slot else "Characters", slot)
+        group = "Zombies" if "zombie" in slot else "Characters"
+        if os.path.basename(os.path.dirname(path)) == "Animals":
+            group = "Animals"  # where the wildlife plugin looks for real ones
+        folder = "%s/%s/%s" % (ART, group, slot)
         if left_out(slot):
             drop_body(folder)
             continue
@@ -611,7 +636,8 @@ def body(path, slot, folder, masters):
         except Exception as error:
             unreal.log_warning(traceback.format_exc())
             note("WARNING", slot, "kept the imported materials (%s)" % error)
-    measure(slot, meshes[0])
+    if "/Animals/" not in folder:
+        measure(slot, meshes[0])
     body_levels(slot, meshes[0])
     note(status, slot, "%d animations" % len(clips))
 
@@ -731,17 +757,25 @@ def tree_materials(folder, files):
     # wind comes from the graphics folder's shader file; without it the trees stand still
     try:
         import z1_surface
-        sway, moving = z1_surface.sway, "%s-sway%s" % (MATERIAL_VERSION, z1_surface.SWAY)
+        sway, moving = z1_surface.sway, "%s-sway%s-detail%s" % (MATERIAL_VERSION, z1_surface.SWAY, z1_surface.DETAIL)
+        detail, fade_out = z1_surface.detail, z1_surface.fade_out
     except ImportError:
         sway, moving = (lambda g, material: None), MATERIAL_VERSION
+
+        def fade_out(g, material, sample):
+            g.out(sample, "MP_OPACITY_MASK", "A")
+
+        def detail(g, sample, leaf):
+            g.out(g.constant(0.85 if leaf else 0.9), "MP_ROUGHNESS")
 
     def bark(colours, bumps):
         def build(g, material):
             sway(g, material)
-            g.out(g.sample(colours, colour), "MP_BASE_COLOR", "RGB")
+            sample = g.sample(colours, colour)
+            g.out(sample, "MP_BASE_COLOR", "RGB")
             if bumps:
                 g.out(g.sample(bumps, normal_map), "MP_NORMAL", "RGB")
-            g.out(g.constant(0.9), "MP_ROUGHNESS")
+            detail(g, sample, False)
         return build
 
     def leaf(cards):
@@ -753,8 +787,8 @@ def tree_materials(folder, files):
             sample = g.sample(cards, colour)
             g.out(sample, "MP_BASE_COLOR", "RGB")
             g.out(sample, "MP_SUBSURFACE_COLOR", "RGB")
-            g.out(sample, "MP_OPACITY_MASK", "A")
-            g.out(g.constant(0.85), "MP_ROUGHNESS")
+            fade_out(g, material, sample)
+            detail(g, sample, True)
         return build
 
     usage = ("MATUSAGE_INSTANCED_STATIC_MESHES",)

@@ -76,6 +76,7 @@ There are now about 33,000 trees, each 3,000 to 4,500 triangles close up. Try th
 |---|---|
 | `z1.Exposure 1` | twice as bright (`-1` half) |
 | `z1.AutoResolution 0` | never lowers the picture's resolution when frames run slow |
+| `z1.Profile` | stand still for a minute: times each part of the picture into `unreal\Saved\z1-frame-times.txt` |
 | `z1.Hour 14`, `z1.Weather rain` | time of day and weather, for looks only |
 | `z1.Quality low` | `low`, `medium`, `high` or `epic` |
 | `z1.WildDemo 1` | one of each animal and a flock in front of you |

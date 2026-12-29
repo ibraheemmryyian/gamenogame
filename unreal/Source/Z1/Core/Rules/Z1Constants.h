@@ -33,7 +33,8 @@ constexpr int32_t DIR_Z[4] = {-1, 0, 1, 0};
 namespace Edge { enum : uint8_t { OPEN = 0, WALL = 1, DOORWAY = 2, DOOR = 3, DOOR_OPEN = 4, WINDOW = 5, WINDOW_BROKEN = 6, RAIL = 7, STRUCT = 8, FENCE = 9 }; }
 namespace Nf { enum : uint8_t { BLOCKED = 1, INDOOR = 2, RAMP = 4, HOLE = 8, LINK = 16, ROAD = 32, WATER = 64, HAZARD = 128 }; }
 namespace Zs { enum : uint8_t { DORMANT = 0, WANDER = 1, ALERT = 2, CHASE = 3, ATTACK = 4, FALL = 5, GETUP = 6, STAGGER = 7, CLIMB = 8, DEAD = 9 }; }
-namespace Zt { enum : uint8_t { WALKER = 0, RUNNER = 1, CRAWLER = 2 }; }
+namespace Zt { enum : uint8_t { WALKER = 0, RUNNER = 1, CRAWLER = 2, BRUTE = 3, SCREAMER = 4 }; }
+namespace Zm { enum : uint8_t { ARM_L = 16, ARM_R = 32 }; }   // zombie record flags: an arm is gone
 namespace Anim { enum : uint8_t { IDLE = 0, MOVE = 1, SNEAK = 2, AIM = 3, FIRE = 4, MELEE = 5, RELOAD = 6, USE = 7, DOWN = 8, DEAD = 9, SIT = 10, WORK = 11 }; }
 namespace Af { enum : uint8_t { NPC = 1, HOSTILE = 2, CROUCH = 4, LIGHT = 8, AIMING = 16 }; }
 namespace Mv { enum : uint8_t { IDLE = 0, SNEAK = 1, WALK = 2, RUN = 3 }; }

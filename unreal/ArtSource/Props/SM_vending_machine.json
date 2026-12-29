@@ -1,0 +1,70 @@
+{
+ "M0_vend": {
+  "colour": "T_made_place_vend_c.jpg",
+  "normal": "T_made_place_vend_n.jpg",
+  "orm": "T_made_place_vend_orm.jpg"
+ },
+ "M1_dark": {
+  "flat": [
+   0.006,
+   0.007,
+   0.008
+  ],
+  "metallic": 0.0,
+  "roughness": 0.7
+ },
+ "M2_metal": {
+  "flat": [
+   0.2623,
+   0.2623,
+   0.2384
+  ],
+  "metallic": 0.8,
+  "roughness": 0.4
+ },
+ "M3_can0": {
+  "flat": [
+   0.5776,
+   0.0212,
+   0.016
+  ],
+  "metallic": 0.6,
+  "roughness": 0.35
+ },
+ "M4_can1": {
+  "flat": [
+   0.0212,
+   0.1559,
+   0.3515
+  ],
+  "metallic": 0.6,
+  "roughness": 0.35
+ },
+ "M5_can2": {
+  "flat": [
+   0.6445,
+   0.3515,
+   0.013
+  ],
+  "metallic": 0.6,
+  "roughness": 0.35
+ },
+ "M6_can3": {
+  "flat": [
+   0.0452,
+   0.2623,
+   0.0612
+  ],
+  "metallic": 0.6,
+  "roughness": 0.35
+ },
+ "M7_shard": {
+  "flat": [
+   0.1878,
+   0.2623,
+   0.2789
+  ],
+  "metallic": 0.6,
+  "roughness": 0.08
+ }
+}

@@ -18,14 +18,15 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 | Fire escapes and street lamps | fire escapes assembled from a scanned CC0 one, lamps made by code with more shape | `Tools/art/build_street.py` |
 | Built logs, their sawn ends, stakes and spikes | made by `Tools/art/build_wood.py` | logs keep the photographed bark |
 | Rubble, sandbags, bow, arrows, molotov, pill bottles, nails, cloth, jerky, suppressor, plank | made by `Tools/art/build_made.py` | good at game distance, not scans |
-| Cars | a scanned car under a tarpaulin, and four weathered cars made by `Tools/art/build_cars.py` | plainer than a bought car up close; see FAB-PACKS.md |
+| Cars | a scanned car under a tarpaulin, and four kinds made by `Tools/art/build_cars.py`, each weathered, crashed and burnt out, with insides showing through broken windows | plainer than a bought car up close; see FAB-PACKS.md |
 | Rocks, grass, ferns, bushes, pebbles, dead wood | scanned CC0, trimmed hard | check the frame rate |
 
 ## Still a stand-in
 
 | What | Today |
 |---|---|
-| Animals | plain shapes made by code, unless the Fab animal pack is added (FAB-PACKS.md row 6) |
+| The eight outer places | 19 props made by `Tools/art/build_places.py` (crashed plane, excavator, motel sign, chimney, tractor, water tower and more) | simple shapes with weathered paint; good from a few metres off, plain up close |
+| Animals | our own rigged meshes with painted fur (stag, doe, boar, rabbit, fox, dog, rat), seven movements each. Smoother and stiffer than scanned or bought ones; the Fab animal pack (FAB-PACKS.md row 6) is still better. Birds are made by code |
 | Herbs in the pack | simple shapes |
 | Traffic signals, shop doors, balconies, roof gear, news boxes, pallets | made by the downtown code |
 | Walls, floors and windows away from the block | flat boxes with photo textures |
