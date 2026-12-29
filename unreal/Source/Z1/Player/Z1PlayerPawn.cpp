@@ -896,6 +896,7 @@ void AZ1PlayerPawn::HandleSent(const FString& Type, const TSharedPtr<FJsonObject
 		}
 	}
 	// the hands are wanted for something else: let go
+	else if (Type == TEXT("melee") && Message.IsValid() && Message->HasField(TEXT("shove"))) StartGesture(GestureKind::Shove);
 	else if (Type == TEXT("melee") || Type == TEXT("fire") || Type == TEXT("reload")) Gesture.Stop();
 	else if (Type == TEXT("equip") && Gesture.Kind() != GestureKind::Drop && Gesture.Kind() != GestureKind::Lay) Gesture.Stop();
 }

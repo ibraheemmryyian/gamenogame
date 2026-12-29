@@ -409,6 +409,19 @@ namespace z1::player
 				g.keys = { At(.0, E::Smooth, pull, easy), At(.5, E::Smooth, heave, hard), At(1.0, E::Smooth, pull, easy) };
 				g.seconds = 1.2; g.loop = true; g.hideItem = true;
 			}
+			// a shove: what is in the hands comes back to the chest and goes out hard, both arms behind it
+			{
+				GestureDef& g = set(GestureKind::Shove);
+				const GestureShape wind{ { .18, -.22, -.28 }, { .25, 1.25, 1.35 }, { -.18, -.22, -.28 }, { .24, 1.20, .12 }, { -.24, 1.20, .12 }, { .2, -1.45, 1.45 } };
+				const GestureShape thrust{ { .15, -.14, -.60 }, { .15, 1.40, 1.35 }, { -.17, -.14, -.60 }, { .20, 1.30, .60 }, { -.20, 1.30, .60 }, { .1, -1.5, 1.45 } };
+				g.keys = {
+					At(.23, E::Smooth, wind, { -.04, 0, .03, 1.0, 0, 0, .01, 0 }),
+					At(.45, E::In, thrust, { .30, 0, .06, -2.5, 0, 0, .03, 0 }),
+					At(.62, E::Linear, thrust, { .28, 0, .06, -1.8, 0, 0, .03, 0 }),
+				};
+				g.sounds = { { .23, "swing_mid" } };
+				g.seconds = .6; g.impact = .47; g.hitStop = .04; g.kick = .6;
+			}
 			return all;
 		}
 

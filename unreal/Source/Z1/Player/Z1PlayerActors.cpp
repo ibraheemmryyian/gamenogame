@@ -145,6 +145,11 @@ void AZ1PlayerActors::HandleMessage(const FString& Type, const TSharedPtr<FJsonO
 		const TArray<FSample>* Track = Samples.Find(Who);
 		const UZ1GameSubsystem* State = GameState();
 		if (!Track || Track->Num() == 0 || !State) return;
+		if (Message->HasField(TEXT("shove")))
+		{
+			Motions.FindOrAdd(Who).Gesture.Start(z1::player::GestureKind::Shove);
+			return;
+		}
 		const FString Item = State->HeldItem(Track->Last().Rec.Held);
 		const z1::player::ItemDef* Def = Item.IsEmpty() ? nullptr : z1::player::FindItem(TCHAR_TO_UTF8(*Item));
 		Motions.FindOrAdd(Who).Gesture.Start(Def && Def->chop ? z1::player::GestureKind::Fell : z1::player::SwingGesture(Def),
