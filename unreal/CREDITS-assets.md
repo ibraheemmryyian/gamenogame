@@ -151,3 +151,4 @@
 | SK_fox | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
 | SK_dog | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
 | SK_rat | made by Tools/art/build_animals.py | z1 | | CC0 | free | 2026-12-29 |
+| SM_wreck_plane, SM_windsock, SM_fuel_drums, SM_excavator, SM_stone_blocks, SM_motel_sign, SM_vending_machine, SM_chimney, SM_pipe_stack, SM_scrap_heap, SM_tractor, SM_apple_crates, SM_hay_bales, SM_rowboat, SM_net_rack, SM_radio_mast, SM_satellite_dish, SM_water_tower, SM_bus_stop | made by Tools/art/build_places.py | z1 | | CC0 | free | 2026-12-29 |

@@ -16,6 +16,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "GameFramework/InputSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Rules/Z1RulesWorld.h"
@@ -167,6 +168,7 @@ void AZ1PlayerPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAction(TEXT("View"), IE_Pressed, this, &AZ1PlayerPawn::OnView);
 	Input->BindAction(TEXT("Shoulder"), IE_Pressed, this, &AZ1PlayerPawn::OnShoulder);
 	Input->BindAction(TEXT("Reload"), IE_Pressed, this, &AZ1PlayerPawn::OnReload);
+	Input->BindAction(TEXT("Shove"), IE_Pressed, this, &AZ1PlayerPawn::OnShove);
 	Input->BindAction(TEXT("FireMode"), IE_Pressed, this, &AZ1PlayerPawn::OnFireMode);
 	Input->BindAction(TEXT("Light"), IE_Pressed, this, &AZ1PlayerPawn::OnLight);
 	Input->BindAction(TEXT("Hands"), IE_Pressed, this, &AZ1PlayerPawn::OnEmptyHands);
@@ -233,6 +235,7 @@ void AZ1PlayerPawn::OnCrouchUp()
 void AZ1PlayerPawn::OnView() { if (Play.IsValid()) Play->ToggleView(); }
 void AZ1PlayerPawn::OnShoulder() { if (Play.IsValid()) Play->SwapShoulder(); }
 void AZ1PlayerPawn::OnReload() { if (Play.IsValid()) Play->Reload(); }
+void AZ1PlayerPawn::OnShove() { if (Play.IsValid()) Play->Shove(); }
 void AZ1PlayerPawn::OnFireMode() { if (Play.IsValid()) Play->ToggleFireMode(); }
 void AZ1PlayerPawn::OnLight() { if (Play.IsValid()) Play->ToggleLight(); }
 void AZ1PlayerPawn::OnEmptyHands() { if (Play.IsValid()) Play->EmptyHands(); }
@@ -300,6 +303,15 @@ bool AZ1PlayerPawn::GetViewRay(FVector& OutStart, FVector& OutDir) const
 	return true;
 }
 
+bool AZ1PlayerPawn::Held(const APlayerController& PC, const TCHAR* Action)
+{
+	TArray<FInputActionKeyMapping> Mapped;
+	UInputSettings::GetInputSettings()->GetActionMappingByName(Action, Mapped);
+	for (const FInputActionKeyMapping& Mapping : Mapped)
+		if (PC.IsInputKeyDown(Mapping.Key)) return true;
+	return false;
+}
+
 void AZ1PlayerPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -322,9 +334,10 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 	{
 		Input.mx = MoveRight;
 		Input.mz = MoveForward;
-		Input.sprint = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
-		Input.aim = bToggleAim ? bAimLatched : PC->IsInputKeyDown(EKeys::RightMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_LeftTrigger);
-		Input.fire = PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_RightTrigger);
+		// whatever keys and buttons the settings screen has given these
+		Input.sprint = Held(*PC, TEXT("Sprint"));
+		Input.aim = bToggleAim ? bAimLatched : Held(*PC, TEXT("Aim"));
+		Input.fire = Held(*PC, TEXT("Fire"));
 		Input.pressed = bFirePressed;
 	}
 	bFirePressed = false;
@@ -516,6 +529,19 @@ void AZ1PlayerPawn::Draw(double DeltaSeconds)
 		Marker->bShowMark = !Play->dead && Play->t - HitAt < (bHitStrong ? 0.35 : 0.18);
 		Marker->bMarkStrong = bHitStrong;
 		Marker->bMarkLegs = bHitLegs;
+		// the path of a throw being aimed
+		Marker->Arc.Reset();
+		if (const APlayerController* PC = Play->arc.empty() ? nullptr : Cast<APlayerController>(GetController()))
+		{
+			int32 Width = 0, Height = 0;
+			PC->GetViewportSize(Width, Height);
+			for (size_t I = 1; I < Play->arc.size() && Width > 0 && Height > 0; ++I)
+			{
+				FVector2D Screen;
+				if (PC->ProjectWorldLocationToScreen(Z1Coords::ToUE(Z1Game(Play->arc[I])), Screen))
+					Marker->Arc.Add(FVector2D(Screen.X / Width, Screen.Y / Height));
+			}
+		}
 		// a dot where the round landed, while the marker shows
 		Marker->bShowSpot = false;
 		if (const APlayerController* PC = bHitPlaced ? Cast<APlayerController>(GetController()) : nullptr)

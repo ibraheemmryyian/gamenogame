@@ -7,6 +7,14 @@ import { NOISE } from '../shared/noise.js';
 import { SOUND_LABEL } from '../client/src/ui/logic.js';
 import { KEYS, MOUSE_HELP } from '../client/src/input.js';
 
+// controls only the Unreal game has, listed after the browser's. An empty code is a second key the player may set
+const UNREAL_KEYS = {
+  shove: ['KeyH', 'Shove (or fire with the guard up)'], mark: ['KeyZ', 'Mark wood to cut'],
+  fire: ['', 'Fire or strike, beside the left mouse button'], aim: ['', 'Aim or guard, beside the right mouse button'],
+  slot1: ['Digit1', 'Belt place 1'], slot2: ['Digit2', 'Belt place 2'], slot3: ['Digit3', 'Belt place 3'],
+  slot4: ['Digit4', 'Belt place 4'], slot5: ['Digit5', 'Belt place 5'], slot6: ['Digit6', 'Belt place 6'],
+};
+const controls = Object.entries({ ...KEYS, ...UNREAL_KEYS });
 const s = v => JSON.stringify(String(v ?? ''));
 const f = v => { const n = Number(v ?? 0); return Number.isInteger(n) ? `${n}.f` : `${n}f`; };
 const items = Object.entries(ITEMS).map(([id, it]) =>
@@ -34,11 +42,11 @@ inline constexpr TextRow SoundLabels[] = {
 ${Object.entries(SOUND_LABEL).map(([k, v]) => `\t{${s(k)}, ${s(v)}},`).join('\n')}
 };
 inline constexpr KeyRow Keys[] = {
-${Object.entries(KEYS).map(([a, [code, label]]) => `\t{${s(a)}, ${s(code)}, ${s(label)}},`).join('\n')}
+${controls.map(([a, [code, label]]) => `\t{${s(a)}, ${s(code)}, ${s(label)}},`).join('\n')}
 };
 inline constexpr TextRow MouseHelp[] = {
 ${MOUSE_HELP.map(m => `\t{${s(m[0])}, ${s(m[1])}},`).join('\n')}
 };
 }
 `);
-console.log(`items ${items.length}, controls ${Object.keys(KEYS).length}`);
+console.log(`items ${items.length}, controls ${controls.length}`);

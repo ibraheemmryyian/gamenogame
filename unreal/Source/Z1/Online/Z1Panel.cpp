@@ -12,6 +12,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -95,7 +96,15 @@ void SZ1Panel::Construct(const FArguments& Args)
 	[
 		SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Z1Panel::Night(0.96f))
 		.HAlign(HAlign_Center).VAlign(VAlign_Center)
-		[ SNew(SBox).WidthOverride(980).HeightOverride(660)[ Args._Content.Widget ] ]
+		[
+			// grows with the screen, so the small print can still be read at 1440p
+			SNew(SDPIScaler).DPIScale_Lambda([this]()
+			{
+				const float High = static_cast<float>(GetCachedGeometry().GetLocalSize().Y);
+				return High > 0.f ? FMath::Clamp(High / 900.f, 1.f, 1.6f) : 1.f;
+			})
+			[ SNew(SBox).WidthOverride(980).HeightOverride(660)[ Args._Content.Widget ] ]
+		]
 	];
 }
 

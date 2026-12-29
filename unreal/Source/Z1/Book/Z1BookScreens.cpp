@@ -11,12 +11,14 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "TextureResource.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -107,7 +109,10 @@ TSharedRef<SWidget> AZ1BookModule::BuildSlots(const z1::book::Inventory& Inv, in
 
 void AZ1BookModule::ShowAbout()
 {
-	if (AboutBox.IsValid()) AboutBox->SetContent(BuildAbout());
+	if (!AboutBox.IsValid()) return;
+	AboutBox->SetContent(BuildAbout());
+	// a button in there may have had the keyboard when it was replaced
+	if (Panel.IsValid()) FSlateApplication::Get().SetKeyboardFocus(Panel);
 }
 
 TSharedRef<SWidget> AZ1BookModule::BuildAbout()
@@ -203,11 +208,13 @@ TSharedRef<SWidget> AZ1BookModule::BuildCraft()
 		++Shown;
 		auto NameOf = [this](const std::string& Id) { const z1::book::ItemDef* D = Catalog.Item(Id); return Str(D ? D->Name : Id); };
 		// each thing it takes, red for what you are short of
-		TSharedRef<SHorizontalBox> Needs = SNew(SHorizontalBox);
+		TSharedRef<SWrapBox> Needs = SNew(SWrapBox).UseAllottedSize(true);
 		for (const z1::book::Have& H : State.Needs)
 		{
 			const FString Words = H.Ok ? FString::Printf(TEXT("%d %s"), H.N, *NameOf(H.Id)) : FString::Printf(TEXT("%s %d/%d"), *NameOf(H.Id), H.Count, H.N);
-			Needs->AddSlot().AutoWidth().Padding(0, 0, 8, 0)[ Label(Words, 10, H.Ok ? Dim() : Red()) ];
+			const TSharedRef<STextBlock> Ingredient = Label(Words, 10, H.Ok ? Dim() : Red());
+			Ingredient->SetAutoWrapText(false);
+			Needs->AddSlot().Padding(0, 0, 8, 0)[ Ingredient ];
 		}
 		FString Note = FString::Printf(TEXT("%s s"), *Str(z1::book::Number(R.Time)));
 		if (State.Locked) Note += TEXT(", needs its schematic");

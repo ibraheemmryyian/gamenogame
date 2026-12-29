@@ -737,9 +737,12 @@ def tree_materials(folder, files):
     try:
         import z1_surface
         sway, moving = z1_surface.sway, "%s-sway%s-detail%s" % (MATERIAL_VERSION, z1_surface.SWAY, z1_surface.DETAIL)
-        detail = z1_surface.detail
+        detail, fade_out = z1_surface.detail, z1_surface.fade_out
     except ImportError:
         sway, moving = (lambda g, material: None), MATERIAL_VERSION
+
+        def fade_out(g, material, sample):
+            g.out(sample, "MP_OPACITY_MASK", "A")
 
         def detail(g, sample, leaf):
             g.out(g.constant(0.85 if leaf else 0.9), "MP_ROUGHNESS")
@@ -763,7 +766,7 @@ def tree_materials(folder, files):
             sample = g.sample(cards, colour)
             g.out(sample, "MP_BASE_COLOR", "RGB")
             g.out(sample, "MP_SUBSURFACE_COLOR", "RGB")
-            g.out(sample, "MP_OPACITY_MASK", "A")
+            fade_out(g, material, sample)
             detail(g, sample, True)
         return build
 
