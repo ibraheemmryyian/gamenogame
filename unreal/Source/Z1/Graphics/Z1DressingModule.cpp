@@ -232,6 +232,15 @@ UInstancedStaticMeshComponent* AZ1DressingModule::NewInstances(UStaticMesh* Mesh
 		Caching->GetUnderlyingProperty()->SetIntPropertyValue(Caching->ContainerPtrToValuePtr<void>(Component),
 			static_cast<int64>(EShadowCacheInvalidationBehavior::Rigid));
 	}
+	// Tens of thousands of plants: keep them out of the bounced-light scene. It costs a small GPU dearly, and it
+	// left the ground under a forest nearly black.
+	Component->bAffectDistanceFieldLighting = false;
+	Component->bAffectDynamicIndirectLighting = false;
+	// past 60 m nobody sees a branch move. The property has no setter in every version, so set it by name.
+	if (const FIntProperty* Still = FindFProperty<FIntProperty>(UStaticMeshComponent::StaticClass(), TEXT("WorldPositionOffsetDisableDistance")))
+	{
+		Still->SetPropertyValue_InContainer(Component, 6000);
+	}
 	Component->SetupAttachment(RootComponent);
 	Component->RegisterComponent();
 	return Component;
@@ -287,6 +296,10 @@ void AZ1DressingModule::FillOwnShapes()
 UInstancedStaticMeshComponent* AZ1DressingModule::NewInstances(const FZ1Variants& Art, int32 Variant, bool bShadows)
 {
 	UInstancedStaticMeshComponent* Component = NewInstances(Art.Meshes[Variant].Get(), bShadows);
+	// trees and rocks stop being drawn far off, where the haze has all but taken them; never on Epic
+	static const int32 Furthest[] = {35000, 60000, 90000, 0};  // cm, by quality
+	const int32 End = Furthest[FMath::Clamp(Z1Graphics::Quality(), 0, 3)];
+	if (End > 0) Component->SetCullDistances(End * 9 / 10, End);
 	if (Art.First) Component->SetMaterial(0, Art.First);
 	if (Art.Second) Component->SetMaterial(1, Art.Second);
 	return Component;
