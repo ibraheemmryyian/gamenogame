@@ -276,7 +276,12 @@ void AZ1AudioModule::Slow()
 	Environment.Tension = z1::audio::Tension(z1::audio::SummarizeHorde(Environment.Zombies, Ears),
 		Environment.Agitation, Now - ShotAt < 6, Environment.Hp);
 	Environment.City = z1::audio::CityAt(Ears.X, Ears.Z);
-	if (Game->IsWorldLoaded()) Environment.Rain = static_cast<float>(z1::sky::At(Game->Rules().Seed, Game->Day, Game->Hour).Rain);
+	if (Game->IsWorldLoaded())
+	{
+		const z1::sky::Conditions Weather = z1::sky::At(Game->Rules().Seed, Game->Day, Game->Hour);
+		Environment.Rain = static_cast<float>(Weather.Rain);
+		Environment.Wind = static_cast<float>(Weather.Wind);
+	}
 }
 
 void AZ1AudioModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message)

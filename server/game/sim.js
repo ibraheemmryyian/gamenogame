@@ -7,6 +7,7 @@ import { RNG, hash32 } from '../../shared/rng.js';
 import { Nav } from './nav.js'; import { Players } from './players.js'; import { Combat } from './combat.js'; import { Loot } from './loot.js';
 import { Structs } from './structs.js'; import { Events } from './events.js'; import { TimberYard } from './timber.js'; import { People } from './people.js'; import { Society } from './society.js'; import { Story } from './story.js'; import { Wildlife } from './wildlife.js'; import { Happenings } from './happenings.js';
 import { log } from './util.js';
+import { weatherAt } from '../../shared/weather.js';
 
 export const SAVE_VERSION = 1;
 export class Sim {
@@ -80,6 +81,7 @@ export class Sim {
     this.time += dt;
     this.players.tick(dt); this.people.tick(dt); this.combat.tick(dt); this.loot.tick(dt); this.events.tick(dt); this.story.tick(dt); this.structs.tick(dt); this.timber.tick(dt); this.society.tick(dt); this.wild.tick(dt); this.happen.tick(dt);
     const list = []; for (const a of this.actors.values()) if (a.alive) { a.visible = true; list.push(this.timber.actorView(a)); } this.wild.prey(list);
+    this.weather = weatherAt(this.world.seed, this.day, this.hour); if (this.horde.setWeather) this.horde.setWeather(this.weather.rain, this.weather.wind);
     if (this.horde.setNight) this.horde.setNight(this.dark ? 1 : 0); this.horde.tick(dt, this.time, list);
   }
   /** is there an unobstructed line between two eye points? */

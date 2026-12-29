@@ -1,7 +1,7 @@
 // How sound gets through buildings (shared/acoustics.js) and what that does to hearing.
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { World } from '../shared/world.js'; import { EDGE, HALF, DX, DZ } from '../shared/constants.js';
-import { soundAt, BOOMING } from '../shared/acoustics.js'; import { NOISE } from '../shared/noise.js';
+import { weatherAt, weatherHearing } from '../shared/weather.js'; import { soundAt, BOOMING } from '../shared/acoustics.js'; import { NOISE } from '../shared/noise.js';
 import { makeSim, spawn } from '../server/game/testkit.mjs'; import { Horde } from '../server/sim/horde.js';
 
 const w = new World(1337), at = n => [w.worldX(n), w.nodeY(n, w.worldX(n), w.worldZ(n)) + 1, w.worldZ(n)];
@@ -71,4 +71,13 @@ test('walls you build muffle a noise in the open; a shot goes over them', () => 
   w.setEdge(w.groundCell(x + 8, z), 1, EDGE.STRUCT); const three = hear(45, 'chop').T;
   assert.ok(open > 0.999 && one < 0.6 && two < one && three === two, `${open} ${one} ${two} ${three}`);
   assert.ok(hear(150, 'pistol').T > 0.999);
+});
+
+test('rain and wind drown the edge of a noise, less indoors and less for a din', () => {
+  assert.equal(weatherHearing(0, 0.25, false, 17), 1);
+  assert.ok(weatherHearing(1, 1, false, 17) < 0.55 && weatherHearing(1, 1, true, 17) > 0.8 && weatherHearing(1, 1, false, 150) > 0.7);
+  const seen = new Set(); for (let h = 0; h < 24 * 40; h += 1.5) { const w = weatherAt(1337, h / 24 | 0, h % 24); assert.ok(w.rain >= 0 && w.rain <= 1 && w.wind >= 0 && w.wind <= 1); seen.add(w.rain.toFixed(2)); }
+  assert.ok(seen.has('0.00') && seen.has('0.65') && seen.has('1.00'));
+  const woke = (rain, wind) => { const w = new World(1337), place = Array.from({ length: 120 }, (_, i) => ({ x: -700 + 30 * Math.cos(i / 19.1), z: -33 + 30 * Math.sin(i / 19.1), type: 0 })), h = new Horde(w, { seed: 2, place }), s = new Set(); h.setWeather(rain, wind); h.noise(-700, w.heightAt(-700, -33) + 1, -33, 34, { kind: 'chop', node: w.groundCell(-700, -33) }); for (let k = 0; k < 40; k++) { h.tick(0.05, k / 20, []); for (let j = 0; j < h.actN; j++) if (h.mode[h.act[j]]) s.add(h.act[j]); } return s.size; };
+  const dry = woke(0, 0.25), storm = woke(1, 1); assert.ok(storm < dry * 0.7, `${storm} of ${dry}`);
 });

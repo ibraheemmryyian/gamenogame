@@ -350,6 +350,13 @@ Heard Trace(const World& W, const SoundPoint& Source, double R, double Reach, co
 	return Give(Len, Times(Via->T, Fence.T));
 }
 
+double WeatherHearing(double Rain, double Wind, bool Indoors, double Radius)
+{
+	double Lost = Indoors ? 0.15 * Rain : 0.35 * Rain + 0.15 * std::max(0.0, (Wind - 0.3) / 0.7);
+	if (Radius >= 80) Lost *= 0.5;
+	return 1 - Lost;
+}
+
 std::vector<Echo> Echoes(const World& W, const SoundPoint& Source, const SoundPoint& Listener, int32_t Max)
 {
 	using namespace acoustics;

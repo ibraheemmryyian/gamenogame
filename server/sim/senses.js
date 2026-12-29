@@ -1,6 +1,7 @@
 // Hearing, sight, moans and the shaking of buildings. Mixed into Horde.
 import { NOISE } from '../../shared/noise.js';
 import { soundAt } from '../../shared/acoustics.js';
+import { weatherHearing } from '../../shared/weather.js';
 import { ZS, ZT, HALF, NF } from '../../shared/constants.js';
 import { CH, CHN } from './spatial.js';
 
@@ -39,6 +40,7 @@ export const senses = {
   },
   _emit(x, y, z, r, node, kind, heat, relay, slot, gen, src, hop) {
     const W = this.world, bs = W.bOf[node], S = this.sp, reach = r * KEENEST, far2 = reach * reach, hear = soundAt(W, x, y, z, node, r, reach, kind); let q = -1, stirred = 0;
+    const outdoors = weatherHearing(this.rain, this.wind, false, r), indoors = weatherHearing(this.rain, this.wind, true, r); // rain and wind drown the edge of every sound
     const a0 = Math.max(0, Math.floor((x - reach + HALF) / CH)), a1 = Math.min(CHN - 1, Math.floor((x + reach + HALF) / CH)), b0 = Math.max(0, Math.floor((z - reach + HALF) / CH)), b1 = Math.min(CHN - 1, Math.floor((z + reach + HALF) / CH));
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) for (let i = S.cHead[b * CHN + a]; i >= 0; i = S.cNext[i]) {
       const dx = this.x[i] - x, dz = this.z[i] - z, dy = this.y[i] - y, d2 = dx * dx + dy * dy + dz * dz; if (d2 > far2) continue;
@@ -46,7 +48,7 @@ export const senses = {
       const n = this.node[i], bl = W.bOf[n];
       if (relay && hop > 1 && bs >= 0 && bl !== bs) continue; // a building's chatter stays in the building
       const got = hear(this.x[i], this.y[i], this.z[i], n); if (!got) continue;
-      const er = r * got.T * EAR[this.type[i]] * (0.9 + 0.2 * this.rand[i]) * this._masked(this.x[i], this.z[i], r), d = got.len; if (d >= er) continue;
+      const er = r * got.T * EAR[this.type[i]] * (0.9 + 0.2 * this.rand[i]) * this._masked(this.x[i], this.z[i], r) * (bl >= 0 ? indoors : outdoors), d = got.len; if (d >= er) continue;
       if (relay && this.mode[i] === CALM && ++stirred > CALL_CAP) continue;
       if (q < 0) { q = this.noiseI = (this.noiseI + 1) % this.noises.length; const o = this.noises[q]; o.x = x; o.y = y; o.z = z; o.node = node; o.r = r; o.heat = heat; o.relay = relay; o.slot = slot; o.gen = gen; o.kind = kind; o.src = src; o.hop = hop; }
       const c = 1 - d / er;

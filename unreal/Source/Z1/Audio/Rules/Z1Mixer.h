@@ -48,7 +48,7 @@ struct Environment
 {
 	std::vector<Zombie> Zombies;
 	std::vector<FarCell> Far;
-	float Agitation = 0, Hour = 12, Rain = 0, Hp = 100, Stamina = 100, Tension = 0, City = 0;
+	float Agitation = 0, Hour = 12, Rain = 0, Wind = 0, Hp = 100, Stamina = 100, Tension = 0, City = 0;
 	bool Panting = false, Dead = false;
 };
 
@@ -100,6 +100,8 @@ public:
 	float RingGain() const { return Ringing; }
 	float Calm() const { return CalmLevel; }
 	bool Indoors() const { return Indoor; }
+	// how far a noise of this radius reaches your ears in this weather: your own and the ambience are not touched
+	float HearingReach(float Radius) const;
 
 private:
 	float Rand();                                        // [0, 1)
@@ -117,6 +119,7 @@ private:
 
 	Vec3 Ears{0, 1.6f, 0};
 	bool Indoor = false;
+	float Rain = 0, Wind = 0;                            // of the last Update: they shorten how far you hear
 	double Now = 0;
 	uint32_t Random;
 	std::vector<Cue> Cues;

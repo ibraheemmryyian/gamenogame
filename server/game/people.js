@@ -4,6 +4,7 @@ import { rankOf } from '../../shared/progress.js';
 import { HALF, NF } from '../../shared/constants.js';
 import { ITEMS } from '../../shared/items.js';
 import { soundAt } from '../../shared/acoustics.js';
+import { weatherHearing } from '../../shared/weather.js';
 import * as Inv from './inv.js';
 import { hyp, angDiff } from './util.js';
 import { npcMove } from './npcmove.js'; import { npcAi } from './npcai.js'; import { dialog } from './dialog.js';
@@ -82,7 +83,7 @@ export class People {
   factionEyes(faction, x, z, r) { for (const a of this.npcs.values()) if (a.faction === faction && !a.missing && !this.asleep(a) && hyp(a.x, a.z, x, z) < r && this.sim.sees(a.x, a.y + 1.6, a.z, x, this.sim.world.heightAt(x, z) + 1.4, z)) return true; return false; }
   hear(x, y, z, r, kind, node, by) {
     if (!(r > 0)) return; const w = this.sim.world, through = soundAt(w, x, y, z, node, r, r, kind);
-    for (const a of this.npcs.values()) { if (a.id === by) continue; const d = hyp(a.x, a.z, x, z); if (d > r) continue; const got = through(a.x, a.y, a.z, a.node); if (!got || got.len >= r * got.T) continue; this.heard(a, x, z, kind, d, by); }
+    for (const a of this.npcs.values()) { if (a.id === by) continue; const d = hyp(a.x, a.z, x, z); if (d > r) continue; const got = through(a.x, a.y, a.z, a.node); if (!got || got.len >= r * got.T * weatherHearing(this.sim.weather?.rain ?? 0, this.sim.weather?.wind ?? 0, w.bOf[a.node] >= 0, r)) continue; this.heard(a, x, z, kind, d, by); }
   }
   /** will a attack b on sight? */
   hostile(a, b) {

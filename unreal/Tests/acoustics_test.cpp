@@ -1,5 +1,6 @@
 // The client hears through walls the way the server does: Z1Acoustics against shared/acoustics.js on the real map.
 #include "Z1Acoustics.h"
+#include "Z1Sky.h"
 #include "Z1World.h"
 
 #include <cmath>
@@ -48,6 +49,21 @@ int main(int argc, char** argv)
 		if (!Ok && ++Bad <= 10) std::printf("FAIL case %d: js %.4f %.4f, c++ %.4f %.4f\n", Cases, Len, T, Got.Reached ? Got.Length : -1.0, Got.Reached ? Got.Through : -1.0);
 		if (Len < 0) ++Unheard; else if (T < 0.9) ++Muffled;
 	}
+	// the dead and the sky agree on the weather
+	int Skies = 0;
+	{
+		std::ifstream In(Dir + "/weather.txt");
+		uint32_t Seed = 0;
+		int Day, Indoors;
+		double Hour, Rain, Wind, Radius, Keep;
+		In >> Seed;
+		while (In >> Day >> Hour >> Rain >> Wind >> Radius >> Indoors >> Keep)
+		{
+			const sky::Conditions C = sky::At(Seed, Day, Hour);
+			if (std::fabs(C.Rain - Rain) > 0.001 || std::fabs(C.Wind - Wind) > 0.001 || std::fabs(audio::WeatherHearing(C.Rain, C.Wind, Indoors != 0, Radius) - Keep) > 0.001) ++Bad;
+			++Skies;
+		}
+	}
 	// an echo: two people in the street west of a tower hear the sound again off its wall
 	int Echoed = 0;
 	for (const Building& B : W.Buildings)
@@ -57,6 +73,6 @@ int main(int argc, char** argv)
 		const audio::SoundPoint A{X, Y, Z - 2, W.NodeAt(X, Z - 2, Y - 1)}, C{X, Y, Z + 2, W.NodeAt(X, Z + 2, Y - 1)};
 		for (const audio::Echo& E : audio::Echoes(W, A, C)) { if (E.Length < 4 + 17 || E.Length > 200) ++Bad; ++Echoed; }
 	}
-	std::printf("acoustics: %d cases (%d unheard, %d muffled, %d round a building), %d echoes off towers, %d walls, %d failed\n", Cases, Unheard, Muffled, Shadowed, Echoed, Walls, Bad);
-	return Bad || Cases < 1300 || Shadowed < 20 || Echoed < 3 || Walls < 1000 ? 1 : 0;
+	std::printf("acoustics: %d cases (%d unheard, %d muffled, %d round a building), %d echoes off towers, %d walls, %d skies, %d failed\n", Cases, Unheard, Muffled, Shadowed, Echoed, Walls, Skies, Bad);
+	return Bad || Cases < 1300 || Shadowed < 20 || Echoed < 3 || Walls < 1000 || Skies < 500 ? 1 : 0;
 }

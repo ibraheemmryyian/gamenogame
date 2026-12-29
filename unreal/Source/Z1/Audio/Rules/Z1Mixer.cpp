@@ -109,12 +109,21 @@ void Mixer::Listener(const Vec3& Pos, const std::string& InRoom)
 	Indoor = !InRoom.empty();
 }
 
+// rain and wind take the edge off far sounds. The same share as the dead lose (Z1Acoustics.h WeatherHearing), kept here
+// so that the mixer needs no world to run
+float Mixer::HearingReach(float Radius) const
+{
+	float Lost = Indoor ? 0.15f * Rain : 0.35f * Rain + 0.15f * std::max(0.f, (Wind - 0.3f) / 0.7f);
+	if (Radius >= 80) Lost *= 0.5f;
+	return (Radius * 1.35f + 6) * (1.f - Lost);
+}
+
 Path Mixer::PathTo(const Vec3& Pos, float Radius, const std::string& Name) const
 {
 	Path P;
 	P.Distance = detail::Dist(Pos, Ears);
 	P.From = Pos;
-	const float Reach = Radius * 1.35f + 6;
+	const float Reach = HearingReach(Radius);
 	const Travelled Way = Route && P.Distance > 1.2f && P.Distance < Reach ? Route(Pos, Ears, Radius, Reach, detail::NoiseOf(Name)) : Travelled();
 	if (Way.Shaped)
 	{
@@ -318,6 +327,8 @@ void Mixer::Update(double Dt, const Environment& Env)
 {
 	Now += Dt;
 	const float D = static_cast<float>(Dt);
+	Rain = std::clamp(Env.Rain, 0.f, 1.f);
+	Wind = std::clamp(Env.Wind, 0.f, 1.f);
 	for (auto It = LoopMap.begin(); It != LoopMap.end();)
 	{
 		Loop& L = It->second;
