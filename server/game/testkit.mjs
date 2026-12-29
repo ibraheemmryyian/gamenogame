@@ -12,9 +12,9 @@ export class StubHorde {
   serialize() { return { x: this.x, z: this.z, state: this.state }; } static restore(w, d, o) { const h = new StubHorde(w, o); d.x.forEach((x, i) => h.put(x, d.z[i], d.state[i])); return h; }
   stats() { return { alive: this.alive, dead: this.count - this.alive, awake: 0, chasing: 0, fields: 0, tickMs: 0 }; }
 }
-export function makeSim({ data = null, npcs = false, seed = 1337, Horde = StubHorde } = {}) {
+export function makeSim({ data = null, npcs = false, seed = 1337, Horde = StubHorde, weather = 'clear' } = {}) {
   const sent = [], out = { to: (id, m) => sent.push({ to: id, ...m }), near: (x, z, r, m) => sent.push({ near: r, ...m }), all: m => sent.push({ all: 1, ...m }) };
-  const sim = new Sim({ seed, Horde, out, data, npcs }); sim.sent = sent; return sim;
+  const sim = new Sim({ seed, Horde, out, data, npcs }); sim.sent = sent; sim.weather.hold(weather); return sim;
 }
 export const run = (sim, s, each) => { for (let i = 0, n = Math.round(s * 20); i < n; i++) { if (each) each(i); sim.tick(.05); } };
 /** put a player on a clear, flat, open spot */

@@ -3,6 +3,7 @@
 #include "Z1Wild.h"
 #include "Z1WildAir.h"
 #include "Z1WildModels.h"
+#include "Z1Sky.h"
 
 #include <algorithm>
 #include <cmath>
@@ -57,6 +58,7 @@ static void Shapes(const std::map<std::string, std::vector<std::string>>& Js)
 	for (int32_t K = 0; K < 6; ++K) Sound(SceneShape(static_cast<Scene>(K)), 14000);
 	for (int32_t K = 0; K < 3; ++K) Sound(MoteShape(static_cast<Mote>(K)), 200);
 	for (int32_t K = 0; K < 2; ++K) Sound(BloodShape(K), 400);
+	for (int32_t K = 0; K < static_cast<int32_t>(Print::Count); ++K) Sound(PrintShape(static_cast<Print>(K)), 200);
 	// as tall as the server's bullets think they are (the head may stand above that)
 	for (int32_t K = 0; K < 6; ++K)
 	{
@@ -183,6 +185,11 @@ static void TheAir(const std::map<std::string, std::vector<std::string>>& Js)
 	OK(Air::Rate("owl", Night) > 0 && Air::Rate("owl", Wood) < 0.002);
 	OK(Air::Rate("shutter", Street) > 0 && Air::Rate("can_roll", Street) > 0 && Air::Rate("shutter", Night) < 1e-9);
 	Place Wet = Wood; Wet.Rain = 0.9; Wet.Wet = 1; OK(Air::Rate("songbird", Wet) < 1e-6 && Fireflies(Wet) <= 0 && Butterflies(Wet) <= 0);
+	for (const auto& [Kind, Name] : std::vector<std::pair<const char*, const char*>>{{"works", "chain_clang"}, {"village", "wind_chime"}, {"airfield", "halyard"}, {"station", "halyard"}, {"quarry", "stone_fall"}, {"landing", "boat_knock"}, {"orchard", "apple_drop"}})
+	{
+		Place There = Wood; There.Wind = 0.4; OK(Air::Rate(Name, There) < 1e-9);
+		There.Site = Kind; OK(Air::Rate(Name, There) > 0.01 && Air::Rate(Name, There) < 0.3);
+	}
 	Place Afraid = Wood; Afraid.Danger = 1; OK(Air::Rate("songbird", Afraid) < 1e-9);
 	Place Shore = Night; Shore.Water = 0.4; OK(Air::Rate("frog", Shore) > 0.1 && Air::Rate("frog", Night) < 1e-9);
 	Place In = Night; In.Indoors = true; In.Wet = 1; OK(Air::Rate("cricket", In) <= 0 && Air::Rate("drip", In) > 0.1);
@@ -239,7 +246,13 @@ int main(int Argc, char** Argv)
 		if (Key == "tall") { S >> W; Key += " " + W; }
 		std::vector<std::string> V;
 		while (S >> W) V.push_back(W);
-		if (Key == "flight") Flights.push_back(V); else Js[Key] = V;
+		if (Key == "flight") Flights.push_back(V);
+		else if (Key == "weather")   // the server works the weather out by itself: it must be the one you see
+		{
+			const z1::sky::Conditions C = z1::sky::At(static_cast<uint32_t>(std::stoul(V[0])), std::stoi(V[1]), std::stod(V[2]));
+			OK(Near(C.Cloud, std::stod(V[3]), 1e-6) && Near(C.Fog, std::stod(V[4]), 1e-6) && Near(C.Rain, std::stod(V[5]), 1e-6) && Near(C.Wind, std::stod(V[6]), 1e-6) && Near(C.Wet, std::stod(V[7]), 1e-6));
+		}
+		else Js[Key] = V;
 	}
 	OK(Js.count("animals") == 1);
 	if (Failed) return 1;

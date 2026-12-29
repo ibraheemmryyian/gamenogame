@@ -9,7 +9,7 @@ Nothing here has been compiled or imported in Unreal yet. "Checked" means render
 | Weapons and tools in hand | scanned CC0 models | the carbine is a Kriss Vector with the stock cut off |
 | Your own arms and hands | Rocketbox arms, posed round each item | they ride with the item; fingers do not move on their own |
 | Food, medicine, ammo box and other loot | scanned CC0 | lies on the ground as itself, small things scaled up to be seen |
-| Survivors, zombies, bodies | Rocketbox avatars, 15 of them | 2048 px faces, shine maps, torn wounds, scratches and clouded eyes on zombies. Still plainer than a paid pack up close: simple hair, stiff clothes |
+| Survivors, zombies, bodies | Rocketbox avatars, 30 of them (22 zombies, 8 survivors, some heavier or thinner) | 2048 px faces, shine maps, torn wounds, scratches and clouded eyes on zombies. Still plainer than a paid pack up close: simple hair, stiff clothes |
 | Barriers, hydrants, bins, bags, junk, meter boxes, air conditioners, manholes | scanned CC0 | |
 | Trees | trunks and limbs from scanned trees, crowns as photographs of their own leaves | 9 kinds, 3,000 to 4,500 triangles each, about 18,000 in the world: check the frame rate |
 | Room furniture: chairs, tables, sofas, armchairs, shelves, cupboards, desks, carts, bed frames, cookers, TVs, tills, crates, barrels, pictures, ceiling lamps, pot plants, a wheelchair | scanned CC0, fitted into the space the game blocks | `Tools/art/build_furniture.py`; shelves come empty, unlike the stand-ins |

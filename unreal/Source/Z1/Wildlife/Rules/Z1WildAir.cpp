@@ -27,14 +27,15 @@ namespace
 	double Above(const std::string& Name)
 	{
 		if (Name == "songbird" || Name == "woodpecker" || Name == "owl" || Name == "cicada") return 6;
-		if (Name == "shutter" || Name == "sign_creak" || Name == "tree_creak") return 3;
+		if (Name == "shutter" || Name == "sign_creak" || Name == "tree_creak" || Name == "wind_chime") return 3;
+		if (Name == "chain_clang" || Name == "halyard") return 7;
 		return 0.2;
 	}
 }
 
 const std::vector<std::string>& VoiceNames()
 {
-	static const std::vector<std::string> Names = {"songbird", "woodpecker", "owl", "cicada", "cricket", "frog", "leaf_rustle", "twig", "tree_creak", "shutter", "sign_creak", "can_roll", "drip", "water_lap", "fly_buzz"};
+	static const std::vector<std::string> Names = {"songbird", "woodpecker", "owl", "cicada", "cricket", "frog", "leaf_rustle", "twig", "tree_creak", "shutter", "sign_creak", "can_roll", "drip", "water_lap", "fly_buzz", "chain_clang", "wind_chime", "halyard", "stone_fall", "boat_knock", "apple_drop"};
 	return Names;
 }
 
@@ -52,9 +53,16 @@ double Air::Rate(const std::string& Name, const Place& P)
 	if (Name == "twig") return Out * 0.012 * Woods * (0.5 + Night);
 	if (Name == "tree_creak") return Out * 0.09 * Woods * In(0.35, 0.9, P.Wind);
 	if (Name == "shutter") return 0.05 * In(0.1, 0.4, P.Built) * In(0.4, 0.9, P.Wind);
-	if (Name == "sign_creak") return Out * 0.05 * In(0.2, 0.6, P.Paved) * In(0.25, 0.7, P.Wind);
+	if (Name == "sign_creak") return Out * 0.05 * std::max(In(0.2, 0.6, P.Paved), P.Site == "motel" ? 1.0 : 0.0) * In(0.25, 0.7, P.Wind);
 	if (Name == "can_roll") return Out * 0.03 * In(0.3, 0.7, P.Paved) * In(0.4, 0.8, P.Wind);
 	if (Name == "drip") return 0.35 * In(0.25, 0.8, P.Wet) * (P.Indoors ? 1.0 : 0.6 * In(0.1, 0.5, P.Built + 0.4 * Woods)) * (P.Indoors ? 1 : 1 - In(0.2, 0.6, P.Rain));
+	// what each of the outer places sounds like, so you know where you are with your eyes shut
+	if (Name == "chain_clang") return P.Site == "works" ? 0.03 + 0.10 * P.Wind : 0;                   // a hoist chain against a girder
+	if (Name == "wind_chime") return P.Site == "village" ? Out * 0.16 * In(0.08, 0.5, P.Wind) : 0;    // somebody's porch
+	if (Name == "halyard") return P.Site == "airfield" || P.Site == "station" ? Out * 0.22 * In(0.08, 0.5, P.Wind) : 0;   // the rope on an empty flagpole
+	if (Name == "stone_fall") return P.Site == "quarry" ? Out * (0.018 + 0.03 * P.Rain) : 0;
+	if (Name == "boat_knock") return P.Site == "landing" ? Out * (0.06 + 0.16 * P.Wind) : 0;          // a boat against the jetty
+	if (Name == "apple_drop") return P.Site == "orchard" ? Out * (0.025 + 0.05 * P.Wind) : 0;
 	if (Name == "water_lap") return Out * 0.45 * In(0.08, 0.3, P.Water) * (0.5 + P.Wind);
 	return 0;
 }

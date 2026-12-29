@@ -28,7 +28,7 @@ namespace
 
 void AZ1PlayerActors::InitModule(UZ1GameSubsystem& Game)
 {
-	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, SurvivorArt);
+	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 8, SurvivorArt);
 	Game.Net()->OnActors.AddUObject(this, &AZ1PlayerActors::HandleActors);
 	Game.Net()->OnZombies.AddUObject(this, &AZ1PlayerActors::HandleZombies);
 	Game.OnMessage.AddUObject(this, &AZ1PlayerActors::HandleMessage);
@@ -311,6 +311,7 @@ void AZ1PlayerActors::Tick(float DeltaSeconds)
 		if (AZ1PlayerPawn* Pawn = Cast<AZ1PlayerPawn>(State->LocalPlayer.Get()))
 		{
 			Pawn->BodiesProvider = [this](std::vector<z1::player::Target>& Out) { CollectBodies(Out); };
+			Pawn->ViewTimeProvider = [this]() { return bHaveOffset ? GetWorld()->GetTimeSeconds() + Offset - Z1RenderDelay : 0.0; };
 			bProviderSet = true;
 		}
 	}

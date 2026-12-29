@@ -497,6 +497,7 @@ def dress(stem, folder, mesh, masters):
         match = re.search(r"t_%s_([a-z_]+?)(_n|_r)?(?![a-z_])" % stem, tex.get_name().lower())
         if match:  # part of the body, and which map: colour "", normal "_n", roughness "_r"
             pictures[(match.group(1), match.group(2) or "")] = tex
+    smaller(stem, pictures)
     entries = []
     for entry in mesh.get_editor_property("materials"):
         entries.append(entry)
@@ -540,6 +541,19 @@ def dress(stem, folder, mesh, masters):
         entry.set_editor_property("material_interface", instance)
     mesh.set_editor_property("materials", entries)
     assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+
+
+def smaller(stem, pictures):
+    """thirty people's pictures share the memory of a built-in graphics chip: faces keep theirs, the rest is 1024"""
+    for (part, which), tex in pictures.items():
+        limit = 2048 if "head" in part and not which else 1024
+        try:
+            if tex.get_editor_property("max_texture_size") != limit:
+                tex.set_editor_property("max_texture_size", limit)
+                assets.save_loaded_asset(tex, only_if_is_dirty=False)
+        except Exception as error:
+            note("WARNING", "SK_" + stem, "a picture keeps its full size (%s)" % error)
+            return
 
 
 def measure(slot, mesh):

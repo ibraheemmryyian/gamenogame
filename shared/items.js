@@ -28,6 +28,8 @@ export const ITEMS = Object.fromEntries([
   I('ext_mag', 'Extended Magazine', 'attach', .3, 1, 'ammo_box', { fits: ['pistol', 'carbine'], magX: 1.6 }),
   I('bat_nailed', 'Nailed Bat', 'melee', 1.2, 1, 'baseball_bat', { dmg: 46, reach: 2.1, rate: .72, stamina: 10, arc: 1.2, knock: 1, wear: .8 }),
   I('sheet_metal', 'Sheet Metal', 'material', 2.5, 10, 'scrap'), I('schematic', 'Schematic', 'note', .05, 1, 'cloth', { use: 3 }),
+  // from animals (shared/wildlife.js). Used by a lit fire, raw meat is cooked, not eaten; eaten raw it feeds little and makes you thirsty
+  I('raw_meat', 'Raw Meat', 'food', .3, 10, 'food_pack', { food: 10, use: 3 }), I('cooked_meat', 'Cooked Meat', 'food', .25, 10, 'food_pack', { food: 38 }),
 ].map(i => [i.id, i]));
 // loot table: [item, weight, min, max]
 export const LOOT = {

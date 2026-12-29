@@ -150,7 +150,7 @@ export const senses = {
   _look() {
     for (const r of this.actorList) {
       if (this.now < r.lookT) continue; r.lookT = this.now + 0.25; if (!r.visible) continue;
-      const lit = r.light > 0 && this.night > 0.2; let range = 34 * (r.crouch ? 0.5 : 1) * (r.speed > 4 ? 1.3 : r.speed < 0.3 ? 0.75 : 1) * (1 - 0.6 * this.night); if (lit) range = Math.max(range, 34 + 26 * this.night);
+      const lit = r.light > 0 && this.night > 0.2; let range = 34 * (r.crouch ? 0.5 : 1) * (r.speed > 4 ? 1.3 : r.speed < 0.3 ? 0.75 : 1) * (1 - 0.6 * this.night); if (lit) range = Math.max(range, 34 + 26 * this.night); if (this.world.bOf[r.node] < 0) range *= this.haze;
       const R = range * 1.25, S = this.sp, bA = this.world.bOf[r.node], fA = this.nav.floor(r.node); let quota = 26, fresh = false;
       const a0 = Math.max(0, Math.floor((r.x - R + HALF) / CH)), a1 = Math.min(CHN - 1, Math.floor((r.x + R + HALF) / CH)), b0 = Math.max(0, Math.floor((r.z - R + HALF) / CH)), b1 = Math.min(CHN - 1, Math.floor((r.z + R + HALF) / CH));
       for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) for (let i = S.cHead[b * CHN + a]; i >= 0 && quota > 0 && this.rays > 0; i = S.cNext[i]) {

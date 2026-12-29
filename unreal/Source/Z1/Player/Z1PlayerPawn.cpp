@@ -94,7 +94,7 @@ void AZ1PlayerPawn::BeginPlay()
 	Super::BeginPlay(); // registers this as Game.LocalPlayer
 
 	Body->Build(FLinearColor(0.05f, 0.07f, 0.04f));
-	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 5, SurvivorArt);
+	Z1Characters::Load(TEXT("Characters"), TEXT("survivor_"), 8, SurvivorArt);
 	ArmRight->SetStaticMesh(Z1Shapes::Arm());
 	ArmLeft->SetStaticMesh(Z1Shapes::Arm());
 	ArmRight->SetCastShadow(false);
@@ -344,6 +344,7 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 
 	std::vector<z1::player::Target> Bodies;
 	if (BodiesProvider) BodiesProvider(Bodies);
+	Play->viewTime = ViewTimeProvider ? ViewTimeProvider() : 0.0;
 	Play->Frame(Delta, Input, Bodies);
 	WriteLook(); // recoil moved the aim
 	Drain();     // noises and effects, and what the camera should feel of them

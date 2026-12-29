@@ -15,6 +15,7 @@ struct Place
 	double Water = 0, Paved = 0, Built = 0;
 	bool Indoors = false;
 	double Wet = 0;
+	std::string Site;            // the kind of place this is on the map (village, works, quarry...), empty in open country
 	double Danger = 0;           // zombies or gunfire near, 0..1: everything small goes quiet
 };
 /** one sound to play: a name for the audio folder and where from */
