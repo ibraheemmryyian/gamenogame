@@ -176,6 +176,63 @@ def fade_out(graph, material, sample):
     graph.out(graph.code(LEAF_FADE, 1, [("P", position, ""), ("Fade", fade, ""), ("A", sample, "A")]), "MP_OPACITY_MASK")
 
 
+# ------------------------------------------------------------------------------------------ skin, cloth and blood
+
+FLESH = "1"  # raise after a change here: the import script then rebuilds the body materials
+
+# Blood and grime are placed by where a point sits on the body before it moves, so they stay put as it walks.
+STAINS = """
+struct FB
+{
+    float H3(float3 p) { float3 q = frac(p * 0.1031); q += dot(q, q.zyx + 31.32); return frac((q.x + q.y) * q.z); }
+    float N3(float3 p)
+    {
+        float3 i = floor(p), f = frac(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = lerp(lerp(H3(i), H3(i + float3(1, 0, 0)), f.x), lerp(H3(i + float3(0, 1, 0)), H3(i + float3(1, 1, 0)), f.x), f.y);
+        float b = lerp(lerp(H3(i + float3(0, 0, 1)), H3(i + float3(1, 0, 1)), f.x), lerp(H3(i + float3(0, 1, 1)), H3(i + float3(1, 1, 1)), f.x), f.y);
+        return lerp(a, b, f.z);
+    }
+};
+FB q;
+// heaviest round the mouth and chest
+float high = saturate(1.0 - abs(L.z - 140.0) / 45.0);
+float blood = smoothstep(0.62, 0.74, q.N3(L / 14.0) * 0.75 + q.N3(L / 3.5) * 0.25 + 0.16 * high) * Gore;
+// dirt climbs from the feet
+float grime = saturate(q.N3(L / 27.0 + 9.0) * 1.8 - 0.6 + saturate(1.0 - L.z / 80.0) * 0.5) * Grime;
+"""
+FLESH_COLOUR = STAINS + """
+float3 c = lerp(C, C * float3(0.55, 0.47, 0.37), grime);
+return lerp(c, float3(0.075, 0.005, 0.003), blood * 0.92);
+"""
+# cloth is matte; skin keeps its own shine; wet blood shines on both
+FLESH_ROUGH = STAINS + """
+return lerp(lerp(saturate(R * 1.2 + 0.08), R * 0.9, Skin), 0.22, blood);
+"""
+UNDER_SKIN = "return C * float3(0.8, 0.25, 0.16);"
+
+
+def flesh(graph, material, colour, rough, skin):
+    """the look of a body from its colour and roughness pictures; Gore and Grime are set on each person's instance"""
+    def number(name, default):
+        n = graph.node(unreal.MaterialExpressionScalarParameter, -1100)
+        n.set_editor_property("parameter_name", name)
+        n.set_editor_property("default_value", default)
+        return n
+
+    local = graph.node(unreal.MaterialExpressionVertexInterpolator, -1100)
+    graph.join(graph.node(unreal.MaterialExpressionPreSkinnedPosition, -1400), local, "")
+    stains = [("L", local, ""), ("Gore", number("Gore", 0.0), ""), ("Grime", number("Grime", 0.4), "")]
+    graph.out(graph.code(FLESH_COLOUR, 3, stains + [("C", colour, "RGB")]), "MP_BASE_COLOR")
+    graph.out(graph.code(FLESH_ROUGH, 1, stains + [("R", rough, "G"), ("Skin", graph.constant(1.0 if skin else 0.0), "")]),
+              "MP_ROUGHNESS")
+    if skin:
+        # light soaks a little way in and comes out red: the cheapest of the engine's skin models
+        material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_PREINTEGRATED_SKIN)
+        graph.out(graph.code(UNDER_SKIN, 3, [("C", colour, "RGB")]), "MP_SUBSURFACE_COLOR")
+        graph.out(graph.constant(0.6), "MP_OPACITY")
+
+
 def sway(graph, material):
     """bends a tree with the weather's wind, the top the most"""
     position = graph.node(unreal.MaterialExpressionWorldPosition, -1400)
