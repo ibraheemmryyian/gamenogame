@@ -68,6 +68,7 @@ private:
 	void HandleSwarm(const z1::SwarmFrame& Frame);
 	void HandleStruct(const FJsonObject& Struct, bool bHeard);
 	void HearShot(const FJsonObject& Message);
+	void DrawHeard(const FJsonObject& Message);                  // the hearing view (console: z1.Hearing 1)
 	void OwnShot(const std::string& Noise);
 	void Impact(const z1::audio::Vec3& Hit, const z1::audio::Vec3& Dir);
 	// footsteps, tension, weather: what the web client's slow() works out five times a second
@@ -92,6 +93,7 @@ private:
 	struct FStirring { double Level = 0; double At = 0; };
 	TMap<int32, FStirring> Agitated;                            // by building
 	double SlowTimer = 0;
+	int32 HearingAsked = 0;                                     // what the server was last told
 	double TraceSeconds = 0;                                    // time spent tracing sound this frame
 	double ShotAt = -100;
 	FVector LastFeet = FVector::ZeroVector;                     // game space

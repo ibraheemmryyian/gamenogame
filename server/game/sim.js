@@ -88,7 +88,7 @@ export class Sim {
     this.time += dt; this.weather.tick(dt);
     this.players.tick(dt); this.people.tick(dt); this.combat.tick(dt); this.loot.tick(dt); this.events.tick(dt); this.story.tick(dt); this.structs.tick(dt); this.timber.tick(dt); this.society.tick(dt); this.wild.tick(dt); this.happen.tick(dt); this.places.tick(dt); this.stories.tick(dt); this.ties.tick(dt);
     const list = []; for (const a of this.actors.values()) if (a.alive) { a.visible = true; if (a.missing && !a.escort && !this.playersNear(a.x, a.z, 80)) continue; /* someone waiting to be found stays findable: the dead only notice them once you are close */ list.push(this.timber.actorView(a)); } this.wild.prey(list);
-    if (this.horde.setNight) this.horde.setNight(this.dark ? 1 : 0); if (this.horde.setHaze) this.horde.setHaze(this.weather.sight); this.horde.tick(dt, this.time, list);
+    if (this.horde.setNight) this.horde.setNight(this.dark ? 1 : 0); if (this.horde.setHaze) this.horde.setHaze(this.weather.sight); if (this.horde.setCover) this.horde.setCover(this.weather.carry); this.horde.tick(dt, this.time, list);
   }
   /** is there an unobstructed line between two eye points? */
   sees(ax, ay, az, bx, by, bz) { return this.world.raycast(ax, ay, az, bx, by, bz) >= 0.999; }

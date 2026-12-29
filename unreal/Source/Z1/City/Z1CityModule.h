@@ -4,6 +4,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Core/Z1ModuleActor.h"
+#include "Rules/Z1CityBreak.h"
 #include "Rules/Z1CityInside.h"
 #include "Z1CityModule.generated.h"
 
@@ -12,6 +13,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
+class FJsonObject;
 struct FMeshDescription;
 
 USTRUCT()
@@ -23,6 +25,7 @@ struct FZ1CityHouse
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Broken;   // the same room with the glass gone
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Clear;    // see-through panes round the viewer
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Teeth;    // what is left in a broken frame
+	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Spill;  // its glass on the floor and the ground, by variant
 	int32 ClearFloor = -1;  // the storey whose panes, and its neighbours', are see-through; -1 none
 };
 
@@ -76,6 +79,10 @@ private:
 	void PlaceFurniture();
 	void HandleReset();
 	void HandleEdge(int32 Node, int32 Dir);
+	void HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message);
+	void ShowLeaf(int32 Index);
+	void MoveBroken(double Dt);
+	int32 LeafAt(int32 Node, int32 Dir) const;
 
 	UPROPERTY() TArray<FZ1CityHouse> Houses;                // same order as Plans
 	UPROPERTY() TMap<uint8, FZ1CityPiece> Pieces;
@@ -93,7 +100,13 @@ private:
 	std::vector<z1::city::Layout> Layouts;                  // every building's rooms, by building index
 	TArray<int32> HouseOf;    // building index -> index in Plans, or -1
 	TSet<int32> Dirty;        // houses whose panes changed
-	bool bDoorsDirty = false;
+	std::vector<z1::city::Leaf> Leaves;     // every outside door
+	TMap<int64, int32> LeafOf;              // node * 4 + side, from indoors -> index in Leaves
+	TArray<TPair<UInstancedStaticMeshComponent*, int32>> LeafCopy;  // the copy that draws each; the components live in Pieces
+	TSet<int32> Swinging;
+	std::vector<z1::city::Shard> Flying;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> GlassBits;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> WoodBits;
 	bool bFurnitureDirty = false;
 	bool bReady = false;
 };

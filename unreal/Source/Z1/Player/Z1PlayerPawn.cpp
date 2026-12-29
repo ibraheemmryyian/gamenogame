@@ -303,7 +303,7 @@ bool AZ1PlayerPawn::GetViewRay(FVector& OutStart, FVector& OutDir) const
 	return true;
 }
 
-bool AZ1PlayerPawn::Held(const APlayerController& PC, const TCHAR* Action)
+bool AZ1PlayerPawn::ActionHeld(const APlayerController& PC, const TCHAR* Action)
 {
 	TArray<FInputActionKeyMapping> Mapped;
 	UInputSettings::GetInputSettings()->GetActionMappingByName(Action, Mapped);
@@ -335,9 +335,9 @@ void AZ1PlayerPawn::Tick(float DeltaSeconds)
 		Input.mx = MoveRight;
 		Input.mz = MoveForward;
 		// whatever keys and buttons the settings screen has given these
-		Input.sprint = Held(*PC, TEXT("Sprint"));
-		Input.aim = bToggleAim ? bAimLatched : Held(*PC, TEXT("Aim"));
-		Input.fire = Held(*PC, TEXT("Fire"));
+		Input.sprint = ActionHeld(*PC, TEXT("Sprint"));
+		Input.aim = bToggleAim ? bAimLatched : ActionHeld(*PC, TEXT("Aim"));
+		Input.fire = ActionHeld(*PC, TEXT("Fire"));
 		Input.pressed = bFirePressed;
 	}
 	bFirePressed = false;

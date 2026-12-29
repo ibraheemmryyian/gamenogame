@@ -449,7 +449,9 @@ def hay_bales(model, rng):
         streaks = smooth_noise(size, 130, r) * 0.6 + smooth_noise(size, 250, r) * 0.4
         lines = np.abs(np.sin((np.arange(size)[:, None] / size * 40 + (smooth_noise(size, 12, r) - 0.5) * 6) * math.pi))
         shade = 0.55 + 0.6 * streaks + 0.2 * lines
-        colour = np.array((164, 134, 66), np.float32) * shade[..., None]
+        colour = np.array((146, 122, 72), np.float32) * shade[..., None]
+        damp = np.clip((smooth_noise(size, 5, r) - 0.45) * 2.2, 0, 1)[..., None] * 0.55     # weathered brown where the rain sat
+        colour = colour * (1 - damp) + np.array((84, 68, 44), np.float32) * damp
         MADE["hay"] = textures(OUT, "place_hay", Image.fromarray(np.clip(colour, 0, 255).astype(np.uint8), "RGB"),
                                normal_from(streaks + lines * 0.5, 3.0), 0.95)
     hay = model.look("hay", MADE["hay"])

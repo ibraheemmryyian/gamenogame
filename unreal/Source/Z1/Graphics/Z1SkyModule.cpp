@@ -64,7 +64,7 @@ AZ1SkyModule::AZ1SkyModule()
 	// (The engine spells the property this way; set by name, so a corrected spelling does not stop the build.)
 	if (FFloatProperty* Depth = FindFProperty<FFloatProperty>(USkyAtmosphereComponent::StaticClass(), TEXT("AerialPespectiveViewDistanceScale")))
 	{
-		Depth->SetPropertyValue_InContainer(Atmosphere, 2.5f);
+		Depth->SetPropertyValue_InContainer(Atmosphere.Get(), 2.5f);
 	}
 
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));

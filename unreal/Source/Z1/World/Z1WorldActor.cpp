@@ -146,6 +146,7 @@ void AZ1WorldActor::BuildRocksAndProps()
 void AZ1WorldActor::BuildFences()
 {
 	const z1::World& Rules = GameState()->Rules();
+	if (Rules.OwnFences) return;
 	UInstancedStaticMeshComponent* Fence = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.14f, 0.09f, 0.05f), true);
 	// every edge is stored on both sides, so sides 0 (-z) and 3 (-x) of each ground cell see each fence once
 	for (int32 Node = 0; Node < z1::MAP_N * z1::MAP_N; ++Node)

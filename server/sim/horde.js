@@ -42,7 +42,7 @@ export class Horde {
     this.droneKey = I(); this.droneN = B(); this.droneT = F();
     this.act = I(); this.actN = 0; this.actPos = I().fill(-1);
     this.sp = new Spatial(world.nodeCount, n);
-    this.now = 0; this.tickN = 0; this.night = 0; this.haze = 1; this.provider = null; this.actors = new Map(); this.actorList = []; this.herds = pop.herds; this.herdI = 0;
+    this.now = 0; this.tickN = 0; this.night = 0; this.haze = 1; this.cover = 1; this.watch = null; this.notes = new Map(); this.provider = null; this.actors = new Map(); this.actorList = []; this.herds = pop.herds; this.herdI = 0;
     this.doorHp = new Map(); this.fires = []; this.piles = []; this.pileOf = new Map(); this.pileFree = [];
     this.ringHead = new Int32Array(RING).fill(-1); this.ringPos = 0; this.noises = Array.from({ length: NOISES }, () => ({ x: 0, y: 0, z: 0, node: 0, r: 0, heat: 0, relay: false, slot: -1, gen: 0, kind: '', src: -1 })); this.noiseI = 0;
     this.echo = Array.from({ length: 24 }, () => ({ x: 0, z: 0, k: '', t: -9 })); this.echoI = 0;
@@ -68,6 +68,11 @@ export class Horde {
   /** 1 on a clear day, less in fog and rain: how much of their range they see outdoors */
   setHaze(v) { this.haze = v < .2 ? .2 : v > 1 ? 1 : v; }
   setNight(v) { this.night = v < 0 ? 0 : v > 1 ? 1 : v; }
+  /** the share of its reach a noise keeps in this rain and wind, for the calls the dead pass on (everything else arrives already cut: sim.noise) */
+  setCover(v) { this.cover = v < .3 ? .3 : v > 1 ? 1 : v; }
+  /** the hearing view: note what the dead near these spots hear. null or nothing turns it off */
+  setWatch(spots) { this.watch = spots?.length ? spots : null; if (!this.watch) this.notes.clear(); }
+  takeNotes() { const list = [...this.notes.values()]; this.notes.clear(); return list; }
   _structCost(n, d) {
     const p = this.provider, hp = p && p.edgeHp ? p.edgeHp(n, d) : 600, brk = 8 + (hp > 0 ? hp : 0) / 22;
     return Math.min(130, this.world.bOf[n] >= 0 ? brk : Math.min(brk, this._climbCost(n, d)));
