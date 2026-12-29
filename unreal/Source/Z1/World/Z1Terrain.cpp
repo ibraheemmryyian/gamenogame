@@ -89,12 +89,19 @@ void AZ1WorldActor::BuildChunk(int32 Index, bool bNear)
 
 	FSection Sections[GroundCount];
 
-	auto Vertex = [&Rules](FSection& Section, int32 Cx, int32 Cz)
+	// neighbouring squares of one kind share their corners, which is about a third of the vertices
+	const int32 Side = Quads + 1;
+	TArray<int32> Shared;
+	Shared.Init(INDEX_NONE, Side * Side * GroundCount);
+	auto Vertex = [&](FSection& Section, int32 Kind, int32 Cx, int32 Cz)
 	{
+		int32& Known = Shared[Kind * Side * Side + (Cz - Z0) / Step * Side + (Cx - X0) / Step];
+		if (Known != INDEX_NONE) return Known;
 		const double H = Rules.CellHeight(Cx, Cz);
 		Section.Normals.Add(GroundNormal(Rules, Cx, Cz));
 		Section.UVs.Add(FVector2D(Cx / 4.0, Cz / 4.0));
-		return Section.Vertices.Add(Z1Coords::ToUE(Cx - z1::MAP_HALF, H, Cz - z1::MAP_HALF));
+		Known = Section.Vertices.Add(Z1Coords::ToUE(Cx - z1::MAP_HALF, H, Cz - z1::MAP_HALF));
+		return Known;
 	};
 
 	for (int32 J = 0; J < Quads; ++J)
@@ -123,10 +130,10 @@ void AZ1WorldActor::BuildChunk(int32 Index, bool bNear)
 				else if (Steep > 0.3 || z1::roads::Noise(Mx / 23.0, Mz / 23.0) > 0.68) Kind = DryGrass;
 			}
 			FSection& Section = Sections[Kind];
-			const int32 V00 = Vertex(Section, Cx, Cz);
-			const int32 V10 = Vertex(Section, Cx + Step, Cz);
-			const int32 V01 = Vertex(Section, Cx, Cz + Step);
-			const int32 V11 = Vertex(Section, Cx + Step, Cz + Step);
+			const int32 V00 = Vertex(Section, Kind, Cx, Cz);
+			const int32 V10 = Vertex(Section, Kind, Cx + Step, Cz);
+			const int32 V01 = Vertex(Section, Kind, Cx, Cz + Step);
+			const int32 V11 = Vertex(Section, Kind, Cx + Step, Cz + Step);
 			Section.Triangles.Append({V00, V01, V10, V10, V01, V11});
 		}
 	}

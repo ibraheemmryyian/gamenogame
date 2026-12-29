@@ -1,11 +1,11 @@
 // node server/sim/bench.mjs [seconds] [pistol|rifle] [count] [flow|noflow] - tick statistics while a crowd converges on the hospital.
 // pistol wakes the district (about 2500), rifle the city (about 4000). count: population (default the real one, about 6500).
 // noflow keeps every zombie an individual (no swarm.js), to compare. Run it alone: parallel load distorts it.
-import { World } from '../../shared/world.js'; import { NOISE } from '../../shared/noise.js'; import { WORLD_SEED, ZS } from '../../shared/constants.js';
+import { World } from '../../shared/world.js'; import { NOISE } from '../../shared/noise.js'; import { N, WORLD_SEED, ZS } from '../../shared/constants.js';
 import { Horde } from './horde.js';
 const secs = +(process.argv[2] || 60), kind = process.argv[3] || 'pistol', count = +process.argv[4] || undefined, fluid = process.argv[5] !== 'noflow', w = new World(WORLD_SEED); let t = performance.now(); const ev = {}; const h = new Horde(w, { seed: 1, count, fluid, on: k => { ev[k] = (ev[k] || 0) + 1; } });
 console.log(`horde: ${h.count} zombies, built in ${(performance.now() - t).toFixed(0)} ms, heap ${(process.memoryUsage().rss / 1e6).toFixed(0)} MB rss`);
-const b = w.buildings.find(q => q.type === 'hospital'), x = w.worldX(b.x + 26), z = w.worldZ((b.z + b.d + 6) * 1536), ax = x, az = z, node = w.groundCell(ax, az);
+const b = w.buildings.find(q => q.type === 'hospital'), x = w.worldX(b.x + 26), z = w.worldZ((b.z + b.d + 6) * N), ax = x, az = z, node = w.groundCell(ax, az);
 const actor = { id: 1, x: ax, y: w.nodeY(node, ax, az), z: az, node, hp: 100, crouch: false, speed: 3, alive: true, visible: true, light: 0 }, all = [], hot = []; let load = 0;
 const steady = Array.from({ length: 200 }, () => h.tick(0.05, 0, [actor]) || h.lastMs).slice(100);
 const line = (name, L) => { const s = [...L].sort((a, b) => a - b), q = p => s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(2); console.log(`${name.padEnd(26)} n=${L.length} avg ${(L.reduce((a, b) => a + b, 0) / L.length).toFixed(2)} p50 ${q(0.5)} p95 ${q(0.95)} p99 ${q(0.99)} max ${q(1)}`); };

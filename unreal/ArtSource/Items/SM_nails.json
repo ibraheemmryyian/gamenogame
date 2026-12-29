@@ -1,0 +1,16 @@
+{
+ "M0_iron": {
+  "flat": [
+   0.2159,
+   0.2086,
+   0.1946
+  ],
+  "metallic": 1.0,
+  "roughness": 0.42
+ },
+ "M1_twine": {
+  "colour": "T_made_twine_c.jpg",
+  "normal": "T_made_twine_n.jpg",
+  "orm": "T_made_twine_orm.jpg"
+ }
+}

@@ -6,8 +6,9 @@
 namespace z1
 {
 constexpr int32_t WORLD_SEED = 1337;
-constexpr int32_t MAP_N = 1536;          // nav cells per side (1 cell = 1 m)
+constexpr int32_t MAP_N = 2048;          // nav cells per side (1 cell = 1 m)
 constexpr int32_t MAP_HALF = MAP_N / 2;  // world spans [-MAP_HALF, MAP_HALF)
+constexpr int32_t GROWN = MAP_HALF - 768;  // how far the old 1536 m map's cells moved when it grew
 constexpr int32_t TGRID = 4;             // terrain vertex spacing
 constexpr int32_t TN = MAP_N / TGRID + 1;
 constexpr double WATER_Y = 0.0;

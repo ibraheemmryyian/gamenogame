@@ -8,3 +8,4 @@ DerivedDataCache/
 *.suo
 *.xcworkspace
 z1.cfg
+__pycache__/

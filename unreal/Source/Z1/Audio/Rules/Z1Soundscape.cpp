@@ -86,7 +86,7 @@ std::string ImpactKind(const std::string& Building, float AboveGround, const std
 
 float CityAt(float X, float Z)
 {
-	// shared/worldgen.js CITY: x0 606, z0 526, 392 m square, on a map whose centre is (768, 768)
+	// shared/worldgen.js CITY: a 392 m square. These are world coordinates, which did not move when the map grew
 	constexpr float MidX = 606.f + 196.f - 768.f, MidZ = 526.f + 196.f - 768.f;
 	return std::clamp(1.25f - std::hypot(X - MidX, Z - MidZ) / 420.f, 0.f, 1.f);
 }

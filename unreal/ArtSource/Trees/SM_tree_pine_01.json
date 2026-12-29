@@ -1,0 +1,16 @@
+{
+ "bark_pine_tree_01_bark": {
+  "colour": "T_pine_tree_01_bark_c.jpg",
+  "kind": "bark",
+  "normal": "T_pine_tree_01_bark_n.jpg"
+ },
+ "bark_pine_tree_01_trunk_a": {
+  "colour": "T_pine_tree_01_trunk_a_c.jpg",
+  "kind": "bark",
+  "normal": "T_pine_tree_01_trunk_a_n.jpg"
+ },
+ "leaf": {
+  "colour": "T_tree_pine_01_leaves.png",
+  "kind": "leaf"
+ }
+}

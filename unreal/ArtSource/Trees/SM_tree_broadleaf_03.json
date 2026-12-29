@@ -1,0 +1,16 @@
+{
+ "bark_tree_small_02_branches": {
+  "colour": "T_tree_small_02_branches_c.jpg",
+  "kind": "bark",
+  "normal": "T_tree_small_02_branches_n.jpg"
+ },
+ "bark_tree_small_02_trunk": {
+  "colour": "T_tree_small_02_trunk_c.jpg",
+  "kind": "bark",
+  "normal": "T_tree_small_02_trunk_n.jpg"
+ },
+ "leaf": {
+  "colour": "T_tree_broadleaf_03_leaves.png",
+  "kind": "leaf"
+ }
+}

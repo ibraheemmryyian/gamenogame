@@ -1,14 +1,18 @@
 // Deterministic world: terrain, roads, sites, buildings, trees, street props.
 // All positions named cx/cz or x/z on buildings are CELL indices [0,N); everything
 // with y is WORLD coordinates (world = cell - HALF).
-import { N, HALF, TGRID, TN, WATER_Y } from './constants.js';
+import { N, HALF, GROWN, TGRID, TN, WATER_Y } from './constants.js';
 import { RNG, fbm, noise2, hash32 } from './rng.js';
 import { erosion } from './erosion.js';
+import { PLACES, ROADS, BLACKWATER, PIT, buildPlaces, dressPlaces, growPlaces } from './places.js';
 
 const smooth = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
-export const CITY = { x0: 606, z0: 526, block: 64, street: 12, n: 5 };
+// numbers below are cells of the first, 1536 m map, moved out to where they are now (+ GROWN)
+const O = GROWN, cellsAt = ([x, z]) => [x + HALF, z + HALF];
+export const CITY = { x0: 606 + O, z0: 526 + O, block: 64, street: 12, n: 5 };
 CITY.size = CITY.n * CITY.block + (CITY.n + 1) * CITY.street;
-const LAKE = { x: 470, z: 1240, r: 135 };
+const LAKE = { x: 470 + O, z: 1240 + O, r: 135 };
+const LAKES = [LAKE, { x: cellsAt(BLACKWATER.at)[0], z: cellsAt(BLACKWATER.at)[1], r: BLACKWATER.r }];
 
 // site circles are flattened; r = flat radius
 export const SITES = [
@@ -20,18 +24,21 @@ export const SITES = [
   { id: 'camp',     name: 'Lakeside Camp',    kind: 'camp',       x: 330,  z: 1330, r: 28 },
   { id: 'gas1',     name: 'Route 9 Fuel',     kind: 'gas',        x: 420,  z: 752,  r: 24 },
   { id: 'gas2',     name: 'North Fuel',       kind: 'gas',        x: 860,  z: 330,  r: 24 },
-];
+].map(s => ({ ...s, x: s.x + O, z: s.z + O })).concat(PLACES.map(({ at, ...p }) => ({ ...p, x: cellsAt(at)[0], z: cellsAt(at)[1] })));
 
 export function generateWorld(seed) {
   const rng = new RNG(seed);
   const C = CITY, cityMid = [C.x0 + C.size / 2, C.z0 + C.size / 2];
   const raw = (x, z) => {
-    let h = 9 + fbm(x / 210, z / 210, seed, 5) * 34 + (fbm(x / 38, z / 38, seed + 90, 3) - 0.5) * 5;
+    const u = x - O, v = z - O;   // noise is read where the first map read it, so the old country keeps its shape
+    let h = 9 + fbm(u / 210, v / 210, seed, 5) * 34 + (fbm(u / 38, v / 38, seed + 90, 3) - 0.5) * 5;
     const edge = Math.max(Math.abs(x - HALF), Math.abs(z - HALF)) / HALF;
-    h += smooth((edge - 0.82) / 0.18) * 70 * (0.6 + 0.8 * noise2(x / 60, z / 60, seed + 5));
-    const dl = Math.hypot(x - LAKE.x, z - LAKE.z) + (noise2(x / 45, z / 45, seed + 7) - 0.5) * 50;
-    const k = smooth(1 - (dl - LAKE.r * 0.55) / (LAKE.r * 0.75));
-    return h + (-6 - h) * k;
+    h += smooth((edge - 0.86) / 0.14) * 70 * (0.6 + 0.8 * noise2(u / 60, v / 60, seed + 5));
+    for (const L of LAKES) {
+      const dl = Math.hypot(x - L.x, z - L.z) + (noise2(u / 45, v / 45, seed + 7) - 0.5) * 50;
+      h += (-6 - h) * smooth(1 - (dl - L.r * 0.55) / (L.r * 0.75));
+    }
+    return h;
   };
   // rain on the raw land first: everything below (sites, cabins, roads, the grid itself) stands on the eroded hills
   const land = new Float32Array(TN * TN);
@@ -53,13 +60,18 @@ export function generateWorld(seed) {
   flat(C.x0 - 6, C.z0 - 6, C.x0 + C.size + 6, C.z0 + C.size + 6, 60, cityY);
   // west + south suburbs
   const suburbs = [
-    { x0: C.x0 - 150, z0: 708, x1: C.x0, z1: 768, axis: 'x', y: 19 },
-    { x0: 768, z0: C.z0 + C.size, x1: 840, z1: C.z0 + C.size + 230, axis: 'z', y: 20 },
+    { x0: C.x0 - 150, z0: 708 + O, x1: C.x0, z1: 768 + O, axis: 'x', y: 19 },
+    { x0: 768 + O, z0: C.z0 + C.size, x1: 840 + O, z1: C.z0 + C.size + 230, axis: 'z', y: 20 },
   ];
   for (const s of SITES) {
     s.y = Math.max(4, natural(s.x, s.z));
     flat(s.x - s.r, s.z - s.r, s.x + s.r, s.z + s.r, 34, s.y);
   }
+  const S = id => SITES.find(s => s.id === id);
+  { // the airfield is long: its runway and aprons are one level with the hangars
+    const [x0, z0] = cellsAt([150, -790]), [x1, z1] = cellsAt([660, -672]); flat(x0, z0, x1, z1, 50, S('airfield').y); }
+  { // the quarry's pit, sunk into its own flat
+    const [x, z] = cellsAt(PIT.at); flat(x - PIT.half, z - PIT.half, x + PIT.half, z + PIT.half, PIT.fall, S('quarry').y - PIT.depth); }
 
   // ---- buildings
   const buildings = [];
@@ -111,7 +123,6 @@ export function generateWorld(seed) {
       else add('house', side ? s.x1 - D - off : s.x0 + off, s.z0 + 9 + k * 24, D, L, floors, side ? 3 : 1, 'suburb');
     }
   }
-  const S = id => SITES.find(s => s.id === id);
   const ring = (s, r, kind, gates) => fences.push({ x0: s.x - r, z0: s.z - r, x1: s.x + r, z1: s.z + r, kind, gates, site: s.id });
   { const s = S('haven'); // walled community
     ring(s, 44, 'log', [{ dir: 1, at: s.z - 2, w: 4 }]);
@@ -129,7 +140,7 @@ export function generateWorld(seed) {
   { const s = S('camp'); add('cabin', s.x - 18, s.z - 14, 8, 7, 1, 2, 'camp'); add('cabin', s.x + 2, s.z - 16, 8, 7, 1, 2, 'camp'); add('cabin', s.x + 6, s.z + 8, 9, 7, 1, 0, 'camp'); }
   for (const id of ['gas1', 'gas2']) { const s = S(id); add('gas', s.x - 8, id === 'gas1' ? s.z + 4 : s.z - 6, 14, 9, 1, id === 'gas1' ? 0 : 2, id); }
   // lone cabins in the woods
-  for (const [x, z] of [[160, 560], [520, 160], [1120, 180], [1360, 720], [1080, 1010], [640, 1130], [1060, 1380], [180, 1180], [1390, 1330]]) {
+  for (const [x, z] of [[160, 560], [520, 160], [1120, 180], [1360, 720], [1080, 1010], [640, 1130], [1060, 1380], [180, 1180], [1390, 1330]].map(([a, b]) => [a + O, b + O])) {
     const y = Math.max(4, natural(x, z)); flat(x - 9, z - 9, x + 9, z + 9, 16, y); add('cabin', x - 4, z - 4, 8, 7, 1, rng.int(0, 3), 'cabin');
   }
 
@@ -141,16 +152,20 @@ export function generateWorld(seed) {
     roads.push({ kind: 'street', half: 6, pts: [[C.x0, midZ(i)], [C.x0 + C.size, midZ(i)]] });
   }
   const cw = mid(0), ce = mid(5), cn = midZ(0), cs = midZ(5);
-  roads.push({ kind: 'highway', half: 5, pts: [[cw, 738], [420, 738], [330, 770], [200, 760], [0, 730]] });
-  roads.push({ kind: 'highway', half: 5, pts: [[ce, midZ(2)], [1130, 670], [1290, 740], [1536, 730]] });
-  roads.push({ kind: 'highway', half: 5, pts: [[mid(3), cn], [842, 400], [842, 300], [800, 180], [810, 0]] });
-  roads.push({ kind: 'highway', half: 5, pts: [[804, cs], [804, 1220], [780, 1380], [790, 1536]] });
-  roads.push({ kind: 'dirt', half: 2.5, pts: [[330, 770], [340, 880], [310, 958], [294, 960]] });
-  roads.push({ kind: 'dirt', half: 2.5, pts: [[200, 760], [170, 600], [230, 420], [300, 330]] });
-  roads.push({ kind: 'dirt', half: 2.5, pts: [[804, 1235], [824, 1294], [866, 1300]] });
-  roads.push({ kind: 'dirt', half: 2.5, pts: [[780, 1380], [640, 1440], [450, 1410], [354, 1352]] });
-  roads.push({ kind: 'dirt', half: 3, pts: [[1130, 670], [1150, 500], [1180, 340], [1234, 330]] });
-  roads.push({ kind: 'dirt', half: 3.5, pts: [[1130, 670], [1140, 900], [1150, 1090], [1194, 1130]] });
+  roads.push({ kind: 'highway', half: 5, pts: [[cw, 738 + O], [420 + O, 738 + O], [330 + O, 770 + O], [200 + O, 760 + O], [O, 730 + O]] });
+  roads.push({ kind: 'highway', half: 5, pts: [[ce, midZ(2)], [1130 + O, 670 + O], [1290 + O, 740 + O], [1536 + O, 730 + O]] });
+  roads.push({ kind: 'highway', half: 5, pts: [[mid(3), cn], [842 + O, 400 + O], [842 + O, 300 + O], [800 + O, 180 + O], [810 + O, O]] });
+  roads.push({ kind: 'highway', half: 5, pts: [[804 + O, cs], [804 + O, 1220 + O], [780 + O, 1380 + O], [790 + O, 1536 + O]] });
+  roads.push({ kind: 'dirt', half: 2.5, pts: [[330 + O, 770 + O], [340 + O, 880 + O], [310 + O, 958 + O], [294 + O, 960 + O]] });
+  roads.push({ kind: 'dirt', half: 2.5, pts: [[200 + O, 760 + O], [170 + O, 600 + O], [230 + O, 420 + O], [300 + O, 330 + O]] });
+  roads.push({ kind: 'dirt', half: 2.5, pts: [[804 + O, 1235 + O], [824 + O, 1294 + O], [866 + O, 1300 + O]] });
+  roads.push({ kind: 'dirt', half: 2.5, pts: [[780 + O, 1380 + O], [640 + O, 1440 + O], [450 + O, 1410 + O], [354 + O, 1352 + O]] });
+  roads.push({ kind: 'dirt', half: 3, pts: [[1130 + O, 670 + O], [1150 + O, 500 + O], [1180 + O, 340 + O], [1234 + O, 330 + O]] });
+  roads.push({ kind: 'dirt', half: 3.5, pts: [[1130 + O, 670 + O], [1140 + O, 900 + O], [1150 + O, 1090 + O], [1194 + O, 1130 + O]] });
+  const firstRoads = roads.length;
+  for (const [kind, half, pts] of ROADS) roads.push({ kind, half, pts: pts.map(cellsAt) });
+  // the outer places go in after everything that was there before, so no old building changes its number
+  buildPlaces({ site: S, add, fences });
 
   // ---- terrain heights at TGRID vertices
   const H = new Float32Array(TN * TN);
@@ -217,7 +232,7 @@ export function generateWorld(seed) {
     car(mid(i) + rng.pick([-4, -1.8, 1.8, 4]), a, (rng.chance(.5) ? 0 : Math.PI) + rng.range(-.25, .25));
     car(b, midZ(i) + rng.pick([-4, -1.8, 1.8, 4]), (rng.chance(.5) ? 1 : -1) * Math.PI / 2 + rng.range(-.25, .25));
   }
-  for (const r of roads) if (r.kind === 'highway') for (let s = 0; s < r.pts.length - 1; s++) {
+  for (const r of roads.slice(0, firstRoads)) if (r.kind === 'highway') for (let s = 0; s < r.pts.length - 1; s++) {
     const [ax, az] = r.pts[s], [bx, bz] = r.pts[s + 1], len = Math.hypot(bx - ax, bz - az), yaw = Math.atan2(bx - ax, bz - az);
     for (let q = 20; q < len; q += rng.range(28, 90)) { const t = q / len, o = rng.pick([-2.4, 2.4]); car(ax + (bx - ax) * t + Math.cos(yaw) * o, az + (bz - az) * t - Math.sin(yaw) * o, yaw + rng.range(-.3, .3)); }
   }
@@ -229,9 +244,11 @@ export function generateWorld(seed) {
     if (rng.chance(.4)) prop('trash_can', mid(i) + 6.8, C.z0 + t + rng.range(2, 6));
     if (rng.chance(.3)) prop('trashbag', C.x0 + t + 5, midZ(i) - 6.9, rng.range(0, 6), 1, 0);
   }
-  for (const [x, z, rot] of [[cw - 14, 738, 0], [ce + 12, midZ(2), 0], [mid(3), cn - 14, 1], [804, cs + 14, 1]])
+  for (const [x, z, rot] of [[cw - 14, 738 + O, 0], [ce + 12, midZ(2), 0], [mid(3), cn - 14, 1], [804 + O, cs + 14, 1]])
     for (let k = -2; k <= 2; k++) prop('road_barrier', rot ? x + k * 2.6 : x, rot ? z : z + k * 2.6, rot ? 0 : Math.PI / 2);
   { const h = buildings.find(b => b.type === 'hospital'); for (let k = 0; k < 6; k++) prop('road_barrier', h.x + 8 + k * 7, h.z + h.d + 9, rng.range(-.3, .3)); prop('searchlight', h.x + 4, h.z + h.d + 5); prop('searchlight', h.x + 50, h.z + h.d + 5); }
+
+  dressPlaces({ site: S, car, prop, rng: new RNG(hash32(seed, 9090, 5)) });
 
   // ---- trees + rocks
   const occupied = new Uint8Array(N * N);
@@ -254,6 +271,10 @@ export function generateWorld(seed) {
       trees.push({ id: trees.length, kind, x: x - HALF, y, z: z - HALF, s: 0.8 + (h >>> 20 & 63) / 63 * 0.5, rot: (h >>> 4 & 63) / 10 });
     } else if (r > 0.985 && !inCity(x, z) && !openSite(x, z)) rocks.push({ x: x - HALF, y, z: z - HALF, s: 0.7 + (h >>> 20 & 63) / 63 * 1.4, rot: (h & 63) / 10 });
   }
+  growPlaces({ site: S, rng: new RNG(hash32(seed, 9090, 6)),
+    free: (x, z) => !surface[z * N + x] && !occupied[z * N + x],
+    tree: (kind, x, z, s, rot) => trees.push({ id: trees.length, kind, x: x - HALF, y: cellHeight(x, z), z: z - HALF, s, rot }),
+    rock: (x, z, s, rot) => rocks.push({ x: x - HALF, y: cellHeight(x, z), z: z - HALF, s, rot }) });
   // a car never parks across a bank: one whose wheels would stand more than a metre apart in height slides along its own axis
   // (along the road) to the nearest spot that is flat enough. Uses no random numbers, so nothing else in the world moves.
   { const span = (x, z, rot) => { // how badly the ground under the car fails to be one plane: height spread over the wheels, twist, or a hump/dip under the body

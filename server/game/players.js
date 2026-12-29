@@ -1,6 +1,6 @@
 // Player identity, validated movement, body needs, inventory use, crafting, death and respawn.
 import { randomUUID } from 'node:crypto';
-import { N, SPEED, NF } from '../../shared/constants.js';
+import { N, SPEED, NF, GROWN } from '../../shared/constants.js';
 import { ITEMS, RECIPES, LEARNABLE } from '../../shared/items.js';
 import { condOf } from '../../shared/loot.js';
 import { SKILLS, STAGES, levelOf, rankOf, kitFor, KEEP_ON_DEATH, scavExtra, craftTime, repairBonus, medHeal, medTime, freshProgress, freshRecord } from '../../shared/progress.js';
@@ -12,7 +12,7 @@ import { clamp, hyp, isCount } from './util.js';
 import { held } from './combat.js';
 import { load } from '../../shared/timber.js';
 
-const COAST = [60, 735], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
+const COAST = [60 + GROWN, 735 + GROWN], G = 9.81, SAFE_FALL = 3.4, LINGER = 15, AIR_S = 1.9;
 const SAVE = ['id', 'token', 'name', 'look', 'x', 'y', 'z', 'yaw', 'pitch', 'hp', 'stamina', 'food', 'water', 'infection', 'bleed', 'inv', 'slot', 'alive', 'kills', 'murders', 'born', 'allies', 'asked', 'credit', 'quests', 'perch', 'diedAt', 'carry', 'crew', 'known', 'skills', 'record'];
 const BONUS = { wild: ['herbs', 'cloth'], suburb: ['cloth', 'tin'], city: ['scrap', 'nails'], downtown: ['electronics', 'scrap'], military: ['ammo_9mm', 'scrap'], raiders: ['scrap', 'nails'], haven: ['cloth'] }; // a skilled searcher's extra find, by zone
 

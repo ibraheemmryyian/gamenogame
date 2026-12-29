@@ -1,0 +1,25 @@
+{
+ "M0_body_painkillers": {
+  "flat": [
+   0.855,
+   0.855,
+   0.807
+  ],
+  "metallic": 0.0,
+  "roughness": 0.32
+ },
+ "M1_cap": {
+  "flat": [
+   0.8388,
+   0.8388,
+   0.807
+  ],
+  "metallic": 0.0,
+  "roughness": 0.45
+ },
+ "M2_label_painkillers": {
+  "colour": "T_made_label_painkillers_c.jpg",
+  "normal": "T_made_label_painkillers_n.jpg",
+  "orm": "T_made_label_painkillers_orm.jpg"
+ }
+}

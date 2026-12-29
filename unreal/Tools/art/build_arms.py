@@ -92,6 +92,17 @@ HOLDS = {
     "apple": cupped((0.0, 0, 0.005), 0.7),
     "potato": cupped((0.0, 0, 0.005), 0.7),
     "water": ("hold", hand((0.0, 0, 0.11), UP, LEFT, 0.85), None),
+    # the bow arm and the drawing hand
+    "bow": ("long", hand((0.0, 0, 0), UP, LEFT), hand((-0.14, 0.0, 0.0), UP, (0.35, -1, 0), 1.0)),
+    "arrow": ("hold", hand((0.0, 0, 0), FWD, LEFT), None),
+    "molotov": ("hold", hand((0.0, 0, 0.07), UP, LEFT, 0.85), None),
+    "painkillers": cupped((0.0, 0, 0.05)),
+    "antibiotics": cupped((0.0, 0, 0.05)),
+    "nails": cupped((0.0, 0, 0.012)),
+    "cloth": cupped((0.0, 0, 0.035), 0.35),
+    "jerky": cupped((0.0, 0, 0.012)),
+    "suppressor": ("hold", hand((0.0, 0, 0.019), FWD, LEFT), None),
+    "plank": ("melee", hand((-0.25, 0, 0.016), FWD, LEFT), None),
     "fists": ("fist", hand((0.0, 0, 0), (0.0, 0.35, 1), (1, 0.4, 0), 1.25), None),
 }
 

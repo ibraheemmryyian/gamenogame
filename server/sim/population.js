@@ -1,10 +1,10 @@
 // Who stands where when the world is created. Runs once per world; nothing is ever added later.
-import { N, HALF, NF, ZT } from '../../shared/constants.js';
+import { N, HALF, GROWN, NF, ZT } from '../../shared/constants.js';
 import { BTYPES } from '../../shared/building.js';
 import { N2 } from './nav.js';
 
 export const POP = { total: 6500, street: 700, highway: 260, military: 150, strays: 230 };
-export const PLAYER_START = { x: 60, z: 735 }; // cells
+export const PLAYER_START = { x: 60 + GROWN, z: 735 + GROWN }; // cells: the west road
 const SAFE_SITES = ['haven', 'raiders'], SAFE_R = 60, START_R = 90;
 
 /** true if no zombie may start (or wander) at cell x,z */
@@ -50,6 +50,9 @@ export function populate(world, nav, rng, target = POP.total) {
   // outdoors at lone sites
   for (const b of world.buildings) if (b.site === 'cabin') group(b.x + 4, b.z + 4, rng.int(1, 4), 16, 0.1);
   for (const s of world.sites) if (['lumber', 'camp'].includes(s.id)) group(s.x, s.z, rng.int(3, 6), s.r - 4, 0.1); else if (s.id === 'farm') group(s.x, s.z, 9, s.r - 4, 0.12); else if (s.kind === 'gas') group(s.x, s.z, 7, s.r, 0.15);
+  // the outer places: a few knots of the dead about each
+  const about = { village: 34, airfield: 40, works: 30, orchard: 14, motel: 22, landing: 12, quarry: 14, station: 16 };
+  for (const s of world.sites) { let left = about[s.kind] || 0; while (left > 0) { const k = Math.min(left, rng.int(3, 8)); group(s.x + rng.range(-s.r, s.r) * 0.6, s.z + rng.range(-s.r, s.r) * 0.6, k, 12, 0.16); left -= k; } }
   // checkpoint
   { const s = world.sites.find(q => q.id === 'military'); let left = POP.military; while (left > 0) { const k = Math.min(left, rng.int(6, 16)); group(s.x + rng.range(-34, 34), s.z + rng.range(-34, 34), k, 11, 0.24); left -= k; } }
   // city streets: denser towards the hospital

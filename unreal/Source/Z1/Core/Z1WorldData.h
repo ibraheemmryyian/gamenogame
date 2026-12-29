@@ -21,7 +21,7 @@ struct FZ1WorldData
 	TArray<FZ1Road> Roads;
 	FVector2D LakeCentre = FVector2D::ZeroVector;  // game x, z
 	double LakeRadius = 0;
-	TArray<uint8> Surface;     // one per ground cell (z*1536+x): 0 none, 1 street, 2 highway, 3 dirt, 4 pavement
+	TArray<uint8> Surface;     // one per ground cell (z*MAP_N+x): 0 none, 1 street, 2 highway, 3 dirt, 4 pavement
 };
 
 namespace Z1WorldLoader

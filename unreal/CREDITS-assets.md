@@ -18,7 +18,12 @@
 | SK_zombie_09 | Male_Adult_03 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-27 |
 | SK_zombie_10 | Construction_Female_01 and its animations (repainted and reposed here) | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-27 |
 | M_ground_*, M_wall_*, M_floor, M_door | photo textures, downloaded by Tools/import_art.py (ids in that file) | ambientCG | https://ambientcg.com | CC0 | free | 2026-12-27 |
-| SM_tree_pine, fir, broadleaf, dead (and bark, needle, leaf pictures) | made here by Tools/art/build_trees.py | z1 | ArtSource/Trees | CC0, our own | free | 2026-12-27 |
+| SM_tree_pine_01, 02, simplified by Tools/art/build_scan_trees.py | pine_tree_01 | Poly Haven | https://polyhaven.com/a/pine_tree_01 (copy from github.com/zuujis-cc0/polyhaven-models-nature-4) | CC0 | free | 2026-12-28 |
+| SM_tree_fir_01, 02, SM_tree_dead_01, simplified by Tools/art/build_scan_trees.py | fir_tree_01 | Poly Haven | https://polyhaven.com/a/fir_tree_01 (copy from github.com/zuujis-cc0/polyhaven-models-nature-2) | CC0 | free | 2026-12-28 |
+| SM_tree_broadleaf_01, simplified by Tools/art/build_scan_trees.py | jacaranda_tree | Poly Haven | https://polyhaven.com/a/jacaranda_tree (copy from github.com/zuujis-cc0/polyhaven-models-nature-3) | CC0 | free | 2026-12-28 |
+| SM_tree_broadleaf_02, simplified by Tools/art/build_scan_trees.py | island_tree_01 | Poly Haven | https://polyhaven.com/a/island_tree_01 (copy from github.com/zuujis-cc0/polyhaven-models-nature-2) | CC0 | free | 2026-12-28 |
+| SM_tree_broadleaf_03, simplified by Tools/art/build_scan_trees.py | tree_small_02 | Poly Haven | https://polyhaven.com/a/tree_small_02 (copy from github.com/zuujis-cc0/polyhaven-models-nature-5) | CC0 | free | 2026-12-28 |
+| SM_tree_dead_02, simplified by Tools/art/build_scan_trees.py | island_tree_02 | Poly Haven | https://polyhaven.com/a/island_tree_02 (copy from github.com/zuujis-cc0/polyhaven-models-nature-2) | CC0 | free | 2026-12-28 |
 | SM_medkit | medical_box | Poly Haven | https://polyhaven.com/a/medical_box (copy from github.com/zuujis-cc0/polyhaven-models-apparel-and-personal-items) | CC0 | free | 2026-12-28 |
 | SM_bandage | medical_tape | Poly Haven | https://polyhaven.com/a/medical_tape (copy from github.com/zuujis-cc0/polyhaven-models-apparel-and-personal-items) | CC0 | free | 2026-12-28 |
 | SM_street_junk_03 | Barrel_01 | Poly Haven | https://polyhaven.com/a/Barrel_01 (copy from github.com/zuujis-cc0/polyhaven-models-containers-and-storage) | CC0 | free | 2026-12-28 |
@@ -71,3 +76,4 @@
 | SM_pistol | service_pistol | Poly Haven | https://polyhaven.com/a/service_pistol (copy from github.com/zuujis-cc0/polyhaven-models-weapons) | CC0 | free | 2026-12-28 |
 | SM_grenade | stick_grenade | Poly Haven | https://polyhaven.com/a/stick_grenade (copy from github.com/zuujis-cc0/polyhaven-models-weapons) | CC0 | free | 2026-12-28 |
 | SM_arms_* | arms and gloved hands of Military_Male_03, insignia painted out, posed here | Microsoft (Rocketbox) | https://github.com/microsoft/Microsoft-Rocketbox (converted copy from github.com/vvanghelue/mini-cry) | MIT, notice in ArtSource/Characters/LICENSE-Rocketbox.md | free | 2026-12-28 |
+| SM_rubble_*, sandbags, bow, arrow, molotov, painkillers, antibiotics, nails, cloth, jerky, suppressor, plank | made by Tools/art/build_made.py; concrete from the scanned road barrier, the molotov's bottle from wine_bottles_01 | z1 and Poly Haven | https://polyhaven.com/a/concrete_road_barrier, https://polyhaven.com/a/wine_bottles_01 | CC0 | free | 2026-12-28 |

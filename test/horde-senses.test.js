@@ -1,6 +1,6 @@
 // What they notice, what they forget, and what a bullet hits.
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { World } from '../shared/world.js'; import { N, HALF, NF, ZS, ZT } from '../shared/constants.js'; import { NOISE } from '../shared/noise.js'; import { Horde } from '../server/sim/horde.js';
+import { World } from '../shared/world.js'; import { N, HALF, GROWN, NF, ZS, ZT } from '../shared/constants.js'; import { NOISE } from '../shared/noise.js'; import { Horde } from '../server/sim/horde.js';
 const w = new World(1337), S = w.sites.find(q => q.id === 'farm'), ox = S.x - HALF + 0.5, oz = S.z - HALF + 0.5; // open yard
 for (let z = S.z - 40; z < S.z + 40; z++) for (let x = S.x - 40; x < S.x + 40; x++) { const n = z * N + x; if (w.bOf[n] < 0) w.flags[n] &= ~NF.BLOCKED; }
 const act = (x, z, o = {}) => { const n = w.groundCell(x, z); return { id: 7, x, z, node: n, y: w.nodeY(n, x, z), hp: 100, crouch: false, speed: 0, alive: true, visible: true, light: 0, ...o }; };
@@ -33,6 +33,6 @@ test('echoes of their own noises are not heard twice', () => {
   const h = new Horde(w, { seed: 1, place: [{ x: ox, z: oz }, { x: ox + 4, z: oz }], on: (k, d) => { if (k === 'moan') h.noise(d.x, d.y, d.z, d.scream ? NOISE.scream : NOISE.moan, { kind: d.scream ? 'scream' : 'moan' }); } }); h.noise(ox + 3, h.y[0] + 1, oz + 3, NOISE.pistol, { kind: 'pistol' }); for (let i = 0; i < 200 * 20; i++) h.tick(0.05, 0, []); assert.equal(h.stats().awake, 0);
 });
 test('lure sends idle wanderers on a slow walk to a lasting noise', () => {
-  const h = new Horde(w, { seed: 9 }), gx = 420 - HALF, gz = 735 - HALF, n = h.lure(gx, gz, { maxDist: 400, max: 40 }), who = []; for (let k = 0; k < h.count; k++) if (h.mode[k]) who.push(k); assert.ok(n > 10 && n <= 40, String(n)); assert.equal(who.length, n);
+  const h = new Horde(w, { seed: 9 }), gx = 420 + GROWN - HALF, gz = 735 + GROWN - HALF, n = h.lure(gx, gz, { maxDist: 400, max: 40 }), who = []; for (let k = 0; k < h.count; k++) if (h.mode[k]) who.push(k); assert.ok(n > 10 && n <= 40, String(n)); assert.equal(who.length, n);
   const d = k => Math.hypot(h.x[k] - gx, h.z[k] - gz), best = who.map(d), far = best.filter(q => q > 60).length; assert.ok(far >= 5); for (let i = 0; i < 300 * 20; i++) { h.tick(0.05, 0, []); if (i % 20 === 0) who.forEach((k, q) => { best[q] = Math.min(best[q], d(k)); }); } assert.ok(best.filter(q => q < 20).length >= n * 0.85, best.map(q => q | 0).join()); assert.equal(h.alive, h.count);
 });
