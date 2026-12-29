@@ -508,6 +508,19 @@ def rain(b, material):
     b.out(b.constant(0.22), "MP_OPACITY")
 
 
+def star(b, material):
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    try:
+        # kilometres off, the ground fog would swallow them
+        material.set_editor_property("use_translucency_vertex_fog", False)
+    except Exception:
+        unreal.log_warning("z1 graphics: stars keep the fog")
+    # out after dark, and gone as the sky clouds over
+    b.out(b.code("return float3(0.75, 0.82, 1.0) * 1.3 * saturate((Night - 0.6) * 2.5) * saturate(1.0 - Cloud * 1.6);", 3,
+                 [("Night", b.sky("Night")), ("Cloud", b.sky("CloudCover"))]), "MP_EMISSIVE_COLOR")
+
+
 # the ground material comes last: the game takes it to mean the set is there
 MATERIALS = [
     ("M_Z1_Surface", surface, True),
@@ -518,6 +531,7 @@ MATERIALS = [
     ("M_Z1_Water_r2", water, False),
     ("M_Z1_Rain", rain, True),
     ("M_Z1_CloudShadow", cloud_shadow, False),
+    ("M_Z1_Star", star, True),
     ("M_Z1_Ground_r2", ground, True),
 ]
 

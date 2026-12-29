@@ -71,6 +71,26 @@ void AZ1SkyModule::BuildLiving(UZ1GameSubsystem& Game)
 		LandmarkKinds.Add(Site.Kind);
 	}
 
+	// the sky after dark. Only with its own material: without it these would be grey boxes hanging in the air.
+	if (UMaterialInterface* StarLook = Z1Graphics::Generated(TEXT("M_Z1_Star")))
+	{
+		Stars = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor::White, false, false);
+		Stars->SetMaterial(0, StarLook);
+		Stars->SetVisibility(false);
+		FRandomStream Random(29);
+		constexpr double Far = 400000.0;  // cm: beyond anything on the map
+		const int32 Count = Z1Graphics::Quality() < 1 ? 250 : 800;
+		for (int32 I = 0; I < Count; ++I)
+		{
+			const double Up = Random.FRandRange(0.06f, 1.0f), Round = Random.FRandRange(0.0f, 6.2831853f);
+			const double Flat = FMath::Sqrt(1.0 - Up * Up);
+			// a few bright ones among many faint: the engine cube is 100 cm
+			const float Size = 2.5f + 7.0f * FMath::Pow(Random.FRand(), 4.0f);
+			const FVector At(Far * Flat * FMath::Cos(Round), Far * Flat * FMath::Sin(Round), Far * Up);
+			Stars->AddInstance(FTransform(FRotator(45.0, 0.0, 45.0), At, FVector(Size)));
+		}
+	}
+
 	Litter = Z1Art::Instances(this, Z1Art::Cube(), FLinearColor(0.11f, 0.075f, 0.025f), false, false);
 	if (UMaterialInterface* Shadow = Z1Graphics::Generated(TEXT("M_Z1_CloudShadow")))
 	{
@@ -99,6 +119,14 @@ void AZ1SkyModule::UpdateLiving(float DeltaSeconds, const z1::sky::Conditions& S
 			bShadowed = bWant;
 			Sun->SetLightFunctionMaterial(bWant ? CloudShadow.Get() : nullptr);
 		}
+	}
+
+	// --- stars go where the eye goes, so they are never any nearer
+	if (Stars)
+	{
+		const bool bOut = Now.Night > 0.6 && Sky.Cloud < 0.62;
+		Stars->SetVisibility(bOut);
+		if (bOut) Stars->SetWorldLocation(Eye);
 	}
 
 	// --- leaves and grit, carried by the wind in dry weather

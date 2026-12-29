@@ -55,6 +55,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> StreetLights;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> RoomLights;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> LandmarkLights;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Stars;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Litter;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CloudShadow;
 
