@@ -8,6 +8,7 @@
 #include "Rules/Z1Book.h"
 #include "Styling/SlateBrush.h"
 #include "Book/Z1Map.h"
+#include "Book/Z1PackCell.h"
 #include <map>
 #include <set>
 #include <string>
@@ -84,6 +85,14 @@ private:
 	TSharedRef<SWidget> BuildAbout();
 	TSharedRef<SWidget> BuildStorage();
 	TSharedRef<SWidget> BuildCraft();
+	FZ1CellLook LookOf(const z1::book::Slot& S) const;
+	TSharedRef<SWidget> PackCell(const FZ1CellLook& Look, bool bBox, int32 Index);
+	void ShowAbout();
+	void MainAction(bool bBox, int32 Index);
+	void Across(bool bBox, int32 Index);
+	void DropOn(bool bFromBox, int32 From, bool bToBox, int32 To);
+	void TakeAll();
+	bool PackKey(const FKey& Key);
 	TSharedRef<SWidget> BuildJournal();
 	TSharedRef<SWidget> BuildRoad();
 	TSharedRef<SWidget> BuildMap();
@@ -129,6 +138,10 @@ private:
 	FStorage Box;
 	bool bSelBox = false;
 	int32 Sel = -1, MoveFrom = -1;
+	bool bPicked = false;                          // Sel was clicked, so it stays put
+	int32 Hover = -1;                              // the square under the mouse
+	bool bHoverBox = false, bOnlyMakeable = false;
+	TSharedPtr<SBox> AboutBox;
 
 	// talk and trade
 	int32 Npc = 0;
