@@ -60,6 +60,7 @@ struct Placed
 	double Yaw;             // Unreal degrees
 	double Sx = 1, Sy = 1, Sz = 1;  // Unreal local axes: out, sideways, up
 	int32_t Building = -1;
+	double Pitch = 0, Roll = 0;  // Unreal degrees, for what has fallen over
 };
 
 /** one of the map's street props */
@@ -90,7 +91,7 @@ void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, 
 /** every metre of fence on the map, by whose it is */
 void DressFences(const World& Map, std::vector<Placed>& Out);
 
-/** the leaves of an outside door as it stands now (closed or open) */
+/** the leaves of a building's outside doors as they stand now (Z1CityBreak.cpp) */
 void DoorLeaves(const Plan& P, const World& Map, std::vector<Placed>& Out);
 
 /** one pane, 1 m wide, the server's sill to head, facing +X; its middle is over the origin and its foot on the floor */

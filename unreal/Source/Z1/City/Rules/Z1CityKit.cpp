@@ -1284,7 +1284,9 @@ Mesh Shards(int32_t Variant)
 	{
 		for (double T = From; T < To;)
 		{
-			const double E = std::min(To, T + D.Range(0.06, 0.2)), H = D.Chance(0.25) ? 0.02 : D.Range(0.03, Big), M = T + (E - T) * D.Range(0.15, 0.85);
+			// mostly a thin jagged edge, and now and then a long tooth
+			const double Luck = D.Next(), H = Luck < 0.62 ? D.Range(0.012, 0.045) : Luck < 0.88 ? D.Range(0.05, Big * 0.45) : D.Range(Big * 0.6, Big);
+			const double E = std::min(To, T + 0.04 + H * D.Range(0.25, 0.8)), M = T + (E - T) * D.Range(-0.2, 1.2);
 			for (const double Q : {1.0, -1.0})
 			{
 				if (bUpright) B.Tri({At, T, 0}, {At, E, 0}, {At + Way * H, M, 0}, {0, 0, Q});

@@ -1,5 +1,6 @@
 // Checks downtown (City/Rules): the openings match the server's, nothing solid stands where a body can walk, the
 // shapes are sound, and the first block is cheap enough. Not part of the Unreal build.
+#include "Z1CityBreak.h"
 #include "Z1CityKit.h"
 #include "Z1CityRooms.h"
 #include "Z1CityInside.h"
@@ -335,6 +336,91 @@ int main(int argc, char** argv)
 	long Doors = 0;
 	for (const Plan& P : Plans) { DoorLeaves(P, Map, Leaves); for (int32_t S = 0; S < 4; ++S) for (const uint8_t K : P.Kinds[S]) Doors += K == Edge::DOOR || K == Edge::DOOR_OPEN; }
 	Ok(static_cast<long>(Leaves.size()) == Doors && Doors > 100, "every outside door has a leaf");
+	{
+		// doors that open, shut, shake and break, on a copy of the map
+		World Mine = Map;
+		std::vector<Leaf> Hung = HangDoors(Mine, Plans);
+		Ok(static_cast<long>(Hung.size()) == Doors, "every door hangs");
+		int Flat = 0;
+		for (Leaf& L : Hung)
+		{
+			const std::string Name = "door of " + Mine.Buildings[L.Building].Type + " " + std::to_string(L.Building);
+			auto Rest = [&](double Dt) { int N = 0; while (Swing(L, Dt) && N < 2000) ++N; return N * Dt; };
+			const Mesh M = Piece(L.What, L.Variant, 0);
+			// the leaf's lowest and highest point, and how far it reaches indoors, in the pose it has now
+			auto Reach = [&](double& Lo, double& Hi, double& In)
+			{
+				const Placed P = Pose(L);
+				const double Sp = std::sin(P.Pitch / 57.29577951308232), Cp = std::cos(P.Pitch / 57.29577951308232), Sr = std::sin(P.Roll / 57.29577951308232), Cr = std::cos(P.Roll / 57.29577951308232);
+				const double Sy = std::sin(P.Yaw / 57.29577951308232), Cy = std::cos(P.Yaw / 57.29577951308232);
+				Lo = 1e9; Hi = In = -1e9;
+				for (const Vert& V : M.Verts)
+				{
+					// FRotationMatrix: roll, then pitch, then yaw
+					const double X = V.X * Cp * Cy + V.Y * (Sr * Sp * Cy - Cr * Sy) - V.Z * (Cr * Sp * Cy + Sr * Sy);
+					const double Y = V.X * Cp * Sy + V.Y * (Sr * Sp * Sy + Cr * Cy) + V.Z * (Cy * Sr - Cr * Sp * Sy);
+					const double Z = V.X * Sp - V.Y * Sr * Cp + V.Z * Cr * Cp;
+					const double Up = P.Y - L.Y + Z / 100;
+					Lo = std::min(Lo, Up); Hi = std::max(Hi, Up);
+					In = std::max(In, -(X * DIR_X[L.Dir] + Y * DIR_Z[L.Dir]) / 100);
+				}
+			};
+			double Lo, Hi, In;
+			const uint8_t Was = Mine.EdgeKind(L.Node, L.Dir);
+			Mine.SetEdge(L.Node, L.Dir, Edge::DOOR_OPEN);
+			Ok(Notice(L, Mine) || Was == Edge::DOOR_OPEN, Name + " notices that it opened");
+			const double Took = Rest(1.0 / 60);
+			Ok(Took < 1.2 && L.Turned > 95, Name + " swings open in about a second");
+			Reach(Lo, Hi, In);
+			Ok(Lo > -0.01 && Hi > 2.0 && In > 0.7 && In < 1.0, Name + " opens inwards");
+			Mine.SetEdge(L.Node, L.Dir, Edge::DOOR);
+			Ok(Notice(L, Mine), Name + " notices that it shut");
+			Rest(1.0 / 30);
+			Reach(Lo, Hi, In);
+			Ok(L.Turned == 0 && In < 0.12, Name + " shuts in its frame");
+			L.Shake = 1;
+			Ok(Rest(1.0 / 60) < 1.0 && L.Shake == 0, Name + " stops shaking");
+			Mine.SetEdge(L.Node, L.Dir, Edge::DOOR_OPEN);
+			L.bOpen = L.bBroken = true;
+			Ok(Rest(1.0 / 60) < 3.0 && L.Fallen == 1, Name + " comes to rest when it breaks");
+			Reach(Lo, Hi, In);
+			Ok(Lo > -0.035, Name + " does not sink into the floor");
+			Ok(L.bFlat ? Hi < 0.2 && In > 2.0 : Hi > 1.9, Name + " lies flat indoors or hangs");
+			Flat += L.bFlat;
+			Leaf Again = L;
+			Settle(Again);
+			Ok(std::fabs(Pose(Again).Pitch - Pose(L).Pitch) < 0.01 && std::fabs(Pose(Again).Yaw - Pose(L).Yaw) < 0.01, Name + " stays as it broke");
+		}
+		Ok(Flat > 20 && Flat < Doors - 20, "some fall and some hang");
+		for (const bool bWood : {false, true}) Sound(ShardMesh(bWood), "a splinter");
+		std::vector<Shard> Air;
+		Burst(Air, {10, 5, 10}, 1, 0, 5, 1.8, 1, 9);
+		Splinter(Air, Hung[0], 11);
+		Ok(Air.size() == 50, "a pane and a door give fifty bits");
+		double T = 0;
+		int Outside = 0;
+		for (const Shard& S : Air) Outside += !S.bWood && S.V.X > 0;
+		Ok(Outside > 20, "glass goes the way of the blow");
+		for (; !Air.empty() && T < 20; T += 1.0 / 60)
+		{
+			bool bAbove = true;
+			std::vector<Shard> Next;
+			for (Shard& S : Air) if (Fly(S, 1.0 / 60)) { bAbove &= S.P.Y > S.Floor - 0.2; Next.push_back(S); }
+			Air.swap(Next);
+			if (!bAbove) { Ok(false, "nothing falls through the floor"); break; }
+		}
+		Ok(T < 10, "the bits are cleared away");
+		std::vector<Placed> Lie;
+		for (const Plan& P : Plans) for (int32_t Side = 0; Side < 4; ++Side) for (int32_t S = 0; S < P.Len(Side); ++S) if (IsWindow(P.Kind(Side, 0, S))) Spilled(P, Map, Side, 0, S, Lie);
+		bool bLow = true;
+		for (const Placed& P : Lie)
+		{
+			const bool bIn = Map.BOf[Map.GroundCell(P.X, P.Z)] >= 0;
+			bLow &= std::fabs(P.Y - (bIn ? Map.Buildings[P.Building].BaseY : Map.HeightAt(P.X, P.Z))) < 0.03;
+		}
+		Ok(bLow && Lie.size() > 1000, "broken glass lies on the floor and the ground");
+		std::printf("doors: %ld, %d of them fall flat when broken\n", Doors, Flat);
+	}
 	std::vector<Placed> Only;
 	DressStreets(Map, Block, Surface.data(), Plans, Props, Only);
 	for (const Placed& P : Only) Ok(Block.Holds(P.X + MAP_HALF, P.Z + MAP_HALF), "the first block's pieces stay in it");

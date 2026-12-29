@@ -252,33 +252,6 @@ void DressBuilding(const Plan& P, const std::vector<Claim>& Claims, std::vector<
 	OnRoof(P, Pl);
 }
 
-void DoorLeaves(const Plan& P, const World& Map, std::vector<Placed>& Out)
-{
-	const Building& B = Map.Buildings[P.Id];
-	Placer Pl{P, Out, Frame{}, 0};
-	const Part What = P.Type == "warehouse" || P.Type == "barn" || P.Type == "barracks" ? Part::DoorSteel : P.Type == "apartment" || P.Type == "house" || P.Type == "cabin" ? Part::DoorPanel : Part::DoorShop;
-	for (int32_t Side = 0; Side < 4; ++Side)
-	{
-		Pl.Use(Side);
-		const int32_t N = P.Len(Side);
-		for (int32_t F = 0; F < P.Floors; ++F) for (int32_t S = 0; S < N; ++S)
-		{
-			if (!IsDoor(P.Kind(Side, F, S))) continue;
-			int32_t X, Z;
-			P.Cell(Side, S, X, Z);
-			const uint8_t Now = Map.EdgeKind(Map.BNode(B, F, X, Z), Side);
-			if (Now != Edge::DOOR && Now != Edge::DOOR_OPEN) continue;
-			// the second leaf of a pair hangs on the other jamb
-			const bool bRight = S > 0 && IsDoor(P.Kind(Side, F, S - 1));
-			const double Swing = Now == Edge::DOOR_OPEN ? 98.0 + Hash(P.Seed, static_cast<uint32_t>(S)) % 25 : 0.0;
-			const Part Kind = What == Part::DoorShop && Side != P.Face ? Part::DoorSteel : What;
-			const int32_t Look = static_cast<int32_t>(P.Seed >> 6) % Info(Kind).Variants;
-			// opens inwards: the pavement side stays clear
-			Pl.Put(Kind, Look, bRight ? S + 0.93 : S + 0.07, F * FLOOR_H + 0.005, P.Look.How == Facade::Curtain ? -0.03 : P.Look.Glass, bRight ? 180.0 + Swing : -Swing);
-		}
-	}
-}
-
 Area FirstBlock() { return {{CityX0, CityZ0 + CityBlock + CityStreet}, {CityX0 + CityBlock + 2 * CityStreet, CityZ0 + 2 * CityBlock + 3 * CityStreet}}; }
 Area WholeCity() { return {{CityX0 - 8, CityZ0 - 8}, {CityX0 + CityBlocks * (CityBlock + CityStreet) + CityStreet + 8, CityZ0 + CityBlocks * (CityBlock + CityStreet) + CityStreet + 8}}; }
 

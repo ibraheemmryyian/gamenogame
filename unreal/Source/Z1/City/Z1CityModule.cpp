@@ -8,6 +8,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
@@ -58,7 +59,7 @@ namespace
 
 	FTransform PlaceOf(const city::Placed& P)
 	{
-		return FTransform(FRotator(0.0, P.Yaw, 0.0), Z1Coords::ToUE(P.X, P.Y, P.Z), FVector(P.Sx, P.Sy, P.Sz));
+		return FTransform(FRotator(P.Pitch, P.Yaw, P.Roll), Z1Coords::ToUE(P.X, P.Y, P.Z), FVector(P.Sx, P.Sy, P.Sz));
 	}
 }
 
@@ -124,6 +125,7 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 
 	Game.OnWorldReset.AddUObject(this, &AZ1CityModule::HandleReset);
 	Game.OnEdgeChanged.AddUObject(this, &AZ1CityModule::HandleEdge);
+	Game.OnMessage.AddUObject(this, &AZ1CityModule::HandleMessage);
 	bReady = true;
 	UE_LOG(LogZ1, Log, TEXT("z1 city: %d buildings and %d pieces in %.1f s (%.1f s of it walls), materials %s"), Houses.Num(), static_cast<int32>(Everything.size()),
 		FPlatformTime::Seconds() - Start, Walls - Start, CityLook ? TEXT("found") : TEXT("missing, using flat colours"));
@@ -262,7 +264,8 @@ void AZ1CityModule::BuildPanes(int32 House)
 	const city::Plan& P = Plans[House];
 	const z1::Building& B = Rules.Buildings[P.Id];
 	FZ1CityHouse& View = Houses[House];
-	TArray<FTransform> Whole, Broken, Clear, Teeth;
+	TArray<FTransform> Whole, Broken, Clear, Teeth, Lying[2];
+	std::vector<city::Placed> Spilt;
 	for (int32 Side = 0; Side < 4; ++Side)
 	{
 		const city::Frame F = P.Side(Side);
@@ -281,7 +284,10 @@ void AZ1CityModule::BuildPanes(int32 House)
 				const bool bGlass = Now == z1::Edge::WINDOW;
 				if (bNear) { if (bGlass) Clear.Add(Place); }
 				else (bGlass ? Whole : Broken).Add(Place);
-				if (Now == z1::Edge::WINDOW_BROKEN) Teeth.Add(Place);
+				if (Now != z1::Edge::WINDOW_BROKEN) continue;
+				// every other one the other way round, so that neighbours differ
+				Teeth.Add((S * 7 + Floor * 3 + Side) % 5 < 2 ? Place : FTransform(FRotator(0.0, Yaw, 0.0), Z1Coords::ToUE(P.X0 + Spot.X, P.BaseY + Spot.Y, P.Z0 + Spot.Z), FVector(1.0, -1.0, 1.0)));
+				city::Spilled(P, Rules, Side, Floor, S, Spilt);
 			}
 		}
 	}
@@ -299,6 +305,13 @@ void AZ1CityModule::BuildPanes(int32 House)
 	Fill(View.Broken, Broken, PaneMesh, BrokenLook, 0.0);
 	Fill(View.Clear, Clear, PaneMesh, ClearLook, 0.0);
 	Fill(View.Teeth, Teeth, TeethMesh, CityLook, 120.0);
+	if (!Spilt.empty() || View.Spill.Num() > 0)
+	{
+		FZ1CityPiece& Kit = PieceFor(city::Part::GlassSpill);
+		for (const city::Placed& Q : Spilt) Lying[Q.Variant & 1].Add(PlaceOf(Q));
+		View.Spill.SetNum(2);
+		for (int32 V = 0; V < 2; ++V) Fill(View.Spill[V], Lying[V], Kit.Meshes[V % Kit.Meshes.Num()], Kit.bOurs ? CityLook.Get() : Kit.Meshes[V % Kit.Meshes.Num()]->GetMaterial(0), city::Info(city::Part::GlassSpill).Seen);
+	}
 }
 
 void AZ1CityModule::Tick(float DeltaSeconds)
@@ -325,14 +338,23 @@ void AZ1CityModule::Tick(float DeltaSeconds)
 	}
 	for (const int32 House : Dirty) BuildPanes(House);
 	Dirty.Reset();
-	if (bDoorsDirty) BuildDoors();
+	MoveBroken(DeltaSeconds);
 	UpdateRooms();
 }
 
 void AZ1CityModule::HandleReset()
 {
 	for (int32 I = 0; I < Houses.Num(); ++I) Dirty.Add(I);
-	bDoorsDirty = true;
+	// a new world, or the same one again: everything stands as the server has it, at once
+	const z1::World& Rules = GameState()->Rules();
+	for (int32 I = 0; I < static_cast<int32>(Leaves.size()); ++I)
+	{
+		city::Notice(Leaves[I], Rules);
+		city::Settle(Leaves[I]);
+		ShowLeaf(I);
+	}
+	Swinging.Reset();
+	Flying.clear();
 }
 
 void AZ1CityModule::HandleEdge(int32 Node, int32 Dir)
@@ -346,8 +368,9 @@ void AZ1CityModule::HandleEdge(int32 Node, int32 Dir)
 		const int32 Building = Cell >= 0 ? Rules.BOf[Cell] : -1;
 		if (Building < 0 || HouseOf[Building] < 0) continue;
 		Dirty.Add(HouseOf[Building]);
-		bDoorsDirty = true;
 	}
+	const int32 Door = LeafAt(Node, Dir);
+	if (Door >= 0 && city::Notice(Leaves[Door], Rules)) Swinging.Add(Door);
 }
 
 // ------------------------------------------------------------------------------------------------ rooms
@@ -536,7 +559,9 @@ UInstancedStaticMeshComponent* AZ1CityModule::Copies(FZ1CityPiece& Kit, city::Pa
 	{
 		const city::PartInfo& About = city::Info(What);
 		UMaterialInterface* Look = !Kit.bOurs ? nullptr : CityLook ? CityLook.Get() : Z1Art::Color(this, FLinearColor(0.12f, 0.115f, 0.105f));
-		Kit.Copies[Variant] = NewCopies(Kit.Meshes[Variant], Look, About.Shadow, About.Seen);
+		// doors move, so theirs is the kind whose copies can be moved one by one
+		const bool bMoves = What == city::Part::DoorShop || What == city::Part::DoorPanel || What == city::Part::DoorSteel;
+		Kit.Copies[Variant] = NewCopies(Kit.Meshes[Variant], Look, About.Shadow, About.Seen, !bMoves);
 	}
 	return Kit.Copies[Variant];
 }
@@ -554,15 +579,123 @@ void AZ1CityModule::BuildPieces(const std::vector<city::Placed>& Everything)
 
 void AZ1CityModule::BuildDoors()
 {
-	bDoorsDirty = false;
-	for (const city::Part What : {city::Part::DoorShop, city::Part::DoorPanel, city::Part::DoorSteel})
+	const z1::World& Rules = GameState()->Rules();
+	Leaves = city::HangDoors(Rules, Plans);
+	TMap<UInstancedStaticMeshComponent*, TArray<FTransform>> Pending;
+	for (int32 I = 0; I < static_cast<int32>(Leaves.size()); ++I)
 	{
-		if (FZ1CityPiece* Kit = Pieces.Find(static_cast<uint8>(What)))
-		{
-			for (UInstancedStaticMeshComponent* Component : Kit->Copies) if (Component) Component->ClearInstances();
-		}
+		const city::Leaf& L = Leaves[I];
+		FZ1CityPiece& Kit = PieceFor(L.What);
+		UInstancedStaticMeshComponent* Component = Copies(Kit, L.What, L.Variant % Kit.Meshes.Num());
+		TArray<FTransform>& List = Pending.FindOrAdd(Component);
+		LeafCopy.Emplace(Component, List.Num());
+		LeafOf.Add(static_cast<int64>(L.Node) * 4 + L.Dir, I);
+		List.Add(PlaceOf(city::Pose(L)));
 	}
-	std::vector<city::Placed> Leaves;
-	for (const city::Plan& P : Plans) city::DoorLeaves(P, GameState()->Rules(), Leaves);
-	BuildPieces(Leaves);
+	for (const TPair<UInstancedStaticMeshComponent*, TArray<FTransform>>& Pair : Pending) Pair.Key->AddInstances(Pair.Value, false, true, false);
+
+	auto BitsOf = [this](bool bWood)
+	{
+		TArray<city::Mesh> One;
+		One.Add(city::ShardMesh(bWood));
+		UMaterialInterface* Look = CityLook ? CityLook.Get() : Z1Art::Color(this, bWood ? FLinearColor(0.17f, 0.115f, 0.065f) : FLinearColor(0.19f, 0.235f, 0.225f));
+		return NewCopies(Z1CityMeshes::Make(One, 0.0, 0.0), Look, false, 0.0, false);
+	};
+	GlassBits = BitsOf(false);
+	WoodBits = BitsOf(true);
+}
+
+// ------------------------------------------------------------------------------------------------ what breaks
+
+int32 AZ1CityModule::LeafAt(int32 Node, int32 Dir) const
+{
+	// an edge can be named from either side of it
+	if (const int32* Found = LeafOf.Find(static_cast<int64>(Node) * 4 + Dir)) return *Found;
+	const int32 Across = GameState()->Rules().Neighbor(Node, Dir);
+	const int32* Found = Across >= 0 ? LeafOf.Find(static_cast<int64>(Across) * 4 + (Dir + 2) % 4) : nullptr;
+	return Found ? *Found : -1;
+}
+
+void AZ1CityModule::ShowLeaf(int32 Index)
+{
+	const TPair<UInstancedStaticMeshComponent*, int32>& Copy = LeafCopy[Index];
+	Copy.Key->UpdateInstanceTransform(Copy.Value, PlaceOf(city::Pose(Leaves[Index])), true, true, true);
+}
+
+void AZ1CityModule::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message)
+{
+	UZ1GameSubsystem* Game = GameState();
+	if (!Game || !bReady || !Message.IsValid()) return;
+	const z1::World& Rules = Game->Rules();
+	const FVector Viewer = Game->ViewerGamePos();
+	if (Type == TEXT("sound"))
+	{
+		// something is throwing itself at a door: the leaf jumps in its frame
+		FString What;
+		double X = 0, Y = 0, Z = 0;
+		if (!Message->TryGetStringField(TEXT("k"), What) || What != TEXT("door_bash")) return;
+		if (!Message->TryGetNumberField(TEXT("x"), X) || !Message->TryGetNumberField(TEXT("y"), Y) || !Message->TryGetNumberField(TEXT("z"), Z)) return;
+		for (int32 I = 0; I < static_cast<int32>(Leaves.size()); ++I)
+		{
+			city::Leaf& L = Leaves[I];
+			if (L.bOpen || FMath::Abs(L.X - X) > 1.1 || FMath::Abs(L.Z - Z) > 1.1 || FMath::Abs(L.Y - Y) > 2.4) continue;
+			L.Shake = 1.0;
+			Swinging.Add(I);
+		}
+		return;
+	}
+	if (Type != TEXT("edge")) return;
+	FString Why;
+	double Number = 0, Side = 0;
+	if (!Message->TryGetStringField(TEXT("why"), Why) || !Message->TryGetNumberField(TEXT("node"), Number) || !Message->TryGetNumberField(TEXT("dir"), Side)) return;
+	const int32 Node = static_cast<int32>(Number), Dir = static_cast<int32>(Side);
+	if (Node < 0 || Node >= Rules.NodeCount || Dir < 0 || Dir > 3) return;
+	if (Why == TEXT("door"))
+	{
+		const int32 Door = LeafAt(Node, Dir);
+		if (Door < 0 || Leaves[Door].bBroken) return;
+		Leaves[Door].bOpen = Leaves[Door].bBroken = true;
+		Swinging.Add(Door);
+		if (Flying.size() < 300 && FVector::Dist(Viewer, FVector(Leaves[Door].X, Leaves[Door].Y, Leaves[Door].Z)) < 60.0) city::Splinter(Flying, Leaves[Door], static_cast<uint32>(FMath::Rand()));
+	}
+	else if (Why == TEXT("glass"))
+	{
+		// from the indoor side, whichever side the server named
+		const int32 Across = Rules.Neighbor(Node, Dir);
+		const bool bHere = Rules.BOf[Node] >= 0;
+		const int32 In = bHere ? Node : Across, Way = bHere ? Dir : (Dir + 2) % 4;
+		if (In < 0 || Rules.BOf[In] < 0 || HouseOf[Rules.BOf[In]] < 0) return;
+		const double Floor = Rules.NodeY(In, Rules.WorldX(In), Rules.WorldZ(In));
+		const double Ox = z1::DIR_X[Way], Oz = z1::DIR_Z[Way], X = Rules.WorldX(In) + Ox * 0.5, Z = Rules.WorldZ(In) + Oz * 0.5;
+		if (Flying.size() > 300 || FVector::Dist(Viewer, FVector(X, Floor, Z)) > 60.0) return;
+		// away from the nearest pair of eyes, which is right for one's own shots and close enough for theirs
+		const double Away = (X - Viewer.X) * Ox + (Z - Viewer.Z) * Oz > 0.0 ? 1.0 : -1.0;
+		city::Burst(Flying, {X, Floor, Z}, Ox, Oz, Floor, Rules.HeightAt(X + Ox, Z + Oz), Away, static_cast<uint32>(FMath::Rand()));
+	}
+}
+
+void AZ1CityModule::MoveBroken(double Dt)
+{
+	for (auto It = Swinging.CreateIterator(); It; ++It)
+	{
+		const bool bBusy = city::Swing(Leaves[*It], Dt);
+		ShowLeaf(*It);
+		if (!bBusy) It.RemoveCurrent();
+	}
+	if (!GlassBits || !WoodBits || (Flying.empty() && GlassBits->GetInstanceCount() == 0 && WoodBits->GetInstanceCount() == 0)) return;
+	TArray<FTransform> Glass, Wood;
+	size_t Kept = 0;
+	for (city::Shard& S : Flying)
+	{
+		if (!city::Fly(S, Dt)) continue;
+		const double Size = S.Size * FMath::Clamp(S.Left * 2.0, 0.0, 1.0);  // shrinks away, onto what is drawn there for good
+		(S.bWood ? Wood : Glass).Emplace(FRotator(S.Pitch, S.Yaw, S.Roll), Z1Coords::ToUE(S.P.X, S.P.Y, S.P.Z), FVector(Size));
+		Flying[Kept++] = S;
+	}
+	Flying.resize(Kept);
+	for (const TPair<UInstancedStaticMeshComponent*, TArray<FTransform>*>& Pair : {TPair<UInstancedStaticMeshComponent*, TArray<FTransform>*>(GlassBits, &Glass), TPair<UInstancedStaticMeshComponent*, TArray<FTransform>*>(WoodBits, &Wood)})
+	{
+		Pair.Key->ClearInstances();
+		if (Pair.Value->Num() > 0) Pair.Key->AddInstances(*Pair.Value, false, true, false);
+	}
 }
