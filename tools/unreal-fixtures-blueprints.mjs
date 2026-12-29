@@ -89,9 +89,9 @@ for (let scene = 0; scene < 120; scene++) {
 // ---- words
 for (let k = 0; k < 600; k++) {
   const def = BUILDABLES[r.pick(DEFS)], need = Object.values(def.cost).reduce((a, b) => a + b, 0);
-  const S = { id: 1, def: def.id, done: r.chance(.8) ? need : r.int(0, need - 1), need, hp: r.chance(.4) ? def.hp : r.range(1, def.hp), fuel: r.chance(.3) ? 0 : r.range(0, 900), stock: r.chance(.5) ? 0 : r.int(1, 4), queue: r.int(0, 3), on: r.chance(.5), open: r.chance(.5) };
+  const S = { id: 1, def: def.id, done: r.chance(.8) ? need : r.int(0, need - 1), need, hp: r.chance(.4) ? def.hp : r.range(1, def.hp), fuel: r.chance(.3) ? 0 : r.range(0, 900), stock: r.chance(.5) ? 0 : r.int(1, 4), queue: r.int(0, 3), on: r.chance(.5), open: r.chance(.5), logs: r.int(0, 12) };
   const on = r.chance(.3), a = structAction(S, def, { deck: on ? { id: 1 } : null });
-  emit('action', def.id, S.done, S.need, S.hp, S.fuel, S.stock, S.queue, S.on ? 1 : 0, S.open ? 1 : 0, on ? 1 : 0, `${a.name}|${a.verb || ''}|${a.detail}|${a.act || ''}`);
+  emit('action', def.id, S.done, S.need, S.hp, S.fuel, S.stock, S.queue, S.on ? 1 : 0, S.open ? 1 : 0, on ? 1 : 0, S.logs, `${a.name}|${a.verb || ''}|${a.detail}|${a.act || ''}`);
 }
 for (const def of Object.values(BUILDABLES)) {
   for (let k = 0; k < 12; k++) {

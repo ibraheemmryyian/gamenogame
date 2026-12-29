@@ -20,7 +20,7 @@ export function load(c) { if (!c || !c.length) return { slow: 0, max: Infinity, 
 export const lengthOf = p => p.k === 'door' ? H(p.b[0] - p.a[0], p.b[2] - p.a[2]) : p.q * QL;
 export const sizeWord = p => p.k === 'plank' ? (p.q === 4 ? 'plank' : 'short plank') : ['', 'quarter log', 'half log', 'long log', 'log'][p.q];
 /** the fields that travel and are saved */
-export const view = p => { const v = { id: p.id, k: p.k, q: p.q, a: p.a, b: p.b, hp: Math.round(p.hp) }; if (p.u) v.u = p.u; if (p.sp) v.sp = 1; if (p.k === 'door') { v.h = p.h; v.open = !!p.open; } if (p.own) v.own = p.own; if (p.cr) v.cr = p.cr; return v; };
+export const view = p => { const v = { id: p.id, k: p.k, q: p.q, a: p.a, b: p.b, hp: Math.round(p.hp) }; if (p.u) v.u = p.u; if (p.sp) v.sp = 1; if (p.k === 'door') { v.h = p.h; v.open = !!p.open; } if (p.own) v.own = p.own; if (p.cr) v.cr = p.cr; if (p.rf) v.rf = 1; return v; };
 export const viewLoose = l => { const v = { id: l.id, k: l.k, q: l.q, x: r3(l.x), y: r3(l.y), z: r3(l.z), yaw: r3(l.yaw), pit: r3(l.pit || 0) }; if (l.sp) v.sp = 1; return v; };
 
 /** closest approach of two segments: distance and parameters */

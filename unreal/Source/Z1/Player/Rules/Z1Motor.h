@@ -72,6 +72,7 @@ namespace z1::player
 		Vec3 off;             // render-only smoothing
 		double eye = 1.62, stepY = 0, kick = 0, kickV = 0, shake = 0;
 		double shoulder = 1, sh = 1, aimT = 0, camDist = 2.6, dip = 0, load = 0;
+		double aimRate = 12;  // how fast the sights come up; the web client uses 12 for everything
 		double bobPh = 0, bobA = 0, stride = 0, moveYaw = 0;
 		std::vector<MotorEvent> events;  // drained by the caller
 		Deck deck;

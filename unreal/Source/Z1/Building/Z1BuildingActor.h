@@ -80,6 +80,7 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Fire;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Spikes;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Unbuilt;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Gashes; // what blows leave on a wall
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> GhostGood;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> GhostBad;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Fires;
