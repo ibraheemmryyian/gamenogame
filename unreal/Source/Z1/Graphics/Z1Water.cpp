@@ -7,6 +7,7 @@
 #include "Core/Z1GameSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Texture2D.h"
+#include "TextureResource.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
