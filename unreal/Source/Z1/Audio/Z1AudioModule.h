@@ -92,6 +92,7 @@ private:
 	struct FStirring { double Level = 0; double At = 0; };
 	TMap<int32, FStirring> Agitated;                            // by building
 	double SlowTimer = 0;
+	double TraceSeconds = 0;                                    // time spent tracing sound this frame
 	double ShotAt = -100;
 	FVector LastFeet = FVector::ZeroVector;                     // game space
 	float OwnSpeed = 0;
