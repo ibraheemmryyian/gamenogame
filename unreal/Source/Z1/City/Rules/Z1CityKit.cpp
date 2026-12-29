@@ -901,6 +901,207 @@ namespace
 		if (Lod == 0) for (const double S : {-1.8, 0.0, 1.8}) { B.Rod({S, Y0 - 0.05, 0}, {S, Y0 - 0.2, 0.8}, 0.02, 5); B.Box(S - 0.18, Y0 - 0.28, 0.74, S + 0.18, Y0 - 0.16, 0.94); }
 	}
 
+	/** the glass room on a control tower, with its walkway, aerials and radar */
+	void TowerCab(Brush& B, int32_t Lod)
+	{
+		constexpr int32_t Sides = 8;
+		auto Ring = [](double R, double Y, int32_t I) { const double A = Pi * (2 * I + 1) / Sides; return V3{std::cos(A) * R, Y, std::sin(A) * R}; };
+		auto Band = [&](double R0, double Y0, double R1, double Y1, double Up)
+		{
+			for (int32_t I = 0; I < Sides; ++I)
+			{
+				const double A = 2 * Pi * (I + 1) / Sides;
+				B.Quad(Ring(R0, Y0, I), Ring(R0, Y0, I + 1), Ring(R1, Y1, I + 1), Ring(R1, Y1, I), {std::cos(A), Up, std::sin(A)});
+			}
+		};
+		B.Use(Skin::Stucco, {0.37f, 0.355f, 0.31f}, 0.7, 0.5);
+		Band(3.3, 0, 3.3, 1.3, 0);
+		B.Use(Skin::Concrete, Cement, 0.6);
+		Band(3.3, 1.3, 4.5, 1.3, -20);
+		Band(4.5, 1.3, 4.5, 1.5, 0);
+		Band(4.5, 1.5, 3.3, 1.5, 20);
+		B.Use(Skin::Stucco, {0.37f, 0.355f, 0.31f}, 0.6, 0.4);
+		Band(3.3, 1.5, 3.3, 2.3, 0);
+		B.Use(Skin::Spandrel, {0.018f, 0.034f, 0.036f}, 0.55, 0.55, 1.0);
+		Band(3.3, 2.3, 3.75, 4.2, -0.2);  // leans out, to keep the sun off the glass
+		B.Use(Skin::Paint, {0.26f, 0.05f, 0.015f}, 0.5);
+		Band(4.1, 4.2, 4.1, 4.6, 0);
+		Band(3.7, 4.2, 4.1, 4.2, -20);
+		B.Use(Skin::Gravel, {0.12f, 0.115f, 0.105f}, 0.6);
+		for (int32_t I = 0; I < Sides; ++I) B.Tri(Ring(4.1, 4.6, I), Ring(4.1, 4.6, I + 1), {0, 4.75, 0}, {0, 1, 0});
+		B.Use(Skin::Metal, Iron, 0.6, 0.5);
+		for (int32_t I = 0; I < Sides; ++I)
+		{
+			B.Bar(Ring(3.31, 2.3, I), Ring(3.77, 4.2, I), 0.09, 0.09);
+			if (Lod > 1) continue;
+			B.Bar(Ring(4.42, 1.5, I), Ring(4.42, 2.5, I), 0.05, 0.05);
+			for (const double Y : {2.0, 2.5}) B.Bar(Ring(4.42, Y, I), Ring(4.42, Y, I + 1), 0.04, 0.04);
+			const V3 A = Ring(3.31, 2.3, I), C = Ring(3.31, 2.3, I + 1), D = Ring(3.77, 4.2, I), E = Ring(3.77, 4.2, I + 1);
+			if (Lod == 0) B.Bar({(A.X + C.X) * 0.5, 2.3, (A.Z + C.Z) * 0.5}, {(D.X + E.X) * 0.5, 4.2, (D.Z + E.Z) * 0.5}, 0.05, 0.05);
+		}
+		B.Rod({1.6, 4.6, 0.8}, {1.6, 9.2, 0.8}, 0.045, 5);
+		B.Rod({-1.9, 4.6, -1.2}, {-1.9, 7.6, -1.2}, 0.03, 4);
+		B.Rod({0, 4.7, 0}, {0, 6.1, 0}, 0.12, 6);
+		B.Use(Skin::Metal, {0.28f, 0.27f, 0.24f}, 0.6, 0.5);
+		B.Bar({-1.5, 6.3, 0.1}, {1.5, 6.3, 0.1}, 0.28, 0.62);  // the radar's bar, stopped for good
+		B.Use(Skin::Spandrel, {0.20f, 0.012f, 0.010f}, 0.3, 0.3, 1.0);
+		if (Lod < 2) B.Drum(1.6, 0.8, 9.2, 9.42, 0.1, 0.07, 6);
+	}
+
+	/** a brick mill chimney, banded in iron. Its foot is meant to stand inside the roof */
+	void Stack(Brush& B, int32_t Lod)
+	{
+		const int32_t N = Lod == 0 ? 20 : Lod == 1 ? 12 : 7;
+		const double Tall = 17.0;
+		B.Use(Skin::Stone, {0.21f, 0.20f, 0.175f}, 0.6);
+		B.Box(-1.35, -1.0, -1.35, 1.35, 2.6, 1.35, All & ~static_cast<uint32_t>(Bottom));
+		B.Use(Skin::Brick, {0.165f, 0.068f, 0.045f}, 0.35, 0.95);
+		B.Drum(0, 0, 2.6, Tall, 1.15, 0.78, N, false);
+		B.Use(Skin::Brick, {0.115f, 0.052f, 0.040f}, 0.95);
+		B.Drum(0, 0, Tall, Tall + 0.35, 0.78, 0.98, N, false);
+		B.Drum(0, 0, Tall + 0.35, Tall + 1.0, 0.98, 0.94, N, false);
+		B.Use(Skin::Paint, Black, 0.9);
+		B.Drum(0, 0, Tall + 0.6, Tall + 0.98, 0.93, 0.93, N);
+		if (Lod > 1) return;
+		B.Use(Skin::Metal, Rusty, 0.8);
+		for (double Y = 4.5; Y < Tall - 1.0; Y += 2.7)
+		{
+			const double R = 1.15 - 0.37 * (Y - 2.6) / (Tall - 2.6) + 0.02;
+			B.Drum(0, 0, Y, Y + 0.12, R, R, N, false);
+		}
+		if (Lod == 0) for (double Y = 3.0; Y < Tall; Y += 0.42) B.Box(-0.2, Y, 0.72, 0.2, Y + 0.035, 1.28 - 0.37 * (Y - 2.6) / (Tall - 2.6));  // rungs
+	}
+
+	void Windsock(Brush& B, int32_t Lod)
+	{
+		B.Use(Skin::Metal, {0.30f, 0.29f, 0.26f}, 0.6);
+		B.Rod({0, -0.6, 0}, {0, 4.6, 0}, 0.05, Lod > 0 ? 4 : 7, true);
+		const int32_t N = Lod > 0 ? 5 : 10;
+		// hangs half down: what wind there is never fills it
+		const V3 Rings[] = {{0.12, 4.45, 0}, {0.72, 4.36, 0.04}, {1.25, 4.12, 0.09}, {1.70, 3.72, 0.13}, {2.0, 3.25, 0.15}};
+		const double Wide[] = {0.26, 0.23, 0.20, 0.17, 0.13};
+		for (int32_t I = 0; I < 4; ++I)
+		{
+			B.Use(Skin::Cloth, I & 1 ? Rgb{0.38f, 0.36f, 0.31f} : Rgb{0.36f, 0.085f, 0.015f}, 0.55);
+			B.Rod(Rings[I], Rings[I + 1], Wide[I], N, false, Wide[I + 1]);
+		}
+	}
+
+	/** where the stone went in: a steel bin on legs, and the belt that fed it. Its feet stand in the roof */
+	void Hopper(Brush& B, int32_t Lod)
+	{
+		B.Use(Skin::Metal, Rusty, 0.8, 0.6);
+		for (const double S : {-1.5, 1.5}) for (const double O : {-1.5, 1.5}) B.Bar({S, -1.0, O}, {S, 3.2, O}, 0.18, 0.18);
+		if (Lod < 2) for (const double O : {-1.5, 1.5}) { B.Bar({-1.5, 0.4, O}, {1.5, 3.0, O}, 0.09, 0.09); B.Bar({1.5, 0.4, O}, {-1.5, 3.0, O}, 0.09, 0.09); }
+		B.Use(Skin::Ribbed, {0.155f, 0.110f, 0.070f}, 0.85, 0.5);
+		B.Box(-1.75, 3.2, -1.75, 1.75, 5.2, 1.75, Front | Back | Left | Right);
+		const double Q = 1.75, R = 0.5;
+		B.Quad({-Q, 3.2, Q}, {Q, 3.2, Q}, {R, 1.7, R}, {-R, 1.7, R}, {0, -0.6, 1});
+		B.Quad({-Q, 3.2, -Q}, {Q, 3.2, -Q}, {R, 1.7, -R}, {-R, 1.7, -R}, {0, -0.6, -1});
+		B.Quad({Q, 3.2, -Q}, {Q, 3.2, Q}, {R, 1.7, R}, {R, 1.7, -R}, {1, -0.6, 0});
+		B.Quad({-Q, 3.2, -Q}, {-Q, 3.2, Q}, {-R, 1.7, R}, {-R, 1.7, -R}, {-1, -0.6, 0});
+		B.Use(Skin::Gravel, {0.20f, 0.19f, 0.17f}, 0.5);
+		B.Lump(0, 0, 4.8, 1.7, 1.7, 0.8, 77u, Lod > 0 ? 6 : 12);
+		// the belt climbs along S from the far end of the roof
+		B.Use(Skin::Metal, {0.10f, 0.095f, 0.085f}, 0.75);
+		const V3 Foot{-9.0, -0.4, 0}, Head{-0.6, 6.2, 0};
+		for (const double O : {-0.5, 0.5}) B.Bar({Foot.X, Foot.Y, O}, {Head.X, Head.Y, O}, 0.08, 0.3);
+		B.Use(Skin::Rubber, {0.022f, 0.022f, 0.022f}, 0.7);
+		B.Bar({Foot.X, Foot.Y + 0.12, 0}, {Head.X, Head.Y + 0.12, 0}, 0.9, 0.05);
+		B.Use(Skin::Metal, Rusty, 0.8);
+		for (const double T : {0.3, 0.62}) for (const double O : {-0.5, 0.5}) B.Bar({Foot.X + (Head.X - Foot.X) * T, -1.0, O}, {Foot.X + (Head.X - Foot.X) * T, Foot.Y + (Head.Y - Foot.Y) * T, O}, 0.1, 0.1);
+	}
+
+	/** a metre of palisade: split trunks set side by side, sharpened, lashed to two rails */
+	void FenceLog(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		Dice D(1300u + static_cast<uint32_t>(Variant));
+		constexpr int32_t Count = 5;
+		const int32_t N = Lod == 0 ? 8 : Lod == 1 ? 5 : 3;
+		for (int32_t I = 0; I < Count; ++I)
+		{
+			const double S = -0.4 + I * 0.2, Tall = 2.42 + D.Range(-0.12, 0.2), R = 0.1 + D.Range(-0.006, 0.012), Lean = D.Range(-0.02, 0.02);
+			const float Tone = static_cast<float>(D.Range(0.7, 1.15));
+			B.Use(Skin::RawWood, {0.135f * Tone, 0.092f * Tone, 0.058f * Tone}, 0.8, 0.35);
+			B.Rod({S, -0.4, 0}, {S + Lean, Tall, 0}, R, N, false);
+			B.Use(Skin::RawWood, {0.25f * Tone, 0.185f * Tone, 0.115f * Tone}, 0.35);
+			B.Drum(S + Lean, 0, Tall, Tall + 0.24, R, 0.012, N, false);
+		}
+		if (Lod > 1) return;
+		B.Use(Skin::RawWood, {0.12f, 0.085f, 0.055f}, 0.6);
+		for (const double Y : {0.7, 1.9}) B.Rod({-0.5, Y, -0.14}, {0.5, Y, -0.14}, 0.05, Lod == 0 ? 6 : 4);
+		B.Use(Skin::Cloth, {0.22f, 0.18f, 0.12f}, 0.6);
+		if (Lod == 0) for (const double Y : {0.7, 1.9}) for (const double S : {-0.2, 0.2}) B.Box(S - 0.03, Y - 0.07, -0.21, S + 0.03, Y + 0.07, 0.115, All & ~Bottom);
+	}
+
+	/** a metre of cast slab with wire over it */
+	void FenceConcrete(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		B.Use(Skin::Concrete, {0.245f, 0.240f, 0.220f}, 0.95, 0.5);
+		B.Box(-0.5, -0.4, -0.08, 0.5, 2.2, 0.08, Front | Back | Top);
+		if (Variant == 0)  // the post between two slabs
+		{
+			B.Use(Skin::Concrete, {0.215f, 0.210f, 0.195f}, 0.9, 0.5);
+			B.Box(-0.11, -0.4, -0.13, 0.11, 2.32, 0.13, Front | Back | Left | Right | Top);
+			B.Use(Skin::Metal, Rusty, 0.7);
+			if (Lod < 2) B.Bar({0, 2.3, 0}, {0, 2.72, 0.26}, 0.04, 0.04);
+		}
+		if (Lod > 1) return;
+		if (Variant == 2 && Lod == 0)  // cracked, with the rods showing
+		{
+			B.Use(Skin::Paint, {0.03f, 0.028f, 0.025f}, 0.9);
+			B.Quad({-0.3, 1.5, 0.083}, {-0.12, 1.42, 0.083}, {0.24, 0.62, 0.083}, {0.21, 0.6, 0.083}, {0, 0, 1});
+			B.Use(Skin::Metal, Rusty, 0.8);
+			for (const double S : {-0.22, -0.13}) B.Rod({S, 1.25, 0.09}, {S, 1.62, 0.09}, 0.008, 4);
+		}
+		B.Use(Skin::Metal, {0.12f, 0.115f, 0.105f}, 0.6);
+		for (int32_t K = 0; K < 3; ++K)
+		{
+			const double Y = 2.42 + K * 0.14, O = 0.085 * K + 0.06;
+			B.Rod({-0.5, Y, O}, {0.5, Y - 0.01, O}, 0.006, 3);
+			if (Lod == 0) for (double S = -0.42; S < 0.5; S += 0.21) B.Bar({S - 0.02, Y - 0.025, O - 0.02}, {S + 0.02, Y + 0.025, O + 0.02}, 0.005, 0.005);
+		}
+	}
+
+	/** a metre of whatever they could find: sheets, doors, a car's bonnet, pallets, wired to posts */
+	void FenceScrap(Brush& B, int32_t Lod, int32_t Variant)
+	{
+		Dice D(1400u + static_cast<uint32_t>(Variant));
+		B.Use(Skin::Metal, Rusty, 0.8);
+		B.Rod({-0.5, -0.4, -0.08}, {-0.5, 2.55, -0.08}, 0.04, Lod == 0 ? 7 : 4, true);
+		const double Top0 = D.Range(2.0, 2.55), Lean = D.Range(-0.03, 0.03);
+		static const Rgb Tones[] = {{0.095f, 0.050f, 0.032f}, {0.120f, 0.120f, 0.112f}, {0.045f, 0.060f, 0.070f}, {0.100f, 0.085f, 0.050f}, {0.080f, 0.032f, 0.026f}, {0.065f, 0.070f, 0.050f}};
+		if (Variant == 2)  // a house's door, on its hinges' side
+		{
+			B.Use(Skin::Boards, {0.16f, 0.19f, 0.17f}, 0.75, 0.4);
+			B.Box(-0.47, 0.05, -0.03, 0.42, 2.1, 0.03);
+			if (Lod == 0) for (const double Y : {0.25, 1.2}) for (const double S : {-0.36, 0.02}) B.Box(S, Y, 0.03, S + 0.3, Y + 0.65, 0.045, NoBack);
+		}
+		else if (Variant == 4)  // pallets, one on the other
+		{
+			B.Use(Skin::RawWood, {0.17f, 0.125f, 0.08f}, 0.7);
+			for (int32_t I = 0; I < 14; ++I) if (Lod < 2 || I % 2 == 0) B.Box(-0.5, 0.05 + I * 0.17, 0.02, 0.5, 0.05 + I * 0.17 + (Lod > 1 ? 0.2 : 0.1), 0.045);
+			for (const double S : {-0.42, 0.0, 0.42}) B.Box(S - 0.03, 0.0, -0.06, S + 0.03, 2.42, 0.02, NoBack | Back);
+		}
+		else  // roofing sheets, two lapped
+		{
+			B.Use(Skin::Ribbed, Tones[Variant % 6], 0.9, 0.5);
+			B.Bar({-0.24 + Lean, -0.2, 0.0}, {-0.24 - Lean, Top0, 0.0}, 0.56, 0.02);
+			B.Use(Skin::Ribbed, Tones[(Variant + 2) % 6], 0.85, 0.5);
+			B.Bar({0.25 - Lean, -0.2, 0.03}, {0.25 + Lean, Top0 - D.Range(0.05, 0.4), 0.03}, 0.54, 0.02);
+		}
+		if (Lod > 1) return;
+		if (Variant == 1 || Variant == 3)  // a bonnet bolted over the gap
+		{
+			B.Use(Skin::Paint, Variant == 1 ? Rgb{0.21f, 0.045f, 0.030f} : Rgb{0.05f, 0.10f, 0.14f}, 0.7, 0.5, 0.4);
+			B.Bar({0.0, 0.75, 0.075}, {0.03, 1.75, 0.075}, 0.92, 0.04);
+		}
+		B.Use(Skin::RawWood, {0.15f, 0.105f, 0.065f}, 0.6);
+		B.Bar({-0.5, 1.9, -0.07}, {0.5, 1.86, -0.07}, 0.04, 0.11);
+		B.Use(Skin::Metal, {0.12f, 0.115f, 0.105f}, 0.6);
+		if (Lod == 0) for (const double Y : {2.62, 2.74}) B.Rod({-0.5, Y, -0.05}, {0.5, Y + 0.02, -0.02}, 0.006, 3);
+	}
+
 	// from one front to the one across the street, 17.7 m; origin on the first wall at the height it is tied
 	constexpr double Across = 17.68;
 	double Sag(double T, double Deep) { return -4.0 * Deep * T * (1.0 - T); }
@@ -974,6 +1175,8 @@ namespace
 		{"Props", "SM_bag_heap", 3, 180, true}, {"Props", "SM_pallet", 1, 150, true}, {"Props", "SM_rubble", 3, 160, true},
 		{"Foliage", "SM_weeds", 3, 110, false}, {"Props", "SM_papers", 3, 80, false}, {"Foliage", "SM_dead_leaves", 2, 70, false}, {"Props", "SM_street_junk", 9, 130, true},
 		{"Props", "SM_leaning_junk", 4, 150, true}, {"Buildings", "SM_billboard", 6, 700, true},
+		{"Buildings", "SM_control_tower_cab", 1, 1500, true}, {"Buildings", "SM_mill_chimney", 1, 2500, true}, {"Buildings", "SM_windsock", 1, 500, true}, {"Buildings", "SM_quarry_hopper", 1, 1200, true},
+		{"Buildings", "SM_fence_log", 3, 600, true}, {"Buildings", "SM_fence_concrete", 3, 600, true}, {"Buildings", "SM_fence_scrap", 6, 600, true},
 		{"Props", "SM_street_cable", 2, 300, true}, {"Props", "SM_street_banner", 3, 400, true},
 		{"Furniture", "SM_bed_hospital", 3, 45, true}, {"Furniture", "SM_wheelchair", 1, 45, true}, {"Furniture", "SM_cabinet_metal", 3, 45, true},
 		{"Furniture", "SM_chair", 3, 45, true}, {"Furniture", "SM_cart", 1, 45, true}, {"Furniture", "SM_shelf_metal", 6, 45, true},
@@ -1039,6 +1242,13 @@ Mesh Piece(Part What, int32_t Variant, int32_t Lod)
 	case Part::Junk: Junk(B, Lod, Variant); break;
 	case Part::Leaning: Leaning(B, Lod, Variant); break;
 	case Part::Billboard: Billboard(B, Lod, Variant); break;
+	case Part::TowerCab: TowerCab(B, Lod); break;
+	case Part::Stack: Stack(B, Lod); break;
+	case Part::Windsock: Windsock(B, Lod); break;
+	case Part::Hopper: Hopper(B, Lod); break;
+	case Part::FenceLog: FenceLog(B, Lod, Variant); break;
+	case Part::FenceConcrete: FenceConcrete(B, Lod, Variant); break;
+	case Part::FenceScrap: FenceScrap(B, Lod, Variant); break;
 	case Part::Cable: Cable(B, Lod, Variant); break;
 	case Part::Banner: Banner(B, Lod, Variant); break;
 	default: return Furniture(What, Variant, Lod);

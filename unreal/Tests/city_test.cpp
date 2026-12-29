@@ -88,7 +88,7 @@ int main(int argc, char** argv)
 	World Map;
 	const auto H = Bin("height.bin"), Nav = Bin("nav.bin"), Surface = Bin("surface.bin");
 	Map.Height.assign(reinterpret_cast<const float*>(H.data()), reinterpret_cast<const float*>(H.data() + H.size()));
-	{ std::ifstream F(Dir + "/city-buildings.txt"); Building B; while (F >> B.Id >> B.Type >> B.Cx >> B.Cz >> B.W >> B.D >> B.Floors >> B.Face >> B.Seed >> B.BaseY >> B.NodeBase) Map.Buildings.push_back(B); }
+	{ std::ifstream F(Dir + "/city-buildings.txt"); Building B; while (F >> B.Id >> B.Type >> B.Cx >> B.Cz >> B.W >> B.D >> B.Floors >> B.Face >> B.Seed >> B.BaseY >> B.NodeBase >> B.Site) Map.Buildings.push_back(B); }
 	Map.NodeCount = static_cast<int32_t>(Nav.size() / 9);
 	Ok(Map.LoadNav(Nav.data(), Nav.size()) && Surface.size() == static_cast<size_t>(MAP_N) * MAP_N, "map loads");
 
@@ -182,6 +182,23 @@ int main(int argc, char** argv)
 		}
 	}
 	DressStreets(Map, City, Surface.data(), Plans, Props, All);
+	{
+		std::vector<Placed> Fences;
+		DressFences(Map, Fences);
+		long Edges = 0;
+		for (int32_t N = 0; N < MAP_N * MAP_N; ++N) if (Map.BOf[N] < 0) for (const int32_t Way : {0, 3}) Edges += Map.EdgeKind(N, Way) == Edge::FENCE;
+		Ok(static_cast<long>(Fences.size()) == Edges && Edges > 1000, "every metre of fence is drawn");
+		std::map<Part, int> Kinds;
+		for (const Placed& P : Fences) ++Kinds[P.What];
+		Ok(Kinds.size() == 3, "there are three kinds of fence");
+		for (const Part What : {Part::FenceLog, Part::FenceConcrete, Part::FenceScrap}) for (int32_t V = 0; V < Info(What).Variants; ++V)
+		{
+			bool bThin = true;
+			for (const Vert& Q : Piece(What, V, 0).Verts) bThin &= Q.Z > 210 || (std::fabs(Q.X) < 25 && std::fabs(Q.Y) < 60);
+			Ok(bThin, "a fence stays on its line");
+		}
+		std::printf("fences: %ld m: %d log, %d concrete, %d scrap\n", Edges, Kinds[Part::FenceLog], Kinds[Part::FenceConcrete], Kinds[Part::FenceScrap]);
+	}
 	for (const Placed& P : All)
 	{
 		// World/Rules/Z1Roads.cpp draws the asphalt 6 cm and the paint 7 cm over the ground

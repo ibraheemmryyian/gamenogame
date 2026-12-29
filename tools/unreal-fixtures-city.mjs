@@ -13,7 +13,7 @@ const write = (name, data) => fs.writeFileSync(path.join(out, name), data);
 write('height.bin', bytes(w.H));
 write('nav.bin', Buffer.concat([bytes(w.edges), bytes(w.flags), bytes(w.ramp), bytes(w.rampStep), bytes(w.bOf)]));
 write('surface.bin', bytes(w.surface));
-write('city-buildings.txt', w.buildings.map(b => [b.id, b.type, b.x, b.z, b.w, b.d, b.floors, b.face, b.seed, b.baseY, b.nodeBase].join(' ')).join('\n'));
+write('city-buildings.txt', w.buildings.map(b => [b.id, b.type, b.x, b.z, b.w, b.d, b.floors, b.face, b.seed, b.baseY, b.nodeBase, b.site].join(' ')).join('\n'));
 write('city-props.txt', w.props.map(p => [p.model, p.x, p.y, p.z, p.rot].join(' ')).join('\n'));
 write('city-cars.txt', w.cars.map(c => [c.model, c.x, c.y, c.z, c.rot].join(' ')).join('\n'));
 write('city-rooms.txt', w.buildings.map(b => [b.id, b.layout.rooms.length, b.layout.props.length,

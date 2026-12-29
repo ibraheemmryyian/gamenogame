@@ -329,7 +329,7 @@ int main(int argc, char** argv)
 	}
 	const auto Hb = Bin("height.bin"), Nav = Bin("nav.bin"); Surface = Bin("surface.bin");
 	Map.Height.assign(reinterpret_cast<const float*>(Hb.data()), reinterpret_cast<const float*>(Hb.data() + Hb.size()));
-	{ std::ifstream F(Dir + "/city-buildings.txt"); Building B; while (F >> B.Id >> B.Type >> B.Cx >> B.Cz >> B.W >> B.D >> B.Floors >> B.Face >> B.Seed >> B.BaseY >> B.NodeBase) Map.Buildings.push_back(B); }
+	{ std::ifstream F(Dir + "/city-buildings.txt"); Building B; while (F >> B.Id >> B.Type >> B.Cx >> B.Cz >> B.W >> B.D >> B.Floors >> B.Face >> B.Seed >> B.BaseY >> B.NodeBase >> B.Site) Map.Buildings.push_back(B); }
 	Map.NodeCount = int32_t(Nav.size() / 9);
 	Map.LoadNav(Nav.data(), Nav.size());
 
@@ -393,6 +393,7 @@ int main(int argc, char** argv)
 		DressBuilding(P, Put);
 		DoorLeaves(P, Map, Put);
 	}
+	if (!Gallery) DressFences(Map, Put);
 	DressStreets(Map, WholeCity(), Surface.data(), Plans, Props, Put);
 	std::map<int32_t, Mesh> Kit;
 	for (const Placed& P : Put)

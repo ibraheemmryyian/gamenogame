@@ -18,6 +18,10 @@ enum class Part : uint8_t
 	DoorShop, DoorPanel, DoorSteel,
 	// on the ground
 	Kerb, Drain, Manhole, Cabinet, NewsBox, Sandbags, Bags, Pallet, Rubble, Weeds, Papers, Leaves, Junk, Leaning, Billboard,
+	// what marks a place outside town from far off, all on roofs
+	TowerCab, Stack, Windsock, Hopper,
+	// one metre of fence, on the line between two cells
+	FenceLog, FenceConcrete, FenceScrap,
 	// over the street
 	Cable, Banner,
 	// indoors, first the server's furniture in the order of Furn (Z1CityRooms.h)
@@ -69,6 +73,9 @@ Area WholeCity();
 void DressBuilding(const Plan& P, std::vector<Placed>& Out);
 /** kerbs, street furniture and litter inside Within. Plans are all the city's, for what hangs between two. Surface is one byte per ground cell, as in FZ1WorldData */
 void DressStreets(const World& Map, const Area& Within, const uint8_t* Surface, const std::vector<Plan>& Plans, const std::vector<Prop>& Props, std::vector<Placed>& Out);
+
+/** every metre of fence on the map, by whose it is */
+void DressFences(const World& Map, std::vector<Placed>& Out);
 
 /** the leaves of an outside door as it stands now (closed or open) */
 void DoorLeaves(const Plan& P, const World& Map, std::vector<Placed>& Out);

@@ -18,6 +18,7 @@ struct Building
 	int32_t Cx = 0, Cz = 0;  // min corner, cell indices
 	int32_t W = 0, D = 0, Floors = 1, Face = 0;
 	uint32_t Seed = 0;
+	std::string Site;        // which place it belongs to: city, suburb, or a site's id (shared/worldgen.js, shared/places.js)
 	double BaseY = 0;
 	int32_t NodeBase = 0;
 	bool OwnShell = false;  // the City folder draws the outside; World draws only the rooms
@@ -81,6 +82,7 @@ public:
 	TimberHook* Timber = nullptr;
 	std::vector<RaisedDeck> Decks;        // filled by the building code
 
+	bool OwnFences = false;               // the City folder draws the fences
 	/** the cells (Lo to Hi, Hi left out) whose kerbs and street furniture the City folder draws; empty until it says so */
 	int32_t DressedLo[2] = {0, 0}, DressedHi[2] = {0, 0};
 	bool Dressed(double Cx, double Cz) const { return Cx >= DressedLo[0] && Cz >= DressedLo[1] && Cx < DressedHi[0] && Cz < DressedHi[1]; }

@@ -98,6 +98,11 @@ void AZ1CityModule::InitModule(UZ1GameSubsystem& Game)
 		Props.push_back(Out);
 	}
 	city::DressStreets(Rules, Within, Game.Data().Surface.GetData(), Neighbours, Props, Everything);
+	if (HowMuch > 1)
+	{
+		city::DressFences(Rules, Everything);
+		Rules.OwnFences = true;
+	}
 	BuildPieces(Everything);
 	BuildDoors();
 	BuildRooms();
