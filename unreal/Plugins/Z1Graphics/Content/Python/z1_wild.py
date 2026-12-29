@@ -27,20 +27,20 @@ struct FV
     float Hair(float3 p) { return 0.65 * N3(p * float3(0.55, 3.1, 3.1)) + 0.35 * N3(p * float3(1.3, 7.3, 7.3) + 13.7); }
 };
 FV v;
-float soft = saturate((T2.y - 0.6) * 4.0) * step(T2.y, 1.5);
-float near = saturate(1.0 - length(P - Eye) / 2600.0);
+float furry = saturate((T2.y - 0.6) * 4.0) * step(T2.y, 1.5);
+float close = saturate(1.0 - length(P - Eye) / 2600.0);
 """
 
 WILD_COLOUR = WILD_SHARED + """
 float3 c = float3(T1.x, T1.y, T2.x);
 float hair = v.Hair(L);
-c *= 1.0 + (hair - 0.5) * 0.75 * soft * near;
+c *= 1.0 + (hair - 0.5) * 0.75 * furry * close;
 // light caught in the tips of the hair, seen edge on
 float3 e = normalize(Eye - P);
-float rim = pow(1.0 - saturate(dot(e, N)), 3.0) * soft;
+float rim = pow(1.0 - saturate(dot(e, N)), 3.0) * furry;
 c = lerp(c, c * 1.7 + 0.012, rim * 0.6);
 // rain soaks in from above
-float soak = Wet * saturate(0.55 + 0.45 * N.z) * soft;
+float soak = Wet * saturate(0.55 + 0.45 * N.z) * furry;
 c *= lerp(1.0, 0.6, soak);
 float rough = lerp(saturate(T2.y), saturate(T2.y) * 0.55, soak);
 return float4(max(c, 0.0), clamp(rough, 0.05, 1.0));
@@ -51,7 +51,7 @@ float s = 0.22;
 float3 g = float3(v.Hair(L + float3(s, 0.0, 0.0)) - v.Hair(L - float3(s, 0.0, 0.0)),
     v.Hair(L + float3(0.0, s, 0.0)) - v.Hair(L - float3(0.0, s, 0.0)),
     v.Hair(L + float3(0.0, 0.0, s)) - v.Hair(L - float3(0.0, 0.0, s)));
-return normalize(N - (g - N * dot(g, N)) * 0.35 * soft * near);
+return normalize(N - (g - N * dot(g, N)) * 0.35 * furry * close);
 """
 
 WILD_GLOW = """

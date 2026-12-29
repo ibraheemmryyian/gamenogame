@@ -7,12 +7,12 @@ namespace z1::wild
 {
 namespace
 {
-	constexpr double PI_ = 3.14159265358979323846, TWO_PI = 2 * PI_, CM = 100.0;
+	constexpr double PI_ = 3.14159265358979323846, TURN = 2 * PI_, CM = 100.0;
 
 	double Lerp(double A, double B, double T) { return A + (B - A) * T; }
 	double Clamp01(double T) { return std::clamp(T, 0.0, 1.0); }
 	double Smooth(double T) { T = Clamp01(T); return T * T * (3 - 2 * T); }
-	double Wrap(double A) { A = std::fmod(A, TWO_PI); return A > PI_ ? A - TWO_PI : (A < -PI_ ? A + TWO_PI : A); }
+	double Wrap(double A) { A = std::fmod(A, TURN); return A > PI_ ? A - TURN : (A < -PI_ ? A + TURN : A); }
 	double Frac(double A) { return A - std::floor(A); }
 	/** Unreal's yaw (from +X towards +Y, which is the game's z) for a game yaw (0 looks along +z) */
 	double UeYaw(double GameYaw) { return PI_ / 2 - GameYaw; }
@@ -175,9 +175,9 @@ void Pose(const Animal& A, double Now, Piece (&Out)[PIECES])
 		L[I].Swing = Go * Lerp(W.Swing, R.Swing, Fast);
 		L[I].Fold = Go * Lerp(W.Fold, R.Fold, Fast);
 	}
-	double Bob = Go * Lerp(0.012 * std::cos(4 * PI_ * P), 0.085 * std::sin(TWO_PI * P - 0.6), Fast) * H;
+	double Bob = Go * Lerp(0.012 * std::cos(4 * PI_ * P), 0.085 * std::sin(TURN * P - 0.6), Fast) * H;
 	if (Hops) Bob = Go * 0.55 * H * std::fabs(std::sin(PI_ * P + 0.4));
-	double Pitch = Go * Fast * 0.11 * std::sin(TWO_PI * P + 0.9);
+	double Pitch = Go * Fast * 0.11 * std::sin(TURN * P + 0.9);
 
 	// lying down: folded legs, chest on the ground
 	const double Down = Smooth(Rest), Sink = Down * (F.Stand - F.Side * 1.24);
@@ -197,7 +197,7 @@ void Pose(const Animal& A, double Now, Piece (&Out)[PIECES])
 
 	double Nod = Graze * (1 - Go) * (ToGround(A.Kind) + 0.05 * std::sin(T * 7.5) * (std::sin(T * 0.9) > -0.3 ? 1 : 0));   // tearing and chewing
 	Nod += Alert * 0.14 + Threat * (A.Kind == Beast::Boar ? -0.22 : -0.38) - Rest * 0.18;
-	Nod += Go * (1 - Fast) * 0.05 * std::sin(4 * PI_ * P) - Fast * Go * (0.20 + 0.10 * std::sin(TWO_PI * P));
+	Nod += Go * (1 - Fast) * 0.05 * std::sin(4 * PI_ * P) - Fast * Go * (0.20 + 0.10 * std::sin(TURN * P));
 	if (A.Kind == Beast::Dog && Threat > 0.3) Nod += Threat * 0.16 * std::max(0.0, std::sin(T * 13)) * (std::sin(T * 1.7) > 0 ? 1 : 0);              // barking
 	Nod += Bite * (-0.25 + 0.30 * std::sin(T * 15));
 	Out[1] = {Part::Head, Body * Turned(A.Look * (1 - 0.6 * Graze), Nod - A.Slope * 0.6, 0.12 * A.Look, F.Neck)};
@@ -270,14 +270,14 @@ namespace
 		{
 		case Flock::Perch:
 			if (Line) { S.At = {(B.Count > 1 ? 2.0 * I / (B.Count - 1) - 1 : 0) * R + (A - 0.5) * 0.18, 0, 0}; S.Yaw = (Hash01(Id, 77) < 0.5 ? 0 : PI_) + (C - 0.5) * 1.2; }
-			else { const double T = TWO_PI * A, Q = R * std::sqrt(C); S.At = {std::cos(T) * Q, (D - 0.55) * 2.6, std::sin(T) * Q}; S.Yaw = TWO_PI * D; }
+			else { const double T = TURN * A, Q = R * std::sqrt(C); S.At = {std::cos(T) * Q, (D - 0.55) * 2.6, std::sin(T) * Q}; S.Yaw = TURN * D; }
 			S.Yaw += 0.5 * std::floor(2 * Hash01(N + Id, static_cast<uint32_t>(Now * 0.4 + A * 10)));                    // shifting about
 			break;
 		case Flock::Feed:
 		{
 			// a few hops, a peck, a few hops
 			const double Beat = Now * (0.55 + 0.3 * A) + C * 50, Step = std::floor(Beat), Part = Beat - Step;
-			const auto Spot = [&](double K) { const uint32_t Q = static_cast<uint32_t>(static_cast<int64_t>(K) & 0xFFFF); const double T = TWO_PI * A + (Hash01(N + Id, Q) - 0.5) * 0.9; return V3{std::cos(T), 0, std::sin(T)}; };
+			const auto Spot = [&](double K) { const uint32_t Q = static_cast<uint32_t>(static_cast<int64_t>(K) & 0xFFFF); const double T = TURN * A + (Hash01(N + Id, Q) - 0.5) * 0.9; return V3{std::cos(T), 0, std::sin(T)}; };
 			const V3 P = Spot(Step), Q = Spot(Step + 1);
 			const double Go = Smooth(Part * 3.2), Rr = R * std::sqrt(C) + 0.3;
 			S.At = {Lerp(P.X, Q.X, Go) * Rr, 0, Lerp(P.Z, Q.Z, Go) * Rr};
@@ -288,14 +288,14 @@ namespace
 		}
 		case Flock::Swim:
 		{
-			const double T = TWO_PI * A + Now * 0.035 * (D > 0.5 ? 1 : -1), Q = R * (0.25 + 0.75 * C);
+			const double T = TURN * A + Now * 0.035 * (D > 0.5 ? 1 : -1), Q = R * (0.25 + 0.75 * C);
 			S.At = {std::cos(T) * Q + 0.5 * std::sin(Now * 0.21 + D * 9), 0.012 * std::sin(Now * 1.7 + A * 9), std::sin(T) * Q + 0.5 * std::cos(Now * 0.17 + C * 9)};
 			S.Yaw = D > 0.5 ? -T : PI_ - T;
 			break;
 		}
 		default:   // circling
 		{
-			const double Turn = Hash01(Id, 5) > 0.5 ? 1 : -1, Q = std::max(4.0, R) * (0.65 + 0.6 * A), T = TWO_PI * C + Turn * Now * 6.2 / Q;
+			const double Turn = Hash01(Id, 5) > 0.5 ? 1 : -1, Q = std::max(4.0, R) * (0.65 + 0.6 * A), T = TURN * C + Turn * Now * 6.2 / Q;
 			S.At = {std::cos(T) * Q, (D - 0.5) * 6 + 0.8 * std::sin(Now * 0.4 + A * 7), std::sin(T) * Q};
 			S.Yaw = Turn > 0 ? -T : PI_ - T;
 			S.Bank = 0.38 * Turn;
@@ -326,7 +326,7 @@ Wing PoseBird(const Birds& B, int32_t I, double Now, const Height& Ground)
 			Q.Start = B.Start + Late; Q.Seconds = Long;
 			const V3 Mid = Middle(Q, Time);
 			const Sit From = Place(B, B.Was, B.R0, B.WasLine, I, B.Start), To = Place(B, B.To, B.R, B.Line, I, B.Start + B.Seconds);
-			const double W = B.Kind == Bird::Starling ? 1.5 : 1.0, Sx = Hash01(Id, N * 11 + 1) * TWO_PI, Sy = Hash01(Id, N * 11 + 2) * TWO_PI, Reach = 1.2 + std::sqrt(static_cast<double>(B.Count)) * 0.75;
+			const double W = B.Kind == Bird::Starling ? 1.5 : 1.0, Sx = Hash01(Id, N * 11 + 1) * TURN, Sy = Hash01(Id, N * 11 + 2) * TURN, Reach = 1.2 + std::sqrt(static_cast<double>(B.Count)) * 0.75;
 			const V3 Swirl{Reach * std::sin(Time * 1.1 * W + Sx), Reach * 0.45 * std::sin(Time * 1.7 * W + Sy), Reach * std::cos(Time * 0.9 * W + Sx + Sy)};
 			return V3{Mid.X + Lerp(From.At.X, To.At.X, Smooth(K)) + Swirl.X * Loose, Mid.Y + Lerp(From.At.Y, To.At.Y, Smooth(K)) + Swirl.Y * Loose, Mid.Z + Lerp(From.At.Z, To.At.Z, Smooth(K)) + Swirl.Z * Loose};
 		};
@@ -339,12 +339,12 @@ Wing PoseBird(const Birds& B, int32_t I, double Now, const Height& Ground)
 		else
 		{
 			S.Folded = false;
-			S.Yaw = Flat > 0.2 ? std::atan2(Vx, Vz) : Hash01(Id, N) * TWO_PI;
+			S.Yaw = Flat > 0.2 ? std::atan2(Vx, Vz) : Hash01(Id, N) * TURN;
 			S.Pitch = std::clamp(std::atan2(Vy, Flat + 2), -0.5, 0.9) + (K > 0.9 ? 0.5 * (K - 0.9) * 10 : 0);       // braking as it lands
 			S.Bank = 0.25 * std::sin(Now * 1.3 + Hash01(Id, N * 3) * 9);
 			Climb = Clamp01(Vy / 3 + (B.Up ? 1.2 - K * 4 : 0.2));
 			const double T = Frac(Now * Beats + Hash01(Id, N * 13)), Glide = std::sin(Now * 0.9 + Hash01(Id, N * 5) * 9) > 0.55 && Climb < 0.3 && K < 0.85 ? 1 : 0;
-			Beat = Glide > 0 ? 0.12 : Lerp(0.55, 0.95, Climb) * std::sin(TWO_PI * T) + 0.15;
+			Beat = Glide > 0 ? 0.12 : Lerp(0.55, 0.95, Climb) * std::sin(TURN * T) + 0.15;
 		}
 	}
 	else
@@ -355,7 +355,7 @@ Wing PoseBird(const Birds& B, int32_t I, double Now, const Height& Ground)
 		{
 			// soaring, with a few lazy beats now and then
 			const double Work = Clamp01(std::sin(Now * 0.6 + Hash01(Id, N * 5) * 9) * 4 - 2.4);
-			Beat = 0.18 + Work * 0.5 * std::sin(TWO_PI * (Now * Beats * 0.8 + Hash01(Id, N * 13)));
+			Beat = 0.18 + Work * 0.5 * std::sin(TURN * (Now * Beats * 0.8 + Hash01(Id, N * 13)));
 		}
 		if (B.State == Flock::Feed && Ground) P.Y = Ground(P.X, P.Z) + S.At.Y;
 	}
