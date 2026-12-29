@@ -221,6 +221,7 @@ void AZ1TimberActor::HandleReset()
 	Others.clear();
 	Marks.clear();
 	Braced.clear();
+	Strained.clear();
 	Sleds.Reset();
 	OwnSledId = 0;
 	Moving.clear();
@@ -379,6 +380,7 @@ void AZ1TimberActor::Apply(const TSharedPtr<FJsonObject>& M)
 			if (const z1::Piece* P = Timber->Find(Id)) Was.push_back(*P);
 			Timber->Remove(Id);
 			Braced.erase(Id);
+			Strained.erase(Id);
 			Moving.erase(Id);
 			Shaking.erase(Id);
 		}
@@ -513,6 +515,24 @@ void AZ1TimberActor::Apply(const TSharedPtr<FJsonObject>& M)
 		for (const TSharedPtr<FJsonValue>& V : *List) Marks.push_back(ReadPiece(V->AsObject()));
 	}
 	const TSharedPtr<FJsonObject>* Carry = nullptr;
+	if (M->TryGetArrayField(TEXT("stress"), List))
+	{
+		std::unordered_map<int, int> Weights;
+		for (const TSharedPtr<FJsonValue>& V : *List)
+		{
+			const TArray<TSharedPtr<FJsonValue>>& Pair = V->AsArray();
+			if (Pair.Num() != 2) continue;
+			const int Id = static_cast<int>(Pair[0]->AsNumber()), Percent = static_cast<int>(Pair[1]->AsNumber());
+			Weights[Id] = Percent;
+			// the first groan of a piece is the warning: hear it and see dust come off it
+			const z1::Piece* P = Strained.count(Id) ? nullptr : Timber->Find(Id);
+			if (!P) continue;
+			const z1::Vec3 Mid = z1::Mix(P->a, P->b, 0.5);
+			Bits.Chips(Mid, 4);
+			Sound(TEXT("door"), Mid);
+		}
+		Strained = std::move(Weights);
+	}
 	if (M->TryGetArrayField(TEXT("sgone"), List))
 	{
 		for (const TSharedPtr<FJsonValue>& V : *List) Sleds.Remove(static_cast<int32>(V->AsNumber()));
@@ -803,7 +823,9 @@ bool AZ1TimberActor::GetTarget(const FZ1Aim& A, FZ1Target& Out, bool& bCutting)
 	}
 	const double Full = FullOf(*P);
 	const bool bHurt = P->hp < Full * 0.97;
-	const FString Hurt = bHurt ? FString::Printf(TEXT(" (%d%% intact)"), FMath::Max(1, FMath::RoundToInt32(P->hp / Full * 100))) : FString();
+	FString Hurt = bHurt ? FString::Printf(TEXT(" (%d%% intact)"), FMath::Max(1, FMath::RoundToInt32(P->hp / Full * 100))) : FString();
+	const auto Load = Strained.find(Id);
+	if (Load != Strained.end()) Hurt += Load->second > 100 ? TEXT(". Giving way under the weight") : TEXT(". Groaning under the weight");
 	const TSharedPtr<FJsonObject> Item = State->LocalPlayer.IsValid() ? State->Item(State->LocalPlayer->GetHeldItem()) : nullptr;
 	if (bHurt && Item.IsValid() && JFlag(Item, TEXT("build")))
 	{
