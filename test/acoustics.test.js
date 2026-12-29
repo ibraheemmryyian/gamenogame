@@ -1,4 +1,5 @@
 // How sound gets through buildings (shared/acoustics.js) and what that does to hearing.
+import { parse } from '../server/game/validate.js';
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { World } from '../shared/world.js'; import { EDGE, HALF, DX, DZ } from '../shared/constants.js';
 import { weatherAt, weatherHearing } from '../shared/weather.js'; import { soundAt, BOOMING } from '../shared/acoustics.js'; import { NOISE } from '../shared/noise.js';
@@ -80,4 +81,17 @@ test('rain and wind drown the edge of a noise, less indoors and less for a din',
   assert.ok(seen.has('0.00') && seen.has('0.65') && seen.has('1.00'));
   const woke = (rain, wind) => { const w = new World(1337), place = Array.from({ length: 120 }, (_, i) => ({ x: -700 + 30 * Math.cos(i / 19.1), z: -33 + 30 * Math.sin(i / 19.1), type: 0 })), h = new Horde(w, { seed: 2, place }), s = new Set(); h.setWeather(rain, wind); h.noise(-700, w.heightAt(-700, -33) + 1, -33, 34, { kind: 'chop', node: w.groundCell(-700, -33) }); for (let k = 0; k < 40; k++) { h.tick(0.05, k / 20, []); for (let j = 0; j < h.actN; j++) if (h.mode[h.act[j]]) s.add(h.act[j]); } return s.size; };
   const dry = woke(0, 0.25), storm = woke(1, 1); assert.ok(storm < dry * 0.7, `${storm} of ${dry}`);
+});
+
+test('the hearing view notes what each zombie near you heard and what came of it, and nothing when nobody watches', () => {
+  const w = new World(1337), place = [6, 14, 24, 33].map(d => ({ x: -700 + d, z: -33, type: 0 })), h = new Horde(w, { seed: 2, place }), node = w.groundCell(-700, -33), y = w.heightAt(-700, -33) + 1;
+  h.noise(-700, y, -33, 27, { kind: 'chop', node }); assert.equal(h.takeNotes().length, 0);
+  h.setWatch([{ x: -700, z: -33 }]); h.noise(-700, y, -33, 27, { kind: 'chop', node }); for (let k = 0; k < 8; k++) h.tick(0.05, k / 20, []);
+  const notes = h.takeNotes(); assert.ok(notes.length >= 2, JSON.stringify(notes));
+  const near = notes.find(n => n.z[0] < -690), far = notes.find(n => n.z[0] > -680); assert.ok(near && ['woke', 'turned', 'ignored', 'heard', 'turned to it'].includes(near.out), JSON.stringify(near)); assert.ok(near.len < near.er && near.T > 0.9 && near.k === 'chop');
+  if (far) assert.ok(['faint', 'ignored', 'turned', 'woke'].includes(far.out), far.out);
+  h.setWatch(null); h.noise(-700, y, -33, 27, { kind: 'chop', node }); assert.equal(h.takeNotes().length, 0);
+});
+test('only the server\'s own computer may ask for the hearing view', () => {
+  assert.equal(parse(JSON.stringify({ t: 'hearing', on: 1 })).msg.on, 1); assert.ok(parse(JSON.stringify({ t: 'hearing' })).err);
 });
