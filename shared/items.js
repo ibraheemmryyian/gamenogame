@@ -48,6 +48,7 @@ export const LOOT = {
   farm: [['potato', 7, 2, 5], ['apple', 5, 1, 4], ['axe', 2, 1, 1], ['fuel', 2, 1, 1], ['plank', 4, 2, 6], ['shotgun', .8, 1, 1], ['ammo_12g', 2, 4, 10], ['nails', 4, 10, 30], ['herbs', 3, 1, 4]],
 };
 export const RECIPES = [
+  { id: 'axe', out: ['axe', 1], in: { scrap: 4, cloth: 2 }, time: 6, noise: 'hammer' }, { id: 'hammer', out: ['hammer', 1], in: { scrap: 2 }, time: 4, noise: 'hammer' }, // without these a new player cannot start building at all
   { id: 'bandage', out: ['bandage', 2], in: { cloth: 2 }, time: 2 }, { id: 'plank', out: ['plank', 4], in: { log: 1 }, time: 3, noise: 'chop' },
   { id: 'arrow', out: ['arrow', 4], in: { plank: 1, scrap: 1 }, time: 3 }, { id: 'noisemaker', out: ['noisemaker', 1], in: { electronics: 1, tin: 1 }, time: 3 },
   { id: 'molotov', out: ['molotov', 2], in: { fuel: 1, cloth: 2, tin: 2 }, time: 3 }, { id: 'suppressor', out: ['suppressor', 1], in: { scrap: 4, cloth: 2 }, time: 8, bench: 1 },
