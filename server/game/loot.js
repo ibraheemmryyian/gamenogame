@@ -13,7 +13,7 @@ const key = (x, z) => Math.floor((x + HALF) / CELL) * 64 + Math.floor((z + HALF)
 export class Loot {
   constructor(sim) {
     this.sim = sim; const w = sim.world; this.spots = []; this.grid = new Map(); this.taken = new Map(); this.drops = new Map(); this.nextDrop = DROP0;
-    this.corpses = new Map(); this.cars = new Map(); this.alarms = new Map(); this.hits = new Map(); this.doorHp = new Map(); this.known = new Map(); this.rolls = new Map(); this.stale = false; this.viewN = 0; this.tRestock = 60;
+    this.corpses = new Map(); this.cars = new Map(); this.alarms = new Map(); this.hits = new Map(); this.lean = new Map(); this.doorHp = new Map(); this.known = new Map(); this.rolls = new Map(); this.stale = false; this.viewN = 0; this.tRestock = 60;
     for (const b of w.buildings) for (const s of b.layout.loot) {
       const n = w.bnode(b, s.f, s.x, s.z), i = this.spots.length, h = hash32(sim.seed, i, 5), x = w.worldX(n) + ((h & 255) / 255 - .5) * .5, z = w.worldZ(n) + ((h >>> 8 & 255) / 255 - .5) * .5;
       this.spots.push({ n, x, z, y: w.nodeY(n, x, z), table: s.table, b: b.id, own: b.site === 'haven' ? 'haven' : null, zone: zoneOf(b), f: s.f }); this._grid(x, z, i);
@@ -116,8 +116,12 @@ export class Loot {
   // --- trees
   chop(a, id, dmg) {
     const t = this.sim.world.trees[id]; if (!t || t.felled) return 'Nothing to chop'; if (hyp(t.x, t.z, a.x, a.z) > 2.6) return 'Too far away';
-    const hp = (this.hits.get(id) ?? Math.round(240 * t.s)) - dmg; this.hits.set(id, hp); this.sim.noise(t.x, t.y + 1, t.z, 'chop', { by: a.id }); this.sim.out.near(t.x, t.z, 200, { t: 'treehit', id });
-    if (hp > 0) return null; this.hits.delete(id); const dir = Math.atan2(t.x - a.x, t.z - a.z); this.sim.world.fellTree(id); this.sim.navChanged(this.sim.world.groundCell(t.x, t.z));
+    const full = Math.round(240 * t.s), hp = (this.hits.get(id) ?? full) - dmg; this.hits.set(id, hp);
+    // every blow leans the tree away from where it landed: it goes over the way you cut it, taken over all the blows
+    const far = Math.hypot(t.x - a.x, t.z - a.z) || 1, cut = this.lean.get(id) || [0, 0]; cut[0] += (t.x - a.x) / far * dmg; cut[1] += (t.z - a.z) / far * dmg; this.lean.set(id, cut);
+    const dir = Math.hypot(cut[0], cut[1]) > dmg * .25 ? Math.atan2(cut[0], cut[1]) : Math.atan2(t.x - a.x, t.z - a.z); // blows that cancel out: the last one decides
+    this.sim.noise(t.x, t.y + 1, t.z, 'chop', { by: a.id }); this.sim.out.near(t.x, t.z, 200, { t: 'treehit', id, by: a.id, left: +(Math.max(0, hp) / full).toFixed(2), dir: +dir.toFixed(3) });
+    if (hp > 0) return null; this.hits.delete(id); this.lean.delete(id); this.sim.world.fellTree(id); this.sim.navChanged(this.sim.world.groundCell(t.x, t.z));
     this.sim.out.all({ t: 'felled', id, dir: +dir.toFixed(3) }); this.sim.noise(t.x, t.y + 1, t.z, 'tree_fall', { by: a.id }); const logs = t.kind === 'dead' ? 2 : 3 + (t.s > 1.05 ? 1 : 0);
     if (a.kind === 'player') { this.sim.timber.felled(t, dir, logs); return null; } // real logs to carry; people of the camps bundle theirs into packs
     for (let i = 0; i < logs; i++) this.drop('log', 1, null, t.x + Math.sin(dir) * (1 + i * 1.3), t.y, t.z + Math.cos(dir) * (1 + i * 1.3)); return null;
