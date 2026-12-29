@@ -271,6 +271,8 @@ HordeInstance HordeSim::ToInstance(const Body& B, float Distance) const
 	I.PrevRow = B.PrevRow; I.PrevWeight = B.Blend; I.Seed = B.Seed;
 	I.Clip = B.Clip;
 	I.State = B.State;
+	I.Type = B.Type;
+	I.Flags = B.Flags;
 	const ClipInfo& C = Info(B.Clip);
 	I.ClipFraction = std::min(1.f, B.Frame / std::max(1.f, C.Frames - 1.f));
 	int Lod = 3;

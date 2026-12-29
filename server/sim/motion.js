@@ -7,7 +7,7 @@ import { forbidden } from './population.js';
 const CALM = 0, TURN = 1, SEEK = 2, SEARCH = 3, FALL = 1, GETUP = 2, STAGGER = 3;
 export const R = 0.24, GAP = 0.5, FENCE_H = 2.6, STRUCT_H = 2.8, REACH = 1.15, DOOR_HP = 120;
 const LUNGE_R = 2.6, LUNGE_T = 0.55, LUNGE_V = 3.6; // a lunge starts within LUNGE_R of someone it can see, lasts LUNGE_T s at LUNGE_V m/s or more
-const G = 13, WINDUP = 0.4, DMG = [12, 9, 8], HIT = [11, 13, 5], PER_COLUMN = 14, PRESS_DEPTH = 3.5;
+const G = 13, WINDUP = 0.4, DMG = [12, 9, 8, 22, 8], HIT = [11, 13, 5, 30, 9], PER_COLUMN = 14, PRESS_DEPTH = 3.5;
 const wrap = a => a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a;
 // route() result, reused
 const Q = { dx: 0, dz: 0, kind: 0, dir: -1, D: Infinity, slow: false }; // kind: 0 lost, 1 walk, 2 something in the way at edge dir
@@ -30,7 +30,7 @@ export const motion = {
 
   _body(i, dt, lod) {
     const now = this.now, ph = this.ph[i];
-    this.flags[i] = (this.burnT[i] > now ? 2 : 0) | (this.hitT[i] > now ? 4 : 0);
+    this.flags[i] = (this.burnT[i] > now ? 2 : 0) | (this.hitT[i] > now ? 4 : 0) | this.maim[i];
     if (this.burnT[i] > now && this._hurt(i, 24 * dt)) return;
     if (this.provider && this.provider.hazardAt) { const hz = this.provider.hazardAt(this.node[i]); if (hz > 0) { this.hitT[i] = now + 0.2; if (this._hurt(i, hz * dt)) return; } }
     if (ph === FALL) return this._falling(i, dt);
@@ -112,6 +112,7 @@ export const motion = {
   edges(i, d) { return this.world.edges[this.node[i] * 4 + d]; },
   _pace(i) {
     const t = this.type[i], r = this.rand[i], h = this.heat[i]; if (t === ZT.CRAWLER) return ZSPEED.crawl * (0.8 + 0.4 * r);
+    if (t === ZT.BRUTE) return ZSPEED.walk * (0.72 + 0.16 * r); // slow, and nothing much stops it
     const top = t === ZT.RUNNER ? ZSPEED.run * (0.84 + 0.16 * r) : ZSPEED.walk + (ZSPEED.jog - ZSPEED.walk) * r * r; // most walk, some jog
     return h >= 0.75 ? top : h >= 0.4 ? top * 0.8 : Math.min(top * 0.55, 1.6);
   },
@@ -262,7 +263,7 @@ export const motion = {
     if (this.atkKind[i] === 1) {
       const r = this.actors.get(this.atkA[i]);
       if (r) this._turn(i, Math.atan2(r.x - this.x[i], r.z - this.z[i]), dt * 9);
-      if (this.atkT[i] > 0 && now >= this.atkT[i]) { this.atkT[i] = 0; if (r && this._inReach(i, r, REACH + 0.35)) this.on('attack', { zombie: i, actorId: r.id, dmg: DMG[this.type[i]] }); }
+      if (this.atkT[i] > 0 && now >= this.atkT[i]) { this.atkT[i] = 0; if (r && this._inReach(i, r, REACH + 0.35)) this.on('attack', { zombie: i, actorId: r.id, dmg: this.maim[i] === 48 ? Math.round(DMG[this.type[i]] * 0.6) : DMG[this.type[i]] }); }
       if (now < this.atkCd[i] - 0.5) return true; this.atkKind[i] = 0;
     }
     if (now < this.atkCd[i]) return false;

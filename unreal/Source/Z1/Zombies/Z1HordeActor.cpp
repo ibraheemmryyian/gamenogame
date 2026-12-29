@@ -53,6 +53,10 @@ void AZ1HordeActor::InitModule(UZ1GameSubsystem& Game)
 	FarHeads = MakeBatch(Z1Art::Sphere(), Skin, false);
 	CrowdBodies = MakeBatch(Z1Shapes::Person(z1::models::Figure::Whole), Cloth, false);
 
+	Limbs = MakeBatch(Z1Art::Cylinder(), Skin, true);
+	Cracks = MakeBatch(Z1Art::Cube(), FLinearColor(0.015f, 0.012f, 0.01f), false);
+	Splinters = MakeBatch(Z1Art::Cube(), FLinearColor(0.34f, 0.22f, 0.11f), false);
+
 	Z1Characters::Load(TEXT("Zombies"), TEXT("zombie_"), 10, ZombieArt);
 
 	Game.Net()->OnZombies.AddUObject(this, &AZ1HordeActor::HandleZombies);
@@ -78,7 +82,17 @@ void AZ1HordeActor::HandleSwarm(const z1::SwarmFrame& Frame)
 void AZ1HordeActor::HandleMessage(const FString& Type, const TSharedPtr<FJsonObject>& Message)
 {
 	double Id = -1, X = 0, Y = 0, Z = 0, Yaw = 0;
-	if (Type == TEXT("welcome")) { BodyLanguage.Clear(); return; }
+	if (Type == TEXT("welcome")) { BodyLanguage.Clear(); DoorWear.Reset(); Whole.Reset(); Gibs.clear(); bWearDirty = true; return; }
+	if (Type == TEXT("wear"))
+	{
+		double Node = -1, Dir = 0, Stage = 0;
+		if (!Message->TryGetNumberField(TEXT("n"), Node) || !Message->TryGetNumberField(TEXT("d"), Dir) || !Message->TryGetNumberField(TEXT("s"), Stage)) return;
+		const int64 Key = static_cast<int64>(Node) * 4 + static_cast<int64>(Dir);
+		if (Stage <= 0) DoorWear.Remove(Key);
+		else DoorWear.Add(Key, {static_cast<int32>(Node), static_cast<int32>(Dir), static_cast<int32>(Stage), FPlatformTime::Seconds()});
+		bWearDirty = true;
+		return;
+	}
 	if (Type == TEXT("blood"))
 	{
 		// which way the blow went: a body that just died falls with it, a living one jolts
@@ -89,7 +103,10 @@ void AZ1HordeActor::HandleMessage(const FString& Type, const TSharedPtr<FJsonObj
 		Message->TryGetNumberField(TEXT("dz"), Dz);
 		Message->TryGetBoolField(TEXT("head"), bHead);
 		const float Hx = static_cast<float>(X), Hz = static_cast<float>(Z), Ax = static_cast<float>(Dx), Az = static_cast<float>(Dz);
-		if (!Sim.FallAway(Hx, Hz, Ax, Az)) BodyLanguage.Hit(Instances, Hx, Hz, Ax, Az, bHead, FPlatformTime::Seconds());
+		FString Where;
+		Message->TryGetStringField(TEXT("part"), Where);
+		const int32 Part = Where == TEXT("legs") ? z1::PartLegs : Where == TEXT("armL") ? z1::PartArmL : Where == TEXT("armR") ? z1::PartArmR : z1::PartBody;
+		if (!Sim.FallAway(Hx, Hz, Ax, Az)) BodyLanguage.Hit(Instances, Hx, Hz, Ax, Az, bHead, FPlatformTime::Seconds(), Part);
 		return;
 	}
 	if (Type == TEXT("sound"))
@@ -120,6 +137,7 @@ void AZ1HordeActor::Add(const z1::HordeInstance& I, const z1::Motion& M, FBatch&
 	switch (I.Clip)
 	{
 	case EZClip::Crawl: Lean = 82.f; break;
+	case EZClip::Climb: Lean = 70.f; break;
 	case EZClip::Die1: Lean = 90.f * FMath::Min(1.f, I.ClipFraction * 1.4f); break;
 	case EZClip::Die2: Lean = -90.f * FMath::Min(1.f, I.ClipFraction * 1.4f); break;
 	case EZClip::Fall: Lean = -85.f * I.ClipFraction; break;
@@ -136,7 +154,7 @@ void AZ1HordeActor::Add(const z1::HordeInstance& I, const z1::Motion& M, FBatch&
 	default: break;
 	}
 
-	const float S = I.Scale;
+	const float S = I.Scale * M.Size;
 	const FQuat Facing = FRotator(0.0, Z1Coords::YawToUE(I.Yaw), 0.0).Quaternion();
 	// pitching the nose down is a negative pitch in Unreal
 	const bool bFlat = FMath::Abs(Lean) > 60.f;   // lying down, by its clip
@@ -211,6 +229,7 @@ void AZ1HordeActor::Tick(float DeltaSeconds)
 
 	TSet<int32> Dressed;
 	DressNearest(DeltaSeconds, Eye, Dressed);
+	DrawGore(DeltaSeconds, Eye, Now);
 
 	FBatch NearBody, NearHead, FarBody, FarHead;
 	for (size_t Index = 0; Index < Instances.size(); ++Index)
@@ -278,7 +297,7 @@ void AZ1HordeActor::DressNearest(float DeltaSeconds, const FVector& Eye, TSet<in
 			W.Last = FVector2f(I.X, I.Z);
 		}
 		FZ1CharacterBody& Body = Bodies[W.Slot];
-		const int32 Look = FMath::Abs(I.Variant) % ZombieArt.Num();
+		const int32 Look = z1::LookFor(I.Type, I.Variant, ZombieArt.Num());
 		Z1Characters::Wear(this, Body, ZombieArt, Look);
 
 		const z1::Motion& M = Motions[static_cast<size_t>(&I - Instances.data())];
@@ -291,7 +310,7 @@ void AZ1HordeActor::DressNearest(float DeltaSeconds, const FVector& Eye, TSet<in
 			// the clip's own length of stride; a body's own differs only a little, or its feet would slide
 			const float Loop = z1::LoopMetres(Play.Clip, Z1Characters::Length(ZombieArt, Look, Play.Clip), Play.CycleMetres);
 			const float Own = 1.f + (Stride - 1.f) * 0.25f;
-			W.Phase = z1::art::AdvanceGait(W.Phase, Metres * M.GaitRate, Loop * I.Scale * Own, DeltaSeconds);
+			W.Phase = z1::art::AdvanceGait(W.Phase, Metres * M.GaitRate, Loop * I.Scale * M.Size * Own, DeltaSeconds);
 			Fraction = W.Phase;
 		}
 		else if (Play.Timed)
@@ -310,7 +329,8 @@ void AZ1HordeActor::DressNearest(float DeltaSeconds, const FVector& Eye, TSet<in
 			* FRotator(0.0, Z1Characters::MeshYaw(), 0.0).Quaternion();
 		const FVector At = Z1Coords::ToUE(I.X, I.Y + M.Height, I.Z) + Facing.GetForwardVector() * (100.0 * M.Forward);
 		Component->SetWorldLocationAndRotation(At, Turned);
-		Component->SetWorldScale3D(FVector(I.Scale * M.Width, I.Scale * M.Width, I.Scale));
+		Component->SetWorldScale3D(FVector(M.Width, M.Width, 1.0) * (I.Scale * M.Size));
+		HideLost(W.Slot, I);
 		Component->SetCastShadow(I.CastShadow);
 		Component->SetVisibility(true);
 	}
@@ -319,6 +339,101 @@ void AZ1HordeActor::DressNearest(float DeltaSeconds, const FVector& Eye, TSet<in
 	{
 		if (!Used[Slot] && Bodies[Slot].Component) Bodies[Slot].Component->SetVisibility(false);
 	}
+}
+
+// a lost arm takes its bone and everything below it; a crawler drags itself on one leg
+void AZ1HordeActor::HideLost(int32 Slot, const z1::HordeInstance& I)
+{
+	USkeletalMeshComponent* Component = Bodies[Slot].Component;
+	while (Hidden.Num() <= Slot) { Hidden.Add(0); HiddenArt.Add(INDEX_NONE); }
+	uint8 Want = I.Flags & (z1::Zm::ARM_L | z1::Zm::ARM_R);
+	if (I.Type == z1::Zt::CRAWLER) Want |= (I.Id & 1) ? 1 : 2;
+	if (HiddenArt[Slot] != Bodies[Slot].Art) { HiddenArt[Slot] = Bodies[Slot].Art; Hidden[Slot] = 0; }
+	if (Hidden[Slot] == Want) return;
+	// bone names survive the import with either a space or an underscore
+	const TPair<uint8, const TCHAR*> Parts[] = {
+		{z1::Zm::ARM_L, TEXT("L UpperArm")}, {z1::Zm::ARM_R, TEXT("R UpperArm")}, {uint8(1), TEXT("L Calf")}, {uint8(2), TEXT("R Calf")}};
+	for (const TPair<uint8, const TCHAR*>& Part : Parts)
+	{
+		const bool bGone = (Want & Part.Key) != 0;
+		if (bGone == ((Hidden[Slot] & Part.Key) != 0)) continue;
+		const FString Spaced = Part.Value, Scored = Spaced.Replace(TEXT(" "), TEXT("_"));
+		for (int32 Bone = 0; Bone < Component->GetNumBones(); ++Bone)
+		{
+			const FName Name = Component->GetBoneName(Bone);
+			const FString Full = Name.ToString();
+			if (!Full.EndsWith(Spaced) && !Full.EndsWith(Scored)) continue;
+			if (bGone) Component->HideBoneByName(Name, EPhysBodyOp::PBO_None);
+			else Component->UnHideBoneByName(Name);
+			break;
+		}
+	}
+	Hidden[Slot] = Want;
+}
+
+void AZ1HordeActor::DrawGore(float DeltaSeconds, const FVector& Eye, double Now)
+{
+	// what has just come off: compare each near body with what it had a moment ago
+	for (const z1::HordeInstance& I : Instances)
+	{
+		if (FMath::Square(I.X - static_cast<float>(Eye.X)) + FMath::Square(I.Z - static_cast<float>(Eye.Z)) > FMath::Square(60.f)) continue;
+		const uint8 Has = (I.Flags & (z1::Zm::ARM_L | z1::Zm::ARM_R)) | (I.Type == z1::Zt::CRAWLER ? 1 : 0);
+		if (uint8* Before = Whole.Find(I.Id))
+		{
+			const uint8 New = Has & ~*Before;
+			if (New & z1::Zm::ARM_L) Gibs.push_back(z1::NewGib(I.Id, I.X, I.Y, I.Z, I.Yaw, false, false, Now));
+			if (New & z1::Zm::ARM_R) Gibs.push_back(z1::NewGib(I.Id, I.X, I.Y, I.Z, I.Yaw, false, true, Now));
+			if (New & 1) Gibs.push_back(z1::NewGib(I.Id, I.X, I.Y, I.Z, I.Yaw, true, (I.Id & 1) == 0, Now));
+			*Before = Has;
+		}
+		else Whole.Add(I.Id, Has);
+	}
+
+	if (Gibs.size() > 40) Gibs.erase(Gibs.begin(), Gibs.begin() + (Gibs.size() - 40));
+	FBatch Pieces;
+	for (size_t Index = 0; Index < Gibs.size();)
+	{
+		z1::Gib& G = Gibs[Index];
+		if (!z1::StepGib(G, DeltaSeconds, Now)) { Gibs.erase(Gibs.begin() + Index); continue; }
+		const bool bLying = G.Y <= G.Floor;
+		const FRotator Turn(bLying ? 90.0 : FMath::RadiansToDegrees(G.Turn), G.Spin * 40.0, 0.0);
+		// the engine cylinder is 100 units long and across
+		Pieces.Transforms.Emplace(Turn, Z1Coords::ToUE(G.X, G.Y, G.Z), G.Leg ? FVector(0.14, 0.14, 0.75) : FVector(0.09, 0.09, 0.55));
+		const float Data[CustomFloats] = {};
+		Pieces.Custom.Append(Data, CustomFloats);
+		++Index;
+	}
+	Flush(Limbs, Pieces);
+
+	// marks on doors change seldom: rebuild on news, and look twice a second for doors that are gone or mended
+	WearTimer -= DeltaSeconds;
+	UZ1GameSubsystem* Game = GameState();
+	if ((!bWearDirty && WearTimer > 0) || !Game || !Game->IsWorldLoaded()) return;
+	WearTimer = 0.5;
+	bWearDirty = false;
+	const z1::World& Map = Game->Rules();
+	Splints.clear();
+	for (auto It = DoorWear.CreateIterator(); It; ++It)
+	{
+		const FWear& W = It->Value;
+		if (W.Node < 0 || W.Node >= Map.NodeCount) { It.RemoveCurrent(); continue; }
+		const uint8 Kind = Map.EdgeKind(W.Node, W.Dir);
+		if (W.Stage >= 3 ? Now - W.Since > 120.0 : (Kind != z1::Edge::DOOR && Kind != z1::Edge::STRUCT)) { It.RemoveCurrent(); continue; }
+		const double X = Map.WorldX(W.Node), Z = Map.WorldZ(W.Node);
+		z1::WearPieces(W.Node, W.Dir, W.Stage, static_cast<float>(X), static_cast<float>(Map.NodeY(W.Node, X, Z)), static_cast<float>(Z), Splints);
+	}
+	FBatch Dark, Pale;
+	for (const z1::Splint& S : Splints)
+	{
+		FBatch& Into = S.Pale ? Pale : Dark;
+		// tilt stays in the plane of the door: pitch when it runs along x, roll when it runs along z
+		const FRotator Turn(S.AlongX ? S.Tilt : 0.0, S.Yaw, S.AlongX ? 0.0 : S.Tilt);
+		Into.Transforms.Emplace(Turn, Z1Coords::ToUE(S.X, S.Y, S.Z), FVector(S.Sx, S.Sz, S.Sy));
+		const float Data[CustomFloats] = {};
+		Into.Custom.Append(Data, CustomFloats);
+	}
+	Flush(Cracks, Dark);
+	Flush(Splinters, Pale);
 }
 
 void AZ1HordeActor::StartDemo(int32 Count)

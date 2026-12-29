@@ -148,6 +148,7 @@ export class Structs {
     if (!(dmg > 0) || !this.all.has(s.id)) return 0; s.hp -= dmg; const c = this.pos(s);
     if (by && typeof s.owner === 'string') { const a = this.sim.actors.get(by); if (a) this.sim.society.crime('vandal', a, { faction: s.owner, x: c.x, y: s.y, z: c.z }); }
     if (typeof s.owner === 'number') s.hitAt = this.sim.time;
+    const left = s.hp / BUILDABLES[s.def].hp; for (const [n, d] of s.edges) this.sim.wearEdge(n, d, left); // what zombies and axes have done to it shows
     if (s.hp <= 0) { this.remove(s); this._spill(s, 0.3); this.sim.noise(c.x, s.y + 1, c.z, 'door_bash', { by }); return 0; }
     this.dirty.add(s); return s.hp;
   }

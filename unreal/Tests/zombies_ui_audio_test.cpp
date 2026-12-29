@@ -3,6 +3,7 @@
 #include "Z1World.h"
 #include "Z1Horde.h"
 #include "Z1Motion.h"
+#include "Z1Gore.h"
 #include "Z1HudLogic.h"
 #include "Z1HudModel.h"
 #include "Z1Prefs.h"
@@ -373,7 +374,7 @@ static void Carriage()
 	Sim.Step(Bodies[0], 300);
 	float High = 0;
 	for (int F = 0; F < 90; ++F) High = std::max(High, Sim.Step(I, 300.01 + F / 60.0).Height);
-	OK(High > 0.7f && Sim.Step(I, 302).Height < 0.01f && std::string(Sim.Step(I, 302).Clip) == "lunge");
+	OK(High > 0.7f && std::string(Sim.Step(I, 302).Clip) == "crawl");
 
 	// stride lengths follow the recording, so feet keep to the ground
 	OK(LoopMetres("walk", 2.6f, 1.2f) == 1.67f && LoopMetres("walk", 1.07f, 1.2f) == 1.26f);
@@ -417,6 +418,54 @@ static void Carriage()
 		OK(z1::hud::UpstairsWindow(W, 0.5, Y, 0.05, Yaw) == 0);         // across the room
 		W.Edges[Up * 4 + 2] = Edge::WINDOW_BROKEN;
 		OK(z1::hud::UpstairsWindow(W, 0.5, Y, 0.7, Yaw) == 2);
+	}
+
+	// kinds are told apart, legs go from under, arms spin the body, and a heap is clawed up
+	{
+		MotionSim Kinds;
+		HordeInstance K{};
+		K.Id = 41; K.State = Zs::WANDER; K.Clip = EZClip::Walk1;
+		K.Type = Zt::WALKER; const Motion Walker = Kinds.Step(K, 10);
+		K.Type = Zt::BRUTE; const Motion Brute = Kinds.Step(K, 10);
+		K.Type = Zt::SCREAMER; const Motion Thin = Kinds.Step(K, 10);
+		OK(Brute.Size > 1.15f && Brute.Width > Walker.Width * 1.25f && Thin.Width < Walker.Width);
+		OK(LookFor(Zt::BRUTE, 1, 6) == 2 && LookFor(Zt::SCREAMER, 0, 6) == 1 && LookFor(Zt::WALKER, 7, 6) == 1 && LookFor(Zt::WALKER, 3, 0) == 0);
+
+		K.Type = Zt::WALKER; K.Clip = EZClip::Idle; K.State = Zs::ALERT;
+		std::vector<HordeInstance> Near = {K};
+		MotionSim Plain, Struck;
+		Plain.Step(K, 20); Struck.Step(K, 20);
+		OK(Struck.Hit(Near, 0, 0, 0, -1, false, 20, PartLegs) == 41);
+		OK(Struck.Step(K, 20.05).Height < Plain.Step(K, 20.05).Height - 0.15f);
+		MotionSim Left, Right;
+		Left.Step(K, 30); Right.Step(K, 30);
+		Left.Hit(Near, 0, 0, 0, -1, false, 30, PartArmL);
+		Right.Hit(Near, 0, 0, 0, -1, false, 30, PartArmR);
+		OK(Left.Step(K, 30.05).Twist * Right.Step(K, 30.05).Twist < 0 || std::fabs(Left.Step(K, 30.05).Twist - Right.Step(K, 30.05).Twist) > 30.f);
+
+		MotionSim Heap;
+		K.Clip = EZClip::Climb; K.State = Zs::CLIMB;
+		Heap.Step(K, 40);
+		Heap.Step(K, 40.1);
+		const Motion Scramble = Heap.Step(K, 45);
+		OK(std::string(Scramble.Clip) == "crawl" && Scramble.Lean < -20.f && Scramble.Height > 0.1f);
+	}
+
+	// marks on a door grow as it gives, then leave planks; a lost arm flies and lands
+	{
+		std::vector<Splint> One, Two, Three;
+		WearPieces(100, 0, 1, 0.5f, 0.f, 0.5f, One);
+		WearPieces(100, 0, 2, 0.5f, 0.f, 0.5f, Two);
+		WearPieces(100, 1, 3, 0.5f, 0.f, 0.5f, Three);
+		OK(One.size() == 6 && Two.size() > One.size() && Three.size() == 5);
+		bool OnIt = true;
+		for (const Splint& S : One) OnIt = OnIt && std::fabs(S.Z) < 0.1f && S.X > 0.f && S.X < 1.f && S.Y > 0.4f && S.Y < 2.f;
+		for (const Splint& S : Three) OnIt = OnIt && S.Y < 0.2f && std::fabs(S.X - 1.f) < 0.9f;
+		OK(OnIt);
+		Gib G = NewGib(3, 0, 0, 0, 0, false, true, 100);
+		OK(G.Y > 1.f);
+		for (int F = 0; F < 120; ++F) StepGib(G, 1.f / 60.f, 100 + F / 60.0);
+		OK(G.Y == G.Floor && std::hypot(G.X, G.Z) > 0.3f && !StepGib(G, 0.016f, 110));
 	}
 
 	// the dead lie as their clip has them

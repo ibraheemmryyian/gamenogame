@@ -20,6 +20,7 @@ struct Motion
 	float Twist = 0;                // turned to its right
 	float Forward = 0, Height = 0;
 	float Width = 1;                // girth, so two of the same look are not twins
+	float Size = 1;                 // all over, by kind: a brute stands a head above
 	float GaitRate = 1;             // how fast the legs cycle against the ground covered
 	const char* Clip = nullptr;     // play this instead of the usual clip, held at ClipAt
 	float ClipAt = 0;
@@ -43,6 +44,12 @@ float LoopMetres(const char* Clip, float Seconds, float Fallback);
 // it pushes at you. Adds to what Step gave. X,Z: where you stand.
 void Menace(Motion& Into, const HordeInstance& Body, float X, float Z, double Now);
 
+// where the server says a blow landed
+enum HitPart : int { PartBody = 0, PartLegs = 1, PartArmL = 2, PartArmR = 3 };
+
+// which of the imported looks (zombie_01..06 in order; 02 and 04 are women) a zombie of this kind wears
+int LookFor(uint8_t Type, int Variant, int Looks);
+
 class MotionSim
 {
 public:
@@ -50,7 +57,7 @@ public:
 	Motion Step(const HordeInstance& Body, double Now);
 
 	// a bullet or blade landed at X,Z travelling along Dx,Dz: jolt the body nearest it. Returns its id, or -1.
-	int32_t Hit(const std::vector<HordeInstance>& Bodies, float X, float Z, float Dx, float Dz, bool Head, double Now);
+	int32_t Hit(const std::vector<HordeInstance>& Bodies, float X, float Z, float Dx, float Dz, bool Head, double Now, int Part = 0);  // Part: HitPart
 	// a door or barricade was struck at X,Z: whoever is attacking there throws its weight into it
 	int Bash(const std::vector<HordeInstance>& Bodies, float X, float Z, double Now);
 
@@ -65,7 +72,7 @@ private:
 		EZClip Clip = EZClip::Idle;
 		uint8_t State = 0;
 		double ClipSince = 0, AlertAt = -100, HitAt = -100, BashAt = -100, Seen = 0;
-		float HitLean = 0, HitRoll = 0, HitTwist = 0, HitPush = 0;
+		float HitLean = 0, HitRoll = 0, HitTwist = 0, HitPush = 0, HitDrop = 0;
 	};
 	std::unordered_map<int32_t, Memory> Known;
 };
