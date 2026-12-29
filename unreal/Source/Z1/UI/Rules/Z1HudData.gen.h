@@ -144,6 +144,16 @@ inline constexpr KeyRow Keys[] = {
 	{"drop", "KeyG", "Put down what is on your shoulder, hold to throw it"},
 	{"chat", "Enter", "Talk to other players"},
 	{"demolish", "Delete", "Tear down what you are looking at"},
+	{"shove", "KeyH", "Shove (or fire with the guard up)"},
+	{"mark", "KeyZ", "Mark wood to cut"},
+	{"fire", "", "Fire or strike, beside the left mouse button"},
+	{"aim", "", "Aim or guard, beside the right mouse button"},
+	{"slot1", "Digit1", "Belt place 1"},
+	{"slot2", "Digit2", "Belt place 2"},
+	{"slot3", "Digit3", "Belt place 3"},
+	{"slot4", "Digit4", "Belt place 4"},
+	{"slot5", "Digit5", "Belt place 5"},
+	{"slot6", "Digit6", "Belt place 6"},
 };
 inline constexpr TextRow MouseHelp[] = {
 	{"Left mouse", "Fire, strike, eat, throw, hammer, place"},

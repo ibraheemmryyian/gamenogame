@@ -95,6 +95,8 @@ namespace z1::player
 		void SwapShoulder() { if (!dead) motor.shoulder *= -1; }
 		void ToggleLight();
 		void ToggleFireMode();
+		/** the shove key: push away what is close, whatever is in your hands (weighted only) */
+		void Shove() { if (!dead && weighted) shoveAsked = t; }
 		void EmptyHands() { if (!dead && slot >= 0) Equip(slot); }
 		void Equip(int i);
 		void Wheel(int v);
@@ -132,7 +134,7 @@ namespace z1::player
 		double climbed = 0;              // aim lifted by recoil that will settle back
 		double seenPitch = 0;            // to notice the player pulling down on their own
 		double swayAmount = 0, swayYaw = 0, swayPitch = 0;
-		double shoveAt = -9;
+		double shoveAt = -9, shoveAsked = -9;
 		int burst = 0;                   // shots into this burst, for the recoil pattern
 		void Settle(double dt, bool aimingGun);
 		void TraceThrow();

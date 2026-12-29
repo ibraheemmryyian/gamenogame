@@ -21,6 +21,7 @@ class UStaticMeshComponent;
 class UZ1BodyComponent;
 class UZ1GameSubsystem;
 class UZ1HeldItemComponent;
+class APlayerController;
 class FJsonObject;
 
 UCLASS()
@@ -151,6 +152,8 @@ private:
 	void OnView();
 	void OnShoulder();
 	void OnReload();
+	void OnShove();
+	static bool Held(const APlayerController& PC, const TCHAR* Action);
 	void OnFireMode();
 	void OnLight();
 	void OnEmptyHands();
