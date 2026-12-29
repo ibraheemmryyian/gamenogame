@@ -31,7 +31,9 @@ better animals are in, and boar charge and dogs bite again.
 
 ## Better animals
 
-The shapes here are ours and plain. If Fab's Animal Variety Pack is in the project (`/Game/AnimalVarietyPack`), or
-rigged animals are in `Content/Z1/Art/Animals`, they are used instead, found by the words in their names: stag, doe, pig
-or boar, fox, wolf or dog, rabbit, rat. Each needs an idle, a walk and a death animation. The rabbit and the rat stay
-ours with that pack, and so do the birds. Never commit the pack: the repository is public.
+The game's own rigged animals (`ArtSource/Animals`, made by `Tools/art/build_animals.py` from the measurements in
+`Rules/Z1WildModels.cpp`) are imported to `Content/Z1/Art/Animals` and replace the code-made shapes. If Fab's Animal
+Variety Pack is in the project (`/Game/AnimalVarietyPack`), its animals are used first and ours fill what it lacks.
+Meshes are found by the words in their names: stag, doe, pig or boar, fox, wolf or dog, rabbit, rat. Each needs an
+idle, a walk and a death animation (a name with "die" or "death"). Birds are still made by code. Never commit the
+pack: the repository is public.

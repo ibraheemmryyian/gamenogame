@@ -58,12 +58,24 @@ struct FG
     }
     float F2(float2 p) { return (0.5 * N2(p) + 0.25 * N2(p * 2.03 + 17.1) + 0.125 * N2(p * 4.12 + 51.7)) / 0.875; }
     float Relief(float2 p) { return F2(p / 0.45) * 0.05 + N2(p * 17.0) * 0.008; }
+    // rings where drops land: one drop to each 40 cm square, each in its own time
+    float2 Ring(float2 m, float s)
+    {
+        float2 i = floor(m / 0.4);
+        float2 d = frac(m / 0.4) - 0.5 - (float2(H2(i + 7.1), H2(i + 3.7)) - 0.5) * 0.4;
+        float r = length(d);
+        float age = frac(s * 1.3 + H2(i));
+        float off = r - age * 0.4;
+        return d / max(r, 0.001) * sin(off * 70.0) * saturate(1.0 - abs(off) * 16.0) * (1.0 - age);
+    }
 };
 FG g;
 float2 m = P.xy * 0.01;
 """
 
 GROUND_COLOUR = GROUND_SHARED + """
+// the ground just above the water is soaked, so the shore does not meet it in one hard line
+Wet = max(Wet, saturate(1.0 - P.z / 40.0));
 float big = g.F2(m / 9.0);
 float mid = g.F2(m / 1.7);
 float grain = g.N2(m * 14.0);
@@ -90,7 +102,10 @@ float fade = saturate(1.0 - length(P - Eye) / 5000.0) * saturate((RoughIn - 0.06
 float e = 0.02;
 float du = (g.Relief(m + float2(e, 0)) - g.Relief(m - float2(e, 0))) / (2.0 * e);
 float dv = (g.Relief(m + float2(0, e)) - g.Relief(m - float2(0, e))) / (2.0 * e);
-return normalize(N - float3(du, dv, 0.0) * Bump * fade);
+float puddle = saturate((g.F2(m / 4.3 + 31.0) - 0.56) * 9.0) * saturate(Wet * 1.5 - 0.5) * step(0.97, N.z);
+float rain = saturate((Wet - 0.7) * 6.0) * puddle * saturate(1.0 - length(P - Eye) / 2500.0);
+float2 ring = g.Ring(m, T) * rain * 0.35;
+return normalize(N - float3(du, dv, 0.0) * Bump * fade - float3(ring, 0.0));
 """
 
 # boards, bricks, panels and ribs, drawn on whichever way the face looks
@@ -244,7 +259,17 @@ float3 c = lerp(Tint * 2.6, Tint * 0.7, facing);
 float crest = saturate(swell.x / A);
 c += float3(0.0, 0.015, 0.014) * crest * Waves;
 float foam = saturate((crest - 0.7) * 5.0) * saturate(Wind * 2.0 - 1.0) * Waves * Fade;
-return lerp(c, float3(0.45, 0.48, 0.5), foam);
+c = lerp(c, float3(0.45, 0.48, 0.5), foam);
+// D is 0.5 where the ground is level with the water, and goes up by 1 for every 8 m of depth
+float depth = (D - 0.5) * 8.0;
+c = lerp(c, float3(0.05, 0.065, 0.04), saturate(1.0 - depth / 1.5) * 0.75);
+float lap = 0.05 * sin(T * 1.4 + (P.x + P.y) * 0.013) + 0.04 * sin(T * 0.9 + P.y * 0.031);
+float surf = saturate(1.0 - abs(depth - 0.1 - lap) / 0.12) * (0.55 + 0.45 * sin(P.x * 0.07 + P.y * 0.05 + T));
+return lerp(c, float3(0.5, 0.53, 0.53), surf * 0.7);
+"""
+# where a point of the world falls on the game's picture of the water's depth
+SHORE_AT = """
+return P.xy * Scale + Shift;
 """
 
 CLOUD_SHADOW = NOISE + """
@@ -317,6 +342,14 @@ class Builder:
             self.cache[name] = n
         return self.cache[name]
 
+    def picture(self, name, path, at):
+        """a texture the game can swap, looked up where `at` says"""
+        n = self.node(unreal.MaterialExpressionTextureSampleParameter2D, -500)
+        n.set_editor_property("parameter_name", name)
+        n.set_editor_property("texture", unreal.load_asset(path))
+        self.join(at, n, "UVs")
+        return n
+
     def sky(self, name):
         key = "sky " + name
         if key not in self.cache:
@@ -378,7 +411,8 @@ def ground(b, material):
     b.out(rough, "MP_ROUGHNESS")
     b.out(b.scalar("Metal", 0.0), "MP_METALLIC")
     b.out(b.code(GROUND_NORMAL, 3, [
-        ("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("RoughIn", rough), ("Bump", b.scalar("Bump", 1.0))]),
+        ("P", b.position()), ("N", b.normal()), ("Eye", b.eye()), ("RoughIn", rough), ("Bump", b.scalar("Bump", 1.0)),
+        ("Wet", b.sky("Wetness")), ("T", b.time())]),
         "MP_NORMAL")
 
 
@@ -446,8 +480,12 @@ def water(b, material):
     fade = b.one("Fade", unreal.MaterialExpressionVertexColor)
     waves = b.scalar("Waves", 0.0)  # 1 on the grid around the viewer, 0 on the flat far plane
     shared = [("P", b.position()), ("T", b.time()), ("Wind", b.sky("Wind"))]
+    at = b.code(SHORE_AT, 2, [("P", b.position()), ("Scale", b.scalar("ShoreScale", 0.0)),
+                              ("Shift", b.scalar("ShoreShift", 0.0))])
+    # white until the game hands over its own picture: deep water everywhere
+    shore = b.picture("Shore", "/Engine/EngineResources/WhiteSquareTexture", at)
     b.out(b.code(WATER_COLOUR, 3, shared + [("Eye", b.eye()), ("Tint", b.colour("Tint", 0.008, 0.03, 0.04)),
-                                           ("Waves", waves), ("Fade", fade, "R")]), "MP_BASE_COLOR")
+                                           ("Waves", waves), ("Fade", fade, "R"), ("D", shore, "R")]), "MP_BASE_COLOR")
     b.out(b.scalar("Roughness", 0.06), "MP_ROUGHNESS")
     b.out(b.constant(0.25), "MP_SPECULAR")  # water reflects about 2% head on
     b.out(b.code(WATER_NORMAL, 3, shared + [("Eye", b.eye())]), "MP_NORMAL")
@@ -470,6 +508,19 @@ def rain(b, material):
     b.out(b.constant(0.22), "MP_OPACITY")
 
 
+def star(b, material):
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    try:
+        # kilometres off, the ground fog would swallow them
+        material.set_editor_property("use_translucency_vertex_fog", False)
+    except Exception:
+        unreal.log_warning("z1 graphics: stars keep the fog")
+    # out after dark, and gone as the sky clouds over
+    b.out(b.code("return float3(0.75, 0.82, 1.0) * 1.3 * saturate((Night - 0.6) * 2.5) * saturate(1.0 - Cloud * 1.6);", 3,
+                 [("Night", b.sky("Night")), ("Cloud", b.sky("CloudCover"))]), "MP_EMISSIVE_COLOR")
+
+
 # the ground material comes last: the game takes it to mean the set is there
 MATERIALS = [
     ("M_Z1_Surface", surface, True),
@@ -477,10 +528,11 @@ MATERIALS = [
     ("M_Z1_Grass", grass, True),
     ("M_Z1_Leaves", leaves, True),
     ("M_Z1_Glass", glass, True),
-    ("M_Z1_Water", water, False),
+    ("M_Z1_Water_r2", water, False),
     ("M_Z1_Rain", rain, True),
     ("M_Z1_CloudShadow", cloud_shadow, False),
-    ("M_Z1_Ground", ground, True),
+    ("M_Z1_Star", star, True),
+    ("M_Z1_Ground_r2", ground, True),
 ]
 
 # downtown's own (z1_city.py). They go before the ground, for the same reason
