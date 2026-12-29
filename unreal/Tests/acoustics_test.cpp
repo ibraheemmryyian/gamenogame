@@ -87,6 +87,25 @@ int main(int argc, char** argv)
 		if (Rung.size() < Plain + 3) ++Bad;
 		for (const audio::Cue& C : Rung) if (C.Gain > 1.2f || C.Delay > 2) ++Bad;
 	}
+	// a rifle far off is late, dull and rolls; close by it is a clean crack
+	{
+		auto Fire = [](float At)
+		{
+			audio::Mixer M;
+			M.Sound({"rifle", {At, 1.6f, 0}, 260.f, false});
+			return M.TakeCues();
+		};
+		const std::vector<audio::Cue> Close = Fire(20), Distant = Fire(260);
+		if (Close.empty() || Distant.empty()) ++Bad;
+		else
+		{
+			if (Close[0].Name != "rifle" || Close[0].LowPass != 0) ++Bad;
+			if (Distant[0].Name != "rifle" || !(Distant[0].LowPass > 0 && Distant[0].LowPass < 3000) || Distant[0].Delay < 0.7f) ++Bad;
+			int Rolls = 0;
+			for (const audio::Cue& C : Distant) if (C.Name == "tail_big" && C.Rate < 0.9f) ++Rolls;
+			if (Rolls != 2) ++Bad;
+		}
+	}
 	// an echo: two people in the street west of a tower hear the sound again off its wall
 	int Echoed = 0;
 	for (const Building& B : W.Buildings)

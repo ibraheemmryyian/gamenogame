@@ -111,6 +111,7 @@ private:
 	float Rand(float A, float B) { return A + Rand() * (B - A); }
 	void DuckTo(float Depth, float Release);
 	void Reverberate(const Cue& Dry);
+	void Roll(const Vec3& From, float Radius, float Gain);
 	void Reflect(const std::string& Name, const Vec3& From, float Gain, float Delay);
 	void Ring(float Amount);
 	void StartLoop(const std::string& Key, const std::string& Name, const Vec3& At, float Radius, float Ttl, float Gain);

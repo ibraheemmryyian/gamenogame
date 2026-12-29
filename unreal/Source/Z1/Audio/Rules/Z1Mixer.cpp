@@ -133,9 +133,11 @@ Path Mixer::PathTo(const Vec3& Pos, float Radius, const std::string& Name) const
 	}
 	P.Gain = std::pow(std::clamp(1.f - P.Distance / Reach, 0.f, 1.f), 1.6f) * std::pow(1.f / (1.f + P.Distance / 60.f), 0.35f);
 	P.Tier = P.Distance < 60 ? ETier::Near : (P.Distance < 180 ? ETier::Far : ETier::Distant);
+	// the air itself takes the high notes over a long way
+	if (P.Distance > 40) P.LowPass = std::max(500.f, 16000.f * std::exp(-P.Distance / 140.f));
 	if (Way.Shaped)
 	{
-		if (Way.Clear < 0.98f) P.LowPass = 500.f + 15000.f * Way.Clear * Way.Clear;   // the high notes did not make it
+		if (Way.Clear < 0.98f && (P.LowPass == 0 || P.LowPass > 500.f + 15000.f * Way.Clear * Way.Clear)) P.LowPass = 500.f + 15000.f * Way.Clear * Way.Clear;   // the high notes did not make it
 		P.Gain *= std::pow(Way.Through, 1.5f);
 		P.Blocked = Way.Through < 0.9f;
 		if (Way.Through < 0.45f) P.Tier = ETier::Blocked;
@@ -223,6 +225,25 @@ void Mixer::Reflect(const std::string& Name, const Vec3& From, float Gain, float
 	}
 }
 
+// far off, a shot or a blast is not a crack: it arrives late, dull and then rolls on for a second off the land and the city
+void Mixer::Roll(const Vec3& From, float Radius, float Gain)
+{
+	const Path P = PathTo(From, Radius, "explosion");
+	const float D = detail::Dist(From, Ears);
+	if (D < 90 || (HasSound && !HasSound("tail_big"))) return;
+	const float Far = std::clamp((D - 90.f) / 160.f, 0.f, 1.f), G = P.Gain * Gain;
+	if (G < 0.008f) return;
+	const float Lag[2] = {0.3f, 0.8f}, Level[2] = {0.6f, 0.35f}, Cut[2] = {1100.f, 600.f};
+	for (int I = 0; I < 2; ++I)
+	{
+		Cue C;
+		C.Name = "tail_big"; C.Positional = true; C.At = P.From; C.Gain = G * Level[I] * (0.4f + 0.6f * Far);
+		C.Rate = Rand(0.72f, 0.84f) - 0.06f * I; C.Delay = P.Distance / detail::SpeedOfSound + Lag[I] * (0.6f + Far);
+		C.Bus = EBus::Sfx; C.Tier = ETier::Distant; C.LowPass = P.LowPass > 0 ? std::min(P.LowPass, Cut[I]) : Cut[I]; C.Weight = C.Gain;
+		Cues.push_back(C);
+	}
+}
+
 void Mixer::Shot(const std::string& Noise)
 {
 	const bool Quiet = Noise.find("suppressed") != std::string::npos || Noise == "bow";
@@ -277,9 +298,10 @@ void Mixer::Sound(const ServerSound& M)
 	{
 		const float Near = std::clamp(1.f - D / 220.f, 0.12f, 1.f);
 		Play(K, M.At, R, 1.2f * Near, EBus::Sfx, 1);
-		if (K.find("suppressed") == std::string::npos && K != "bow") Reflect(K, M.At, Near, 0);
 		if (K.find("suppressed") == std::string::npos && K != "bow")
 		{
+			Reflect(K, M.At, Near, 0);
+			Roll(M.At, R, 0.85f);
 			Play(K == "pistol" ? "tail_small" : "tail_big", M.At, R * 1.3f, 0.55f + 0.5f * std::clamp(D / 150.f, 0.f, 1.f), EBus::Sfx, 1, 0.04f);
 			if (D < 60) DuckTo(0.55f, 0.4f);
 		}
@@ -289,6 +311,7 @@ void Mixer::Sound(const ServerSound& M)
 	{
 		Play("explosion", M.At, R, 1.5f, EBus::Sfx, 2);
 		Reflect("explosion", M.At, std::clamp(1.f - D / 420.f, 0.2f, 1.f), 0);
+		Roll(M.At, R, 1.f);
 		if (D < 90) DuckTo(0.15f, 1.6f);
 		if (D < 14) Ring(1.f - D / 14.f);
 		return;
