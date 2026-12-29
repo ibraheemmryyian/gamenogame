@@ -644,6 +644,7 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 	}
 
 	FTransform GripAt(Z1FromViewRotation(Pose.r), Z1FromViewSpace(Pose.p));
+	const FTransform Rest = GripAt;
 	const double Weight = Gesture.Weight();
 	const z1::player::GesturePose Act = Gesture.Pose();
 	if (Weight > 0)
@@ -652,6 +653,18 @@ void AZ1PlayerPawn::DrawHands(double DeltaSeconds, const FString& Item)
 		GripAt = FTransform(FQuat::Slerp(GripAt.GetRotation(), Target.GetRotation(), Weight), FMath::Lerp(GripAt.GetLocation(), Target.GetLocation(), Weight));
 	}
 	Grip->SetRelativeTransform(GripAt);
+
+	// real arms are one piece with their hands: turned with the tool they would swing through the camera, so
+	// during a gesture they swing from the shoulder to where the grip went, and the tool turns in the hand
+	FQuat ArmsTurn = FQuat::Identity;
+	if (Weight > 0)
+	{
+		const FVector Shoulder = Z1FromViewSpace({ .21, -.4, .02 }); // where Tools/art/build_arms.py puts it
+		const FQuat Swung = FQuat::FindBetweenVectors(Rest.GetLocation() - Shoulder, GripAt.GetLocation() - Shoulder);
+		const FQuat Want = FQuat::Slerp(GripAt.GetRotation(), Swung * Rest.GetRotation(), Weight);
+		ArmsTurn = GripAt.GetRotation().Inverse() * Want;
+	}
+	ViewItem->TurnArms(ArmsTurn);
 
 	// forearms run from below the picture to the hands; the left hand goes where the item or the job needs it
 	auto OnItem = [&GripAt](const z1::player::Vec3& Local) { return GripAt.TransformPosition(Z1FromViewSpace(Local)); };

@@ -99,6 +99,7 @@ int main()
 		if (!map.Valid()) continue;
 		CHECK(map.At(Limb::HandR) == 15 && map.At(Limb::HandL) == 10 && map.At(Limb::Spine1) == 3 && map.At(Limb::Pelvis) == 1, "the right bones");
 		const SkeletonAxes axes = AxesOf(map, body.local);
+		CHECK(Plausible(map, body.local), "a standing person");
 		CHECK(Dist(axes.right, { -1, 0, 0 }) < .02 && Dist(axes.forward, { 0, 1, 0 }) < .02, "which way it faces");
 		const std::vector<BoneT> still = ComponentSpace(map, body.local);
 
@@ -153,6 +154,67 @@ int main()
 					CHECK(Dist(h, want) < 3.0 * kind.size, name + " hand arrives (" + std::to_string(Dist(h, want)) + " cm short)");
 				}
 			}
+		}
+	}
+
+	// bodies that are not what was expected are refused, so that only their clips play
+	{
+		const Body body = MakeBody(1, 1, false);
+		const SkeletonMap good = MapBones(body.names, body.parents);
+		{
+			std::vector<std::string> names = body.names;
+			names[15] = "Bip01 R Paw";
+			const SkeletonMap map = MapBones(names, body.parents);
+			CHECK(!map.Valid() && !Plausible(map, body.local), "a hand missing");
+			Rig rig = BuildRig(RigInput{});
+			std::vector<BoneT> local = body.local;
+			CHECK(!PoseSkeleton(map, SkeletonAxes{}, rig, rig, { 1, 1 }, local), "not posed without it");
+		}
+		{
+			std::vector<int> parents = body.parents;
+			parents[15] = 4; // the hand hangs from the chest, not the forearm
+			CHECK(!MapBones(body.names, parents).Valid(), "a hand that does not hang from its arm");
+		}
+		{
+			std::vector<BoneT> lying = body.local; // everything in one spot
+			for (BoneT& b : lying) b.t = { 0, 0, 0 };
+			CHECK(!Plausible(good, lying), "no lengths");
+			std::vector<BoneT> squashed = body.local;
+			squashed[14].s = -1;
+			CHECK(!Plausible(good, squashed), "a mirrored bone");
+		}
+		{
+			std::vector<BoneT> broken = body.local;
+			broken[14].t.x = std::nan("");
+			RigInput in;
+			const Rig base = BuildRig(in);
+			std::vector<BoneT> local = broken;
+			CHECK(!PoseSkeleton(good, AxesOf(good, body.local), base, base, { 1, 1 }, local), "nonsense is not shown");
+		}
+		{
+			// toes say which way is ahead, even if left and right were named the wrong way round
+			std::vector<std::string> names = body.names;
+			std::vector<int> parents = body.parents;
+			std::vector<BoneT> local = body.local;
+			const std::vector<BoneT> mesh = ComponentSpace(good, body.local);
+			for (const int foot : { 19, 22 })
+			{
+				names.push_back(foot == 19 ? "Bip01 L Toe0" : "Bip01 R Toe0");
+				parents.push_back(foot);
+				BoneT toe;
+				toe.t = Turn(Conj(mesh[foot].q), { 0, 12, 0 });
+				local.push_back(toe);
+			}
+			for (std::string& n : names)
+			{
+				const size_t l = n.find(" L "), r = n.find(" R ");
+				if (l != std::string::npos) n.replace(l, 3, " R ");
+				else if (r != std::string::npos) n.replace(r, 3, " L ");
+			}
+			const SkeletonMap swapped = MapBones(names, parents);
+			CHECK(swapped.Valid() && swapped.toeR >= 0 && swapped.toeL >= 0, "toes found");
+			const SkeletonAxes axes = AxesOf(swapped, local);
+			CHECK(Dist(axes.forward, { 0, 1, 0 }) < .05, "ahead is where the toes point");
 		}
 	}
 
