@@ -79,6 +79,7 @@ z1::build::Struct AZ1BuildingActor::ReadStruct(const TSharedPtr<FJsonObject>& M)
 	S.need = static_cast<int>(JNum(M, TEXT("need")));
 	S.stock = static_cast<int>(JNum(M, TEXT("stock")));
 	S.queue = static_cast<int>(JNum(M, TEXT("queue")));
+	S.logs = static_cast<int>(JNum(M, TEXT("logs")));
 	S.on = JFlag(M, TEXT("on"));
 	S.open = JFlag(M, TEXT("open"));
 	S.owner = static_cast<int>(JNum(M, TEXT("owner")));
@@ -483,6 +484,18 @@ void AZ1BuildingActor::Redraw()
 		{
 			Box(Unbuilt, 0, 0, 0, Wide * 0.9, 0.05, Deep * 0.9);
 			if (Done > 0) Box(Timberwork, 0, 0.05, 0, Wide * 0.5, Done, Deep * 0.5);
+		}
+		else if (Id == "lograck")
+		{
+			// stakes at both ends, and the stack between them: four across, three high
+			const bool bAlongX = Wide >= Deep;
+			auto Place = [&](double Along, double Across, double Up, double Long, double Thick, double Tall)
+			{
+				Box(Timberwork, bAlongX ? Along : Across, Up, bAlongX ? Across : Along, bAlongX ? Long : Thick, Tall, bAlongX ? Thick : Long);
+			};
+			for (const double End : {-1.1, 1.1})
+				for (const double Side : {-0.82, 0.82}) Place(End, Side, 0, 0.16, 0.16, 1.2);
+			for (int I = 0; I < S.logs && I < 12; I++) Place(0, (I % 4 - 1.5) * 0.36, 0.08 + (I / 4) * 0.34, 3.2, 0.33, 0.33);
 		}
 		else if (Id == "spikes")
 		{
