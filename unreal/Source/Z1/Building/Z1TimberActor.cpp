@@ -161,20 +161,20 @@ void AZ1TimberActor::Dress()
 	if (!Boards) Boards = WoodSurface(this, FLinearColor(0.33f, 0.20f, 0.09f), 1.f, 1.f);
 	// our own log, sawn end and stake (Tools/art/build_wood.py) where the engine's shapes were, once imported.
 	// They are the same size, so nothing else changes. Returns whether the model was there.
-	auto Shape = [](const TCHAR* Name, std::initializer_list<UInstancedStaticMeshComponent*> On)
+	auto SwapIn = [](const TCHAR* Which, std::initializer_list<UInstancedStaticMeshComponent*> On)
 	{
-		UStaticMesh* Model = Z1Models3D::Find(TEXT("Props"), Name);
-		if (!Model) return false;
+		UStaticMesh* Better = Z1Models3D::Find(TEXT("Props"), Which);
+		if (!Better) return false;
 		for (UInstancedStaticMeshComponent* Component : On)
 		{
-			Component->SetStaticMesh(Model);
+			Component->SetStaticMesh(Better);
 			Component->EmptyOverrideMaterials();
 		}
 		return true;
 	};
-	Shape(TEXT("log"), {Logs, MovingLogs, Carried, TheirLoads, WornLogs});
-	const bool bOwnEnds = Shape(TEXT("log_end"), {EndGrain, MovingEnds, CarriedEnds, TheirEnds});
-	const bool bOwnStakes = Shape(TEXT("spike"), {Spikes});
+	SwapIn(TEXT("log"), {Logs, MovingLogs, Carried, TheirLoads, WornLogs});
+	const bool bOwnEnds = SwapIn(TEXT("log_end"), {EndGrain, MovingEnds, CarriedEnds, TheirEnds});
+	const bool bOwnStakes = SwapIn(TEXT("spike"), {Spikes});
 	Wear(Bark, {Logs, MovingLogs, Carried, TheirLoads});
 	Wear(Boards, {Planks, MovingPlanks, Doors});
 	if (!bOwnStakes) Wear(Boards, {Spikes});
